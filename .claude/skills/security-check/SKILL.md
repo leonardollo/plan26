@@ -54,4 +54,4 @@ findings by severity and what was not checked. Leave it uncommitted and tell the
 ## 4. Next
 
 Each fix is a delivery at the Sensitive level (one per blocker, or a plan when there are many), and
-each closes with `/ship`. A finding that can recur ships with its test or lint rule.
+each closes with `/deliver`. A finding that can recur ships with its test or lint rule.

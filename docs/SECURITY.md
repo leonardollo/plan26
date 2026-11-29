@@ -1,6 +1,6 @@
 # Security checklist
 
-Used by `/ship` for sensitive reviews and by `/security-check`. Each rule names the case that
+Used by `/deliver` for sensitive reviews and by `/security-check`. Each rule names the case that
 proves it. Layers fail independently — database grants/RLS, object authorization, secrets,
 content — so auditing one says nothing about the others. A clean scan or green unit tests is
 not an audit: say what was checked, with which lens, and what was not looked at.
@@ -20,12 +20,18 @@ not an audit: say what was checked, with which lens, and what was not looked at.
   in the types, not in each author's discipline.
 - [ ] The server decides access. Hidden buttons, roles in `localStorage` and client-decoded
   tokens decide nothing.
+- [ ] When clients can reach the database API directly (PostgREST, Supabase), a rule that lives
+  only in app code is not a rule: it is in RLS, a constraint or an RPC. The tenant column is
+  never updatable. *Prove:* a direct REST call with a normal user's token is refused.
 - [ ] Bulk and destructive operations: session auth only (no API keys unless designed for it),
   a cap per call, confirmation showing the exact N from a preview, and a server-side check that
   the selection didn't change (409). Guards cover legacy rows whose state predates current
   invariants. *Prove:* API key → 403; changed selection → 409; legacy row stays protected.
 - [ ] Concurrent edits to sets (tags, members) apply deltas inside a transaction, never
   rewrite the whole set.
+- [ ] A check followed by a write (quota, balance, uniqueness, state) is one statement or runs
+  under one lock. *Prove:* two parallel requests, only one passes.
+- [ ] A write that matched 0 rows is an error, never reported as success.
 - [ ] Unauthenticated endpoints treat every field as hostile: identity only from a signed token,
   file references only under the prefix the upload itself generated.
 
@@ -47,11 +53,13 @@ not an audit: say what was checked, with which lens, and what was not looked at.
 ## 3. Input and output
 
 - [ ] Server-side validation at every trust boundary, with bounds (`.max()` on strings and
-  arrays even when the UI limits them — routes get called directly).
+  arrays even when the UI limits them — routes get called directly). Numbers and dates reject
+  `NaN`, `Infinity` and out-of-range values, in the server and in the column's CHECK.
 - [ ] Public and expensive endpoints (signup, contact, email/SMS, AI calls, search, exports) have a
   server-side rate limit per user and per IP, answering 429 with `Retry-After` — a disabled button
   limits nothing. List endpoints cap the page size. *Prove:* the N+1th request in the window gets
-  429, and `?limit=100000` returns at most the cap.
+  429, and `?limit=100000` returns at most the cap. A total computed over a list the API
+  silently cuts (1,000 rows in PostgREST) is wrong: aggregate in the database.
 - [ ] Parameterized SQL only. No non-literal `innerHTML`, `dangerouslySetInnerHTML` or `v-html`
   without sanitizing. No shell-out with user input. No `eval`, `new Function` or unsafe
   deserialization (`yaml.load`, `pickle`) of client data.

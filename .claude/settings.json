@@ -1,11 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
   },
   "permissions": {
-    "defaultMode": "acceptEdits",
-    "disableBypassPermissionsMode": "disable",
     "allow": [
       "Bash(git add *)",
       "Bash(git commit *)",
@@ -50,7 +48,9 @@
       "PowerShell(git push -u origin *)",
       "PowerShell(gh pr create *)",
       "PowerShell(gh pr view *)",
-      "PowerShell(gh pr checks *)"
+      "PowerShell(gh pr checks *)",
+      "Bash(git fetch *)",
+      "PowerShell(git fetch *)"
     ],
     "ask": [
       "Bash(git push -f*)",
@@ -62,8 +62,6 @@
       "Bash(git branch -D *)",
       "Bash(git worktree remove -f*)",
       "Bash(git worktree remove --force*)",
-      "Bash(git push *main*)",
-      "Bash(gh pr merge *)",
       "Bash(firebase deploy *)",
       "Bash(npx firebase deploy *)",
       "PowerShell(firebase deploy *)",
@@ -77,8 +75,20 @@
       "PowerShell(git branch -D *)",
       "PowerShell(git worktree remove -f*)",
       "PowerShell(git worktree remove --force*)",
-      "PowerShell(git push *main*)",
-      "PowerShell(gh pr merge *)"
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push * *:main)",
+      "Bash(git push * *:main *)",
+      "Bash(git push * *:refs/heads/main*)",
+      "PowerShell(git push * main)",
+      "PowerShell(git push * main *)",
+      "PowerShell(git push * *:main)",
+      "PowerShell(git push * *:main *)",
+      "PowerShell(git push * *:refs/heads/main*)",
+      "Bash(pnpm dlx *firebase* deploy *)",
+      "Bash(bunx *firebase* deploy *)",
+      "PowerShell(pnpm dlx *firebase* deploy *)",
+      "PowerShell(bunx *firebase* deploy *)"
     ],
     "deny": [
       "Read(**/.env)",
