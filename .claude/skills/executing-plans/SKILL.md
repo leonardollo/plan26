@@ -7,7 +7,7 @@ description: Use when executing an approved implementation plan from docs/superp
 
 Execute the plan yourself, task by task, in this session: no implementer
 subagent per task, no reviewer per task. One review of the whole branch at
-the end, by the other model, through `/ship`.
+the end, by the other model, through `/deliver`.
 
 **Why inline:** Subagent-driven development pays for a fresh implementer
 and a fresh reviewer on every task, each re-reading the codebase from zero.
@@ -51,7 +51,7 @@ those, stop and ask.
 
 A fully specified plan makes inline execution transcription plus testing:
 it runs well on a mid-tier session model, and the one place the most
-capable model earns its cost is the final review, which `/ship` runs with
+capable model earns its cost is the final review, which `/deliver` runs with
 the other model.
 
 Over a long plan, the ledger is what makes the run recoverable: when the
@@ -78,7 +78,7 @@ digraph process {
     "Setup: worktree, workspace + ledger, read plan + spec, pre-flight scan" [shape=box];
     "More tasks remain?" [shape=diamond];
     "Finish: report rulings, delete this plan's workspace" [shape=box];
-    "Main session runs /ship: verification + cross-model review of the whole branch" [shape=box style=filled fillcolor=lightgreen];
+    "Main session runs /deliver: verification + cross-model review of the whole branch" [shape=box style=filled fillcolor=lightgreen];
 
     "Setup: worktree, workspace + ledger, read plan + spec, pre-flight scan" -> "task-start: brief + BASE; read the brief";
     "task-start: brief + BASE; read the brief" -> "Work the steps in order: TDD, run every verification, read every output";
@@ -92,7 +92,7 @@ digraph process {
     "task-done: run tests, ledger the result; mark todo complete" -> "More tasks remain?";
     "More tasks remain?" -> "task-start: brief + BASE; read the brief" [label="yes"];
     "More tasks remain?" -> "Finish: report rulings, delete this plan's workspace" [label="no"];
-    "Finish: report rulings, delete this plan's workspace" -> "Main session runs /ship: verification + cross-model review of the whole branch";
+    "Finish: report rulings, delete this plan's workspace" -> "Main session runs /deliver: verification + cross-model review of the whole branch";
 }
 ```
 
@@ -221,12 +221,12 @@ mark the todo complete and take the next task.
 
 ## Final Review
 
-The whole-branch review belongs to `/ship`: the other model reviews the
-branch against this plan and its Review Focus, `/ship` runs the full
+The whole-branch review belongs to `/deliver`: the other model reviews the
+branch against this plan and its Review Focus, `/deliver` runs the full
 verification, and its triage rules govern the findings. This is the one
 fresh context the whole run buys. Do not skip it, do not replace it with
 your own read of the diff, and do not dispatch a same-model reviewer.
-`/ship` runs once you finish: the main session runs it when you are its
+`/deliver` runs once you finish: the main session runs it when you are its
 subagent (never run it yourself then); in a session of your own, run it.
 
 ## Finish
@@ -235,13 +235,13 @@ Before you delete anything, collect every ledger line containing
 `Ruling:` into your final message under "Rulings I made", in the order you
 made them, each with what it costs if wrong. The list is exhaustive. Your
 final message is the only place the decisions you took on your human
-partner's behalf reach them, and `/ship` carries them into the
+partner's behalf reach them, and `/deliver` carries them into the
 `docs/LOG.md` entry.
 
 Then delete this plan's workspace directory — the git history is the
 record now. Sibling directories belong to other plans; leave them alone.
 
-End with that report; `/ship` follows, as Final Review says.
+End with that report; `/deliver` follows, as Final Review says.
 
 ## Common Rationalizations
 
@@ -301,6 +301,6 @@ Rulings I made:
 
 [Delete this plan's workspace — the record now lives in git]
 
-All tasks are done. Next: /ship, for the full verification and the
+All tasks are done. Next: /deliver, for the full verification and the
 cross-model review of the branch.
 ```

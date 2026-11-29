@@ -25,7 +25,7 @@ Files that nothing references: `brainstorming/spec-document-reviewer-prompt.md`,
 ## writing-plans
 
 - The plan header and the execution handoff name executing-plans only, run by an implementer
-  subagent the main session dispatches and followed by `/ship`; subagent-driven-development is not
+  subagent the main session dispatches and followed by `/deliver`; subagent-driven-development is not
   included.
 
 ## executing-plans
@@ -35,11 +35,11 @@ Files that nothing references: `brainstorming/spec-document-reviewer-prompt.md`,
   `sdd-workspace` has one bug fix: a failed `mkdir` or marker write exits with an error instead of
   counting as another plan's workspace (which looped forever), and the collision counter stops at 50.
 - The final whole-branch review (`review-package` plus `requesting-code-review`'s reviewer) is
-  replaced by `/ship`, where the other model reviews; Finish hands off to `/ship` instead of
+  replaced by `/deliver`, where the other model reviews; Finish hands off to `/deliver` instead of
   `finishing-a-development-branch`, and "Deferred minors" went with the review.
 - When to Use no longer offers subagent-driven-development. The implementer is the subagent the
   main session dispatched with the plan (or a fresh session); a long plan continues in a new
-  implementer from the ledger. `/ship` is run by the main session, not asked of the user.
+  implementer from the ledger. `/deliver` is run by the main session, not asked of the user.
 - `test-driven-development` and `verification-before-completion` point to the AGENTS.md rules.
 
 ## systematic-debugging

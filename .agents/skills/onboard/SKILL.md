@@ -63,13 +63,17 @@ loaded on every call); anything longer goes in a doc linked here.
 - **Sensitive paths:** git glob pathspecs, relative and without a leading `/`, for auth,
   authorization, tenant scoping/RLS, payments, secrets and config, PII, bulk or destructive
   operations, migrations, webhooks and admin areas, e.g. `src/auth/**`, `**/middleware.ts`,
-  `supabase/migrations/**`. Propose them from the tree; the user confirms. `/ship` matches diffs
+  `supabase/migrations/**`. Propose them from the tree; the user confirms. `/deliver` matches diffs
   against them mechanically, so a missing path is a skipped security review. Each must match files:
   `git ls-files -- ':(glob)<glob>'`.
 - **Human-only steps:** keep the defaults and add the project's own (applying production migrations,
   pulling production env, promoting a deploy).
+- **Delegated steps:** ask the user, step by step, which of those they hand to the agent for good
+  (merging to `main`, applying production migrations, deploying). Move each yes from Human-only
+  steps to this line, with its exact command; no yes → leave `_none_`. Only the user's explicit
+  words put a step here, never an inference. Reading secret files stays denied either way.
 - **Deploy:** how to see that the deploy of a given commit finished (`vercel ls`, `gh run list`),
-  how to check that production migrations are applied, and the production URL. `/ship release`
+  how to check that production migrations are applied, and the production URL. `/deliver release`
   runs exactly this.
 - **Notes,** only when needed: the tenant or isolation unit every query must carry, files over 1,000
   lines (read by range, never whole), and facts agents keep getting wrong. One line each.
@@ -81,6 +85,8 @@ loaded on every call); anything longer goes in a doc linked here.
 - `.gitattributes` has `.githooks/* text eol=lf`, `*.sh text eol=lf` and
   `**/skills/*/scripts/* text eol=lf` (append what is missing): with CRLF these scripts break in Git
   Bash. Files already checked out with CRLF: `git add --renormalize .githooks .claude .agents`.
+  It also has `docs/LOG.md merge=union`: every delivery adds an entry at the top of the log, and
+  without it parallel branches conflict there (85 merges in one project).
 - `git add --chmod=+x` on `.githooks/pre-commit` and on the skills' scripts (`*.sh` and
   `executing-plans/scripts/*`, in `.claude/skills` and `.agents/skills`), so they run on macOS and
   Linux clones.
@@ -133,6 +139,12 @@ database or function (`supabase db push`, `supabase functions deploy`), and MCP 
 production (`mcp__supabase__execute_sql`, `mcp__supabase__apply_migration`). Ask beats allow in every
 settings file and in auto mode; tell the user which local allow rules it now overrides. The edit
 needs the user's approval in the prompt: Claude Code protects `.claude/`.
+Commands of a Delegated step stay out of `ask`: the user already said yes, and a second prompt
+only leaves the delivery waiting.
+A rule only matches the command as typed, and agents often run a CLI through a runner:
+`Bash(supabase db push*)` does not match `npx --yes supabase@latest db push`. Add each production
+command in the runner form too, `Bash(npx *supabase* db push*)` (same for `pnpm dlx`, `bunx`), and
+check both forms against the rules before reporting.
 
 Codex gets the same in `.codex/rules/project.rules`: each verified command as
 `prefix_rule(pattern = ["npm", "test"], decision = "allow")` (runs outside the sandbox, which

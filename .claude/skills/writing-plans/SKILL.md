@@ -185,5 +185,5 @@ wait for that review before implementation.
 **"Plan complete and saved to `docs/superpowers/plans/<filename>.md`. Please review the plan. Does it capture what you want?"**
 
 Once they approve, dispatch an implementer subagent with the plan: it works
-every task, then `/ship` has the other model review the whole branch.
+every task, then `/deliver` has the other model review the whole branch.
 - **REQUIRED SUB-SKILL:** Use executing-plans

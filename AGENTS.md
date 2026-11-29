@@ -35,6 +35,7 @@ code, identifiers and commit messages follow the project's conventions.
   (`firebase deploy --only firestore:rules`) · approving or blocking users in production ·
   `supabase db push` (or `supabase link`) to PLAN26 · running the migration scripts against production ·
   sending the "create your password" e-mails · DNS · freezing or restoring the Firebase rules
+- **Delegated steps** (the user's standing yes: do them once verification and review pass): _none_
 - **Deploy:** Vercel, project `plan` in team `gestao-de-impactos-projects`, `https://planejamento.gestaoimpacto.com`
   (human-only). Schema changes are migrations in `supabase/migrations/`, applied to PLAN26 by a human
   (`supabase db push`). Until the switch, `planejamento.gestaoimpacto.com` serves the old Firebase app from project
@@ -51,8 +52,8 @@ code, identifiers and commit messages follow the project's conventions.
 | Level | Trigger | Flow |
 |---|---|---|
 | Trivial | copy, config, docs, typo | Just do it, in this session. |
-| Normal | clear scope, no sensitive path | Implement here → affected tests → `/ship`. |
-| Structural | new product or module, data migration, architecture change, 3+ independent parts | `brainstorming` → `writing-plans` → **explicit human approval** → implementer subagent runs `executing-plans` → `/ship`. |
+| Normal | clear scope, no sensitive path | Implement here → affected tests → `/deliver`. |
+| Structural | new product or module, data migration, architecture change, 3+ independent parts | `brainstorming` → `writing-plans` → **explicit human approval** → implementer subagent runs `executing-plans` → `/deliver`. |
 | Sensitive (adds to any level) | sensitive path, auth, authorization, tenant isolation/RLS, payments, secrets, PII, bulk or destructive operations, migrations on production data | Base flow + a security review of the branch, alongside the base review. Never skipped. |
 
 Unsure between two levels? Take the higher one and say so in one line.
@@ -80,22 +81,22 @@ Unsure between two levels? Take the higher one and say so in one line.
 
 ## Delegation and state
 
-- This session implements Trivial and Normal work itself, then runs `/ship`. Subagents only where
+- This session implements Trivial and Normal work itself, then runs `/deliver`. Subagents only where
   they pay off: an approved plan, 2+ parallel parts, and large reads (a read-only search subagent).
 - An approved plan → one implementer subagent runs `executing-plans` on the delivery branch you
   create. Announce it in one line as you dispatch; relay its questions at once; fixes go back to it.
-- **As a subagent:** do the brief yourself, never delegate it again, never run `/ship` or merge.
-  Commit on the branch, run the affected tests, report in ≤ 10 lines (files, commits, test result,
-  decisions, open questions). At a stop condition or ambiguity, return the question.
+- **As a subagent:** do the brief yourself, never delegate it again, never run `/deliver` or merge.
+  Commit on the branch, run the affected tests and the typecheck, report in ≤ 10 lines (files,
+  commits, results, decisions, open questions). At a stop condition or ambiguity, return the question.
 - State lives in files: specs and plans in `docs/superpowers/`, deliveries in `docs/LOG.md`.
   After a compaction or in a new session, read the current plan and the last log entries.
 - Plans include: examples with edge cases · stop conditions ("if a legitimate flow depends on
   this, stop and report") · human-only steps, approved before execution starts. No final
-  full-verification task: `/ship` runs it.
+  full-verification task: `/deliver` runs it.
 
 ## Review — the implementer never reviews
 
-| Level | Review, run by `/ship` |
+| Level | Review, run by `/deliver` |
 |---|---|
 | Trivial | none (pre-commit + CI) |
 | Normal | the branch |
@@ -110,11 +111,11 @@ Unsure between two levels? Take the higher one and say so in one line.
 ## Parallel work
 
 - Only for 2+ parts with disjoint files, on a stable base.
-- One worktree per part; consolidate by merge; `/ship` removes merged worktrees and branches.
+- One worktree per part; consolidate by merge; `/deliver` removes merged worktrees and branches.
   Sequential work, plans included, runs on a branch in the main checkout, without a worktree.
 - JS projects need an install and build per worktree — parallelize only when the gain is clear.
 
 ## Closing
 
-Run `/ship` yourself once a non-trivial delivery is implemented; never ask the user to type it. It
+Run `/deliver` yourself once a non-trivial delivery is implemented; never ask the user to type it. It
 runs full verification once, the level's review, triage, the log entry, cleanup and the PR offer.

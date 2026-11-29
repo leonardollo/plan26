@@ -11,8 +11,9 @@ over, list, confirm, remove, restore the pack. Then continue with `/onboard` ste
   status, agents, planning track, gates and remote-execution policy don't carry over.
 - `AGENTS.md`, `CLAUDE.md`, `CODEX.md`: only what is about this project (domain, conventions,
   gotchas). v1's process rules don't carry over.
-- `.claude/settings.json`: project-specific `allow` rules survive; `hooks`, v1's plugin entries and
-  its `defaultMode` give way to the pack's file.
+- `.claude/settings.json`: project-specific `allow` rules survive; `hooks` and v1's plugin entries
+  give way to the pack's file. Drop `defaultMode` and `disableBypassPermissionsMode`: the permission
+  mode is the user's choice, per project or per session.
 - Project docs from v1's onboarding (`PROJECT_BRIEF`, `ARCHITECTURE`, `API_CONTRACTS`, `DATABASE`,
   `DEPLOYMENT`, `TESTING`, `SECURITY_CONTRACT` under `docs/`) belong to the project and stay. Take
   what the Project section needs (deploy check, production URL, test database), and link

@@ -1,3 +1,4 @@
 .githooks/* text eol=lf
 *.sh text eol=lf
 **/skills/*/scripts/* text eol=lf
+docs/LOG.md merge=union
