@@ -363,3 +363,54 @@ describe('progressoDoPlano — próximo passo e conclusão', () => {
         expect(p.proxima?.view).toBe('taxes');
     });
 });
+
+describe('etapa 8 — orçamento pela meta', () => {
+    // Receita base 12.000 (1.000 × 12). Mercado 4% → 480; o resto sem dado: entregue 12.480.
+    const modoMeta = { Otimista: 'percentage', Conservador: 'meta', Disruptivo: 'percentage' };
+    const comMeta = (metaMensal: number, extra: Record<string, any> = {}) => com(recemCriado(), {
+        planData: {
+            ...numerosReais, scenariosInputMode: modoMeta,
+            marketAnalysis: { ...(recemCriado().planData as any).marketAnalysis, marketCompetition: { taxaCrescimentoMercado: 4 } },
+            ...extra,
+        },
+        goals2026: { financeiras: { metaReceita: doze(metaMensal), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+    });
+    const etapa = (plano: PlanoParaTrilha) => progressoDoPlano(plano, ANO).etapas.find(e => e.id === 'orcamento')!;
+
+    it('meta toda explicada (falta < 0,5% da meta): feita', () => {
+        expect(etapa(comMeta(1040)).estado).toBe('feita');   // meta 12.480: falta 0
+        expect(etapa(comMeta(1044)).estado).toBe('feita');   // meta 12.528: falta 48 (0,38%)
+    });
+
+    it('falta maior: começada, e diz o que falta', () => {
+        const e = etapa(comMeta(1100));                       // meta 13.200: falta 720
+        expect(e.estado).toBe('comecada');
+        expect(e.oQueFalta).toBe('explicar de onde vem o que falta para a meta');
+    });
+
+    it('sobra (as áreas entregam mais que a meta): feita', () => {
+        expect(etapa(comMeta(900)).estado).toBe('feita');
+    });
+
+    it('modo meta sem meta de receita: começada, pede a meta', () => {
+        const e = etapa(comMeta(0));
+        expect(e.estado).toBe('comecada');
+        expect(e.oQueFalta).toBe('definir a meta de receita para o orçamento partir dela');
+    });
+
+    it('modo meta sem os números feitos: só começada, e pede os números', () => {
+        const plano = comMeta(1040, { estimativaInicial: { campos: ['receitaBruta'] } });
+        expect(etapa(plano).estado).toBe('comecada');
+        expect(etapa(plano).oQueFalta).toBe('terminar os números de 2026 antes de fechar o orçamento');
+    });
+
+    it('meta explicada sem modo meta não faz a etapa', () => {
+        const plano = comMeta(1040, { scenariosInputMode: { Otimista: 'percentage', Conservador: 'percentage', Disruptivo: 'percentage' } });
+        expect(etapa(plano).estado).toBe('em-branco');
+    });
+
+    it('gatilho escrito continua fazendo a etapa, mesmo com falta no modo meta', () => {
+        const plano = comMeta(1100, { scenarioRelatedData: { ...(recemCriado().planData as any).scenarioRelatedData, Otimista: { decisionTriggers: 'x', strategicActions: '', scenarioAnalysis: '' } } });
+        expect(etapa(plano).estado).toBe('feita');
+    });
+});

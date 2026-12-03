@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { MonthlyData } from '../types';
+import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
 
@@ -32,7 +33,7 @@ const ConversionRateDisplay: React.FC<{ rate: number, label: string }> = ({ rate
 );
 
 const MarketingFunnel: React.FC = () => {
-    const { planData, summary2025, scenarios2026, baseScenario, generateMarketingFunnelAnalysis, anoPlano, anoBase } = usePlan();
+    const { planData, goals2026, summary2025, scenarios2026, baseScenario, generateMarketingFunnelAnalysis, anoPlano, anoBase } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
     const funnelData = useMemo(() => {
@@ -53,7 +54,11 @@ const MarketingFunnel: React.FC = () => {
         // --- Projeções do ano do plano ---
         const growthPercentage = scenarios2026[baseScenario].growthPercentage || 0;
         const strategicGrowthFactor = planData.analysis.strategicScore?.total || 0;
-        const adjustedGrowth = growthPercentage + strategicGrowthFactor;
+        // Cenário base no modo meta cresce como a meta; sem ano base para comparar, o funil não cresce (null → 0).
+        const adjustedGrowth = crescimentoEfetivoPct(
+            planData.scenariosInputMode?.[baseScenario], goals2026?.financeiras?.metaReceita,
+            totalDoAno(planData.financialSheet?.receitaBruta?.values2025), growthPercentage + strategicGrowthFactor,
+        ) ?? 0;
         const growthFactor = 1 + (adjustedGrowth / 100);
         
         const investimento2026 = planData.commercialPlanning.demandPlanning.channels.reduce((sum, ch) => sum + (ch.budget || 0), 0) || (investimento2025 * growthFactor);
@@ -85,7 +90,7 @@ const MarketingFunnel: React.FC = () => {
 
         return { data2025, data2026 };
 
-    }, [planData, summary2025, scenarios2026, baseScenario]);
+    }, [planData, goals2026, summary2025, scenarios2026, baseScenario]);
 
     const handleGenerateAnalysis = async () => {
         setIsLoading(true);

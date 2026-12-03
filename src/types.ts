@@ -363,7 +363,8 @@ export interface ScenarioRelatedData {
 }
 
 export type ScenarioName = 'Otimista' | 'Conservador' | 'Disruptivo';
-export type ScenarioInputMode = 'percentage' | 'manual';
+// 'meta': a receita do cenário é a meta de receita (Metas e Objetivos), quando ela está definida.
+export type ScenarioInputMode = 'percentage' | 'manual' | 'meta';
 
 // Nomes históricos: *2026 é o ano do plano aberto e *2025 é o ano base (anoPlano − 1), seja qual for o ano.
 export interface PlanData {
@@ -396,6 +397,9 @@ export interface PlanData {
     scenariosInputMode: {
         [key in ScenarioName]: ScenarioInputMode;
     };
+    /** Cenário que alimenta plano financeiro, acompanhamento e relatórios. Ausente em planos antigos: Conservador. */
+    cenarioBase?: ScenarioName;
+    orcamentoPelaMeta?: { reajusteMedioPct: number | null };
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -811,6 +815,7 @@ export interface PlanContextType {
     updateInflation: (value: string) => void;
     updateScenarioGrowthPercentage: (scenario: ScenarioName, value: string) => void;
     updateScenarioInputMode: (scenario: ScenarioName, mode: ScenarioInputMode) => void;
+    updateReajusteMedio: (valor: string) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;
