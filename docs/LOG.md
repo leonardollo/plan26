@@ -3,6 +3,46 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Importação da planilha com prévia antes de gravar
+
+- **O quê:** a janela "Colar Dados do Excel" da Coleta de Dados virou "Importar da planilha", em dois passos.
+  - **Leitura** (`src/utils/importarPlanilha.ts`, nova e sem efeito colateral): devolve uma prévia com o que entra,
+    o que fica de fora e por quê, e o que não veio. Reconhece os nomes do sistema e os da planilha de indicadores
+    da GI ("Faturamento Bruto", "Salários + Encargos", "CMV REAL"...) por comparação exata; acha as colunas pelo
+    cabeçalho de meses; decide o formato do número (brasileiro ou americano) pela planilha inteira.
+  - **Tela** (`src/components/shared/PasteDataModal.tsx`): prévia com "Vai entrar", "Não entram sozinhas" (cada
+    linha com os 12 meses pode virar custo fixo, custo variável ou ir para um campo do sistema) e "Não vieram na
+    planilha". Avisa quando substitui o que já está preenchido e quando um custo veio negativo. Botões "Baixar
+    planilha modelo" (.csv) e "Abrir arquivo .csv".
+  - **Gravação** (`src/hooks/usePlanData.tsx`): `importFinancialDataFromTsv` saiu; `importarPlanilhaFinanceira`
+    só recebe o que a pessoa confirmou e chama `aplicarNaFolha`. A Coleta mostra "N linhas importadas".
+- **Por quê:** pedido do Leonardo, para garantir o preenchimento pelos alunos. A versão anterior gravava direto e
+  fechava sem dizer nada. Com a planilha de indicadores dele, Receita, Impostos e Folha não entravam, e a linha
+  "% CMV sobre Vendas" gravava a porcentagem por cima do CMV (`label.includes('CMV')`).
+- **Verificação** (em `2ce6984`, com Node 24 via `npx -p node@24`, porque o Node 22.14 da máquina não sobe o
+  Vitest): typecheck ok; `npm test`: 58 arquivos, 585/585; `vite build` ok. A aba "Dados Mensais" da planilha real
+  passou pelo leitor: 9 campos reconhecidos com os totais certos, 36 linhas de fora com motivo, falta só
+  Administrativo. Como usuário: a janela foi aberta numa página temporária só com o componente (removida depois),
+  com a planilha real, em 1200 px e em 500 px (o mínimo da janela do Chrome), sem rolagem lateral.
+- **Revisão:** Sensível (`usePlanData.tsx`). O `codex review` foi recusado pela trava de permissão da sessão; a
+  revisão rodou no Claude em processo novo (`claude -p`, `/code-review high` e o prompt de segurança).
+  - Base: 10 achados, todos corrigidos em `668c705` (colunas deslocadas sem cabeçalho, custo entre parênteses,
+    "CMV (%)", "95,000" americano, linha repetida sem saída, .csv com vírgula, ANSI, linhas calculadas sem saída,
+    extras de mesmo nome, coluna de numeração).
+  - Segurança: nenhum bloqueador; 4 achados e 1 nota, corrigidos em `668c705` (substituição sem aviso e N
+    diferente do gravado, limites de tamanho, `constructor` como mês, valor fora de faixa, destino conferido).
+  - Releitura de `668c705`: 10 achados, todos corrigidos em `2ce6984`, que não foi relido (o limite é uma releitura).
+  - Os testes dos achados foram escritos junto com a correção, não vistos falhar antes dela.
+- **Em aberto:**
+  - `npm run test:db` não rodou: a máquina não tem Docker. A entrega não toca em `supabase/`.
+  - A janela não foi vista dentro do app com login (precisa do Supabase local, que precisa do Docker), nem num
+    celular de 390 px.
+  - `npm audit --audit-level=high` falha por alertas em dependências que esta entrega não mexeu
+    (`@opentelemetry/core`, `cross-spawn`, `fast-xml-parser`, `glob`).
+  - Só a aba Dados Financeiros importa planilha; Comercial, Pessoas, Marketing e Investimentos seguem à mão.
+  - Arquivo .xlsx não abre direto: a tela manda copiar e colar.
+- **Commits:** `5a7606b` (entrega), `668c705` e `2ce6984` (achados das revisões).
+
 ## 2026-11-24 — "Esqueceu a senha?" não manda dois e-mails no clique duplo
 
 - **O quê:** o botão "Esqueceu a senha?" (`src/components/Login.tsx`) fica desativado enquanto o pedido está em
