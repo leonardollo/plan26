@@ -21,8 +21,8 @@ const AvisoDeEstimativa: React.FC<Props> = ({ onPreencher, soTexto = false }) =>
 
   const custos = campos.filter(chave => chave !== 'receitaBruta');
   const comoFoiFeito = [
-    campos.includes('receitaBruta') ? 'A receita foi dividida igualmente pelos 12 meses.' : '',
-    custos.length > 0 ? `${custos.map(rotuloDoCampo).join(' e ')}: calculado a partir da margem informada, não lançado mês a mês.` : '',
+    campos.includes('receitaBruta') ? 'A receita está igual nos 12 meses: é um total do ano dividido por 12.' : '',
+    custos.length > 0 ? `${custos.map(rotuloDoCampo).join(' e ')}: calculado a partir de um total ou de uma margem, não lançado mês a mês.` : '',
   ].filter(Boolean).join(' ');
 
   if (soTexto) {
@@ -38,7 +38,7 @@ const AvisoDeEstimativa: React.FC<Props> = ({ onPreencher, soTexto = false }) =>
     <div role="status" className="mb-6 p-4 rounded-2xl border border-amber-300 bg-amber-50 text-sm text-amber-900">
       <p className="font-bold">Parte dos números de {anoBase} é estimativa, não dado da {planoDeCliente ? 'empresa do cliente' : 'sua empresa'}.</p>
       <p className="mt-1">
-        Nas boas-vindas, o sistema preencheu por conta própria: <strong>{campos.map(rotuloDoCampo).join(', ')}</strong>.{' '}
+        O sistema calculou por conta própria, sem lançamento mês a mês: <strong>{campos.map(rotuloDoCampo).join(', ')}</strong>.{' '}
         {comoFoiFeito} Gráficos, cenários e relatórios feitos em cima disso são aproximações.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -47,7 +47,8 @@ const AvisoDeEstimativa: React.FC<Props> = ({ onPreencher, soTexto = false }) =>
             Preencher os números reais
           </button>
         )}
-        {/* "Esses são os meus números" é declaração do dono do plano: o admin, dentro do plano do cliente, não a faz por ele. */}
+        {/* "Esses são os meus números" é declaração do dono do plano: o admin, dentro do plano do cliente, não a faz
+            por ele. Editar ou importar uma linha pelo admin conta como preencher, como qualquer outra edição dele. */}
         {!planoDeCliente && (
           <button type="button" onClick={confirmarDadosReais} className="px-4 py-2 font-semibold text-amber-900 border border-amber-400 rounded-lg hover:bg-amber-100">
             Já conferi, esses são os meus números

@@ -232,6 +232,20 @@ describe('usePlanData — estimativa das boas-vindas', () => {
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais'] });
   });
 
+  it('passar o foco por uma célula (regrava o mesmo valor, arredondado) não tira a marca', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.333333)));
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta']));
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '8333.33'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    // "Distribuir" o mesmo total em 12 partes iguais também não é preencher.
+    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.33)));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '9000'));
+    expect(result.current.planData.estimativaInicial).toBeNull();
+  });
+
   it('as boas-vindas gravam e depois marcam: a marca sobrevive às próprias gravações', async () => {
     lerMock.mockResolvedValue({ exists: () => false } as any);
     const { result } = await montar();

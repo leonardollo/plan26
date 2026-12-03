@@ -54,6 +54,12 @@ describe('OnboardingWizard — o que as boas-vindas preenchem é marcado como es
         expect(planoFalso.updateSheetValue).not.toHaveBeenCalledWith('cmv', expect.anything(), expect.anything());
     });
 
+    it('margem acima de 100% grava custo negativo, que também é conta nossa e fica marcado', () => {
+        preparar();
+        percorrer('150');
+        expect(planoFalso.marcarEstimativaInicial).toHaveBeenCalledWith(['receitaBruta', 'cmv', 'despesasOperacionais']);
+    });
+
     it('margem de 100% deixa os custos zerados: só a receita é estimativa', () => {
         preparar();
         percorrer('100');

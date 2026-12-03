@@ -46,7 +46,7 @@ const OnboardingWizard: React.FC = () => {
             
             // Set Revenue
             months.forEach(m => updateSheetValue('receitaBruta', m, monthlyRev.toString()));
-            if (monthlyRev > 0) estimados.push('receitaBruta');
+            if (monthlyRev !== 0) estimados.push('receitaBruta');
             
             // Estimate Costs based on margin (Simplified)
             if (margin2025) {
@@ -56,11 +56,11 @@ const OnboardingWizard: React.FC = () => {
                 // Put 60% in variable, 40% in fixed (rough estimate to populate)
                 months.forEach(m => updateSheetValue('cmv', m, (monthlyCost * 0.6).toString()));
                 months.forEach(m => updateSheetValue('despesasOperacionais', m, (monthlyCost * 0.4).toString()));
-                if (monthlyCost > 0) estimados.push('cmv', 'despesasOperacionais');
+                if (monthlyCost !== 0) estimados.push('cmv', 'despesasOperacionais');
             }
         }
         // Depois das gravações: receita / 12 e custos 60/40 são contas nossas, e a tela avisa até virem os reais.
-        // Linha que ficou zerada (faturamento 0, margem 100) não é estimativa de nada.
+        // Linha que ficou zerada (faturamento 0, margem 100) não é estimativa de nada; negativa (margem 150) é.
         marcarEstimativaInicial(estimados);
 
         // 3. Set Goals & Scenarios

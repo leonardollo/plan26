@@ -25,7 +25,7 @@ import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/c
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
-import { novaEstimativa, semOsCampos } from '../utils/estimativaInicial';
+import { estimativaAtual, mesmosValores, novaEstimativa, semOsCampos } from '../utils/estimativaInicial';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1035,24 +1035,24 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     // chamar com 'customCustosFixos' quebraria em tempo de execução.
     type LinhaSimples = Exclude<keyof FinancialSheetData, 'customCustosFixos' | 'customCustosVariaveis'>;
     const updateSheetValue = (rowKey: LinhaSimples, month: Month, value: string) => {
-        setPlanData(prev => ({
-            ...prev,
-            // Linha digitada à mão deixa de ser estimativa das boas-vindas (que marcam depois de gravar).
-            estimativaInicial: semOsCampos(prev, [rowKey]),
-            financialSheet: {
-                ...prev.financialSheet,
-                [rowKey]: {
-                    ...prev.financialSheet[rowKey],
-                    values2025: { ...prev.financialSheet[rowKey].values2025, [month]: parseFloat(value) || 0 }
-                }
-            }
-        }));
+        setPlanData(prev => {
+            const antes = prev.financialSheet[rowKey].values2025;
+            const depois = { ...antes, [month]: parseFloat(value) || 0 };
+            return {
+                ...prev,
+                // Linha digitada à mão deixa de ser estimativa (as boas-vindas marcam depois de gravar).
+                // Só quando o valor muda: o campo regrava ao perder o foco, e passar por ele não é preencher.
+                estimativaInicial: mesmosValores(antes, depois) ? estimativaAtual(prev) : semOsCampos(prev, [rowKey]),
+                financialSheet: { ...prev.financialSheet, [rowKey]: { ...prev.financialSheet[rowKey], values2025: depois } },
+            };
+        });
     };
 
     const updateSheetAllValues = (rowKey: keyof FinancialSheetData, newValues: MonthlyData) => {
         setPlanData(prev => ({
             ...prev,
-            estimativaInicial: semOsCampos(prev, [rowKey]),
+            // "Distribuir" o mesmo total em partes iguais devolve os mesmos 12 meses: continua estimativa.
+            estimativaInicial: mesmosValores((prev.financialSheet[rowKey] as FinancialSheetRow | undefined)?.values2025, newValues) ? estimativaAtual(prev) : semOsCampos(prev, [rowKey]),
             financialSheet: {
                 ...prev.financialSheet,
                 [rowKey]: {

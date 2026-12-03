@@ -32,13 +32,13 @@ describe('AvisoDeEstimativa', () => {
     it('a explicação só fala do que está marcado', () => {
         comEstimativa({ campos: ['receitaBruta'] });
         render(<AvisoDeEstimativa />);
-        expect(screen.getByRole('status').textContent).toMatch(/dividida igualmente pelos 12 meses/);
+        expect(screen.getByRole('status').textContent).toMatch(/total do ano dividido por 12/);
         expect(screen.getByRole('status').textContent).not.toMatch(/margem/);
         cleanup();
         comEstimativa({ campos: ['cmv'] });
         render(<AvisoDeEstimativa />);
-        expect(screen.getByRole('status').textContent).toMatch(/CMV: calculado a partir da margem/);
-        expect(screen.getByRole('status').textContent).not.toMatch(/dividida igualmente/);
+        expect(screen.getByRole('status').textContent).toMatch(/CMV: calculado a partir de um total ou de uma margem/);
+        expect(screen.getByRole('status').textContent).not.toMatch(/dividido por 12/);
     });
 
     it('o aviso sai na impressão e o relatório leva a nota sem botões', () => {

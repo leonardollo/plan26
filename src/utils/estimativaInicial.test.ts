@@ -54,6 +54,16 @@ describe('estimativa das boas-vindas — plano anterior ao registro', () => {
         expect(camposEstimados({})).toEqual([]);
     });
 
+    it('receita já trocada pela real e custos 60/40 ainda do assistente: os custos seguem marcados', () => {
+        const antigo = { financialSheet: folha({ receitaBruta: { ...doze(10000), dez: 12000 }, cmv: doze(4800), despesasOperacionais: doze(3200) }) };
+        expect(camposEstimados(antigo)).toEqual(['despesasOperacionais', 'cmv']);
+    });
+
+    it('o arredondamento de centavos ao sair do campo não desfaz o desenho', () => {
+        const antigo = { financialSheet: folha({ receitaBruta: { ...doze(8333.333333), jan: 8333.33 } }) };
+        expect(camposEstimados(antigo)).toEqual(['receitaBruta']);
+    });
+
     it('depois de confirmar (null), o mesmo desenho não volta a ser estimativa', () => {
         const confirmado = { estimativaInicial: null, financialSheet: folha({ receitaBruta: doze(10000) }) };
         expect(camposEstimados(confirmado)).toEqual([]);

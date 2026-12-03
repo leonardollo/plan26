@@ -22,22 +22,34 @@ function camposValidos(estimativa: unknown): ChaveFinanceira[] {
     return LINHAS_DO_SISTEMA.map(l => l.chave).filter(chave => campos.includes(chave));
 }
 
+// Centavos de folga: o campo de valor regrava com 2 casas ao perder o foco (8333,333… vira 8333,33).
+const mesmoValor = (a: number, b: number) => Math.abs(a - b) < 0.01;
+
 const dozeIguais = (valores: MonthlyData | undefined): number | null => {
     const primeiro = valores?.jan ?? 0;
-    return primeiro > 0 && MONTHS.every(mes => valores?.[mes] === primeiro) ? primeiro : null;
+    return primeiro > 0 && MONTHS.every(mes => mesmoValor(valores?.[mes] ?? 0, primeiro)) ? primeiro : null;
 };
 
+/** Os 12 meses continuam os mesmos? Passar o foco por uma célula regrava sem mudar nada. */
+export function mesmosValores(a: MonthlyData | undefined, b: MonthlyData | undefined): boolean {
+    return MONTHS.every(mes => mesmoValor(a?.[mes] ?? 0, b?.[mes] ?? 0));
+}
+
 /**
- * Plano feito antes de o registro existir: reconhece o desenho que só as boas-vindas deixam
- * (12 meses iguais de receita; CMV e Despesas Operacionais iguais, na proporção 60/40).
- * Sem isso, quem já passou pelo assistente continuaria vendo a conta como dado da empresa.
+ * Plano feito antes de o registro existir: reconhece o desenho de um total dividido por 12
+ * (receita igual nos 12 meses) e o dos custos das boas-vindas (CMV e Despesas Operacionais
+ * iguais nos 12 meses, na proporção 60/40). Sem isso, quem já passou pelo assistente
+ * continuaria vendo a conta como dado da empresa. Empresa de receita fixa de verdade também
+ * cai aqui: por isso o aviso fala do desenho, não das boas-vindas, e some com um clique.
  */
 function padraoDasBoasVindas(folha: FinancialSheetData | undefined): ChaveFinanceira[] {
-    if (dozeIguais(folha?.receitaBruta?.values2025) === null) return [];
+    const campos: ChaveFinanceira[] = [];
+    if (dozeIguais(folha?.receitaBruta?.values2025) !== null) campos.push('receitaBruta');
     const cmv = dozeIguais(folha?.cmv?.values2025);
     const despesas = dozeIguais(folha?.despesasOperacionais?.values2025);
-    const proporcao6040 = cmv !== null && despesas !== null && Math.abs(cmv - despesas * 1.5) <= cmv * 0.005;
-    return proporcao6040 ? ['receitaBruta', 'despesasOperacionais', 'cmv'] : ['receitaBruta'];
+    // Cada custo pode ter sido trocado sozinho: a receita real não tira a marca dos custos.
+    if (cmv !== null && despesas !== null && Math.abs(cmv - despesas * 1.5) <= cmv * 0.005) campos.push('despesasOperacionais', 'cmv');
+    return campos;
 }
 
 /** As linhas que ainda são estimativa neste plano. */
@@ -51,6 +63,9 @@ export function novaEstimativa(campos: string[]): EstimativaInicial | null {
     const validos = camposValidos({ campos });
     return validos.length > 0 ? { campos: validos } : null;
 }
+
+/** O registro como está, já materializado (num plano antigo, grava o que a detecção achou). */
+export const estimativaAtual = (plano: PlanoComFolha) => novaEstimativa(camposEstimados(plano));
 
 /** Tira da estimativa as linhas que receberam dado de verdade; sem nenhuma, a estimativa acaba. */
 export function semOsCampos(plano: PlanoComFolha, preenchidos: string[]): EstimativaInicial | null {
