@@ -3,7 +3,8 @@
 **Data:** 2026-12-03 · **Nível:** Estrutural (tela nova no Dashboard, menu, regra de "etapa feita") ·
 **Branch:** `feat/trilha-guiada`, empilhada sobre `feat/boas-vindas-sem-numero-inventado` (usa `camposEstimados`)
 
-**Estado:** aguardando aprovação do Leonardo. Nada foi construído.
+**Estado:** aprovada pelo Leonardo em 2026-12-03 ("Ok. Vamos fazer"). Ao detalhar o plano, três regras da tabela
+não se sustentaram no código e foram corrigidas (ver "Correções ao detalhar").
 
 ## Objetivo
 
@@ -39,20 +40,19 @@ Recomendada para Preencher"), onde quase ninguém chega. O pedido do Leonardo é
 
 ## 1. As etapas
 
-Nove etapas, na ordem que o Guia de Uso já recomenda. "Resumo e Relatório", a décima do guia, não é etapa: é o
-que a trilha oferece quando as nove estão feitas.
+Oito etapas, na ordem que o Guia de Uso já recomenda. "Planejamento Financeiro" e "Resumo e Relatório" não são
+etapas: são o que a trilha oferece quando as oito estão feitas.
 
 | # | Etapa | Tela (`View`) | Feita quando |
 |---|-------|---------------|--------------|
 | 1 | Dados da empresa | `settings` | nome e ramo preenchidos |
 | 2 | Números de {anoBase} | `data-collection` | receita com algum mês acima de zero, alguma linha de custo ou despesa acima de zero, e nenhuma linha ainda marcada como estimativa (`camposEstimados` vazio) |
-| 3 | Impostos | `taxes` | regime tributário escolhido |
+| 3 | Impostos | `taxes` | alguma alíquota ou valor de imposto acima de zero |
 | 4 | Análise estratégica | `strategic-analysis` | ao menos um item em cada quadrante da SWOT |
 | 5 | Metas e objetivos | `goal-setting` | meta de receita do ano preenchida |
 | 6 | OKRs e KPIs | `okrs-kpis` | ao menos um objetivo com um resultado-chave |
 | 7 | Comercial e RH | `commercial-planning` | ao menos um dado do planejamento comercial digitado |
-| 8 | Orçamento e cenários | `scenario-planning` | o cenário Conservador tem receita projetada acima de zero |
-| 9 | Planejamento financeiro | `financial-planning` | ao menos um dado do plano financeiro do ano digitado |
+| 8 | Orçamento e cenários | `scenario-planning` | a etapa 2 está feita e o crescimento do cenário Conservador está definido (orçamento em cima de estimativa não conta) |
 
 Cada etapa tem três estados: **em branco**, **começada** (tem algum dado, não cumpre a regra) e **feita**.
 
@@ -105,6 +105,17 @@ No alto do menu, a linha "3 de 9 etapas" com a barrinha. Os demais itens do menu
   boas-vindas; plano antigo sem os campos; ordem do "próximo passo"; nove feitas.
 - `CartaoDaTrilha.test.tsx`: mostra a contagem e o próximo passo; "Continuar" chama a tela certa; estado completo.
 - `Sidebar`: as marcas aparecem nos nove itens e só neles; nenhum item some.
+
+## Correções ao detalhar (2026-12-03)
+
+- **Impostos:** o plano novo já nasce com o regime "Simples Nacional". "Regime escolhido" seria sempre verdade.
+- **Orçamento e cenários:** a projeção é calculada sozinha a partir do crescimento, que as boas-vindas gravam.
+  "Receita projetada acima de zero" ficaria feita sem o aluno fazer nada.
+- **Planejamento financeiro:** a tela inteira é calculada (`calcularPlanoFinanceiro2026`); não há o que digitar.
+  Saiu da trilha e virou destino do fim, junto com o resumo e o relatório.
+- Onde o texto abaixo diz "nove", leia "oito".
+- O Leonardo pediu, na mesma mensagem, melhorar a entrada de dados do Orçamento e um lugar para forecast. A regra
+  da etapa 8 será revista quando isso for desenhado.
 
 ## Decisões minhas, para o Leonardo conferir
 
