@@ -4,6 +4,8 @@ import { usePlan } from '../hooks/usePlanData';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, AreaChart, Area } from 'recharts';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import CartaoDaTrilha from './shared/CartaoDaTrilha';
+import type { View } from '../types';
 import clsx from 'clsx';
 
 const KpiCard: React.FC<{
@@ -295,7 +297,7 @@ const FinancialAlerts: React.FC = () => {
     );
 };
 
-const Dashboard: React.FC = () => {
+const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) => {
     const { summary2025, planData, generateBenchmarkAnalysis, anoPlano, anoBase } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -307,6 +309,7 @@ const Dashboard: React.FC = () => {
 
     return (
         <div className="space-y-6 max-w-7xl">
+            {onIrPara && <CartaoDaTrilha onIrPara={onIrPara} />}
             {/* Header */}
             <header className="flex items-end justify-between bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <div>

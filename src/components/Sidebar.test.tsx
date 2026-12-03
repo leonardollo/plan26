@@ -166,3 +166,63 @@ describe('Sidebar — foco na gaveta', () => {
     expect(document.activeElement).toBe(sair());
   });
 });
+
+describe('Sidebar — trilha', () => {
+  const doze = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+  const linhaVazia = { values2025: {} };
+  const folha = (o: Record<string, any> = {}) => ({
+    receitaBruta: linhaVazia, impostosSobreFaturamento: linhaVazia, folhaPagamento: linhaVazia, aluguel: linhaVazia,
+    despesasOperacionais: linhaVazia, marketingFixo: linhaVazia, administrativo: linhaVazia, customCustosFixos: [],
+    cmv: linhaVazia, comissoes: linhaVazia, fretes: linhaVazia, customCustosVariaveis: [], ...o,
+  });
+  // Empresa feita, números começados (só receita), análise começada (1 quadrante), impostos feita.
+  const comProgresso = () => plano({
+    planData: {
+      companyProfile: { name: 'Padaria', industry: 'Alimentação' },
+      financialSheet: folha({ receitaBruta: { values2025: doze(1000) } }), estimativaInicial: null,
+      marketAnalysis: { swot: { strengths: 'a', weaknesses: '', opportunities: '', threats: '' } },
+    },
+    taxes: { iss: 5 },
+  });
+  // A marca entra no nome acessível ('Impostos feita'): casa pelo começo.
+  const item = (nome: string | RegExp) => screen.getByRole('button', { name: typeof nome === 'string' ? new RegExp(`^${nome}`) : nome });
+
+  it('mostra as marcas só nos itens da trilha, com o texto certo', () => {
+    comProgresso();
+    montar();
+    const marcaDe = (el: HTMLElement) => el.querySelector('.sr-only')?.textContent ?? null;
+    expect(marcaDe(item(/Configurações/))).toBe('feita');
+    expect(marcaDe(item('Impostos'))).toBe('feita');
+    expect(marcaDe(item(/Coleta de Dados 2025/))).toBe('começada');
+    expect(marcaDe(item('Análise Estratégica'))).toBe('começada');
+    // o glifo fica fora do leitor de tela; só o texto "feita"/"começada" é lido
+    expect(item('Impostos').querySelector('[aria-hidden="true"]')?.textContent).toBe('✓');
+    // em branco: sem marca
+    expect(marcaDe(item('Metas e Objetivos'))).toBeNull();
+    // fora da trilha: sem marca, mesmo com dado
+    for (const nome of ['Dashboard', 'Plano de Ação', 'Planejamento Financeiro', 'Resumo do Plano', 'Relatórios', 'Guia de Uso']) {
+      expect(item(nome).querySelector('.sr-only')).toBeNull();
+    }
+  });
+
+  it('no alto do menu: contagem e barrinha', () => {
+    comProgresso();
+    montar();
+    expect(screen.getByText('2 de 8 etapas')).toBeTruthy();
+    const barra = screen.getByRole('progressbar', { name: 'Etapas feitas, no menu' });
+    expect(barra.getAttribute('aria-valuenow')).toBe('2');
+    expect(barra.getAttribute('aria-valuemax')).toBe('8');
+  });
+
+  it('nenhum item some: o menu tem os mesmos 22 botões de navegação, com ou sem progresso', () => {
+    const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
+    plano();
+    montar();
+    const semProgresso = contar();
+    cleanup();
+    comProgresso();
+    montar();
+    expect(contar()).toBe(semProgresso);
+    expect(semProgresso).toBe(22);
+  });
+});
