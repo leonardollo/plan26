@@ -1,6 +1,7 @@
 import { MONTHS } from '../types';
 import type { Goals2026, MonthlyData, PlanData, Scenarios2026, TaxesData, View } from '../types';
 import { camposEstimados } from './estimativaInicial';
+import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from './calculos/orcamentoPelaMeta';
 
 /**
  * A trilha lê o plano como ele é salvo e diz o que a pessoa já fez. Não grava nada: "feita" quer
@@ -134,8 +135,16 @@ function orcamento(plano: PlanoParaTrilha, numerosFeita: boolean, anoBase: numbe
     const manual = nomes.some(n => plano.planData?.scenariosInputMode?.[n] === 'manual');
     const escrito = nomes.some(n => temTexto(plano.planData?.scenarioRelatedData?.[n]?.decisionTriggers) || temTexto(plano.planData?.scenarioRelatedData?.[n]?.strategicActions));
     const sinal = manual || escrito;
-    if (!numerosFeita) return avaliacao(sinal ? 'comecada' : 'em-branco', `terminar os números de ${anoBase} antes de fechar o orçamento`);
-    return avaliacao(sinal ? 'feita' : 'em-branco', 'revisar o crescimento e escrever os gatilhos e as ações de um cenário');
+    const modoMeta = nomes.some(n => plano.planData?.scenariosInputMode?.[n] === 'meta');
+    if (!numerosFeita) return avaliacao(sinal || modoMeta ? 'comecada' : 'em-branco', `terminar os números de ${anoBase} antes de fechar o orçamento`);
+    if (sinal) return avaliacao('feita', '');
+    if (modoMeta) {
+        // Partir da meta só fecha a etapa quando a ponte explica a meta inteira (mesma conta da tela).
+        const ponte = ponteDaMeta(entradaDaPonte(plano));
+        if (ponte.meta <= 0) return avaliacao('comecada', 'definir a meta de receita para o orçamento partir dela');
+        return avaliacao(metaEstaExplicada(ponte) ? 'feita' : 'comecada', 'explicar de onde vem o que falta para a meta');
+    }
+    return avaliacao('em-branco', 'revisar o crescimento e escrever os gatilhos e as ações de um cenário');
 }
 
 export function progressoDoPlano(plano: PlanoParaTrilha, anoBase: number): Progresso {

@@ -1,6 +1,6 @@
 import {
-    MONTHS, CustomLineItem, CustomProjectionLineItem, FinancialSheetData, MonthlyData, ScenarioProjectionData, TaxesData,
-    View,
+    MONTHS, CustomLineItem, CustomProjectionLineItem, FinancialSheetData, Goals2026, MonthlyData, PlanData,
+    ScenarioProjectionData, TaxesData, View,
 } from '../../types';
 import { projetarCenario } from './cenario';
 import { aliquotaDoAnoDoPlano, num } from './impostos';
@@ -118,6 +118,38 @@ export function ponteDaMeta(e: EntradaDaPonte): Ponte {
     const entregue = receitaBase + linhas.reduce((s, l) => s + l.valor, 0);
     return { receitaBase, linhas, entregue, meta, faltaExplicar: meta - entregue, semHistorico };
 }
+
+/** O que a ponte precisa do plano salvo; a tela e a trilha leem pelo mesmo caminho. */
+export interface PlanoParaPonte { planData?: Partial<PlanData> | null; goals2026?: Partial<Goals2026> | null }
+
+export function entradaDaPonte(plano: PlanoParaPonte): EntradaDaPonte {
+    const p = plano.planData;
+    const drivers = p?.commercialPlanning?.driverBasedPlanning;
+    // Mesma conta da tela Comercial (Drivers): a taxa de conversão é guardada em %.
+    const receitaDeClientesNovos = MONTHS.reduce((s, m) =>
+        s + num(drivers?.leadsQualificados?.[m]) * num(drivers?.taxaConversao?.[m]) / 100 * num(drivers?.ticketMedio?.[m]), 0);
+    const clientes = p?.commercial?.clientes;
+    const perdidosLancados = MONTHS.filter(m => temNumero(clientes?.clientesPerdidos?.[m]));
+    const ativos = MONTHS.map(m => num(clientes?.totalClientesAtivos?.[m])).filter(v => v > 0);
+    // Mercado e produtividade nascem 0 de fábrica: zero não prova que alguém preencheu.
+    const naoZero = (v: unknown) => (temNumero(v as number) && v !== 0 ? v as number : null);
+    const reajuste = p?.orcamentoPelaMeta?.reajusteMedioPct;
+    return {
+        receitaBase: totalDoAno(p?.financialSheet?.receitaBruta?.values2025),
+        meta: totalDoAno(plano.goals2026?.financeiras?.metaReceita),
+        crescimentoMercadoPct: naoZero(p?.marketAnalysis?.marketCompetition?.taxaCrescimentoMercado),
+        reajusteMedioPct: temNumero(reajuste) ? reajuste : null,
+        receitaDeClientesNovos: receitaDeClientesNovos !== 0 ? receitaDeClientesNovos : null,
+        clientesPerdidosNoAno: perdidosLancados.length > 0
+            ? perdidosLancados.reduce((s, m) => s + num(clientes?.clientesPerdidos?.[m]), 0) : null,
+        mediaDeClientesAtivos: ativos.length > 0 ? ativos.reduce((s, v) => s + v, 0) / ativos.length : null,
+        ganhoDeProdutividadePct: naoZero(p?.analysis?.peopleAnalytics?.productivityGainFactor),
+    };
+}
+
+// Abaixo de 0,5% da meta, a diferença é arredondamento de quem planeja, não um buraco no plano.
+export const metaEstaExplicada = (ponte: Ponte): boolean =>
+    ponte.meta > 0 && Math.abs(ponte.faltaExplicar) < ponte.meta * 0.005;
 
 export interface Fechamento { lucro: number; margemPct: number | null; metaLucro: number | null; falta: number | null; fecha: boolean | null }
 

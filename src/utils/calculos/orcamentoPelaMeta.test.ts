@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, FinancialSheetData, MonthlyData, TaxesData } from '../../types';
 import { projetarCenario } from './cenario';
 import {
-    distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte,
+    distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte, entradaDaPonte,
 } from './orcamentoPelaMeta';
 
 const ANO = 2026;
@@ -219,5 +219,62 @@ describe('fechamentoDaMeta', () => {
     });
     it('receita zero: margem null', () => {
         expect(fechamentoDaMeta(-100, 0, 50).margemPct).toBeNull();
+    });
+});
+
+describe('entradaDaPonte', () => {
+    const plano = (planData: Record<string, any> = {}, metaReceita: MonthlyData = mesesIguais(125000)) => ({
+        planData: { financialSheet: baseDeExemplo(), ...planData } as any,
+        goals2026: { financeiras: { metaReceita, metaMargemEbitda: 0, metaLucroLiquido: 0 } } as any,
+    });
+
+    it('plano recém-criado: só receita base e meta; o resto sem dado', () => {
+        const e = entradaDaPonte(plano({
+            marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: 0 } },
+            commercialPlanning: { driverBasedPlanning: { leadsQualificados: {}, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} } },
+            commercial: { clientes: { totalClientesAtivos: {}, novosClientes: {}, clientesPerdidos: {} } },
+            analysis: { peopleAnalytics: { productivityGainFactor: 0, projectedRevenue: 0 } },
+        }));
+        expect(e).toEqual({
+            receitaBase: 1_200_000, meta: 1_500_000, crescimentoMercadoPct: null, reajusteMedioPct: null,
+            receitaDeClientesNovos: null, clientesPerdidosNoAno: null, mediaDeClientesAtivos: null, ganhoDeProdutividadePct: null,
+        });
+    });
+
+    it('plano antigo sem os blocos: sem erro, tudo sem dado', () => {
+        const e = entradaDaPonte({ planData: null, goals2026: null });
+        expect(e.receitaBase).toBe(0);
+        expect(e.meta).toBe(0);
+        expect(e.receitaDeClientesNovos).toBeNull();
+    });
+
+    it('lê mercado, reajuste, drivers (conversão em %), clientes e produtividade', () => {
+        const e = entradaDaPonte(plano({
+            marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: 4 } },
+            orcamentoPelaMeta: { reajusteMedioPct: 6 },
+            // 100 leads × 15% × 900 = 13.500 em jan e fev; os outros meses sem dado.
+            commercialPlanning: { driverBasedPlanning: {
+                leadsQualificados: { jan: 100, fev: 100 }, taxaConversao: { jan: 15, fev: 15 },
+                clientesRecorrentes: { jan: 50 }, ticketMedio: { jan: 900, fev: 900 },
+            } },
+            // Média dos meses com clientes ativos (> 0): (90 + 110) ÷ 2 = 100.
+            commercial: { clientes: { totalClientesAtivos: { jan: 90, fev: 110, mar: 0 }, clientesPerdidos: { jan: 3, fev: 5 } } },
+            analysis: { peopleAnalytics: { productivityGainFactor: 2, projectedRevenue: 0 } },
+        }));
+        expect(e.crescimentoMercadoPct).toBe(4);
+        expect(e.reajusteMedioPct).toBe(6);
+        expect(e.receitaDeClientesNovos).toBeCloseTo(27000);
+        expect(e.clientesPerdidosNoAno).toBe(8);
+        expect(e.mediaDeClientesAtivos).toBe(100);
+        expect(e.ganhoDeProdutividadePct).toBe(2);
+    });
+
+    it('reajuste digitado como 0 é dado (não reajustar), mercado encolhendo também', () => {
+        const e = entradaDaPonte(plano({
+            orcamentoPelaMeta: { reajusteMedioPct: 0 },
+            marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: -3 } },
+        }));
+        expect(e.reajusteMedioPct).toBe(0);
+        expect(e.crescimentoMercadoPct).toBe(-3);
     });
 });

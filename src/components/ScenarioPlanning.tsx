@@ -1,15 +1,17 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { ScenarioName, ScenarioData, Month, MONTHS, MONTH_LABELS, ScenarioInputMode, MonthlyData } from '../types';
+import { ScenarioName, ScenarioData, Month, MONTHS, MONTH_LABELS, ScenarioInputMode, MonthlyData, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import FinancialDataRow from './shared/FinancialDataRow';
+import PonteDaMeta from './orcamento/PonteDaMeta';
+import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
-const ScenarioPlanning: React.FC = () => {
+const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { 
         scenarios2026, 
         planData,
@@ -28,7 +30,8 @@ const ScenarioPlanning: React.FC = () => {
         recalculateScenario,
         recalculateAllScenarios,
         anoPlano,
-        anoBase
+        anoBase,
+        planoDeCliente
     } = usePlan();
 
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
@@ -262,9 +265,22 @@ const ScenarioPlanning: React.FC = () => {
                         <label className="text-sm font-medium">Modo de projeção:</label>
                         <div className="flex rounded-md shadow-sm">
                             <button onClick={() => updateScenarioInputMode(scenarioName, 'percentage')} className={clsx("px-3 py-1 text-sm font-semibold rounded-l-md", planData.scenariosInputMode[scenarioName] === 'percentage' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>% Crescimento</button>
-                            <button onClick={() => updateScenarioInputMode(scenarioName, 'manual')} className={clsx("px-3 py-1 text-sm font-semibold rounded-r-md", planData.scenariosInputMode[scenarioName] === 'manual' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Manual</button>
+                            <button onClick={() => updateScenarioInputMode(scenarioName, 'manual')} className={clsx("px-3 py-1 text-sm font-semibold", planData.scenariosInputMode[scenarioName] === 'manual' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Manual</button>
+                            <button onClick={() => updateScenarioInputMode(scenarioName, 'meta')} className={clsx("px-3 py-1 text-sm font-semibold rounded-r-md", planData.scenariosInputMode[scenarioName] === 'meta' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Partir da meta</button>
                         </div>
                     </div>
+
+                    {planData.scenariosInputMode[scenarioName] === 'meta' && (
+                        <div className="space-y-4">
+                            <p className="text-sm text-gray-600">
+                                {planoDeCliente
+                                    ? 'A receita deste cenário passa a ser a meta de receita do plano.'
+                                    : 'A receita deste cenário passa a ser a sua meta de receita.'}
+                            </p>
+                            <PonteDaMeta cenario={scenarioName} onIrPara={onIrPara} />
+                            <FechamentoDaMeta cenario={scenarioName} />
+                        </div>
+                    )}
 
                     {planData.scenariosInputMode[scenarioName] === 'percentage' && (
                         <div className="bg-gray-50 p-4 rounded-lg border space-y-4">
