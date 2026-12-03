@@ -40,12 +40,12 @@ interface Props {
 const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentView, onAbrirPlano, children }) => {
   const renderView = () => {
     switch (currentView) {
-      case 'dashboard': return <Dashboard />;
+      case 'dashboard': return <Dashboard onIrPara={setCurrentView} />;
       case 'settings': return <Settings />;
       case 'administracao':
         return onAbrirPlano
           ? <Administracao eu={{ uid: user.uid, email: user.email ?? '' }} onAbrirPlano={onAbrirPlano} />
-          : <Dashboard />;
+          : <Dashboard onIrPara={setCurrentView} />;
       case 'import-dpe': return <ImportFromDpe />;
       case 'data-collection': return <DataCollection />;
       case 'strategic-analysis': return <StrategicAnalysis />;
@@ -66,7 +66,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'financial-ratios': return <FinancialRatiosDashboard />;
       case 'sensitivity-analysis': return <SensitivityAnalysis />;
       case 'help-guide': return <HelpGuide />;
-      default: return <Dashboard />;
+      default: return <Dashboard onIrPara={setCurrentView} />;
     }
   };
 
