@@ -287,7 +287,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                             </p>
                             <PonteDaMeta cenario={scenarioName} onIrPara={onIrPara} />
                             <DescidaDaMeta cenario={scenarioName} onIrPara={onIrPara} />
-                            <FechamentoDaMeta cenario={scenarioName} />
+                            <FechamentoDaMeta cenario={scenarioName} onIrPara={onIrPara} />
                         </div>
                     )}
 

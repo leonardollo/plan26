@@ -6,6 +6,10 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import OnboardingWizard from './OnboardingWizard';
+import { formatCurrency as moeda } from '../utils/formatters';
+
+// O Testing Library troca o espaço fixo do Intl por espaço comum no texto da tela.
+const formatCurrency = (v: number) => moeda(v).replace(/\u00a0/g, ' ');
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -15,8 +19,7 @@ function preparar() {
         anoPlano: 2027, anoBase: 2026, goals2026: {},
         planData: { companyProfile: { name: '' } },
         updateCompanyProfile: vi.fn(), updateSheetValue: vi.fn(), updateInflation: vi.fn(),
-        updateScenarioGrowthPercentage: vi.fn(), updateGoal: vi.fn(), marcarEstimativaInicial: vi.fn(),
-        updateScenarioInputMode: vi.fn(),
+        updateScenarioGrowthPercentage: vi.fn(), updateGoal: vi.fn(), updateScenarioInputMode: vi.fn(),
     });
 }
 
@@ -81,11 +84,10 @@ describe('OnboardingWizard — as boas-vindas pedem a meta do ano', () => {
         expect(proximo().disabled).toBe(false);
     });
 
-    it('não grava nada na Coleta, não marca estimativa e não mexe no crescimento', () => {
+    it('não grava nada na Coleta e não mexe no crescimento', () => {
         preparar();
         percorrer('1.200.000', '100000');
         expect(planoFalso.updateSheetValue).not.toHaveBeenCalled();
-        expect(planoFalso.marcarEstimativaInicial).not.toHaveBeenCalled();
         expect(planoFalso.updateScenarioGrowthPercentage).not.toHaveBeenCalled();
         expect(planoFalso.updateInflation).not.toHaveBeenCalled();
     });
@@ -106,5 +108,92 @@ describe('OnboardingWizard — as boas-vindas pedem a meta do ano', () => {
         planoFalso.planData = { companyProfile: { name: 'Já tem' } };
         const { container } = render(<OnboardingWizard />);
         expect(container.innerHTML).toBe('');
+    });
+});
+
+describe('OnboardingWizard — revisão da entrega 2', () => {
+    it.each([
+        ['1500000.50', 1_500_000.5],
+        ['1,200,000', 1_200_000],
+        ['1.200.000,50', 1_200_000.5],
+    ])('"%s" grava a meta de %s e mostra o valor entendido', (texto, valor) => {
+        preparar();
+        render(<OnboardingWizard />);
+        empresa();
+        meta(texto);
+        expect(screen.getByText(`Entendemos: ${formatCurrency(valor)}`)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Próximo' }));
+        expect(screen.getByText(`Meta de 2027: ${formatCurrency(valor)}`)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Começar pelo primeiro passo' }));
+        const total = planoFalso.updateGoal.mock.calls.filter((c: any[]) => c[1] === 'metaReceita').reduce((s: number, c: any[]) => s + parseFloat(c[2]), 0);
+        expect(total).toBeCloseTo(valor, 2);
+    });
+
+    it('lucro mostra o valor entendido', () => {
+        preparar();
+        render(<OnboardingWizard />);
+        empresa();
+        meta('1200000', '150.000');
+        expect(screen.getByText(`Entendemos: ${formatCurrency(150000)}`)).toBeTruthy();
+    });
+
+    it('meta ou lucro acima de 10 trilhões não avança', () => {
+        preparar();
+        render(<OnboardingWizard />);
+        empresa();
+        const proximo = () => screen.getByRole('button', { name: 'Próximo' }) as HTMLButtonElement;
+        meta('20000000000000');
+        expect(proximo().disabled).toBe(true);
+        expect(screen.getByText('Valor alto demais. Confira o número.')).toBeTruthy();
+        meta('1200000', '20000000000000');
+        expect(proximo().disabled).toBe(true);
+        meta('1200000', '100');
+        expect(proximo().disabled).toBe(false);
+    });
+
+    describe('plano que já existe, com o nome da empresa vazio', () => {
+        const desigual = Object.fromEntries(MESES.map((m, i) => [m, i === 11 ? 300000 : 100000]));
+        function existente(modoConservador = 'manual') {
+            preparar();
+            planoFalso.goals2026 = { financeiras: { metaReceita: desigual, metaLucroLiquido: 90000 } };
+            planoFalso.planData = { companyProfile: { name: '' }, scenariosInputMode: { Otimista: 'percentage', Conservador: modoConservador, Disruptivo: 'percentage' } };
+        }
+
+        it('o passo 2 mostra a meta e o lucro que já existem', () => {
+            existente();
+            render(<OnboardingWizard />);
+            empresa();
+            expect((screen.getByLabelText('Quanto você quer faturar em 2027?') as HTMLInputElement).value).toBe('1.400.000');
+            expect((screen.getByLabelText('Quanto você quer que sobre no ano? (lucro)') as HTMLInputElement).value).toBe('90.000');
+        });
+
+        it('concluir sem mexer: não regrava a meta nem o lucro, e o Conservador manual continua manual', () => {
+            existente();
+            render(<OnboardingWizard />);
+            empresa();
+            fireEvent.click(screen.getByRole('button', { name: 'Próximo' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Começar pelo primeiro passo' }));
+            expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+            expect(planoFalso.updateScenarioInputMode).not.toHaveBeenCalled();
+            expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('name', 'Padaria');
+        });
+
+        it('mudar o número regrava a meta; o modo manual continua', () => {
+            existente();
+            percorrer('1.800.000');
+            const total = planoFalso.updateGoal.mock.calls.filter((c: any[]) => c[1] === 'metaReceita').reduce((s: number, c: any[]) => s + parseFloat(c[2]), 0);
+            expect(total).toBeCloseTo(1_800_000);
+            expect(planoFalso.updateScenarioInputMode).not.toHaveBeenCalled();
+        });
+
+        it('Conservador em %: passa para o modo meta, sem regravar a meta que já existe', () => {
+            existente('percentage');
+            render(<OnboardingWizard />);
+            empresa();
+            fireEvent.click(screen.getByRole('button', { name: 'Próximo' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Começar pelo primeiro passo' }));
+            expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+            expect(planoFalso.updateScenarioInputMode).toHaveBeenCalledWith('Conservador', 'meta');
+        });
     });
 });

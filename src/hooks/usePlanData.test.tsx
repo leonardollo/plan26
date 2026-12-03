@@ -185,20 +185,18 @@ describe('usePlanData — carga e salvamento', () => {
 
 describe('usePlanData — estimativa das boas-vindas', () => {
   const doze = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
-
-  it('as boas-vindas marcam as linhas estimadas e a marca vai para o plano salvo', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
-    const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
-    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'despesasOperacionais', 'cmv'] });
-    await avancar(3500);
-    expect(JSON.stringify(gravarMock.mock.calls)).toContain('"estimativaInicial":{"campos":["receitaBruta","despesasOperacionais","cmv"]}');
+  // Plano antigo, criado pelas boas-vindas que gravavam estimativa: a marca já vem do plano salvo.
+  const comEstimativa = (campos: string[], financialSheet?: Record<string, any>) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      ...(financialSheet ? { financialSheet } : {}),
+      estimativaInicial: { campos },
+    },
   });
 
   it('importar a planilha tira da estimativa só as linhas que vieram', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
     act(() => result.current.importarPlanilhaFinanceira(
       [{ chave: 'receitaBruta', rotuloDoSistema: 'Receita', rotuloOriginal: 'Faturamento', valores: doze(100), total: 1200, eraNegativa: false }],
       [],
@@ -208,9 +206,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('importar o diagnóstico tira as linhas que ele trouxe; confirmar tira todas', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
     // O diagnóstico traz a receita como dado do cliente; o CMV ele mesmo estima, então a marca fica.
     act(() => result.current.aplicarImportacaoDpe(
       { financialSheet: { receitaBruta: { values2025: doze(9) }, cmv: { values2025: doze(5) } } } as any, {},
@@ -221,9 +218,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('digitar o número real numa linha tira a marca só dela', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv', 'despesasOperacionais']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '1000'));
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais', 'cmv'] });
     act(() => result.current.updateSheetAllValues('cmv', doze(7)));
@@ -233,10 +229,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('passar o foco por uma célula (regrava o mesmo valor, arredondado) não tira a marca', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta'], { ...baseDeExemplo(), receitaBruta: { values2025: doze(8333.333333) } }));
     const { result } = await montar();
-    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.333333)));
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta']));
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '8333.33'));
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
     // "Distribuir" o mesmo total em 12 partes iguais também não é preencher.
@@ -244,17 +238,6 @@ describe('usePlanData — estimativa das boas-vindas', () => {
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '9000'));
     expect(result.current.planData.estimativaInicial).toBeNull();
-  });
-
-  it('as boas-vindas gravam e depois marcam: a marca sobrevive às próprias gravações', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
-    const { result } = await montar();
-    act(() => {
-      result.current.updateSheetValue('receitaBruta', 'jan', '1000');
-      result.current.updateSheetValue('cmv', 'jan', '480');
-      result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']);
-    });
-    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'cmv'] });
   });
 });
 
@@ -1601,5 +1584,19 @@ describe('usePlanData — verba de marketing dos canais (orçamento pela meta, e
     await montar();
     await avancar(10000);
     expect(gravarMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('usePlanData — revisão da entrega 2', () => {
+  it('updateGoal com goals2026.financeiras nulo no plano salvo: não quebra e grava', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: '', cnpj: '', industry: '', geminiApiKey: '' } },
+      goals2026: { financeiras: null },
+    }));
+    const { result } = await montar();
+    expect(() => act(() => result.current.updateGoal('financeiras', 'metaReceita', '100000', 'jan'))).not.toThrow();
+    expect(result.current.goals2026.financeiras.metaReceita.jan).toBe(100000);
+    act(() => result.current.updateGoal('financeiras', 'metaLucroLiquido', '5000'));
+    expect(result.current.goals2026.financeiras.metaLucroLiquido).toBe(5000);
   });
 });

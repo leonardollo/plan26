@@ -14,8 +14,9 @@ const formatCurrency = (v: number) => moeda(v).replace(/ /g, ' ');
 
 // Ponte do plano de teste sem clientes novos: 1,284 mi; meta 1,5 mi → 216 mil de receita nova.
 const comercialCompleto = (o: Record<string, any> = {}) => ({
-    driverBasedPlanning: { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, clientesRecorrentes: {}, ticketMedio: { jan: 900 } },
-    demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'Google', budget: 120000, leads: 8000, expectedRevenue: 150000 }] },
+    // Ticket por venda do funil: 144.000 ÷ (8.000 leads × 2%) = 900. O ticket dos Drivers não entra.
+    driverBasedPlanning: { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, clientesRecorrentes: {}, ticketMedio: { jan: 5 } },
+    demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'Google', budget: 120000, leads: 8000, expectedRevenue: 144000 }] },
     salesFunnel: { conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 40, activitiesPerRep: 20, workingDays: 252 },
     ...o,
 });
@@ -40,8 +41,8 @@ describe('DescidaDaMeta', () => {
         render(<DescidaDaMeta cenario="Conservador" />);
         const receita = within(linhaDe('Receita de clientes novos'));
         expect(receita.getByText(formatCurrency(216000))).toBeTruthy();
-        expect(receita.getByText(formatCurrency(150000))).toBeTruthy();
-        expect(receita.getByText(formatCurrency(66000))).toBeTruthy();
+        expect(receita.getByText(formatCurrency(144000))).toBeTruthy();
+        expect(receita.getByText(formatCurrency(72000))).toBeTruthy();
         const vendas = within(linhaDe('Vendas no ano'));
         expect(vendas.getByText('240')).toBeTruthy();
         expect(vendas.getByText('160')).toBeTruthy();
@@ -63,11 +64,11 @@ describe('DescidaDaMeta', () => {
     });
 
     it('sem ticket: "preencher" com o que falta, e o link leva a Comercial e RH', () => {
-        usar({ commercialPlanning: comercialCompleto({ driverBasedPlanning: { leadsQualificados: {}, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} } }) });
+        usar({ commercialPlanning: comercialCompleto({ demandPlanning: { analysis: '', channels: [] } }) });
         const onIrPara = vi.fn();
         render(<DescidaDaMeta cenario="Conservador" onIrPara={onIrPara} />);
         const vendas = within(linhaDe('Vendas no ano'));
-        expect(vendas.getByText(/ticket/)).toBeTruthy();
+        expect(vendas.getByText(/receita esperada e os leads dos canais, e as taxas do funil/)).toBeTruthy();
         fireEvent.click(vendas.getByRole('button', { name: /preencher/ }));
         expect(onIrPara).toHaveBeenCalledWith('commercial-planning');
         expect(screen.getAllByRole('button', { name: /preencher/ })).toHaveLength(4);
@@ -95,5 +96,13 @@ describe('DescidaDaMeta', () => {
         usar();
         render(<DescidaDaMeta cenario="Conservador" />);
         expect(screen.getByText('O que cada área precisa entregar para a sua meta')).toBeTruthy();
+    });
+
+    it('a base já entrega a meta: todas as linhas "ok", sem "preencher"', () => {
+        usar({ commercialPlanning: { demandPlanning: { analysis: '', channels: [] } } },
+            { goals2026: { inflacaoPrevista: 0, financeiras: { metaReceita: Object.fromEntries(['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'].map(m => [m, 100000])), metaMargemEbitda: 0, metaLucroLiquido: 0 } } });
+        render(<DescidaDaMeta cenario="Conservador" />);
+        expect(screen.getAllByText('ok')).toHaveLength(5);
+        expect(screen.queryByText('preencher')).toBeNull();
     });
 });

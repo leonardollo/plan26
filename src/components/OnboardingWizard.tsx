@@ -2,18 +2,17 @@
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { MONTHS } from '../types';
-import { distribuirMeta } from '../utils/calculos/orcamentoPelaMeta';
+import { distribuirMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { formatCurrency } from '../utils/formatters';
+import { lerValorDigitado } from '../utils/lerValorDigitado';
 
-/** "1.200.000,50" → 1200000.5; vazio ou inválido → null. */
-const lerNumero = (texto: string): number | null => {
-    const limpo = texto.trim().replace(/\./g, '').replace(',', '.');
-    if (limpo === '') return null;
-    const n = parseFloat(limpo);
-    return Number.isFinite(n) ? n : null;
-};
+// Acima disso é erro de digitação, não meta de empresa.
+const TETO = 1e13;
+const paraTexto = (n: number) => (n > 0 && Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '');
+const mesmoValor = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
 const OnboardingWizard: React.FC = () => {
-    const { planData, updateCompanyProfile, updateGoal, updateScenarioInputMode, anoPlano, anoBase } = usePlan();
+    const { planData, goals2026, updateCompanyProfile, updateGoal, updateScenarioInputMode, anoPlano, anoBase } = usePlan();
 
     // Logic to determine if wizard should show: Only if logged in AND company name is empty
     // We use local state to close it once finished in this session, even if data is still technically syncing
@@ -24,10 +23,19 @@ const OnboardingWizard: React.FC = () => {
     const [name, setName] = useState('');
     const [industry, setIndustry] = useState('');
     // Campos de texto próprios (não o CurrencyInput, que só entrega no blur): o "Próximo" libera ao digitar.
-    const [metaTexto, setMetaTexto] = useState('');
-    const [lucroTexto, setLucroTexto] = useState('');
-    const metaAnual = lerNumero(metaTexto);
-    const metaValida = metaAnual !== null && metaAnual > 0;
+    // O assistente também abre em plano que já tem dados (basta o nome estar vazio): enquanto a pessoa não
+    // digita (null), o campo mostra a meta e o lucro que já existem, e concluir não regrava nada.
+    const [metaDigitada, setMetaTexto] = useState<string | null>(null);
+    const [lucroDigitado, setLucroTexto] = useState<string | null>(null);
+    const metaExistente = totalDoAno(goals2026?.financeiras?.metaReceita);
+    const lucroExistente = Number(goals2026?.financeiras?.metaLucroLiquido) || 0;
+    const metaTexto = metaDigitada ?? paraTexto(metaExistente);
+    const lucroTexto = lucroDigitado ?? paraTexto(lucroExistente);
+    const metaAnual = lerValorDigitado(metaTexto);
+    const lucro = lerValorDigitado(lucroTexto);
+    const metaAlta = metaAnual !== null && metaAnual > TETO;
+    const lucroAlto = lucro !== null && lucro > TETO;
+    const metaValida = metaAnual !== null && metaAnual > 0 && !metaAlta && !lucroAlto;
 
     // If company name already exists, we assume onboarding is done (or not needed)
     if (planData.companyProfile.name && isVisible) {
@@ -47,17 +55,18 @@ const OnboardingWizard: React.FC = () => {
         updateCompanyProfile('name', name);
         updateCompanyProfile('industry', industry);
 
-        if (!metaValida) return;
+        if (!metaValida || metaAnual === null) return;
         // 2. A meta do ano, em 12 partes iguais: ainda não há ano base para dar o desenho dos meses (o
         // "Distribuir pelos meses" do orçamento refaz isso depois). Nada vai para a Coleta: os números do ano
-        // base são da pessoa, não uma estimativa nossa.
-        const meses = distribuirMeta(metaAnual, undefined);
-        MONTHS.forEach(m => updateGoal('financeiras', 'metaReceita', String(meses[m] ?? 0), m));
-        const lucro = lerNumero(lucroTexto);
-        if (lucro !== null && lucro > 0) updateGoal('financeiras', 'metaLucroLiquido', String(lucro));
+        // base são da pessoa, não uma estimativa nossa. Meta que já existe só é regravada se o número mudou.
+        if (!mesmoValor(metaAnual, metaExistente)) {
+            const meses = distribuirMeta(metaAnual, undefined);
+            MONTHS.forEach(m => updateGoal('financeiras', 'metaReceita', String(meses[m] ?? 0), m));
+        }
+        if (lucro !== null && lucro > 0 && !mesmoValor(lucro, lucroExistente)) updateGoal('financeiras', 'metaLucroLiquido', String(lucro));
 
-        // 3. O orçamento do cenário base parte da meta.
-        updateScenarioInputMode('Conservador', 'meta');
+        // 3. O orçamento do cenário base parte da meta, salvo se a pessoa já digitou o cenário à mão.
+        if (planData.scenariosInputMode?.Conservador !== 'manual') updateScenarioInputMode('Conservador', 'meta');
 
         // O assistente não navega (não recebe a troca de tela): o cartão da trilha no Dashboard aponta o próximo passo.
         setIsVisible(false);
@@ -141,6 +150,9 @@ const OnboardingWizard: React.FC = () => {
                                             placeholder="0,00"
                                         />
                                     </div>
+                                    {metaAlta
+                                        ? <p className="text-xs text-red-600 mt-1">Valor alto demais. Confira o número.</p>
+                                        : metaAnual !== null && metaAnual > 0 && <p className="text-xs text-gray-500 mt-1">{`Entendemos: ${formatCurrency(metaAnual)}`}</p>}
                                 </div>
                                 <div>
                                     <label htmlFor="boas-vindas-lucro" className="block text-sm font-medium text-gray-700">Quanto você quer que sobre no ano? (lucro)</label>
@@ -156,6 +168,9 @@ const OnboardingWizard: React.FC = () => {
                                             placeholder="opcional"
                                         />
                                     </div>
+                                    {lucroAlto
+                                        ? <p className="text-xs text-red-600 mt-1">Valor alto demais. Confira o número.</p>
+                                        : lucro !== null && lucro > 0 && <p className="text-xs text-gray-500 mt-1">{`Entendemos: ${formatCurrency(lucro)}`}</p>}
                                 </div>
                             </div>
 
@@ -174,6 +189,7 @@ const OnboardingWizard: React.FC = () => {
                             <div className="text-center">
                                 <span className="text-4xl">🧭</span>
                                 <h2 className="text-2xl font-bold text-gray-900 mt-4">Como vamos fazer</h2>
+                                {metaAnual !== null && <p className="text-gray-600 mt-2">{`Meta de ${anoPlano}: ${formatCurrency(metaAnual)}`}</p>}
                             </div>
 
                             <ol className="space-y-2 text-gray-700">

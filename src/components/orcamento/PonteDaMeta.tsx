@@ -72,7 +72,9 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
         const meses = novaDistribuicao();
         if (!meses) return;
         // Meta digitada mês a mês (fora do desenho do ano base) só é trocada com confirmação.
-        const digitadaAMao = totalGravado > 0 && !mesmaDistribuicao(metaGravada, distribuirMeta(totalGravado, receitaBase));
+        // 12 partes iguais do mesmo total (o que as boas-vindas gravam) também é distribuição do sistema.
+        const digitadaAMao = totalGravado > 0 && !mesmaDistribuicao(metaGravada, distribuirMeta(totalGravado, receitaBase))
+            && !mesmaDistribuicao(metaGravada, distribuirMeta(totalGravado, undefined));
         if (digitadaAMao) { setConfirmando(true); return; }
         gravar(meses);
     };
@@ -81,6 +83,9 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
     const explicada = metaEstaExplicada(ponte);
     const sobra = ponte.faltaExplicar < 0;
     const verbaDeMarketing = verbaDeMarketingDosCanais(planData);
+    // O mesmo marketing que a projeção usaria sem a verba: ano base corrigido pela inflação.
+    const marketingBaseCorrigido = totalDoAno(planData.financialSheet?.marketingFixo?.values2025) * (1 + (Number(goals2026?.inflacaoPrevista) || 0) / 100);
+    const verbaAbaixoDoBase = verbaDeMarketing > 0 && verbaDeMarketing < marketingBaseCorrigido;
 
     return (
         <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a meta, cenário ${cenario}`}>
@@ -191,7 +196,12 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
             )}
 
             {/* Só com meta: sem ela o cenário projeta pelo percentual, e a verba dos canais não entra. */}
-            {ponte.meta > 0 && (
+            {ponte.meta > 0 && verbaAbaixoDoBase && (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    {`A verba dos canais (${formatCurrency(verbaDeMarketing)}) é menor que o marketing de ${anoBase} corrigido (${formatCurrency(marketingBaseCorrigido)}). O orçamento está usando a verba dos canais. Se há gasto de marketing fora dos canais (agência, ferramentas), cadastre-o como canal.`}
+                </p>
+            )}
+            {ponte.meta > 0 && !verbaAbaixoDoBase && (
                 <p className="text-sm text-gray-600">
                     {verbaDeMarketing > 0
                         ? `Marketing no orçamento: ${formatCurrency(verbaDeMarketing)} no ano, a verba dos seus canais (Comercial e RH).`

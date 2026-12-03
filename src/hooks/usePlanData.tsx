@@ -26,7 +26,7 @@ import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/c
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
-import { estimativaAtual, mesmosValores, novaEstimativa, semOsCampos } from '../utils/estimativaInicial';
+import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1169,10 +1169,6 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
 
-    // As boas-vindas gravam contas nossas (receita / 12, custos pela margem): a tela precisa dizer que não é dado.
-    const marcarEstimativaInicial = (campos: ChaveFinanceira[]) => {
-        setPlanData(prev => ({ ...prev, estimativaInicial: novaEstimativa(campos) }));
-    };
     const confirmarDadosReais = () => {
         setPlanData(prev => ({ ...prev, estimativaInicial: null }));
     };
@@ -1387,12 +1383,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
 
     const updateGoal = (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => {
         setGoals2026(prev => {
+            // Plano salvo com a categoria nula (dado antigo): vale como vazia, em vez de derrubar a tela.
+            const atual = (prev[category] ?? {}) as any;
             if (month) {
-                const currentData = (prev[category] as any)[metric] as MonthlyData;
+                const currentData = atual[metric] as MonthlyData;
                 return {
                     ...prev,
                     [category]: {
-                        ...prev[category],
+                        ...atual,
                         [metric]: { ...currentData, [month]: parseFloat(value) || 0 }
                     }
                 };
@@ -1769,7 +1767,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         planoDeCliente: planoDeCliente ?? null, atualizadoEmNoBanco,
         souAdmin, statusAcesso, motivoDoErroAoSalvar,
         estadoDaCarga, tentarCarregarDeNovo,
-        aplicarImportacaoDpe, marcarEstimativaInicial, confirmarDadosReais,
+        aplicarImportacaoDpe, confirmarDadosReais,
         planData, goals2026, scenarios2026, tracking2026, taxes, baseScenario, summary2025, subscriptionStatus,
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,

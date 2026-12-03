@@ -185,3 +185,45 @@ describe('PonteDaMeta — marketing no orçamento (entrega 2)', () => {
         expect(screen.queryByText(/Marketing no orçamento/)).toBeNull();
     });
 });
+
+describe('PonteDaMeta — revisão da entrega 2', () => {
+    it('meta em 12 partes iguais (como as boas-vindas gravam) conta como distribuição do sistema: não pede confirmação', () => {
+        const updateGoal = vi.fn();
+        usar({
+            updateGoal,
+            goals2026: { financeiras: { metaReceita: doze(125000), metaLucroLiquido: 0 } },
+            planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: { ...doze(100000), dez: 200000 } } }) },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos meses como em 2026' }));
+        expect(screen.queryByText('Isso troca as metas que você digitou mês a mês.')).toBeNull();
+        expect(updateGoal).toHaveBeenCalledTimes(12);
+    });
+
+    it('verba dos canais menor que o marketing do ano base corrigido: aviso âmbar', () => {
+        usar({
+            goals2026: { inflacaoPrevista: 10, financeiras: { metaReceita: doze(125000), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+            planData: {
+                financialSheet: folhaDeTeste({ marketingFixo: { values2025: doze(15000) } }),
+                commercialPlanning: { demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 120000, leads: 1, expectedRevenue: 0 }] } },
+            },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        // 180.000 × 1,10 = 198.000.
+        const aviso = screen.getByText(`A verba dos canais (${formatCurrency(120000)}) é menor que o marketing de 2026 corrigido (${formatCurrency(198000)}). O orçamento está usando a verba dos canais. Se há gasto de marketing fora dos canais (agência, ferramentas), cadastre-o como canal.`);
+        expect(aviso.className).toMatch(/amber/);
+        expect(screen.queryByText(/Marketing no orçamento/)).toBeNull();
+    });
+
+    it('verba maior ou igual ao marketing corrigido: a linha de sempre', () => {
+        usar({
+            planData: {
+                financialSheet: folhaDeTeste({ marketingFixo: { values2025: doze(5000) } }),
+                commercialPlanning: { demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 120000, leads: 1, expectedRevenue: 0 }] } },
+            },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText(/Marketing no orçamento:/)).toBeTruthy();
+        expect(screen.queryByText(/é menor que o marketing/)).toBeNull();
+    });
+});
