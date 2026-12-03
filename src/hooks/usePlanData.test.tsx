@@ -1275,3 +1275,176 @@ describe('usePlanData — CBS no plano 2027', () => {
     expect(result.current.calculateSensitivityAnalysis(100000, 40000, 30000, 20)[2][2].netProfit).toBeCloseTo(21592.775);
   });
 });
+
+describe('usePlanData — orçamento pela meta', () => {
+  // Base de exemplo, Simples 6%, inflação 4,5, score de mercado vazio (−1,5), sem bônus de produtividade.
+  const metaDe = (valor: number) => ({ metaReceita: mesesIguais(valor), metaMargemEbitda: 0, metaLucroLiquido: 0 });
+  const docMeta = (extra: { modos?: Record<string, string>; meta?: number; planData?: Record<string, any> } = {}) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: baseDeExemplo(),
+      ...(extra.modos ? { scenariosInputMode: extra.modos } : {}),
+      ...extra.planData,
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    ...(extra.meta !== undefined ? { goals2026: { financeiras: metaDe(extra.meta) } } : {}),
+    scenarios2026: {
+      Otimista: { growthPercentage: 20, projection: projecaoVazia() },
+      Conservador: { growthPercentage: 10, projection: projecaoVazia() },
+      Disruptivo: { growthPercentage: -5, projection: projecaoVazia() },
+    },
+  });
+  const somaAno = (d: Record<string, number | null>) => MESES.reduce((s, m) => s + (d[m] || 0), 0);
+  const metaNoConservador = { Otimista: 'percentage', Conservador: 'meta', Disruptivo: 'percentage' };
+
+  it('fotografia: plano sem modo meta projeta como antes, na carga e depois de uma edição', async () => {
+    lerMock.mockResolvedValue(docMeta({ meta: 125000 }));
+    const { result } = await montar();
+    const c = () => result.current.scenarios2026;
+    // 10 − 1,5 = 8,5% · 20 − 1,5 = 18,5% · −5 − 1,5 = −6,5%
+    expect(c().Conservador.projection.receitaBruta.jan).toBeCloseTo(108500);
+    expect(c().Conservador.projection.cmv.jan).toBeCloseTo(43400);
+    expect(c().Conservador.projection.impostosSobreFaturamento.jan).toBeCloseTo(6510);
+    expect(c().Conservador.projection.aluguel.jan).toBeCloseTo(10450);
+    expect(c().Conservador.projection.folhaPagamento.jan).toBeCloseTo(31350);
+    expect(c().Otimista.projection.receitaBruta.jan).toBeCloseTo(118500);
+    expect(c().Otimista.projection.cmv.jan).toBeCloseTo(47400);
+    expect(c().Disruptivo.projection.receitaBruta.jan).toBeCloseTo(93500);
+    expect(c().Disruptivo.projection.cmv.jan).toBeCloseTo(37400);
+    expect(result.current.baseScenario).toBe('Conservador');
+    expect(result.current.planData.financialPlan2026.dre.receitaBruta.jan).toBeCloseTo(108500);
+    // 108.500 − 6.510 − 43.400 − 31.350 − 10.450 = 16.790
+    expect(result.current.planData.financialPlan2026.dre.lucroLiquido.jan).toBeCloseTo(16790);
+
+    act(() => result.current.updateInflation('10'));
+    await act(async () => {});
+    expect(c().Conservador.projection.receitaBruta.jan).toBeCloseTo(108500);
+    expect(c().Conservador.projection.aluguel.jan).toBeCloseTo(11000);
+    expect(c().Otimista.projection.folhaPagamento.jan).toBeCloseTo(33000);
+    expect(c().Disruptivo.projection.receitaBruta.jan).toBeCloseTo(93500);
+    await avancar(10000);
+  });
+
+  it('modo meta no Conservador: a receita é a meta (1,5 mi); Otimista e Disruptivo não mudam', async () => {
+    lerMock.mockResolvedValue(docMeta({ modos: metaNoConservador, meta: 125000 }));
+    const { result } = await montar();
+    const c = result.current.scenarios2026;
+    expect(somaAno(c.Conservador.projection.receitaBruta)).toBeCloseTo(1_500_000);
+    expect(c.Conservador.projection.cmv.jan).toBeCloseTo(50000);
+    expect(c.Conservador.projection.aluguel.jan).toBeCloseTo(10450);
+    expect(c.Otimista.projection.receitaBruta.jan).toBeCloseTo(118500);
+    expect(c.Disruptivo.projection.receitaBruta.jan).toBeCloseTo(93500);
+    expect(result.current.planData.financialPlan2026.dre.receitaBruta.jan).toBeCloseTo(125000);
+  });
+
+  it('modo meta com meta vazia: projeta pelo percentual', async () => {
+    lerMock.mockResolvedValue(docMeta({ modos: metaNoConservador }));
+    const { result } = await montar();
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBeCloseTo(108500);
+  });
+
+  it('modo meta sem receita no ano base: a meta vira a receita, sem NaN', async () => {
+    const semReceita = { ...baseDeExemplo(), receitaBruta: { values2025: {} } };
+    lerMock.mockResolvedValue(docMeta({ modos: metaNoConservador, meta: 125000, planData: { financialSheet: semReceita } }));
+    const { result } = await montar();
+    const p = result.current.scenarios2026.Conservador.projection;
+    expect(p.receitaBruta.jan).toBe(125000);
+    MESES.forEach(m => expect(Number.isFinite(p.cmv[m])).toBe(true));
+    expect(p.cmv.jan).toBe(0);
+  });
+
+  it('mudar a meta com o modo meta ligado recalcula', async () => {
+    lerMock.mockResolvedValue(docMeta({ modos: metaNoConservador, meta: 125000 }));
+    const { result } = await montar();
+    act(() => result.current.updateGoal('financeiras', 'metaReceita', '200000', 'jan'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(200000);
+    expect(result.current.planData.financialPlan2026.dre.receitaBruta.jan).toBe(200000);
+  });
+
+  it('mudar a meta com o modo percentual não muda nenhuma projeção', async () => {
+    lerMock.mockResolvedValue(docMeta({ meta: 125000 }));
+    const { result } = await montar();
+    const antes = result.current.scenarios2026;
+    act(() => result.current.updateGoal('financeiras', 'metaReceita', '200000', 'jan'));
+    await act(async () => {});
+    expect(result.current.scenarios2026).toBe(antes);
+  });
+
+  it('ligar o modo meta, voltar ao percentual e ligar de novo', async () => {
+    lerMock.mockResolvedValue(docMeta({ meta: 125000 }));
+    const { result } = await montar();
+    const percentual = result.current.scenarios2026.Conservador.projection;
+    act(() => result.current.updateScenarioInputMode('Conservador', 'meta'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(125000);
+    act(() => result.current.updateScenarioInputMode('Conservador', 'percentage'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection).toEqual(percentual);
+    act(() => result.current.updateScenarioInputMode('Conservador', 'meta'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(125000);
+  });
+
+  it('recalcular o cenário em modo meta mantém a meta', async () => {
+    lerMock.mockResolvedValue(docMeta({ modos: metaNoConservador, meta: 125000 }));
+    const { result } = await montar();
+    act(() => result.current.recalculateScenario('Conservador'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(125000);
+    act(() => result.current.recalculateAllScenarios());
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(125000);
+    expect(result.current.scenarios2026.Otimista.projection.receitaBruta.jan).toBeCloseTo(118500);
+  });
+
+  it('trocar o cenário base grava no plano', async () => {
+    lerMock.mockResolvedValue(docMeta());
+    const { result } = await montar();
+    act(() => result.current.setBaseScenario('Otimista'));
+    await act(async () => {});
+    expect(result.current.baseScenario).toBe('Otimista');
+    expect(result.current.planData.cenarioBase).toBe('Otimista');
+    await avancar(3500);
+    expect((gravarMock.mock.calls[0][3] as any).planData.cenarioBase).toBe('Otimista');
+  });
+
+  it('o cenário base salvo volta na carga; ausente ou inválido vira Conservador', async () => {
+    lerMock.mockResolvedValue(docMeta({ planData: { cenarioBase: 'Otimista' } }));
+    const salvo = await montar();
+    expect(salvo.result.current.baseScenario).toBe('Otimista');
+    expect(salvo.result.current.planData.financialPlan2026.dre.receitaBruta.jan).toBeCloseTo(118500);
+    salvo.unmount();
+
+    lerMock.mockResolvedValue(docMeta());
+    const ausente = await montar();
+    expect(ausente.result.current.baseScenario).toBe('Conservador');
+    ausente.unmount();
+
+    lerMock.mockResolvedValue(docMeta({ planData: { cenarioBase: 'X' } }));
+    const invalido = await montar();
+    expect(invalido.result.current.baseScenario).toBe('Conservador');
+    expect(invalido.result.current.planData.financialPlan2026.dre.receitaBruta.jan).toBeCloseTo(108500);
+  });
+
+  it('reajuste médio: grava o número, e vazio vira null', async () => {
+    lerMock.mockResolvedValue(docMeta());
+    const { result } = await montar();
+    act(() => result.current.updateReajusteMedio('6'));
+    expect(result.current.planData.orcamentoPelaMeta?.reajusteMedioPct).toBe(6);
+    act(() => result.current.updateReajusteMedio(''));
+    expect(result.current.planData.orcamentoPelaMeta?.reajusteMedioPct).toBeNull();
+  });
+
+  it('abrir plano antigo, plano com meta e plano em modo meta não grava', async () => {
+    for (const doc of [docMeta(), docMeta({ meta: 125000 }), docMeta({ modos: metaNoConservador, meta: 125000 }),
+      docMeta({ modos: metaNoConservador, meta: 125000, planData: { cenarioBase: 'Disruptivo' } })]) {
+      gravarMock.mockClear();
+      lerMock.mockResolvedValue(doc);
+      const { unmount } = await montar();
+      await avancar(10000);
+      expect(gravarMock).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+});
