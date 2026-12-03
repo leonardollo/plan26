@@ -160,3 +160,28 @@ describe('PonteDaMeta', () => {
         expect(screen.queryByText('Falta explicar')).toBeNull();
     });
 });
+
+describe('PonteDaMeta — marketing no orçamento (entrega 2)', () => {
+    const drivers = { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, clientesRecorrentes: {}, ticketMedio: { jan: 9000 } };
+
+    it('com verba nos canais: diz o total do ano e de onde vem', () => {
+        usar({ planData: { commercialPlanning: { driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels: [
+            { id: 'a', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+            { id: 'b', name: 'Insta', budget: 40000, leads: 3000, expectedRevenue: 0 },
+        ] } } } });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText(`Marketing no orçamento: ${formatCurrency(120000)} no ano, a verba dos seus canais (Comercial e RH).`)).toBeTruthy();
+    });
+
+    it('sem verba nos canais: o do ano base corrigido pela inflação, e pede para cadastrar', () => {
+        usar();
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText('Marketing no orçamento: o de 2026 corrigido pela inflação. Cadastre a verba dos canais para o orçamento usar o seu plano.')).toBeTruthy();
+    });
+
+    it('sem meta: a linha não aparece (o cenário ainda usa o percentual)', () => {
+        usar({ goals2026: { inflacaoPrevista: 0, financeiras: { metaReceita: {}, metaMargemEbitda: 0, metaLucroLiquido: 0 } } });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.queryByText(/Marketing no orçamento/)).toBeNull();
+    });
+});

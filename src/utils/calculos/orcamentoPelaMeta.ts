@@ -68,7 +68,24 @@ export function distribuirMeta(metaAnual: number, receitaBase: MonthlyData | und
     return MONTHS.reduce((acc, m) => ({ ...acc, [m]: finito(meta * num(desenho[m]) / totalDesenho) }), {} as MonthlyData);
 }
 
-/** Projeção em que a receita é a meta. Custos fixos como em projetarCenario (crescimento 0). */
+/**
+ * Soma anual das verbas dos canais de demanda (Comercial e RH). O campo "Orçamento (R$)" do canal é anual: a
+ * mesma linha tem os leads e a receita do ano, e a tela divide os três por 12 para o mês.
+ * Só verba positiva e finita conta; lista que não é lista vale 0.
+ */
+export function verbaDeMarketingDosCanais(planData: Partial<PlanData> | null | undefined): number {
+    const canais = listaSegura(planData?.commercialPlanning?.demandPlanning?.channels as unknown[] | undefined);
+    const soma = canais.reduce<number>((s, canal) => {
+        const verba = typeof canal === 'object' && canal !== null ? (canal as { budget?: unknown }).budget : null;
+        return typeof verba === 'number' && Number.isFinite(verba) && verba > 0 ? s + verba : s;
+    }, 0);
+    return limitar(soma, 0, LIMITE_MENSAL * 12);
+}
+
+/**
+ * Projeção em que a receita é a meta. Custos fixos como em projetarCenario (crescimento 0), salvo o marketing:
+ * com verba dos canais, ele é a verba ÷ 12, no lugar do ano base + inflação (somar os dois contaria duas vezes).
+ */
 export function projetarPelaMeta(
     base: FinancialSheetData,
     metaReceita: MonthlyData,
@@ -76,6 +93,7 @@ export function projetarPelaMeta(
     taxes: Partial<TaxesData>,
     anoPlano: number,
     custoContratacoes?: MonthlyData,
+    verbaDeMarketingAnual?: number,
 ): ScenarioProjectionData {
     // Fixos e folha pela regra de sempre: só a receita e o que anda com ela mudam neste modo.
     // Listas personalizadas que não são lista (dado antigo ou importado) contam como vazias.
@@ -100,8 +118,16 @@ export function projetarPelaMeta(
     const proporcionalItens = (itens: CustomLineItem[] | undefined): CustomProjectionLineItem[] =>
         listaSegura(itens).map(item => ({ id: item.id, name: item.name, values: proporcional(item.values2025) }));
 
+    const verba = typeof verbaDeMarketingAnual === 'number' && Number.isFinite(verbaDeMarketingAnual) && verbaDeMarketingAnual > 0
+        ? limitar(verbaDeMarketingAnual, 0, LIMITE_MENSAL * 12)
+        : 0;
+    const marketingFixo = verba > 0
+        ? MONTHS.reduce((acc, m) => ({ ...acc, [m]: verba / 12 }), {} as MonthlyData)
+        : fixos.marketingFixo;
+
     return {
         ...fixos,
+        marketingFixo,
         receitaBruta,
         impostosSobreFaturamento,
         cmv: proporcional(base.cmv?.values2025),

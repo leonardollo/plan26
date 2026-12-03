@@ -3,6 +3,7 @@ import { MONTHS, FinancialSheetData, MonthlyData, TaxesData } from '../../types'
 import { projetarCenario } from './cenario';
 import {
     distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte, entradaDaPonte, crescimentoEfetivoPct, metaAtiva,
+    verbaDeMarketingDosCanais,
 } from './orcamentoPelaMeta';
 
 const ANO = 2026;
@@ -360,5 +361,52 @@ describe('limites (revisão de segurança)', () => {
     it('lista de custos personalizados que não é lista: tratada como vazia', () => {
         const base = { ...baseDeExemplo(), customCustosVariaveis: {} as any };
         expect(projetarPelaMeta(base, mesesIguais(100000), 4.5, { ...simples }, ANO).customCustosVariaveis).toEqual([]);
+    });
+});
+
+describe('verba de marketing dos canais (entrega 2)', () => {
+    const comCanais = (channels: unknown) => ({ commercialPlanning: { demandPlanning: { channels, analysis: '' } } } as any);
+    const baseComMarketing = (): FinancialSheetData => ({ ...baseDeExemplo(), marketingFixo: linha(5000) });
+
+    it('soma só as verbas positivas e finitas dos canais', () => {
+        expect(verbaDeMarketingDosCanais(comCanais([
+            { id: 'a', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+            { id: 'b', name: 'Insta', budget: 40000, leads: 3000, expectedRevenue: 0 },
+            { id: 'c', name: 'Zero', budget: 0, leads: 0, expectedRevenue: 0 },
+            { id: 'd', name: 'Nulo', budget: null, leads: 0, expectedRevenue: 0 },
+            { id: 'e', name: 'Negativo', budget: -5000, leads: 0, expectedRevenue: 0 },
+            { id: 'f', name: 'Apagado', budget: NaN, leads: 0, expectedRevenue: 0 },
+            { id: 'g', name: 'Infinito', budget: Infinity, leads: 0, expectedRevenue: 0 },
+        ]))).toBe(120000);
+    });
+
+    it('lista que não é lista, ou plano sem comercial: 0', () => {
+        expect(verbaDeMarketingDosCanais(comCanais({}))).toBe(0);
+        expect(verbaDeMarketingDosCanais(comCanais(null))).toBe(0);
+        expect(verbaDeMarketingDosCanais({} as any)).toBe(0);
+        expect(verbaDeMarketingDosCanais(undefined)).toBe(0);
+        expect(verbaDeMarketingDosCanais(comCanais([null, 'x', { budget: 'abc' }]))).toBe(0);
+    });
+
+    it('com verba de 120 mil no ano, marketing é 10 mil por mês no lugar do ano base + inflação', () => {
+        const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, 120000);
+        MONTHS.forEach(m => expect(p.marketingFixo[m]).toBeCloseTo(10000));
+        // O resto não muda por causa da verba.
+        const sem = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO);
+        expect({ ...p, marketingFixo: null }).toEqual({ ...sem, marketingFixo: null });
+    });
+
+    it('sem verba (ausente, 0, negativa, NaN ou Infinity): regra antiga, 5.000 × 1,045 = 5.225', () => {
+        [undefined, 0, -1000, NaN, Infinity].forEach(verba => {
+            const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, verba);
+            MONTHS.forEach(m => expect(p.marketingFixo[m]).toBeCloseTo(5225));
+            semNumeroQuebrado(p.marketingFixo);
+        });
+    });
+
+    it('verba absurda fica dentro do limite e não sai Infinity', () => {
+        const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, 1e300);
+        semNumeroQuebrado(p.marketingFixo);
+        expect(p.marketingFixo.jan).toBeLessThanOrEqual(1e12);
     });
 });

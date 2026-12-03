@@ -4,7 +4,7 @@ import { usePlan } from '../../hooks/usePlanData';
 import { MONTHS, MonthlyData, ScenarioName, View } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 import {
-    distribuirMeta, entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno,
+    distribuirMeta, entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno, verbaDeMarketingDosCanais,
 } from '../../utils/calculos/orcamentoPelaMeta';
 
 interface Props { cenario: ScenarioName; onIrPara?: (v: View) => void }
@@ -80,6 +80,7 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
     const ponte = ponteDaMeta(entradaDaPonte({ planData, goals2026 }));
     const explicada = metaEstaExplicada(ponte);
     const sobra = ponte.faltaExplicar < 0;
+    const verbaDeMarketing = verbaDeMarketingDosCanais(planData);
 
     return (
         <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a meta, cenário ${cenario}`}>
@@ -187,6 +188,15 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
                         </tbody>
                     </table>
                 </div>
+            )}
+
+            {/* Só com meta: sem ela o cenário projeta pelo percentual, e a verba dos canais não entra. */}
+            {ponte.meta > 0 && (
+                <p className="text-sm text-gray-600">
+                    {verbaDeMarketing > 0
+                        ? `Marketing no orçamento: ${formatCurrency(verbaDeMarketing)} no ano, a verba dos seus canais (Comercial e RH).`
+                        : `Marketing no orçamento: o de ${anoBase} corrigido pela inflação. Cadastre a verba dos canais para o orçamento usar o seu plano.`}
+                </p>
             )}
         </section>
     );

@@ -1513,3 +1513,93 @@ describe('usePlanData — orçamento pela meta, revisão', () => {
     expect(result.current.planData.investment2026.jurosDividaAtualPct).toBeNull();
   });
 });
+
+describe('usePlanData — verba de marketing dos canais (orçamento pela meta, entrega 2)', () => {
+  // Marketing do ano base 5.000/mês, inflação 4,5: pela regra antiga, 5.225/mês.
+  const canais = () => [
+    { id: 'c1', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+    { id: 'c2', name: 'Instagram', budget: 40000, leads: 3000, expectedRevenue: 0 },
+  ];
+  const docVerba = (modoConservador: string, channels: unknown = canais()) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: { ...baseDeExemplo(), marketingFixo: { values2025: mesesIguais(5000) } },
+      scenariosInputMode: { Otimista: 'percentage', Conservador: modoConservador, Disruptivo: 'percentage' },
+      commercialPlanning: {
+        demandPlanning: { channels, analysis: '' },
+        salesFunnel: { conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, conversionRateSqlToSale: 0, workingDays: 252, activitiesPerRep: 10 },
+        driverBasedPlanning: { leadsQualificados: {}, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} },
+      },
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    goals2026: { inflacaoPrevista: 4.5, financeiras: { metaReceita: mesesIguais(125000), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+    scenarios2026: {
+      Otimista: { growthPercentage: 20, projection: projecaoVazia() },
+      Conservador: { growthPercentage: 10, projection: projecaoVazia() },
+      Disruptivo: { growthPercentage: -5, projection: projecaoVazia() },
+    },
+  });
+
+  it('modo meta: marketing do Conservador é 120 mil ÷ 12 = 10 mil/mês; os cenários em % seguem em 5.225', async () => {
+    lerMock.mockResolvedValue(docVerba('meta'));
+    const { result } = await montar();
+    const c = result.current.scenarios2026;
+    MESES.forEach(m => expect(c.Conservador.projection.marketingFixo[m]).toBeCloseTo(10000));
+    expect(c.Otimista.projection.marketingFixo.jan).toBeCloseTo(5225);
+    expect(c.Disruptivo.projection.marketingFixo.jan).toBeCloseTo(5225);
+  });
+
+  it('modo %: com canais cadastrados, marketing é o de hoje (5.225), igual ao plano sem canais', async () => {
+    lerMock.mockResolvedValue(docVerba('percentage'));
+    const { result: comCanais } = await montar();
+    const projecaoComCanais = comCanais.current.scenarios2026.Conservador.projection;
+    expect(projecaoComCanais.marketingFixo.jan).toBeCloseTo(5225);
+    lerMock.mockResolvedValue(docVerba('percentage', []));
+    const { result: semCanais } = await montar();
+    expect(projecaoComCanais).toEqual(semCanais.current.scenarios2026.Conservador.projection);
+  });
+
+  it('canais com verba 0, nula, negativa ou lista que não é lista: regra antiga, sem NaN', async () => {
+    const ruins = [
+      [{ id: 'a', name: 'x', budget: 0, leads: 0, expectedRevenue: 0 }, { id: 'b', name: 'y', budget: null, leads: 0, expectedRevenue: 0 },
+       { id: 'c', name: 'z', budget: -100, leads: 0, expectedRevenue: 0 }],
+      { nao: 'é lista' },
+    ];
+    for (const channels of ruins) {
+      lerMock.mockResolvedValue(docVerba('meta', channels));
+      const { result, unmount } = await montar();
+      const mkt = result.current.scenarios2026.Conservador.projection.marketingFixo;
+      MESES.forEach(m => expect(mkt[m]).toBeCloseTo(5225));
+      unmount();
+    }
+  });
+
+  it('mudar a verba de um canal recalcula o cenário em modo meta e não mexe nos outros', async () => {
+    lerMock.mockResolvedValue(docVerba('meta'));
+    const { result } = await montar();
+    const otimista = result.current.scenarios2026.Otimista;
+    act(() => result.current.updateDemandChannel('c1', 'budget', '200000'));
+    await act(async () => {});
+    // 200 mil + 40 mil = 240 mil no ano.
+    expect(result.current.scenarios2026.Conservador.projection.marketingFixo.jan).toBeCloseTo(20000);
+    expect(result.current.scenarios2026.Otimista).toBe(otimista);
+    expect(result.current.planData.financialPlan2026.dre).toBeDefined();
+  });
+
+  it('modo %: mudar a verba de um canal não muda nenhuma projeção', async () => {
+    lerMock.mockResolvedValue(docVerba('percentage'));
+    const { result } = await montar();
+    const antes = result.current.scenarios2026;
+    act(() => result.current.updateDemandChannel('c1', 'budget', '200000'));
+    await act(async () => {});
+    expect(result.current.scenarios2026).toBe(antes);
+  });
+
+  it('abrir plano em modo meta com canais não grava', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docVerba('meta'));
+    await montar();
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+});
