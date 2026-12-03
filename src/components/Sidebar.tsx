@@ -4,6 +4,8 @@ import type { View } from '../types';
 import { User } from '../types';
 import { usePlan } from '../hooks/usePlanData';
 import clsx from 'clsx';
+import { progressoDoPlano } from '../utils/trilha';
+import type { EstadoDaEtapa } from '../utils/trilha';
 
 interface SidebarProps {
   currentView: View;
@@ -18,7 +20,9 @@ const NavButton: React.FC<{
   icon: React.ReactNode;
   currentView: View;
   onClick: () => void;
-}> = ({ id, label, icon, currentView, onClick }) => {
+  /** Só os itens da trilha recebem; em branco (ou sem estado) não mostra marca. */
+  estado?: EstadoDaEtapa;
+}> = ({ id, label, icon, currentView, onClick, estado }) => {
     const isActive = currentView === id;
     return (
         <button
@@ -36,7 +40,15 @@ const NavButton: React.FC<{
             )}>
                 {icon}
             </span>
-            <span className="text-sm font-medium truncate">{label}</span>
+            <span className="text-sm font-medium truncate flex-1">{label}</span>
+            {(estado === 'feita' || estado === 'comecada') && (
+                <span
+                    aria-label={estado === 'feita' ? 'feita' : 'começada'}
+                    className={clsx('flex-shrink-0 text-xs font-bold', estado === 'feita' ? 'text-emerald-400' : 'text-amber-400')}
+                >
+                    {estado === 'feita' ? '✓' : '◐'}
+                </span>
+            )}
         </button>
     );
 };
@@ -52,8 +64,11 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
   const {
     saveStatus, saveDataNow, souAdmin, motivoDoErroAoSalvar,
     anoPlano, anosDisponiveis, trocarAno, proximoAnoDisponivel, comecarProximoAno, criandoAno,
+    planData, goals2026, scenarios2026, taxes,
   } = usePlan();
   const anoBase = anoPlano - 1;
+  const trilha = progressoDoPlano({ planData, goals2026, scenarios2026, taxes }, anoBase);
+  const marca = (view: View) => trilha.etapas.find(e => e.view === view)?.estado;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   // A falha de "Começar plano" não passa pelo status de gravação: o motivo aparece junto do botão.
   const [falhouAoComecar, setFalhouAoComecar] = useState(false);
@@ -228,8 +243,17 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
 
       {/* Navigation */}
       <nav aria-label="Menu do plano" className="flex-1 px-3 py-4 overflow-y-auto space-y-0.5 scrollbar-thin">
+        <div className="px-3 pb-2">
+            <p className="text-[11px] font-semibold text-gray-300">{trilha.feitas} de {trilha.total} etapas</p>
+            <div
+                role="progressbar" aria-label="Etapas feitas" aria-valuemin={0} aria-valuemax={trilha.total} aria-valuenow={trilha.feitas}
+                className="mt-1 h-1.5 rounded-full bg-white/10 overflow-hidden"
+            >
+                <div className="h-full bg-brand-orange" style={{ width: `${(trilha.feitas / trilha.total) * 100}%` }} />
+            </div>
+        </div>
         <NavButton id="dashboard" label="Dashboard" icon={icons.dashboard} currentView={currentView} onClick={() => irPara('dashboard')} />
-        <NavButton id="settings" label="Configurações" icon={icons.settings} currentView={currentView} onClick={() => irPara('settings')} />
+        <NavButton id="settings" label="Configurações" icon={icons.settings} currentView={currentView} onClick={() => irPara('settings')} estado={marca('settings')} />
 
         {souAdmin && (
           <NavButton id="administracao" label="Administração" icon={icons.people} currentView={currentView} onClick={() => irPara('administracao')} />
@@ -237,17 +261,17 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
 
         <SectionTitle title="Diagnóstico" />
         <NavButton id="import-dpe" label="Importar do Diagnóstico" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('import-dpe')} />
-        <NavButton id="data-collection" label={`Coleta de Dados ${anoBase}`} icon={icons.clipboard} currentView={currentView} onClick={() => irPara('data-collection')} />
-        <NavButton id="taxes" label="Impostos" icon={icons.scale} currentView={currentView} onClick={() => irPara('taxes')} />
-        <NavButton id="strategic-analysis" label="Análise Estratégica" icon={icons.search} currentView={currentView} onClick={() => irPara('strategic-analysis')} />
+        <NavButton id="data-collection" label={`Coleta de Dados ${anoBase}`} icon={icons.clipboard} currentView={currentView} onClick={() => irPara('data-collection')} estado={marca('data-collection')} />
+        <NavButton id="taxes" label="Impostos" icon={icons.scale} currentView={currentView} onClick={() => irPara('taxes')} estado={marca('taxes')} />
+        <NavButton id="strategic-analysis" label="Análise Estratégica" icon={icons.search} currentView={currentView} onClick={() => irPara('strategic-analysis')} estado={marca('strategic-analysis')} />
         
         <SectionTitle title={`Planejamento ${anoPlano}`} />
-        <NavButton id="goal-setting" label="Metas e Objetivos" icon={icons.trending} currentView={currentView} onClick={() => irPara('goal-setting')} />
-        <NavButton id="okrs-kpis" label="OKRs e KPIs" icon={icons.target} currentView={currentView} onClick={() => irPara('okrs-kpis')} />
-        <NavButton id="commercial-planning" label="Comercial e RH" icon={icons.people} currentView={currentView} onClick={() => irPara('commercial-planning')} />
+        <NavButton id="goal-setting" label="Metas e Objetivos" icon={icons.trending} currentView={currentView} onClick={() => irPara('goal-setting')} estado={marca('goal-setting')} />
+        <NavButton id="okrs-kpis" label="OKRs e KPIs" icon={icons.target} currentView={currentView} onClick={() => irPara('okrs-kpis')} estado={marca('okrs-kpis')} />
+        <NavButton id="commercial-planning" label="Comercial e RH" icon={icons.people} currentView={currentView} onClick={() => irPara('commercial-planning')} estado={marca('commercial-planning')} />
         <NavButton id="marketing-funnel" label="Funil de Marketing" icon={icons.funnel} currentView={currentView} onClick={() => irPara('marketing-funnel')} />
         <NavButton id="action-plan" label="Plano de Ação" icon={icons.checklist} currentView={currentView} onClick={() => irPara('action-plan')} />
-        <NavButton id="scenario-planning" label="Orçamento e Cenários" icon={icons.grid} currentView={currentView} onClick={() => irPara('scenario-planning')} />
+        <NavButton id="scenario-planning" label="Orçamento e Cenários" icon={icons.grid} currentView={currentView} onClick={() => irPara('scenario-planning')} estado={marca('scenario-planning')} />
         <NavButton id="financial-planning" label="Planejamento Financeiro" icon={icons.chart} currentView={currentView} onClick={() => irPara('financial-planning')} />
         <NavButton id="plan-summary" label="Resumo do Plano" icon={icons.info} currentView={currentView} onClick={() => irPara('plan-summary')} />
 

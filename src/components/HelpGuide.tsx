@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import type { AnosDoPlano } from '../services/planos';
+import { progressoDoPlano } from '../utils/trilha';
 
 type PhaseKey = 'diagnóstico' | 'direcao' | 'plano' | 'orçamento' | 'execução' | 'cfo' | 'ferramentas';
 
@@ -609,17 +610,10 @@ const HelpGuide: React.FC = () => {
         <p className="text-gray-300 mb-6">Siga esta ordem para garantir que todos os dados estejam conectados corretamente:</p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           {[
-            { step: 1, label: 'Configurações', desc: 'Dados da empresa' },
-            { step: 2, label: 'Coleta de Dados', desc: `Números de ${anoBase}` },
-            { step: 3, label: 'Impostos', desc: 'Carga tributária' },
-            { step: 4, label: 'Análise Estratégica', desc: 'SWOT + Oceano Azul + Bowman' },
-            { step: 5, label: 'Metas e Objetivos', desc: 'Onde quer chegar' },
-            { step: 6, label: 'OKRs e KPIs', desc: 'Desdobrar objetivos' },
-            { step: 7, label: 'Comercial e RH', desc: 'Canais e contratações' },
-            { step: 8, label: 'Orçamento e Cenários', desc: 'Projetar receita' },
-            { step: 9, label: 'Planejamento Financeiro', desc: `DRE/DFC/BP ${anoPlano}` },
-            { step: 10, label: 'Resumo e Relatório', desc: 'Consolidar tudo' },
-          ].map(item => (
+            ...progressoDoPlano({}, anoBase).etapas.map(e => ({ label: e.rotulo, desc: e.descricao })),
+            { label: 'Planejamento Financeiro', desc: `DRE/DFC/BP ${anoPlano}` },
+            { label: 'Resumo e Relatório', desc: 'Consolidar tudo' },
+          ].map((item, i) => ({ ...item, step: i + 1 })).map(item => (
             <div key={item.step} className="bg-white/10 rounded-xl p-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 mb-2">
                 <span className="w-7 h-7 bg-orange-500 rounded-full flex items-center justify-center text-sm font-bold">{item.step}</span>
