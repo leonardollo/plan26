@@ -3,6 +3,41 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Trilha guiada: quantas etapas o aluno fez e qual é a próxima
+
+- **O quê:** ramo `feat/trilha-guiada`, empilhado sobre `feat/boas-vindas-sem-numero-inventado`.
+  Spec `docs/superpowers/specs/2026-12-03-trilha-guiada-design.md`, plano
+  `docs/superpowers/plans/2026-12-03-trilha-guiada.md`; construído por um subagente implementador.
+  - **Conta** (`src/utils/trilha.ts`, pura): oito etapas na ordem do Guia de Uso, cada uma em branco, começada ou
+    feita, calculadas do plano como ele é salvo. Nada novo é gravado; vale para os planos que já existem.
+  - **Cartão no Dashboard** (`src/components/shared/CartaoDaTrilha.tsx`): "N de 8 etapas feitas", o próximo passo
+    com o que falta, "Continuar", a lista das etapas e, com as oito feitas, plano financeiro, resumo e relatório.
+  - **Menu:** marca de feita ou começada nos oito itens e a contagem no alto. Nenhum item saiu nem mudou de lugar.
+  - **Guia de Uso:** a "Ordem Recomendada" usa a mesma lista. Trocar de tela volta a rolagem para o topo.
+- **Por quê:** pedido do Leonardo, garantir o preenchimento. O aluno saía das boas-vindas para um menu de 25 itens
+  sem saber por onde começar nem o que faltava.
+- **Decisões:** a trilha não trava nada. "Feita" é dado da pessoa, não clique nem valor de fábrica. Números do ano
+  só fica feita sem estimativa. Orçamento só fica feita com os números do ano prontos e um sinal de que a pessoa
+  mexeu (modo manual, ou gatilhos/ações escritos em algum cenário): crescimento e projeção são gravados e
+  calculados sozinhos e não provam nada. Planejamento Financeiro é todo calculado e virou destino do fim.
+- **Verificação** (em `18644cd`, Node 24 via `npx -p node@24`): typecheck ok; `npm test`: 65 arquivos, 674/674;
+  `vite build` ok. Não toca em caminho sensível.
+- **Revisão:** Estrutural, base no Claude em processo novo (`claude -p`; Codex recusado pela trava da sessão).
+  9 achados, todos tratados em `18644cd` pelo implementador: Orçamento feita/começada sozinha (regra trocada);
+  Comercial, Metas e Análise ignoravam funil, drivers e o que o diagnóstico importa; texto do que falta nos números
+  estimados; rótulo com marcador cru exportado; nomes diferentes dos do menu; rolagem; leitor de tela. O do plano
+  do ano seguinte ficou registrado em teste, sem mudar a regra. `18644cd` não foi relido.
+- **Em aberto:**
+  - Não foi visto no navegador (sem Docker não há app local com login), nem em 390px.
+  - Plano do ano seguinte nasce com 3 etapas feitas (empresa, impostos e SWOT são copiados). Falta o Leonardo
+    dizer se cadastro copiado conta.
+  - Receita fixa de verdade em plano antigo prende "Números" em começada até o "Já conferi"; o admin, no plano
+    do cliente, não tem esse botão.
+  - A regra da etapa de Orçamento é provisória: o Leonardo pediu o orçamento refeito por áreas (mercado, preço,
+    comercial, marketing, pessoas) e um lugar para forecast. Ainda sem spec.
+  - O teste novo do `HelpGuide` foi escrito depois do código e não foi visto falhar.
+- **Commits:** `72e3eb5`, `38b9383` (spec e plano), `1f19716`, `801ced7`, `07e2b8d` (entrega), `18644cd` (revisão).
+
 ## 2026-12-03 — As boas-vindas marcam o que é estimativa
 
 - **O quê:** ramo `feat/boas-vindas-sem-numero-inventado`, empilhado sobre `feat/importacao-planilha-com-previa`
