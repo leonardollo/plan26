@@ -3,7 +3,7 @@ import { MONTHS } from '../../types';
 import type { FinancialSheetData, MonthlyData } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 import {
-  lerPlanilha, modeloDePlanilha,
+  lerPlanilha, modeloDePlanilha, somarNaLinha, substituiPersonalizada, MAX_CARACTERES,
   GrupoPersonalizado, LinhaExtra, LinhaReconhecida, MotivoDeFicarFora, PreviaDaPlanilha,
 } from '../../utils/importarPlanilha';
 
@@ -16,13 +16,25 @@ interface PasteDataModalProps {
   anoBase: number;
 }
 
-type Destino = 'ignorar' | GrupoPersonalizado;
+type Destino = 'ignorar' | 'somar' | GrupoPersonalizado;
 
-const MOTIVO: Record<Exclude<MotivoDeFicarFora, 'desconhecida'>, string> = {
-  calculada: 'o sistema calcula sozinho',
+const MOTIVO: Record<MotivoDeFicarFora, string> = {
+  desconhecida: 'o sistema não tem esse campo',
+  calculada: 'total, margem ou porcentagem: o sistema calcula sozinho',
   repetida: 'outra linha da planilha já preencheu esse campo',
   incompleta: 'tem menos de 12 meses',
+  colunas: 'não deu para saber quais colunas são os 12 meses; copie junto a linha de títulos (Jan, Fev...)',
+  invalida: 'tem um número fora do normal',
 };
+
+/** O Excel brasileiro salva .csv em ANSI; lido como UTF-8, "Comissões" perde o acento e deixa de bater. */
+function decodificar(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
 
 const somaDoAno = (valores: MonthlyData) => MONTHS.reduce((soma, mes) => soma + (valores[mes] ?? 0), 0);
 const temValor = (valores: MonthlyData | undefined) => !!valores && MONTHS.some(mes => (valores[mes] ?? 0) !== 0);
@@ -34,15 +46,25 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
   const [aviso, setAviso] = useState('');
   const arquivoRef = useRef<HTMLInputElement>(null);
 
-  const desconhecidas = useMemo(
-    () => (previa ? previa.ignoradas.map((linha, i) => ({ linha, i })).filter(x => x.linha.motivo === 'desconhecida') : []),
-    [previa],
-  );
-  const deFora = previa ? previa.ignoradas.filter(l => l.motivo !== 'desconhecida') : [];
-  const extras: LinhaExtra[] = desconhecidas
-    .filter(x => (destinos[x.i] ?? 'ignorar') !== 'ignorar')
-    .map(x => ({ destino: destinos[x.i] as GrupoPersonalizado, nome: x.linha.rotulo, valores: x.linha.valores }));
-  const quantas = (previa?.reconhecidas.length ?? 0) + extras.length;
+  // O que a pessoa escolheu para cada linha de fora: somar num campo, virar custo ou não entrar.
+  const { reconhecidas, extras, somadas } = useMemo(() => {
+    let linhas: LinhaReconhecida[] = previa ? previa.reconhecidas : [];
+    const novas: LinhaExtra[] = [];
+    const juntadas: Record<string, string[]> = {};
+    (previa ? previa.ignoradas : []).forEach((fora, i) => {
+      const destino = destinos[i] ?? 'ignorar';
+      if (!fora.podeEntrar || destino === 'ignorar') return;
+      if (destino === 'somar') {
+        if (!fora.chave) return;
+        linhas = linhas.map(l => (l.chave === fora.chave ? somarNaLinha(l, fora.valores) : l));
+        juntadas[fora.chave] = [...(juntadas[fora.chave] ?? []), fora.rotulo];
+      } else {
+        novas.push({ destino, nome: fora.rotulo, valores: fora.valores });
+      }
+    });
+    return { reconhecidas: linhas, extras: novas, somadas: juntadas };
+  }, [previa, destinos]);
+  const quantas = reconhecidas.length + extras.length + Object.values(somadas).flat().length;
 
   if (!isOpen) return null;
 
@@ -55,6 +77,10 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
   };
 
   const verPrevia = () => {
+    if (texto.length > MAX_CARACTERES) {
+      setAviso('Essa colagem é grande demais. Copie só as linhas dos indicadores com os 12 meses.');
+      return;
+    }
     const lida = lerPlanilha(texto);
     if (lida.reconhecidas.length === 0 && lida.ignoradas.length === 0) {
       setAviso('Não encontrei nenhuma linha com números. Copie da planilha o nome do indicador e os 12 meses, lado a lado.');
@@ -73,12 +99,16 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
       setAviso('Arquivo do Excel (.xlsx) não abre direto aqui. Abra no Excel, selecione as linhas, copie e cole no campo abaixo.');
       return;
     }
+    if (arquivo.size > MAX_CARACTERES) {
+      setAviso('Esse arquivo é grande demais. Use um .csv só com as linhas dos indicadores e os 12 meses.');
+      return;
+    }
     const leitor = new FileReader();
     leitor.onload = () => {
       setAviso('');
-      setTexto(String(leitor.result ?? ''));
+      setTexto(decodificar(leitor.result as ArrayBuffer));
     };
-    leitor.readAsText(arquivo);
+    leitor.readAsArrayBuffer(arquivo);
   };
 
   const baixarModelo = () => {
@@ -92,7 +122,7 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
 
   const importar = () => {
     if (!previa || quantas === 0) return;
-    onImport(previa.reconhecidas, extras);
+    onImport(reconhecidas, extras);
     fechar();
   };
 
@@ -148,18 +178,29 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
           <>
             <p className="text-sm text-gray-600 mb-4">Nada foi gravado ainda. Confira e confirme no final.</p>
 
+            {previa.cortada && (
+              <p role="alert" className="mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-3">
+                A colagem era grande demais e só o começo foi lido. Confira se as suas linhas estão abaixo.
+              </p>
+            )}
+
             <section className="mb-5">
-              <h3 className="text-sm font-bold text-green-800 mb-2">Vai entrar ({previa.reconhecidas.length})</h3>
-              {previa.reconhecidas.length === 0 ? (
+              <h3 className="text-sm font-bold text-green-800 mb-2">Vai entrar ({reconhecidas.length})</h3>
+              {reconhecidas.length === 0 ? (
                 <p className="text-sm text-gray-600">Nenhuma linha da planilha bateu com os campos do sistema.</p>
               ) : (
                 <ul className="divide-y divide-gray-100 border border-green-200 rounded-md">
-                  {previa.reconhecidas.map(l => (
+                  {reconhecidas.map(l => (
                     <li key={l.chave} className="p-2.5 text-sm flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <span className="font-semibold text-gray-900">{l.rotuloDoSistema}</span>
-                      <span className="text-gray-500">da linha "{l.rotuloOriginal}"</span>
+                      <span className="text-gray-500">
+                        da linha "{l.rotuloOriginal}"{somadas[l.chave] ? ` somada com "${somadas[l.chave].join('", "')}"` : ''}
+                      </span>
                       {temValor(folhaAtual[l.chave]?.values2025) && (
                         <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">substitui o que já está preenchido</span>
+                      )}
+                      {l.eraNegativa && (
+                        <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800">veio negativa na planilha; entra como custo positivo</span>
                       )}
                       <span className="ml-auto font-semibold tabular-nums">{formatCurrency(l.total)} no ano</span>
                     </li>
@@ -168,38 +209,41 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
               )}
             </section>
 
-            {desconhecidas.length > 0 && (
+            {previa.ignoradas.length > 0 && (
               <section className="mb-5">
-                <h3 className="text-sm font-bold text-amber-800 mb-1">O sistema não conhece ({desconhecidas.length})</h3>
-                <p className="text-xs text-gray-600 mb-2">Se for um custo da empresa, escolha onde colocar. O que ficar em "Não importar" não entra.</p>
+                <h3 className="text-sm font-bold text-amber-800 mb-1">Não entram sozinhas ({previa.ignoradas.length})</h3>
+                <p className="text-xs text-gray-600 mb-2">Se alguma for um custo da empresa, escolha onde colocar. O que ficar em "Não importar" não entra.</p>
                 <ul className="divide-y divide-gray-100 border border-amber-200 rounded-md">
-                  {desconhecidas.map(({ linha, i }) => (
-                    <li key={i} className="p-2.5 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-semibold text-gray-900">{linha.rotulo}</span>
-                      <span className="text-gray-500 tabular-nums">{formatCurrency(somaDoAno(linha.valores))} no ano</span>
-                      <select
-                        aria-label={`O que fazer com ${linha.rotulo}`}
-                        value={destinos[i] ?? 'ignorar'}
-                        onChange={(e) => setDestinos(d => ({ ...d, [i]: e.target.value as Destino }))}
-                        className="ml-auto px-2 py-1.5 border border-gray-300 rounded-md text-sm"
-                      >
-                        <option value="ignorar">Não importar</option>
-                        <option value="customCustosFixos">Adicionar como custo fixo</option>
-                        <option value="customCustosVariaveis">Adicionar como custo variável</option>
-                      </select>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {deFora.length > 0 && (
-              <section className="mb-5">
-                <h3 className="text-sm font-bold text-gray-700 mb-2">Ficam de fora ({deFora.length})</h3>
-                <ul className="text-sm text-gray-600 space-y-1">
-                  {deFora.map((l, i) => (
-                    <li key={i}><span className="font-medium text-gray-800">{l.rotulo}</span>: {MOTIVO[l.motivo as keyof typeof MOTIVO]}</li>
-                  ))}
+                  {previa.ignoradas.map((linha, i) => {
+                    const destino = destinos[i] ?? 'ignorar';
+                    const campo = linha.chave ? reconhecidas.find(l => l.chave === linha.chave)?.rotuloDoSistema : undefined;
+                    return (
+                      <li key={i} className="p-2.5 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-semibold text-gray-900">{linha.rotulo}</span>
+                        <span className="text-gray-500">{MOTIVO[linha.motivo]}</span>
+                        {linha.podeEntrar && (
+                          <>
+                            {(destino === 'customCustosFixos' || destino === 'customCustosVariaveis')
+                              && substituiPersonalizada(folhaAtual, destino, linha.rotulo) && (
+                              <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">substitui a linha de mesmo nome que já existe</span>
+                            )}
+                            <span className="ml-auto text-gray-500 tabular-nums">{formatCurrency(somaDoAno(linha.valores))} no ano</span>
+                            <select
+                              aria-label={`O que fazer com ${linha.rotulo}`}
+                              value={destino}
+                              onChange={(e) => setDestinos(d => ({ ...d, [i]: e.target.value as Destino }))}
+                              className="px-2 py-1.5 border border-gray-300 rounded-md text-sm"
+                            >
+                              <option value="ignorar">Não importar</option>
+                              {campo && <option value="somar">Somar em {campo}</option>}
+                              <option value="customCustosFixos">Adicionar como custo fixo</option>
+                              <option value="customCustosVariaveis">Adicionar como custo variável</option>
+                            </select>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}

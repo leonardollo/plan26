@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarNaFolha, lerPlanilha, modeloDePlanilha } from './importarPlanilha';
+import { aplicarNaFolha, lerPlanilha, modeloDePlanilha, somarNaLinha, substituiPersonalizada } from './importarPlanilha';
 import type { FinancialSheetData } from '../types';
 
 const linha = (rotulo: string, ...valores: (string | number)[]) => [rotulo, ...valores].join('\t');
@@ -55,7 +55,8 @@ describe('lerPlanilha — nomes das linhas', () => {
         ].join('\n'));
         expect(previa.reconhecidas).toHaveLength(1);
         expect(previa.reconhecidas[0].valores.jan).toBe(41000);
-        expect(previa.ignoradas).toEqual([{ rotulo: '% CMV sobre Vendas', motivo: 'calculada', valores: expect.any(Object) }]);
+        expect(previa.ignoradas).toHaveLength(1);
+        expect(previa.ignoradas[0]).toMatchObject({ rotulo: '% CMV sobre Vendas', motivo: 'calculada' });
     });
 
     it('totais, margens e lucros são linhas que o sistema calcula', () => {
@@ -97,6 +98,44 @@ describe('lerPlanilha — nomes das linhas', () => {
         expect(previa.ignoradas).toHaveLength(0);
     });
 
+    it('porcentagem com o % entre parênteses ou nas células não vira valor em reais', () => {
+        const previa = lerPlanilha([
+            linha('CMV (%)', ...doze('50,8')),
+            linha('Comissões', ...doze('3%')),
+            linha('CMV (R$)', ...doze('41000')),
+        ].join('\n'));
+        expect(previa.reconhecidas.map(l => [l.chave, l.valores.jan])).toEqual([['cmv', 41000]]);
+        expect(previa.ignoradas.map(l => l.motivo)).toEqual(['calculada', 'calculada']);
+    });
+
+    it('"Vendas" sozinho não é faturamento (pode ser quantidade)', () => {
+        const previa = lerPlanilha([linha('Vendas', ...doze('950')), linha('Faturamento Bruto', ...doze('95000'))].join('\n'));
+        expect(previa.reconhecidas.map(l => l.valores.jan)).toEqual([95000]);
+    });
+
+    it('linha de fora com os 12 meses pode entrar por escolha; a repetida diz qual campo', () => {
+        const previa = lerPlanilha([
+            linha('Administrativo', ...doze('3000')),
+            linha('Contabilidade', ...doze('1200')),
+            linha('Participação no Lucro', ...doze('500')),
+        ].join('\n'));
+        expect(previa.ignoradas).toEqual([
+            { rotulo: 'Contabilidade', motivo: 'repetida', chave: 'administrativo', podeEntrar: true, valores: expect.objectContaining({ jan: 1200 }) },
+            { rotulo: 'Participação no Lucro', motivo: 'calculada', podeEntrar: true, valores: expect.objectContaining({ jan: 500 }) },
+        ]);
+        const somada = somarNaLinha(previa.reconhecidas[0], previa.ignoradas[0].valores);
+        expect(somada.valores.jan).toBe(4200);
+        expect(somada.total).toBe(50400);
+    });
+
+    it('"constructor" no lugar de um mês não passa por cabeçalho', () => {
+        const previa = lerPlanilha([
+            ['Indicador', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'constructor'].join('\t'),
+            linha('Aluguel', ...doze('10')),
+        ].join('\n'));
+        expect(previa.reconhecidas[0].valores.dez).toBe(10);
+    });
+
     it('linha com menos de 12 meses é avisada, não importada pela metade', () => {
         const previa = lerPlanilha(linha('Aluguel', 8000, 8000, 8000));
         expect(previa.reconhecidas).toHaveLength(0);
@@ -131,11 +170,42 @@ describe('lerPlanilha — números', () => {
         expect(previa.reconhecidas[0].valores.jan).toBe(8000);
     });
 
-    it('negativo entre parênteses e célula vazia como zero', () => {
-        const previa = lerPlanilha(linha('Aluguel', '(500)', '', ...Array(10).fill('-')));
-        expect(previa.reconhecidas[0].valores.jan).toBe(-500);
+    it('célula vazia e traço valem zero', () => {
+        const previa = lerPlanilha(linha('Aluguel', '500', '', ...Array(10).fill('-')));
+        expect(previa.reconhecidas[0].valores.jan).toBe(500);
         expect(previa.reconhecidas[0].valores.fev).toBe(0);
         expect(previa.reconhecidas[0].valores.mar).toBe(0);
+    });
+
+    it('custo em formato contábil, entre parênteses, entra positivo e a prévia avisa', () => {
+        const previa = lerPlanilha([
+            linha('Aluguel', ...doze('(8.000,00)')),
+            linha('(-) Impostos', ...doze('-14.250,00')),
+        ].join('\n'));
+        expect(previa.reconhecidas.map(l => [l.valores.jan, l.eraNegativa])).toEqual([[8000, true], [14250, true]]);
+        expect(previa.reconhecidas[0].total).toBe(96000);
+    });
+
+    it('receita negativa em um mês (estorno) mantém o sinal', () => {
+        const previa = lerPlanilha(linha('Faturamento Bruto', '-100', ...Array(11).fill('1000')));
+        expect(previa.reconhecidas[0].valores.jan).toBe(-100);
+        expect(previa.reconhecidas[0].eraNegativa).toBe(false);
+    });
+
+    it('planilha americana só com inteiros: 95,000 é noventa e cinco mil', () => {
+        const previa = lerPlanilha(linha('Faturamento Bruto', ...doze('95,000')));
+        expect(previa.reconhecidas[0].valores.jan).toBe(95000);
+    });
+
+    it('com "8.000" e "95,000" misturados sem outra pista, vale o formato brasileiro', () => {
+        const previa = lerPlanilha([linha('Aluguel', ...doze('8.000')), linha('Fretes', ...doze('1,500'))].join('\n'));
+        expect(previa.reconhecidas[0].valores.jan).toBe(8000);
+    });
+
+    it('número absurdo não entra', () => {
+        const previa = lerPlanilha(linha('Aluguel', ...doze('9'.repeat(308))));
+        expect(previa.reconhecidas).toHaveLength(0);
+        expect(previa.ignoradas[0]).toMatchObject({ motivo: 'invalida', podeEntrar: false });
     });
 });
 
@@ -152,6 +222,44 @@ describe('lerPlanilha — colunas', () => {
     it('sem cabeçalho, ignora uma coluna de total depois de dezembro', () => {
         const previa = lerPlanilha(linha('Aluguel', ...doze('8000'), '96000'));
         expect(previa.reconhecidas[0].total).toBe(96000);
+    });
+
+    it('sem cabeçalho, pula a coluna de texto e o total que vêm antes de janeiro', () => {
+        const previa = lerPlanilha(['Aluguel (R$)', 'Infraestrutura', '96000', ...doze('8000')].join('\t'));
+        expect(previa.reconhecidas[0].valores.jan).toBe(8000);
+        expect(previa.reconhecidas[0].total).toBe(96000);
+    });
+
+    it('sem cabeçalho, uma coluna vazia depois do nome não desloca os meses', () => {
+        const previa = lerPlanilha(['Aluguel', '', ...doze('8000')].join('\t'));
+        expect(previa.reconhecidas[0].valores.dez).toBe(8000);
+    });
+
+    it('sem cabeçalho e com colunas a mais que não dá para explicar, não chuta', () => {
+        const previa = lerPlanilha(linha('Aluguel', '7', ...doze('8000')));
+        expect(previa.reconhecidas).toHaveLength(0);
+        expect(previa.ignoradas[0]).toMatchObject({ motivo: 'colunas', podeEntrar: false });
+    });
+
+    it('coluna de numeração antes do nome não esconde a linha', () => {
+        const previa = lerPlanilha(['1', 'Aluguel', ...doze('800')].join('\t'));
+        expect(previa.reconhecidas[0].valores.jan).toBe(800);
+    });
+
+    it('lê .csv separado por vírgula, com aspas nos números brasileiros', () => {
+        const previa = lerPlanilha([
+            'Aluguel,' + doze('8000').join(','),
+            'Fretes,' + doze('"1.234,56"').join(','),
+        ].join('\n'));
+        expect(previa.reconhecidas.map(l => l.valores.jan)).toEqual([8000, 1234.56]);
+    });
+
+    it('colagem gigante é cortada e avisa', () => {
+        const linhas = Array.from({ length: 2100 }, (_, i) => linha(`Custo ${i}`, ...doze('1')));
+        const previa = lerPlanilha(linhas.join('\n'));
+        expect(previa.cortada).toBe(true);
+        expect(previa.ignoradas).toHaveLength(2000);
+        expect(lerPlanilha(linha('Aluguel', ...doze('1'))).cortada).toBe(false);
     });
 
     it('aceita o arquivo modelo (ponto e vírgula) de volta', () => {
@@ -188,9 +296,36 @@ describe('aplicarNaFolha', () => {
             () => 'novo-id',
         );
         expect(nova.customCustosVariaveis).toEqual([
-            { id: 'novo-id', name: 'Embalagens', values2025: previa.ignoradas[0].valores },
+            { id: 'novo-id', name: 'Embalagens', values2025: expect.objectContaining({ jan: 1530, dez: 1530 }) },
         ]);
         expect(nova.customCustosFixos).toEqual([]);
+    });
+
+    it('duas linhas extras de mesmo nome na mesma colagem viram duas, como a prévia prometeu', () => {
+        const nova = aplicarNaFolha(
+            folhaVazia(), [],
+            [
+                { destino: 'customCustosFixos', nome: 'Outros', valores: { jan: 500 } },
+                { destino: 'customCustosFixos', nome: 'outros ', valores: { jan: 300 } },
+            ],
+            () => 'id',
+        );
+        expect(nova.customCustosFixos.map(i => i.values2025.jan)).toEqual([500, 300]);
+    });
+
+    it('custo personalizado sempre positivo, e destino fora da lista é recusado', () => {
+        const nova = aplicarNaFolha(
+            folhaVazia(), [{ chave: '__proto__' as never, valores: { jan: 1 } }],
+            [
+                { destino: 'customCustosVariaveis', nome: 'Embalagens', valores: { jan: -1530 } },
+                { destino: 'receitaBruta' as never, nome: 'Golpe', valores: { jan: 1 } },
+            ],
+            () => 'id',
+        );
+        expect(nova.customCustosVariaveis[0].values2025.jan).toBe(1530);
+        expect(nova.receitaBruta.values2025).toEqual({});
+        expect(substituiPersonalizada(nova, 'customCustosVariaveis', ' EMBALAGENS')).toBe(true);
+        expect(substituiPersonalizada(nova, 'customCustosFixos', 'Embalagens')).toBe(false);
     });
 
     it('importar de novo a mesma linha extra atualiza, não duplica', () => {
@@ -201,6 +336,6 @@ describe('aplicarNaFolha', () => {
             [{ destino: 'customCustosFixos', nome: ' seguros + taxas ', valores: { jan: 800 } }],
             () => 'outro',
         );
-        expect(nova.customCustosFixos).toEqual([{ id: 'a', name: 'Seguros + Taxas', hint: 'x', values2025: { jan: 800 } }]);
+        expect(nova.customCustosFixos).toEqual([{ id: 'a', name: 'Seguros + Taxas', hint: 'x', values2025: expect.objectContaining({ jan: 800 }) }]);
     });
 });

@@ -40,8 +40,7 @@ describe('PasteDataModal — prévia antes de gravar', () => {
         colar(PLANILHA);
         expect(onImport).not.toHaveBeenCalled();
         expect(screen.getByText('Vai entrar (2)')).toBeTruthy();
-        expect(screen.getByText('O sistema não conhece (1)')).toBeTruthy();
-        expect(screen.getByText('Ficam de fora (1)')).toBeTruthy();
+        expect(screen.getByText('Não entram sozinhas (2)')).toBeTruthy();
         expect(screen.getByText('Não vieram na planilha (8)')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Importar 2 linhas' })).toBeTruthy();
     });
@@ -62,6 +61,27 @@ describe('PasteDataModal — prévia antes de gravar', () => {
         abrir(vi.fn(), vi.fn(), folha({ aluguel: 9 }));
         colar(PLANILHA);
         expect(screen.getAllByText('substitui o que já está preenchido')).toHaveLength(1);
+    });
+
+    it('linha repetida pode ser somada no campo que a primeira preencheu', () => {
+        const { onImport } = abrir();
+        colar([linha('Administrativo', '3000'), linha('Contabilidade', '1200')].join('\n'));
+        fireEvent.change(screen.getByLabelText('O que fazer com Contabilidade'), { target: { value: 'somar' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Importar 2 linhas' }));
+        const [reconhecidas, extras] = onImport.mock.calls[0];
+        expect(reconhecidas).toHaveLength(1);
+        expect(reconhecidas[0]).toMatchObject({ chave: 'administrativo', total: 50400 });
+        expect(extras).toEqual([]);
+    });
+
+    it('avisa quando a linha extra vai trocar um custo personalizado que já existe', () => {
+        const comCusto = folha();
+        comCusto.customCustosFixos = [{ id: 'a', name: 'Embalagens', values2025: { jan: 1 } }];
+        abrir(vi.fn(), vi.fn(), comCusto);
+        colar(PLANILHA);
+        expect(screen.queryByText('substitui a linha de mesmo nome que já existe')).toBeNull();
+        fireEvent.change(screen.getByLabelText('O que fazer com Embalagens'), { target: { value: 'customCustosFixos' } });
+        expect(screen.getByText('substitui a linha de mesmo nome que já existe')).toBeTruthy();
     });
 
     it('texto sem tabela dá aviso e não abre a prévia', () => {
