@@ -24,7 +24,8 @@ import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calc
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
-import { aplicarNaFolha, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
+import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
+import { semOsCampos } from '../utils/estimativaInicial';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1112,7 +1113,17 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         setPlanData(prev => ({
             ...prev,
             financialSheet: aplicarNaFolha(prev.financialSheet, reconhecidas, extras, uuidv4),
+            // A linha que veio da planilha deixou de ser estimativa das boas-vindas.
+            estimativaInicial: semOsCampos(prev.estimativaInicial, reconhecidas.map(l => l.chave)),
         }));
+    };
+
+    // As boas-vindas gravam contas nossas (receita / 12, custos pela margem): a tela precisa dizer que não é dado.
+    const marcarEstimativaInicial = (campos: ChaveFinanceira[]) => {
+        setPlanData(prev => ({ ...prev, estimativaInicial: semOsCampos({ campos }, []) }));
+    };
+    const confirmarDadosReais = () => {
+        setPlanData(prev => ({ ...prev, estimativaInicial: null }));
     };
 
     const updateCommercialData = (section: keyof CommercialData2025, metric: string, month: Month, value: string) => {
@@ -1611,6 +1622,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             }
             if (patch.financialSheet) {
                 novo.financialSheet = { ...prev.financialSheet, ...patch.financialSheet };
+                novo.estimativaInicial = semOsCampos(prev.estimativaInicial, Object.keys(patch.financialSheet));
             }
             if (patch.commercial) {
                 novo.commercial = { ...prev.commercial, ...patch.commercial };
@@ -1698,7 +1710,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         planoDeCliente: planoDeCliente ?? null, atualizadoEmNoBanco,
         souAdmin, statusAcesso, motivoDoErroAoSalvar,
         estadoDaCarga, tentarCarregarDeNovo,
-        aplicarImportacaoDpe,
+        aplicarImportacaoDpe, marcarEstimativaInicial, confirmarDadosReais,
         planData, goals2026, scenarios2026, tracking2026, taxes, baseScenario, summary2025, subscriptionStatus,
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,

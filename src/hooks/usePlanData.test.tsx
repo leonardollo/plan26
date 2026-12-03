@@ -183,6 +183,41 @@ describe('usePlanData — carga e salvamento', () => {
   });
 });
 
+describe('usePlanData — estimativa das boas-vindas', () => {
+  const doze = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+
+  it('as boas-vindas marcam as linhas estimadas e a marca vai para o plano salvo', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'despesasOperacionais', 'cmv'] });
+    await avancar(3500);
+    expect(JSON.stringify(gravarMock.mock.calls)).toContain('"estimativaInicial":{"campos":["receitaBruta","despesasOperacionais","cmv"]}');
+  });
+
+  it('importar a planilha tira da estimativa só as linhas que vieram', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
+    act(() => result.current.importarPlanilhaFinanceira(
+      [{ chave: 'receitaBruta', rotuloDoSistema: 'Receita', rotuloOriginal: 'Faturamento', valores: doze(100), total: 1200, eraNegativa: false }],
+      [],
+    ));
+    expect(result.current.planData.financialSheet.receitaBruta.values2025.jan).toBe(100);
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['cmv'] });
+  });
+
+  it('importar o diagnóstico tira as linhas que ele trouxe; confirmar tira todas', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
+    act(() => result.current.aplicarImportacaoDpe({ financialSheet: { cmv: { values2025: doze(5) } } } as any, {}));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    act(() => result.current.confirmarDadosReais());
+    expect(result.current.planData.estimativaInicial).toBeNull();
+  });
+});
+
 describe('usePlanData — chave do Gemini', () => {
   const CHAVE = 'google_gemini_api_key';
 

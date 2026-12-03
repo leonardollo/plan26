@@ -5,7 +5,7 @@ import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 
 const OnboardingWizard: React.FC = () => {
-    const { planData, updateCompanyProfile, updateSheetValue, goals2026, updateInflation, updateScenarioGrowthPercentage, updateGoal, anoPlano, anoBase } = usePlan();
+    const { planData, updateCompanyProfile, updateSheetValue, goals2026, updateInflation, updateScenarioGrowthPercentage, updateGoal, anoPlano, anoBase, marcarEstimativaInicial } = usePlan();
     
     // Logic to determine if wizard should show: Only if logged in AND company name is empty
     // We use local state to close it once finished in this session, even if data is still technically syncing
@@ -55,6 +55,8 @@ const OnboardingWizard: React.FC = () => {
                 months.forEach(m => updateSheetValue('cmv', m, (monthlyCost * 0.6).toString()));
                 months.forEach(m => updateSheetValue('despesasOperacionais', m, (monthlyCost * 0.4).toString()));
             }
+            // Depois das gravações: receita / 12 e custos 60/40 são contas nossas, e a tela avisa até virem os reais.
+            marcarEstimativaInicial(margin2025 ? ['receitaBruta', 'cmv', 'despesasOperacionais'] : ['receitaBruta']);
         }
 
         // 3. Set Goals & Scenarios
@@ -127,7 +129,7 @@ const OnboardingWizard: React.FC = () => {
                             <div className="text-center">
                                 <span className="text-4xl">📊</span>
                                 <h2 className="text-2xl font-bold text-gray-900 mt-4">Ponto de Partida</h2>
-                                <p className="text-gray-600 mt-2">Nos dê uma estimativa de {anoBase} para gerar os gráficos iniciais.</p>
+                                <p className="text-gray-600 mt-2">Nos dê uma estimativa de {anoBase} para gerar os gráficos iniciais. Depois você troca pelos números reais, mês a mês, na Coleta de Dados.</p>
                             </div>
                             
                             <div className="space-y-4">
