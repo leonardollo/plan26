@@ -24,6 +24,7 @@ import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calc
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
+import { aplicarNaFolha, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1105,54 +1106,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
 
-    const importFinancialDataFromTsv = (tsvData: string) => {
-        const lines = tsvData.split('\n');
-        const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const;
-        
-        // Fix: Use specific keys that are FinancialSheetRow
-        type FinancialSheetRowKeys = keyof Omit<FinancialSheetData, 'customCustosFixos' | 'customCustosVariaveis'>;
-        
-        const keyMap: {[key: string]: FinancialSheetRowKeys} = {
-            'Receita Bruta Total': 'receitaBruta',
-            '(-) Impostos': 'impostosSobreFaturamento',
-            'Folha de Pagamento': 'folhaPagamento',
-            'Aluguel': 'aluguel',
-            'Despesas Operacionais': 'despesasOperacionais',
-            'Marketing': 'marketingFixo',
-            'Administrativo': 'administrativo',
-            'CMV': 'cmv',
-            'Comissões': 'comissoes',
-            'Fretes': 'fretes',
-        };
-
-        const updates: Partial<FinancialSheetData> = {};
-
-        lines.forEach(line => {
-            const cols = line.split('\t');
-            if (cols.length < 13) return;
-            const label = cols[0].trim().replace(/\s\(R\$\)$/, '');
-            
-            const matchedKey = Object.keys(keyMap).find(k => label.includes(k));
-            if (matchedKey) {
-                const key = keyMap[matchedKey];
-                const values: MonthlyData = {};
-                months.forEach((m, idx) => {
-                    const val = parseFloat(cols[idx + 1].replace(/[^\d,-]/g, '').replace(',', '.')) || 0;
-                    values[m] = val;
-                });
-                updates[key] = { values2025: values };
-            }
-        });
-
-        if (Object.keys(updates).length > 0) {
-            setPlanData(prev => ({
-                ...prev,
-                financialSheet: {
-                    ...prev.financialSheet,
-                    ...updates
-                }
-            }));
-        }
+    // A leitura e a prévia ficam em utils/importarPlanilha; aqui só entra o que a pessoa confirmou.
+    const importarPlanilhaFinanceira = (reconhecidas: LinhaReconhecida[], extras: LinhaExtra[]) => {
+        if (reconhecidas.length === 0 && extras.length === 0) return;
+        setPlanData(prev => ({
+            ...prev,
+            financialSheet: aplicarNaFolha(prev.financialSheet, reconhecidas, extras, uuidv4),
+        }));
     };
 
     const updateCommercialData = (section: keyof CommercialData2025, metric: string, month: Month, value: string) => {
@@ -1743,7 +1703,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,
         pricingItems, addPricingItem, updatePricingItem, removePricingItem,
-        updateCompanyProfile, updateSheetValue, updateSheetAllValues, updateCustomItem, updateCustomItemAllValues, addCustomItem, removeCustomItem, importFinancialDataFromTsv,
+        updateCompanyProfile, updateSheetValue, updateSheetAllValues, updateCustomItem, updateCustomItemAllValues, addCustomItem, removeCustomItem, importarPlanilhaFinanceira,
         updateCommercialData, updatePeopleData, updateMarketingData, updateInvestmentData, updateProductPortfolioItem, addProductPortfolioItem, removeProductPortfolioItem,
         updateMarketCompetitionData, updateSWOTData, updateSwotImpact, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions, updateBowmanClockProduct, addBowmanClockProduct, removeBowmanClockProduct,
         generateOkrKpiSuggestions: async () => { const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos); setPlanData(p => ({...p, okrsAndKpis: s})); },

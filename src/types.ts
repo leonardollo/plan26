@@ -750,7 +750,10 @@ export interface PlanContextType {
     updateCustomItemAllValues: (type: 'customCustosFixos' | 'customCustosVariaveis', id: string, newValues: MonthlyData) => void;
     addCustomItem: (type: 'customCustosFixos' | 'customCustosVariaveis') => void;
     removeCustomItem: (type: 'customCustosFixos' | 'customCustosVariaveis', id: string) => void;
-    importFinancialDataFromTsv: (tsvData: string) => void;
+    importarPlanilhaFinanceira: (
+        reconhecidas: import('./utils/importarPlanilha').LinhaReconhecida[],
+        extras: import('./utils/importarPlanilha').LinhaExtra[],
+    ) => void;
     updateCommercialData: (section: keyof CommercialData2025, metric: string, month: Month, value: string) => void;
     updatePeopleData: (section: keyof PeopleData2025, metric: string, month: Month, value: string) => void;
     updateMarketingData: (section: keyof MarketingData2025, metric: string, month: Month, value: string) => void;
