@@ -1,0 +1,174 @@
+import { MONTHS, Month, MonthlyData, MonthlyTrackingData } from '../../types';
+import { LIMITE_MENSAL, metaSegura, totalDoAno } from './orcamentoPelaMeta';
+
+/** Uma linha do mês: receita bruta, custos (variáveis + impostos sobre vendas) e despesas fixas. */
+export interface LinhaDoMes { receita: number; custos: number; despesas: number }
+export type PorMes<T> = Partial<Record<Month, T>>;
+export interface OrcamentoRevisado { receita?: MonthlyData; custos?: MonthlyData; despesas?: MonthlyData }
+
+const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** Número lançado num campo do acompanhamento: vazio, texto ou NaN contam como não lançado. */
+const lido = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = typeof v === 'number' ? v : parseFloat(String(v));
+    return Number.isFinite(n) ? limitar(n, -LIMITE_MENSAL, LIMITE_MENSAL) : null;
+};
+/** Valor em reais que entra na conta: nunca NaN nem Infinity, sempre dentro do limite. */
+const seguro = (v: unknown): number => lido(v) ?? 0;
+
+/** Soma dos campos lançados; null quando nenhum foi lançado (então vale o campo simples). */
+const somaDoDetalhe = (track: MonthlyTrackingData, campos: string[]): number | null => {
+    const lancados = campos.map(c => lido(track[c])).filter((v): v is number => v !== null);
+    return lancados.length > 0 ? lancados.reduce((s, v) => s + v, 0) : null;
+};
+
+/**
+ * O realizado de um mês, como o Acompanhamento Mensal lê: receita sempre BRUTA, e o detalhe do DRE ganha do
+ * campo simples. Sem receita lançada, o mês não foi lançado: null.
+ */
+export function realizadoDoMes(
+    track: MonthlyTrackingData | undefined, idsCustomVariaveis: string[], idsCustomFixos: string[],
+): LinhaDoMes | null {
+    if (!track || typeof track !== 'object') return null;
+    const receita = lido(track.receitaBruta) ?? lido(track.receitaRealizada);
+    if (receita === null) return null;
+    const custom = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
+    const custos = somaDoDetalhe(track, ['impostos', 'cmv', 'comissoes', 'fretes', ...custom(idsCustomVariaveis)])
+        ?? seguro(track.custosRealizados);
+    const despesas = somaDoDetalhe(track, ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional', ...custom(idsCustomFixos)])
+        ?? seguro(track.despesasRealizadas);
+    return { receita, custos, despesas };
+}
+
+export interface EntradaDoForecast {
+    metaReceita?: MonthlyData;
+    metaLucro?: number;
+    orcamento: PorMes<LinhaDoMes>;
+    realizado: PorMes<LinhaDoMes | null>;
+    revisado?: OrcamentoRevisado;
+    /** lucroLiquidoMensal já com os impostos do plano. */
+    lucroLiquido: (receita: MonthlyData, resultado: MonthlyData) => MonthlyData;
+}
+export interface Leitura { receita: number; custos: number; despesas: number; resultado: number; lucroLiquido: number }
+export interface Forecast {
+    temMeta: boolean; alvoDoAno: number;
+    mesesLancados: Month[]; mesesPulados: Month[]; mesesRestantes: Month[]; ultimoMes: Month | null;
+    realizado: Leitura; alvoAteOMes: number; pctDoAlvoAteOMes: number | null;
+    peloOrcamento: Leitura;
+    peloRevisado: Leitura | null;
+    peloRitmo: Leitura | null;
+    faltaPorMes: number | null;
+    orcamentoPreviaPorMes: number | null;
+    metaLucro: number | null;
+}
+
+type Campo = keyof LinhaDoMes;
+const CAMPOS: Campo[] = ['receita', 'custos', 'despesas'];
+const ZERO: LinhaDoMes = { receita: 0, custos: 0, despesas: 0 };
+
+const linhaSegura = (l: LinhaDoMes | null | undefined): LinhaDoMes =>
+    l && typeof l === 'object' ? { receita: seguro(l.receita), custos: seguro(l.custos), despesas: seguro(l.despesas) } : ZERO;
+
+/** Valor revisado de um mês: só número finito e não negativo vale; acima do limite, o limite. */
+const revisaoDoMes = (revisado: unknown, campo: Campo, m: Month): number | null => {
+    if (!revisado || typeof revisado !== 'object' || Array.isArray(revisado)) return null;
+    const porMes = (revisado as Record<string, unknown>)[campo];
+    if (!porMes || typeof porMes !== 'object' || Array.isArray(porMes)) return null;
+    const v = (porMes as Record<string, unknown>)[m];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;
+    return Math.min(v, LIMITE_MENSAL);
+};
+
+export function calcularForecast(e: EntradaDoForecast): Forecast {
+    const orcamento = (m: Month) => linhaSegura(e.orcamento?.[m]);
+    const realizadoPorMes = MONTHS.reduce((acc, m) => {
+        const l = e.realizado?.[m];
+        if (l && typeof l === 'object') acc[m] = linhaSegura(l);
+        return acc;
+    }, {} as PorMes<LinhaDoMes>);
+
+    const mesesLancados = MONTHS.filter(m => realizadoPorMes[m]);
+    const ultimoMes = mesesLancados.length > 0 ? mesesLancados[mesesLancados.length - 1] : null;
+    const iUltimo = ultimoMes ? MONTHS.indexOf(ultimoMes) : -1;
+    // Mês não lançado entra pelo orçamento, inclusive o que ficou para trás.
+    const mesesRestantes = MONTHS.filter(m => !realizadoPorMes[m]);
+    const mesesPulados = mesesRestantes.filter(m => MONTHS.indexOf(m) < iUltimo);
+
+    const leitura = (linhaDoMes: (m: Month) => LinhaDoMes): Leitura => {
+        const receita: MonthlyData = {};
+        const resultado: MonthlyData = {};
+        const soma = { receita: 0, custos: 0, despesas: 0 };
+        MONTHS.forEach(m => {
+            const l = linhaDoMes(m);
+            CAMPOS.forEach(c => { soma[c] += l[c]; });
+            receita[m] = l.receita;
+            resultado[m] = l.receita - l.custos - l.despesas;
+        });
+        const lucro = e.lucroLiquido(receita, resultado);
+        const lucroLiquido = MONTHS.reduce((s, m) => s + seguro(lucro?.[m]), 0);
+        return { ...soma, resultado: soma.receita - soma.custos - soma.despesas, lucroLiquido };
+    };
+    const realOu = (outro: (m: Month) => LinhaDoMes) => (m: Month) => realizadoPorMes[m] ?? outro(m);
+
+    const somaLancada = (de: (m: Month) => LinhaDoMes, campo: Campo) => mesesLancados.reduce((s, m) => s + de(m)[campo], 0);
+    const real = (m: Month) => realizadoPorMes[m] ?? ZERO;
+    const realizado = leitura(real);
+    const peloOrcamento = leitura(realOu(orcamento));
+
+    const temRevisao = mesesRestantes.some(m => CAMPOS.some(c => revisaoDoMes(e.revisado, c, m) !== null));
+    const peloRevisado = temRevisao
+        ? leitura(realOu(m => {
+            const o = orcamento(m);
+            return {
+                receita: revisaoDoMes(e.revisado, 'receita', m) ?? o.receita,
+                custos: revisaoDoMes(e.revisado, 'custos', m) ?? o.custos,
+                despesas: revisaoDoMes(e.revisado, 'despesas', m) ?? o.despesas,
+            };
+        }))
+        : null;
+
+    let peloRitmo: Leitura | null = null;
+    if (mesesLancados.length > 0) {
+        const n = mesesLancados.length;
+        const receitaReal = somaLancada(real, 'receita');
+        const custosReal = somaLancada(real, 'custos');
+        const despesasReal = somaLancada(real, 'despesas');
+        const receitaOrcada = somaLancada(orcamento, 'receita');
+        const despesasOrcadas = somaLancada(orcamento, 'despesas');
+        // Sem orçamento nos meses lançados não há proporção: o ritmo é a média mensal do realizado.
+        const receitaNoRitmo = (m: Month) => receitaOrcada > 0 ? orcamento(m).receita * receitaReal / receitaOrcada : receitaReal / n;
+        peloRitmo = leitura(realOu(m => {
+            const receita = seguro(receitaNoRitmo(m));
+            // Proporção sobre orçado minúsculo pode estourar: cada mês volta ao limite.
+            return linhaSegura({
+                receita,
+                custos: receitaReal > 0 ? receita * custosReal / receitaReal : orcamento(m).custos,
+                despesas: despesasOrcadas > 0 ? orcamento(m).despesas * despesasReal / despesasOrcadas : despesasReal / n,
+            });
+        }));
+    }
+
+    const meta = metaSegura(e.metaReceita);
+    const temMeta = totalDoAno(meta) > 0;
+    // Sem meta, o alvo é o orçamento: o sistema não inventa meta.
+    const alvoDoMes = (m: Month) => (temMeta ? meta[m] ?? 0 : orcamento(m).receita);
+    const alvoDoAno = MONTHS.reduce((s, m) => s + alvoDoMes(m), 0);
+    const alvoAteOMes = MONTHS.slice(0, iUltimo + 1).reduce((s, m) => s + alvoDoMes(m), 0);
+    const pctDoAlvoAteOMes = ultimoMes && alvoAteOMes > 0 ? realizado.receita / alvoAteOMes * 100 : null;
+
+    const nRestantes = mesesRestantes.length;
+    const faltaPorMes = nRestantes > 0 ? Math.max(0, (alvoDoAno - realizado.receita) / nRestantes) : null;
+    const orcamentoPreviaPorMes = nRestantes > 0
+        ? mesesRestantes.reduce((s, m) => s + orcamento(m).receita, 0) / nRestantes
+        : null;
+    const metaLucro = typeof e.metaLucro === 'number' && Number.isFinite(e.metaLucro) && e.metaLucro > 0
+        ? Math.min(e.metaLucro, LIMITE_MENSAL * 12)
+        : null;
+
+    return {
+        temMeta, alvoDoAno, mesesLancados, mesesPulados, mesesRestantes, ultimoMes,
+        realizado, alvoAteOMes, pctDoAlvoAteOMes, peloOrcamento, peloRevisado, peloRitmo,
+        faltaPorMes, orcamentoPreviaPorMes, metaLucro,
+    };
+}
