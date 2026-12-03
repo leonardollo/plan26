@@ -3,6 +3,38 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Orçamento pela meta, entrega 2: marketing no custo, a descida e as novas boas-vindas
+
+- **O quê:** ramo `feat/orcamento-pela-meta-2`, empilhado sobre `feat/orcamento-pela-meta`. Plano
+  `docs/superpowers/plans/2026-12-03-orcamento-pela-meta-entrega-2.md`; construído por subagente implementador.
+  - **Marketing no custo:** em cenário no modo meta, a soma da verba dos canais (tratada como anual) vira o
+    `marketingFixo` do orçamento, no lugar de ano base + inflação. Verba menor que o marketing do ano base
+    corrigido mostra aviso. Modo % e manual não mudam.
+  - **Descida** (`src/components/orcamento/DescidaDaMeta.tsx`): necessário, planejado e falta de receita de
+    clientes novos, vendas, leads, verba e vendedores. Ticket por venda = o do funil (receita esperada dos canais ÷
+    vendas planejadas).
+  - **Ponte:** "Clientes novos" passa a usar a receita esperada dos canais; sem canais, os Drivers. A linha diz
+    a origem. "Fecha?" sem nenhum número na Coleta diz que faltam os custos.
+  - **Boas-vindas** (`OnboardingWizard.tsx`): empresa, meta do ano (faturar e sobrar) e o caminho. Gravam a meta
+    em 12 partes iguais e ligam o modo meta no Conservador. Não gravam mais receita/12 nem custos 60/40. Em plano
+    que já tem meta ou Conservador manual, não sobrescrevem. `src/utils/lerValorDigitado.ts` lê o número digitado
+    e a tela mostra o valor entendido.
+  - Saiu `marcarEstimativaInicial` (ficou sem chamador). O aviso de estimativa segue para planos antigos.
+- **Por quê:** spec do orçamento pela meta, seções 1c, 1d e 3; o Leonardo achou as boas-vindas "meio vazias".
+- **Verificação** (em `e044dda`, Node 24): typecheck ok; `npm test`: 72 arquivos, 839/839; `vite build` ok.
+- **Revisão:** Estrutural + Sensível, base e segurança no Claude em processo novo (`claude -p`).
+  - Base: 9 achados. Segurança: 1 médio (boas-vindas reabertas em plano existente sobrescreviam meta e cenário
+    manual) e 3 baixos. Todos tratados em `e044dda`, que não foi relido.
+  - O mais sério da base: a descida usava o ticket dos Drivers, que é por cliente ao mês, como ticket por venda.
+- **Em aberto:**
+  - Não foi visto no navegador nem em celular. `test:db` não rodou aqui.
+  - **Decisões que o Leonardo ainda não confirmou:** verba dos canais é anual (o rótulo da tela não diz); a
+    verba substitui o marketing histórico em vez de somar; "Clientes novos" pela receita esperada dos canais.
+  - A meta das boas-vindas nasce em 12 partes iguais; a pessoa redistribui depois de lançar o ano base.
+  - As boas-vindas só fecham; não levam à Coleta (não recebem a troca de tela; `App.tsx` não foi tocado).
+  - Entrega 3 (Forecast) não começou.
+- **Commits:** `1ca2162` (plano), `e7db049`, `a8bb728`, `a5c661f` (entrega), `e044dda` (revisão).
+
 ## 2026-12-03 — Orçamento pela meta, entrega 1: a meta manda na receita, com a ponte e o "Fecha?"
 
 - **O quê:** ramo `feat/orcamento-pela-meta`, empilhado sobre `feat/trilha-guiada`. Spec

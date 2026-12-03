@@ -185,20 +185,18 @@ describe('usePlanData — carga e salvamento', () => {
 
 describe('usePlanData — estimativa das boas-vindas', () => {
   const doze = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
-
-  it('as boas-vindas marcam as linhas estimadas e a marca vai para o plano salvo', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
-    const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
-    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'despesasOperacionais', 'cmv'] });
-    await avancar(3500);
-    expect(JSON.stringify(gravarMock.mock.calls)).toContain('"estimativaInicial":{"campos":["receitaBruta","despesasOperacionais","cmv"]}');
+  // Plano antigo, criado pelas boas-vindas que gravavam estimativa: a marca já vem do plano salvo.
+  const comEstimativa = (campos: string[], financialSheet?: Record<string, any>) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      ...(financialSheet ? { financialSheet } : {}),
+      estimativaInicial: { campos },
+    },
   });
 
   it('importar a planilha tira da estimativa só as linhas que vieram', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
     act(() => result.current.importarPlanilhaFinanceira(
       [{ chave: 'receitaBruta', rotuloDoSistema: 'Receita', rotuloOriginal: 'Faturamento', valores: doze(100), total: 1200, eraNegativa: false }],
       [],
@@ -208,9 +206,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('importar o diagnóstico tira as linhas que ele trouxe; confirmar tira todas', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
     // O diagnóstico traz a receita como dado do cliente; o CMV ele mesmo estima, então a marca fica.
     act(() => result.current.aplicarImportacaoDpe(
       { financialSheet: { receitaBruta: { values2025: doze(9) }, cmv: { values2025: doze(5) } } } as any, {},
@@ -221,9 +218,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('digitar o número real numa linha tira a marca só dela', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta', 'cmv', 'despesasOperacionais']));
     const { result } = await montar();
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '1000'));
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais', 'cmv'] });
     act(() => result.current.updateSheetAllValues('cmv', doze(7)));
@@ -233,10 +229,8 @@ describe('usePlanData — estimativa das boas-vindas', () => {
   });
 
   it('passar o foco por uma célula (regrava o mesmo valor, arredondado) não tira a marca', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
+    lerMock.mockResolvedValue(comEstimativa(['receitaBruta'], { ...baseDeExemplo(), receitaBruta: { values2025: doze(8333.333333) } }));
     const { result } = await montar();
-    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.333333)));
-    act(() => result.current.marcarEstimativaInicial(['receitaBruta']));
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '8333.33'));
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
     // "Distribuir" o mesmo total em 12 partes iguais também não é preencher.
@@ -244,17 +238,6 @@ describe('usePlanData — estimativa das boas-vindas', () => {
     expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
     act(() => result.current.updateSheetValue('receitaBruta', 'jan', '9000'));
     expect(result.current.planData.estimativaInicial).toBeNull();
-  });
-
-  it('as boas-vindas gravam e depois marcam: a marca sobrevive às próprias gravações', async () => {
-    lerMock.mockResolvedValue({ exists: () => false } as any);
-    const { result } = await montar();
-    act(() => {
-      result.current.updateSheetValue('receitaBruta', 'jan', '1000');
-      result.current.updateSheetValue('cmv', 'jan', '480');
-      result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']);
-    });
-    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'cmv'] });
   });
 });
 
@@ -1511,5 +1494,109 @@ describe('usePlanData — orçamento pela meta, revisão', () => {
     expect(result.current.planData.orcamentoPelaMeta?.reajusteMedioPct).toBeNull();
     act(() => result.current.updateJurosDividaAtual('-Infinity'));
     expect(result.current.planData.investment2026.jurosDividaAtualPct).toBeNull();
+  });
+});
+
+describe('usePlanData — verba de marketing dos canais (orçamento pela meta, entrega 2)', () => {
+  // Marketing do ano base 5.000/mês, inflação 4,5: pela regra antiga, 5.225/mês.
+  const canais = () => [
+    { id: 'c1', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+    { id: 'c2', name: 'Instagram', budget: 40000, leads: 3000, expectedRevenue: 0 },
+  ];
+  const docVerba = (modoConservador: string, channels: unknown = canais()) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: { ...baseDeExemplo(), marketingFixo: { values2025: mesesIguais(5000) } },
+      scenariosInputMode: { Otimista: 'percentage', Conservador: modoConservador, Disruptivo: 'percentage' },
+      commercialPlanning: {
+        demandPlanning: { channels, analysis: '' },
+        salesFunnel: { conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, conversionRateSqlToSale: 0, workingDays: 252, activitiesPerRep: 10 },
+        driverBasedPlanning: { leadsQualificados: {}, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} },
+      },
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    goals2026: { inflacaoPrevista: 4.5, financeiras: { metaReceita: mesesIguais(125000), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+    scenarios2026: {
+      Otimista: { growthPercentage: 20, projection: projecaoVazia() },
+      Conservador: { growthPercentage: 10, projection: projecaoVazia() },
+      Disruptivo: { growthPercentage: -5, projection: projecaoVazia() },
+    },
+  });
+
+  it('modo meta: marketing do Conservador é 120 mil ÷ 12 = 10 mil/mês; os cenários em % seguem em 5.225', async () => {
+    lerMock.mockResolvedValue(docVerba('meta'));
+    const { result } = await montar();
+    const c = result.current.scenarios2026;
+    MESES.forEach(m => expect(c.Conservador.projection.marketingFixo[m]).toBeCloseTo(10000));
+    expect(c.Otimista.projection.marketingFixo.jan).toBeCloseTo(5225);
+    expect(c.Disruptivo.projection.marketingFixo.jan).toBeCloseTo(5225);
+  });
+
+  it('modo %: com canais cadastrados, marketing é o de hoje (5.225), igual ao plano sem canais', async () => {
+    lerMock.mockResolvedValue(docVerba('percentage'));
+    const { result: comCanais } = await montar();
+    const projecaoComCanais = comCanais.current.scenarios2026.Conservador.projection;
+    expect(projecaoComCanais.marketingFixo.jan).toBeCloseTo(5225);
+    lerMock.mockResolvedValue(docVerba('percentage', []));
+    const { result: semCanais } = await montar();
+    expect(projecaoComCanais).toEqual(semCanais.current.scenarios2026.Conservador.projection);
+  });
+
+  it('canais com verba 0, nula, negativa ou lista que não é lista: regra antiga, sem NaN', async () => {
+    const ruins = [
+      [{ id: 'a', name: 'x', budget: 0, leads: 0, expectedRevenue: 0 }, { id: 'b', name: 'y', budget: null, leads: 0, expectedRevenue: 0 },
+       { id: 'c', name: 'z', budget: -100, leads: 0, expectedRevenue: 0 }],
+      { nao: 'é lista' },
+    ];
+    for (const channels of ruins) {
+      lerMock.mockResolvedValue(docVerba('meta', channels));
+      const { result, unmount } = await montar();
+      const mkt = result.current.scenarios2026.Conservador.projection.marketingFixo;
+      MESES.forEach(m => expect(mkt[m]).toBeCloseTo(5225));
+      unmount();
+    }
+  });
+
+  it('mudar a verba de um canal recalcula o cenário em modo meta e não mexe nos outros', async () => {
+    lerMock.mockResolvedValue(docVerba('meta'));
+    const { result } = await montar();
+    const otimista = result.current.scenarios2026.Otimista;
+    act(() => result.current.updateDemandChannel('c1', 'budget', '200000'));
+    await act(async () => {});
+    // 200 mil + 40 mil = 240 mil no ano.
+    expect(result.current.scenarios2026.Conservador.projection.marketingFixo.jan).toBeCloseTo(20000);
+    expect(result.current.scenarios2026.Otimista).toBe(otimista);
+    expect(result.current.planData.financialPlan2026.dre).toBeDefined();
+  });
+
+  it('modo %: mudar a verba de um canal não muda nenhuma projeção', async () => {
+    lerMock.mockResolvedValue(docVerba('percentage'));
+    const { result } = await montar();
+    const antes = result.current.scenarios2026;
+    act(() => result.current.updateDemandChannel('c1', 'budget', '200000'));
+    await act(async () => {});
+    expect(result.current.scenarios2026).toBe(antes);
+  });
+
+  it('abrir plano em modo meta com canais não grava', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docVerba('meta'));
+    await montar();
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('usePlanData — revisão da entrega 2', () => {
+  it('updateGoal com goals2026.financeiras nulo no plano salvo: não quebra e grava', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: '', cnpj: '', industry: '', geminiApiKey: '' } },
+      goals2026: { financeiras: null },
+    }));
+    const { result } = await montar();
+    expect(() => act(() => result.current.updateGoal('financeiras', 'metaReceita', '100000', 'jan'))).not.toThrow();
+    expect(result.current.goals2026.financeiras.metaReceita.jan).toBe(100000);
+    act(() => result.current.updateGoal('financeiras', 'metaLucroLiquido', '5000'));
+    expect(result.current.goals2026.financeiras.metaLucroLiquido).toBe(5000);
   });
 });

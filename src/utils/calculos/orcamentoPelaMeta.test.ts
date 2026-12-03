@@ -3,6 +3,7 @@ import { MONTHS, FinancialSheetData, MonthlyData, TaxesData } from '../../types'
 import { projetarCenario } from './cenario';
 import {
     distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte, entradaDaPonte, crescimentoEfetivoPct, metaAtiva,
+    verbaDeMarketingDosCanais, descidaDaMeta, entradaDaDescida, EntradaDaDescida, LinhaDaDescida,
 } from './orcamentoPelaMeta';
 
 const ANO = 2026;
@@ -360,5 +361,292 @@ describe('limites (revisão de segurança)', () => {
     it('lista de custos personalizados que não é lista: tratada como vazia', () => {
         const base = { ...baseDeExemplo(), customCustosVariaveis: {} as any };
         expect(projetarPelaMeta(base, mesesIguais(100000), 4.5, { ...simples }, ANO).customCustosVariaveis).toEqual([]);
+    });
+});
+
+describe('verba de marketing dos canais (entrega 2)', () => {
+    const comCanais = (channels: unknown) => ({ commercialPlanning: { demandPlanning: { channels, analysis: '' } } } as any);
+    const baseComMarketing = (): FinancialSheetData => ({ ...baseDeExemplo(), marketingFixo: linha(5000) });
+
+    it('soma só as verbas positivas e finitas dos canais', () => {
+        expect(verbaDeMarketingDosCanais(comCanais([
+            { id: 'a', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+            { id: 'b', name: 'Insta', budget: 40000, leads: 3000, expectedRevenue: 0 },
+            { id: 'c', name: 'Zero', budget: 0, leads: 0, expectedRevenue: 0 },
+            { id: 'd', name: 'Nulo', budget: null, leads: 0, expectedRevenue: 0 },
+            { id: 'e', name: 'Negativo', budget: -5000, leads: 0, expectedRevenue: 0 },
+            { id: 'f', name: 'Apagado', budget: NaN, leads: 0, expectedRevenue: 0 },
+            { id: 'g', name: 'Infinito', budget: Infinity, leads: 0, expectedRevenue: 0 },
+        ]))).toBe(120000);
+    });
+
+    it('lista que não é lista, ou plano sem comercial: 0', () => {
+        expect(verbaDeMarketingDosCanais(comCanais({}))).toBe(0);
+        expect(verbaDeMarketingDosCanais(comCanais(null))).toBe(0);
+        expect(verbaDeMarketingDosCanais({} as any)).toBe(0);
+        expect(verbaDeMarketingDosCanais(undefined)).toBe(0);
+        expect(verbaDeMarketingDosCanais(comCanais([null, 'x', { budget: 'abc' }]))).toBe(0);
+    });
+
+    it('com verba de 120 mil no ano, marketing é 10 mil por mês no lugar do ano base + inflação', () => {
+        const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, 120000);
+        MONTHS.forEach(m => expect(p.marketingFixo[m]).toBeCloseTo(10000));
+        // O resto não muda por causa da verba.
+        const sem = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO);
+        expect({ ...p, marketingFixo: null }).toEqual({ ...sem, marketingFixo: null });
+    });
+
+    it('sem verba (ausente, 0, negativa, NaN ou Infinity): regra antiga, 5.000 × 1,045 = 5.225', () => {
+        [undefined, 0, -1000, NaN, Infinity].forEach(verba => {
+            const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, verba);
+            MONTHS.forEach(m => expect(p.marketingFixo[m]).toBeCloseTo(5225));
+            semNumeroQuebrado(p.marketingFixo);
+        });
+    });
+
+    it('verba absurda fica dentro do limite e não sai Infinity', () => {
+        const p = projetarPelaMeta(baseComMarketing(), mesesIguais(125000), 4.5, { ...simples }, ANO, undefined, 1e300);
+        semNumeroQuebrado(p.marketingFixo);
+        expect(p.marketingFixo.jan).toBeLessThanOrEqual(1e12);
+    });
+});
+
+describe('descidaDaMeta (entrega 2)', () => {
+    // Meta 1,5 mi; a base atual entrega 1,284 mi; ticket 900; funil 10% × 50% × 40% = 2%;
+    // canais: 8.000 leads e 120 mil de verba (15 por lead); 20 atividades/dia × 252 dias; 2 vendedores.
+    const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
+        meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
+        leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
+        atividadesPorVendedorAoAno: 5040, vendedoresPlanejados: 2, ...o,
+    });
+    const porId = (linhas: LinhaDaDescida[]) => Object.fromEntries(linhas.map(l => [l.id, l]));
+
+    it('exemplo completo: receita nova, vendas, leads, verba e vendedores', () => {
+        const d = porId(descidaDaMeta(exemplo()));
+        expect(d.receitaNova).toMatchObject({ necessario: 216000, planejado: 150000, falta: 66000, unidade: 'dinheiro' });
+        expect(d.vendas).toMatchObject({ necessario: 240, planejado: 160, falta: 80, unidade: 'numero' });
+        expect(d.leads).toMatchObject({ necessario: 12000, planejado: 8000, falta: 4000 });
+        expect(d.verba.necessario).toBeCloseTo(180000);
+        expect(d.verba).toMatchObject({ planejado: 120000, unidade: 'dinheiro' });
+        expect(d.verba.falta).toBeCloseTo(60000);
+        expect(d.vendedores).toMatchObject({ necessario: 3, planejado: 2, falta: 1 });
+        descidaDaMeta(exemplo()).forEach(l => expect(l.view).toBe('commercial-planning'));
+    });
+
+    it('a base já entrega mais que a meta: receita nova 0, nunca negativa, e nada falta', () => {
+        const d = porId(descidaDaMeta(exemplo({ receitaDaBaseAtual: 1_600_000 })));
+        expect(d.receitaNova.necessario).toBe(0);
+        expect(d.vendas.necessario).toBe(0);
+        expect(d.leads.necessario).toBe(0);
+        expect(d.vendedores.necessario).toBe(0);
+        Object.values(d).forEach(l => expect(l.falta).toBe(0));
+    });
+
+    it('planejado acima do necessário: falta 0', () => {
+        const d = porId(descidaDaMeta(exemplo({ leadsPlanejados: 20000, vendedoresPlanejados: 5 })));
+        expect(d.leads.falta).toBe(0);
+        expect(d.vendedores.falta).toBe(0);
+    });
+
+    it('ticket 0 ou nulo: vendas, leads, verba e vendedores ficam sem número e pedem os dados do ticket', () => {
+        [0, null, -10, NaN].forEach(ticketMedio => {
+            const d = porId(descidaDaMeta(exemplo({ ticketMedio })));
+            expect(d.receitaNova.necessario).toBe(216000);
+            (['vendas', 'leads', 'verba', 'vendedores'] as const).forEach(id => {
+                expect(d[id].necessario).toBeNull();
+                expect(d[id].falta).toBeNull();
+                expect(d[id].oQuePreencher).toMatch(/receita esperada e os leads dos canais, e as taxas do funil/);
+            });
+        });
+    });
+
+    it('conversão 0 ou nula: leads, verba e vendedores sem número e pedem o funil; vendas continua', () => {
+        [0, null].forEach(conversaoLeadEmVendaPct => {
+            const d = porId(descidaDaMeta(exemplo({ conversaoLeadEmVendaPct })));
+            expect(d.vendas.necessario).toBe(240);
+            expect(d.vendas.planejado).toBeNull();
+            (['leads', 'verba', 'vendedores'] as const).forEach(id => {
+                expect(d[id].necessario).toBeNull();
+                expect(d[id].oQuePreencher).toMatch(/funil/);
+            });
+        });
+    });
+
+    it('sem leads ou sem verba nos canais: não há custo por lead, a verba fica sem número', () => {
+        [{ leadsPlanejados: 0 }, { verbaPlanejada: 0 }].forEach(o => {
+            const d = porId(descidaDaMeta(exemplo(o)));
+            expect(d.verba.necessario).toBeNull();
+            expect(d.verba.oQuePreencher).toMatch(/canais/);
+            expect(d.leads.necessario).toBe(12000);
+        });
+    });
+
+    it('atividades 0 ou nulas: vendedores sem número; o resto continua', () => {
+        [0, null].forEach(atividadesPorVendedorAoAno => {
+            const d = porId(descidaDaMeta(exemplo({ atividadesPorVendedorAoAno })));
+            expect(d.vendedores.necessario).toBeNull();
+            expect(d.vendedores.oQuePreencher).toMatch(/atividades/);
+            expect(d.leads.necessario).toBe(12000);
+        });
+    });
+
+    it('vendas e leads quebrados arredondam para cima; nada sai NaN ou Infinity', () => {
+        const d = porId(descidaDaMeta(exemplo({ ticketMedio: 1000, conversaoLeadEmVendaPct: 3 })));
+        // 216.000 ÷ 1.000 = 216 vendas; 216 ÷ 3% = 7.200 leads.
+        expect(d.vendas.necessario).toBe(216);
+        expect(d.leads.necessario).toBe(7200);
+        const q = porId(descidaDaMeta(exemplo({ ticketMedio: 7, conversaoLeadEmVendaPct: 0.3 })));
+        expect(q.vendas.necessario).toBe(Math.ceil(216000 / 7));
+        descidaDaMeta(exemplo({ meta: Infinity, ticketMedio: 1e-300 })).forEach(l => {
+            if (l.necessario !== null) expect(Number.isFinite(l.necessario)).toBe(true);
+        });
+    });
+});
+
+describe('entradaDaDescida (entrega 2)', () => {
+    const plano = (planData: Record<string, any> = {}) => ({
+        planData: {
+            financialSheet: { receitaBruta: { values2025: mesesIguais(100000) } },
+            marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: 4 } },
+            orcamentoPelaMeta: { reajusteMedioPct: 6 },
+            commercial: { clientes: { totalClientesAtivos: mesesIguais(100), clientesPerdidos: { jan: 5 } } },
+            analysis: { peopleAnalytics: { productivityGainFactor: 2 } },
+            commercialPlanning: {
+                driverBasedPlanning: { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, ticketMedio: { jan: 800, fev: 1000, mar: 0 } },
+                demandPlanning: { analysis: '', channels: [
+                    { id: 'a', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 96000 },
+                    { id: 'b', name: 'Insta', budget: 40000, leads: 3000, expectedRevenue: 48000 },
+                    { id: 'c', name: 'Ruim', budget: null, leads: -5, expectedRevenue: NaN },
+                ] },
+                salesFunnel: { conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 40, activitiesPerRep: 20, workingDays: 252 },
+            },
+            hiringProjection: [
+                { id: 'h1', department: 'Comercial', currentHeadcount: 1, newHires: 1, avgAnnualCost: 0 },
+                { id: 'h2', department: 'Financeiro', currentHeadcount: 4, newHires: 0, avgAnnualCost: 0 },
+            ],
+            ...planData,
+        } as any,
+        goals2026: { financeiras: { metaReceita: mesesIguais(125000) } } as any,
+    });
+
+    it('lê o plano: base atual sem clientes novos, ticket do funil, canais e vendedores', () => {
+        const e = entradaDaDescida(plano());
+        expect(e.meta).toBe(1_500_000);
+        // 1,2 mi + 48 mil + 72 mil − 60 mil + 24 mil (os clientes novos dos Drivers ficam de fora).
+        expect(e.receitaDaBaseAtual).toBeCloseTo(1_284_000);
+        // Ticket por venda como em Comercial e RH: 144 mil ÷ (8.000 leads × 2%) = 900. Os Drivers (800 e 1.000) não entram.
+        expect(e.ticketMedio).toBeCloseTo(900);
+        expect(e.conversaoLeadEmVendaPct).toBeCloseTo(2);
+        expect(e.leadsPlanejados).toBe(8000);
+        expect(e.verbaPlanejada).toBe(120000);
+        expect(e.receitaNovaPlanejada).toBe(144000);
+        expect(e.atividadesPorVendedorAoAno).toBe(5040);
+        expect(e.vendedoresPlanejados).toBe(2);
+    });
+
+    it('sem vendas planejadas nos canais: o ticket médio do funil; sem ele, null (os Drivers são por cliente ao mês)', () => {
+        const semCanais = (salesFunnel: Record<string, any>) => plano({ commercialPlanning: {
+            driverBasedPlanning: { ticketMedio: { jan: 800 } }, demandPlanning: { analysis: '', channels: [] }, salesFunnel,
+        } });
+        expect(entradaDaDescida(semCanais({ conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 40, avgTicket: 700 })).ticketMedio).toBe(700);
+        expect(entradaDaDescida(semCanais({ conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 40, avgTicket: 0 })).ticketMedio).toBeNull();
+        // Leads sem conversão também não dão vendas planejadas.
+        const semFunil = plano({ commercialPlanning: {
+            demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 1, leads: 100, expectedRevenue: 5000 }] }, salesFunnel: { avgTicket: 0 },
+        } });
+        expect(entradaDaDescida(semFunil).ticketMedio).toBeNull();
+    });
+
+    it('canais com leads e conversão mas sem receita esperada: ticket do funil, não 0', () => {
+        const e = entradaDaDescida(plano({ commercialPlanning: {
+            demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 1, leads: 100, expectedRevenue: 0 }] },
+            salesFunnel: { conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 40, avgTicket: 650 },
+        } }));
+        expect(e.ticketMedio).toBe(650);
+    });
+
+    it('plano vazio: nada quebra, tudo nulo ou zero, base nunca negativa', () => {
+        const e = entradaDaDescida({ planData: {}, goals2026: {} });
+        expect(e).toMatchObject({
+            meta: 0, receitaDaBaseAtual: 0, ticketMedio: null, conversaoLeadEmVendaPct: null, leadsPlanejados: 0,
+            verbaPlanejada: 0, receitaNovaPlanejada: 0, atividadesPorVendedorAoAno: null, vendedoresPlanejados: 0,
+        });
+        const encolhendo = entradaDaDescida(plano({ marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: -100 } }, orcamentoPelaMeta: { reajusteMedioPct: -100 } }));
+        expect(encolhendo.receitaDaBaseAtual).toBe(0);
+    });
+
+    it('uma taxa do funil faltando: conversão nula', () => {
+        const e = entradaDaDescida(plano({ commercialPlanning: { salesFunnel: { conversionRateLeadToMql: 10, conversionRateMqlToSql: 0, conversionRateSqlToSale: 40 } } }));
+        expect(e.conversaoLeadEmVendaPct).toBeNull();
+        expect(e.atividadesPorVendedorAoAno).toBeNull();
+    });
+});
+
+describe('revisão da entrega 2: descida', () => {
+    const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
+        meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
+        leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
+        atividadesPorVendedorAoAno: 5040, vendedoresPlanejados: 2, ...o,
+    });
+
+    it('sem receita nova necessária: todas as linhas 0 e "ok", sem pedir ticket, funil nem canais', () => {
+        const linhas = descidaDaMeta(exemplo({
+            receitaDaBaseAtual: 1_600_000, ticketMedio: null, conversaoLeadEmVendaPct: null, leadsPlanejados: 0,
+            verbaPlanejada: 0, atividadesPorVendedorAoAno: null,
+        }));
+        linhas.forEach(l => {
+            expect(l.necessario).toBe(0);
+            expect(l.falta).toBe(0);
+        });
+    });
+
+    it('falta decidida pelo que a tela mostra: planejado de 159,8 vendas aparece como 160 e não falta', () => {
+        // 144 mil ÷ 900 = 160 vendas; 7.990 leads × 2% = 159,8.
+        const d = Object.fromEntries(descidaDaMeta(exemplo({ receitaDaBaseAtual: 1_356_000, leadsPlanejados: 7990 })).map(l => [l.id, l]));
+        expect(d.vendas.necessario).toBe(160);
+        expect(d.vendas.planejado).toBe(160);
+        expect(d.vendas.falta).toBe(0);
+    });
+
+    it('dinheiro: diferença menor que meio centavo não falta', () => {
+        // Receita nova necessária 216.000; planejado 215.999,996.
+        const d = Object.fromEntries(descidaDaMeta(exemplo({ receitaNovaPlanejada: 215_999.996 })).map(l => [l.id, l]));
+        expect(d.receitaNova.falta).toBe(0);
+        const d2 = Object.fromEntries(descidaDaMeta(exemplo({ receitaNovaPlanejada: 215_999.99 })).map(l => [l.id, l]));
+        expect(d2.receitaNova.falta).toBeCloseTo(0.01);
+    });
+});
+
+describe('revisão da entrega 2: clientes novos com uma fonte só', () => {
+    const plano = (commercialPlanning: Record<string, any>) => ({
+        planData: { financialSheet: baseDeExemplo(), commercialPlanning } as any,
+        goals2026: { financeiras: { metaReceita: mesesIguais(125000) } } as any,
+    });
+    const drivers = { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, clientesRecorrentes: {}, ticketMedio: { jan: 9000 } };
+    const linhaNova = (e: EntradaDaPonte) => ponteDaMeta(e).linhas.find(l => l.id === 'clientesNovos')!;
+
+    it('com receita esperada nos canais, a ponte usa os canais (e não os Drivers)', () => {
+        const e = entradaDaPonte(plano({ driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels: [
+            { id: 'a', name: 'G', budget: 1, leads: 1, expectedRevenue: 100000 },
+            { id: 'b', name: 'I', budget: 1, leads: 1, expectedRevenue: 50000 },
+            { id: 'c', name: 'X', budget: 1, leads: 1, expectedRevenue: NaN },
+        ] } }));
+        expect(e.receitaDeClientesNovos).toBe(150000);
+        expect(linhaNova(e).valor).toBe(150000);
+        expect(linhaNova(e).explicacao).toBe('receita esperada dos canais de Comercial e RH');
+    });
+
+    it('sem canais (ou receita esperada 0), cai nos Drivers', () => {
+        [[], [{ id: 'a', name: 'G', budget: 1, leads: 1, expectedRevenue: 0 }], { nao: 'lista' }].forEach(channels => {
+            const e = entradaDaPonte(plano({ driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels } }));
+            expect(e.receitaDeClientesNovos).toBeCloseTo(162000);
+            expect(linhaNova(e).explicacao).toBe('leads × conversão × ticket da aba Drivers');
+        });
+    });
+
+    it('ponte e descida mostram o mesmo planejado de clientes novos', () => {
+        const p = plano({ driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 1, leads: 1, expectedRevenue: 150000 }] } });
+        const receitaNova = descidaDaMeta(entradaDaDescida(p)).find(l => l.id === 'receitaNova')!;
+        expect(receitaNova.planejado).toBe(linhaNova(entradaDaPonte(p)).valor);
     });
 });
