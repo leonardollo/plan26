@@ -368,6 +368,8 @@ export type ScenarioInputMode = 'percentage' | 'manual';
 // Nomes históricos: *2026 é o ano do plano aberto e *2025 é o ano base (anoPlano − 1), seja qual for o ano.
 export interface PlanData {
     companyProfile: CompanyProfile;
+    /** Linhas da Coleta que as boas-vindas preencheram por conta própria e ainda não foram trocadas pelo dado real. */
+    estimativaInicial?: import('./utils/estimativaInicial').EstimativaInicial | null;
     financialSheet: FinancialSheetData;
     commercial: CommercialData2025;
     people: PeopleData2025;
@@ -710,6 +712,10 @@ export interface PlanContextType {
     souAdmin: boolean;
     /** Onde esta pessoa está na fila de liberação. */
     statusAcesso: import('./services/acesso').StatusAcesso | null;
+    /** As boas-vindas avisam quais linhas da Coleta preencheram por conta própria. */
+    marcarEstimativaInicial: (campos: import('./utils/importarPlanilha').ChaveFinanceira[]) => void;
+    /** A pessoa conferiu: os números da Coleta são os da empresa. */
+    confirmarDadosReais: () => void;
     /** Traz para o PLAN o que o cliente respondeu no diagnóstico (DPE-GI). */
     aplicarImportacaoDpe: (patch: import('./services/dpeImport').PatchPlano, metas: Partial<Goals2026>) => void;
     planData: PlanData;

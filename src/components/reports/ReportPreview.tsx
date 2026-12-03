@@ -1,4 +1,5 @@
 
+import AvisoDeEstimativa from '../shared/AvisoDeEstimativa';
 import React, { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { usePlan } from '../../hooks/usePlanData';
@@ -198,7 +199,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
 
                 {/* ===== COVER PAGE ===== */}
                 <div className="p-16 min-h-[297mm] flex flex-col justify-between" style={{ pageBreakAfter: 'always' }}>
-                    <div />
+                    <div><AvisoDeEstimativa soTexto /></div>
                     <div className="text-center">
                         <div className="w-24 h-1 bg-brand-orange mx-auto mb-8" />
                         <h1 className="text-5xl font-extrabold text-gray-900 tracking-tight leading-tight">

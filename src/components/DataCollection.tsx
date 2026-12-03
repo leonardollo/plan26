@@ -9,6 +9,7 @@ import MarketingDataSheet from './shared/MarketingDataSheet';
 import InvestmentDataSheet from './shared/InvestmentDataSheet';
 import PasteDataModal from './shared/PasteDataModal';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
+import { camposEstimados } from '../utils/estimativaInicial';
 
 type DataCategory = 'financialSheet' | 'commercial' | 'people' | 'marketing' | 'investment';
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (val || 0), 0) : 0;
@@ -38,6 +39,9 @@ const DataCollection: React.FC = () => {
     } = usePlan();
 
     const { financialSheet } = planData;
+    // Linhas que as boas-vindas preencheram por conta própria: a dica da linha diz isso no lugar da instrução.
+    const estimados = camposEstimados(planData);
+    const dica = (chave: (typeof estimados)[number], normal: string) => (estimados.includes(chave) ? 'Estimativa: troque pelo real' : normal);
 
     const TABS: { id: DataCategory; label: string; }[] = [
         { id: 'financialSheet', label: 'Dados Financeiros' },
@@ -132,7 +136,7 @@ const DataCollection: React.FC = () => {
                 <tbody className="divide-y divide-gray-200">
                     {/* RECEITA */}
                     <tr className="bg-orange-50/50"><td colSpan={15} className="p-2.5 font-bold text-orange-700 text-sm">RECEITA</td></tr>
-                    <FinancialDataRow label="Receita Bruta Total (R$)" rowData={{ values: financialSheet.receitaBruta.values2025 }} onUpdate={(m, v) => updateSheetValue('receitaBruta', m, v)} onUpdateAll={(v) => updateSheetAllValues('receitaBruta', v)} hint="Faturamento total"/>
+                    <FinancialDataRow label="Receita Bruta Total (R$)" rowData={{ values: financialSheet.receitaBruta.values2025 }} onUpdate={(m, v) => updateSheetValue('receitaBruta', m, v)} onUpdateAll={(v) => updateSheetAllValues('receitaBruta', v)} hint={dica('receitaBruta', 'Faturamento total')}/>
                     <FinancialDataRow 
                         label="(-) Impostos (R$)" 
                         rowData={{ values: financialSheet.impostosSobreFaturamento.values2025 }} 
@@ -156,7 +160,7 @@ const DataCollection: React.FC = () => {
                     <tr className="bg-blue-50/50"><td colSpan={15} className="p-2.5 font-bold text-blue-700 text-sm">CUSTOS FIXOS</td></tr>
                     <FinancialDataRow label="Folha de Pagamento (R$)" rowData={{ values: financialSheet.folhaPagamento.values2025 }} onUpdate={(m, v) => updateSheetValue('folhaPagamento', m, v)} onUpdateAll={(v) => updateSheetAllValues('folhaPagamento', v)} hint="Salários + Encargos"/>
                     <FinancialDataRow label="Aluguel (R$)" rowData={{ values: financialSheet.aluguel.values2025 }} onUpdate={(m, v) => updateSheetValue('aluguel', m, v)} onUpdateAll={(v) => updateSheetAllValues('aluguel', v)} hint="Infraestrutura"/>
-                    <FinancialDataRow label="Despesas Operacionais (R$)" rowData={{ values: financialSheet.despesasOperacionais.values2025 }} onUpdate={(m, v) => updateSheetValue('despesasOperacionais', m, v)} onUpdateAll={(v) => updateSheetAllValues('despesasOperacionais', v)} hint="Água, luz, internet"/>
+                    <FinancialDataRow label="Despesas Operacionais (R$)" rowData={{ values: financialSheet.despesasOperacionais.values2025 }} onUpdate={(m, v) => updateSheetValue('despesasOperacionais', m, v)} onUpdateAll={(v) => updateSheetAllValues('despesasOperacionais', v)} hint={dica('despesasOperacionais', 'Água, luz, internet')}/>
                     <FinancialDataRow label="Marketing (R$)" rowData={{ values: financialSheet.marketingFixo.values2025 }} onUpdate={(m, v) => updateSheetValue('marketingFixo', m, v)} onUpdateAll={(v) => updateSheetAllValues('marketingFixo', v)} hint="Marketing fixo"/>
                     <FinancialDataRow label="Administrativo (R$)" rowData={{ values: financialSheet.administrativo.values2025 }} onUpdate={(m, v) => updateSheetValue('administrativo', m, v)} onUpdateAll={(v) => updateSheetAllValues('administrativo', v)} hint="Contabilidade, juri"/>
                     {(financialSheet.customCustosFixos || []).map(item => (
@@ -167,7 +171,7 @@ const DataCollection: React.FC = () => {
 
                     {/* CUSTOS VARIÁVEIS */}
                     <tr className="bg-amber-50/50"><td colSpan={15} className="p-2.5 font-bold text-amber-700 text-sm">CUSTOS VARIÁVEIS</td></tr>
-                    <FinancialDataRow label="CMV (R$)" rowData={{ values: financialSheet.cmv.values2025 }} onUpdate={(m, v) => updateSheetValue('cmv', m, v)} onUpdateAll={(v) => updateSheetAllValues('cmv', v)} hint="Custo direto prod."/>
+                    <FinancialDataRow label="CMV (R$)" rowData={{ values: financialSheet.cmv.values2025 }} onUpdate={(m, v) => updateSheetValue('cmv', m, v)} onUpdateAll={(v) => updateSheetAllValues('cmv', v)} hint={dica('cmv', 'Custo direto prod.')}/>
                     <FinancialDataRow label="Comissões (R$)" rowData={{ values: financialSheet.comissoes.values2025 }} onUpdate={(m, v) => updateSheetValue('comissoes', m, v)} onUpdateAll={(v) => updateSheetAllValues('comissoes', v)} hint="Comissão de vendas"/>
                     <FinancialDataRow label="Fretes (R$)" rowData={{ values: financialSheet.fretes.values2025 }} onUpdate={(m, v) => updateSheetValue('fretes', m, v)} onUpdateAll={(v) => updateSheetAllValues('fretes', v)} hint="Logística"/>
                     {(financialSheet.customCustosVariaveis || []).map(item => (

@@ -24,6 +24,7 @@ import HelpGuide from './HelpGuide';
 import ImportFromDpe from './ImportFromDpe';
 import Administracao from './admin/Administracao';
 import { PlanoDeCliente, User, View } from '../types';
+import AvisoDeEstimativa from './shared/AvisoDeEstimativa';
 
 interface Props {
   user: User;
@@ -75,6 +76,9 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       <Sidebar currentView={currentView} setCurrentView={setCurrentView} user={user} onLogout={onLogout} />
       <main className="flex-1 min-h-0 min-w-0 p-4 sm:p-6 lg:p-8 xl:p-10 overflow-y-auto">
         <div className="max-w-7xl mx-auto animate-fadeIn">
+          {currentView !== 'administracao' && (
+            <AvisoDeEstimativa onPreencher={currentView === 'data-collection' ? undefined : () => setCurrentView('data-collection')} />
+          )}
           {renderView()}
         </div>
       </main>
