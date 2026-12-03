@@ -61,12 +61,10 @@ describe('PonteDaMeta', () => {
     it('distribuir a meta grava os 12 meses no desenho do ano base, somando a meta', () => {
         const updateGoal = vi.fn();
         // Ano base: dezembro vale o dobro dos outros meses (11 × 100 mil + 200 mil = 1,3 mi).
-        usar({ updateGoal, planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: { ...doze(100000), dez: 200000 } } }) } });
+        usar({ updateGoal, goals2026: { financeiras: { metaReceita: {}, metaLucroLiquido: 0 } }, planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: { ...doze(100000), dez: 200000 } } }) } });
         render(<PonteDaMeta cenario="Conservador" />);
-        const campo = screen.getByLabelText('Meta de receita de 2027');
-        fireEvent.focus(campo);
-        fireEvent.change(campo, { target: { value: '2.600.000' } });
-        fireEvent.blur(campo);
+        // Sem sair do campo antes de clicar: o primeiro clique já distribui.
+        fireEvent.change(screen.getByLabelText('Meta de receita de 2027'), { target: { value: '2.600.000' } });
         fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos meses como em 2026' }));
         expect(updateGoal).toHaveBeenCalledTimes(12);
         const gravado: Record<string, number> = Object.fromEntries(updateGoal.mock.calls.map(c => [c[3], parseFloat(c[2])]));
@@ -90,10 +88,68 @@ describe('PonteDaMeta', () => {
         expect(screen.getByText('A meta está explicada')).toBeTruthy();
     });
 
-    it('sem receita no ano base: avisa que a meta foi repartida igualmente', () => {
+    it('sem receita no ano base: só a meta e o aviso, sem tabela nem reajuste', () => {
         usar({ planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: {} } }) } });
         render(<PonteDaMeta cenario="Conservador" />);
-        expect(screen.getByText('Não há receita de 2026 para comparar; a meta foi repartida igualmente.')).toBeTruthy();
+        expect(screen.getByText('Não há receita de 2026 para comparar. A receita do orçamento é a própria meta.')).toBeTruthy();
+        expect(screen.getByLabelText('Meta de receita de 2027')).toBeTruthy();
+        expect(screen.queryByRole('table')).toBeNull();
+        expect(screen.queryByText('Falta explicar')).toBeNull();
+        expect(screen.queryByLabelText('Reajuste médio (%)')).toBeNull();
+        expect(screen.queryByText(/repartida igualmente/)).toBeNull();
+    });
+
+    it('reajuste 0 gravado continua 0 depois de entrar e sair do campo', () => {
+        const updateReajusteMedio = vi.fn();
+        usar({ updateReajusteMedio, planData: { orcamentoPelaMeta: { reajusteMedioPct: 0 } } });
+        render(<PonteDaMeta cenario="Conservador" />);
+        const campo = screen.getByLabelText('Reajuste médio (%)') as HTMLInputElement;
+        expect(campo.value).toBe('0');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(updateReajusteMedio).not.toHaveBeenCalled();
+        expect(campo.value).toBe('0');
+    });
+
+    describe('distribuir sobre metas digitadas mês a mês', () => {
+        // Meta gravada fora do desenho do ano base (base: 100 mil todo mês).
+        const digitada = { ...doze(100000), jan: 300000 };
+        const montar = () => {
+            const updateGoal = vi.fn();
+            usar({ updateGoal, goals2026: { financeiras: { metaReceita: digitada, metaLucroLiquido: 0 } } });
+            render(<PonteDaMeta cenario="Conservador" />);
+            fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos meses como em 2026' }));
+            return updateGoal;
+        };
+
+        it('pede confirmação na tela antes de trocar', () => {
+            const updateGoal = montar();
+            expect(screen.getByText('Isso troca as metas que você digitou mês a mês.')).toBeTruthy();
+            expect(updateGoal).not.toHaveBeenCalled();
+        });
+
+        it('"Distribuir mesmo assim" grava', () => {
+            const updateGoal = montar();
+            fireEvent.click(screen.getByRole('button', { name: 'Distribuir mesmo assim' }));
+            expect(updateGoal).toHaveBeenCalledTimes(12);
+            expect(updateGoal.mock.calls.reduce((s, c) => s + parseFloat(c[2]), 0)).toBeCloseTo(1_400_000, 2);
+        });
+
+        it('"Cancelar" não grava e some', () => {
+            const updateGoal = montar();
+            fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+            expect(updateGoal).not.toHaveBeenCalled();
+            expect(screen.queryByText('Isso troca as metas que você digitou mês a mês.')).toBeNull();
+        });
+
+        it('meta já no desenho do ano base: distribui sem perguntar', () => {
+            const updateGoal = vi.fn();
+            usar({ updateGoal });
+            render(<PonteDaMeta cenario="Conservador" />);
+            fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos meses como em 2026' }));
+            expect(screen.queryByText('Isso troca as metas que você digitou mês a mês.')).toBeNull();
+            expect(updateGoal).toHaveBeenCalledTimes(12);
+        });
     });
 
     it('sem meta: só o campo e o aviso de que o cenário usa o crescimento em %', () => {

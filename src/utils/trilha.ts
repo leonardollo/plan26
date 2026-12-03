@@ -142,7 +142,9 @@ function orcamento(plano: PlanoParaTrilha, numerosFeita: boolean, anoBase: numbe
         // Partir da meta só fecha a etapa quando a ponte explica a meta inteira (mesma conta da tela).
         const ponte = ponteDaMeta(entradaDaPonte(plano));
         if (ponte.meta <= 0) return avaliacao('comecada', 'definir a meta de receita para o orçamento partir dela');
-        return avaliacao(metaEstaExplicada(ponte) ? 'feita' : 'comecada', 'explicar de onde vem o que falta para a meta');
+        // Sobra (as áreas entregam mais que a meta) também fecha: nada da meta ficou sem dono.
+        const explicada = metaEstaExplicada(ponte) || ponte.faltaExplicar < 0;
+        return avaliacao(explicada ? 'feita' : 'comecada', 'explicar de onde vem o que falta para a meta');
     }
     return avaliacao('em-branco', 'revisar o crescimento e escrever os gatilhos e as ações de um cenário');
 }

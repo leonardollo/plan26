@@ -48,4 +48,14 @@ describe('FechamentoDaMeta', () => {
             cleanup();
         }
     });
+
+    it("sem meta de receita ativa: não mostra o cartão", () => {
+        for (const ajuste of [{ goals2026: { financeiras: { metaReceita: {}, metaLucroLiquido: 200000 } } }, { planData: { scenariosInputMode: { Otimista: "percentage", Conservador: "percentage", Disruptivo: "percentage" } } }]) {
+            Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
+            Object.assign(planoFalso, planoDeTeste(ajuste));
+            const { container } = render(<FechamentoDaMeta cenario="Conservador" />);
+            expect(container.innerHTML).toBe("");
+            cleanup();
+        }
+    });
 });

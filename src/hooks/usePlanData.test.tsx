@@ -1448,3 +1448,68 @@ describe('usePlanData — orçamento pela meta', () => {
     }
   });
 });
+
+describe('usePlanData — orçamento pela meta, revisão', () => {
+  const semReceita = () => ({ ...baseDeExemplo(), receitaBruta: { values2025: {} } });
+  const docSemBase = (modoConservador: string, meta?: number, projecaoConservador = projecaoVazia()) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: semReceita(),
+      scenariosInputMode: { Otimista: 'percentage', Conservador: modoConservador, Disruptivo: 'percentage' },
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    ...(meta !== undefined ? { goals2026: { financeiras: { metaReceita: mesesIguais(meta), metaMargemEbitda: 0, metaLucroLiquido: 0 } } } : {}),
+    scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoConservador } },
+  });
+  const receitaDoAno = (p: any) => MESES.reduce((s, m) => s + (p.receitaBruta[m] || 0), 0);
+
+  it('sem receita no ano base: sair do modo meta zera a receita da projeção', async () => {
+    lerMock.mockResolvedValue(docSemBase('meta', 125000));
+    const { result } = await montar();
+    expect(result.current.scenarios2026.Conservador.projection.receitaBruta.jan).toBe(125000);
+    act(() => result.current.updateScenarioInputMode('Conservador', 'percentage'));
+    await act(async () => {});
+    expect(receitaDoAno(result.current.scenarios2026.Conservador.projection)).toBe(0);
+  });
+
+  it('sem receita no ano base: zerar a meta no modo meta zera a receita da projeção', async () => {
+    lerMock.mockResolvedValue(docSemBase('meta', 125000));
+    const { result } = await montar();
+    act(() => { MESES.forEach(m => result.current.updateGoal('financeiras', 'metaReceita', '0', m as any)); });
+    await act(async () => {});
+    expect(receitaDoAno(result.current.scenarios2026.Conservador.projection)).toBe(0);
+  });
+
+  it('plano antigo sem receita e com projeção vazia ou zerada: abre e edita sem mexer nos cenários', async () => {
+    const zerada = { ...projecaoVazia(), receitaBruta: mesesIguais(0), aluguel: mesesIguais(0) };
+    for (const projecao of [projecaoVazia(), zerada]) {
+      gravarMock.mockClear();
+      lerMock.mockResolvedValue(docSemBase('percentage', undefined, projecao));
+      const { result, unmount } = await montar();
+      const antes = result.current.scenarios2026;
+      await avancar(10000);
+      expect(gravarMock).not.toHaveBeenCalled();
+      act(() => result.current.updateInflation('10'));
+      await act(async () => {});
+      expect(result.current.scenarios2026).toBe(antes);
+      unmount();
+    }
+  });
+
+  it('apagar todos os dados volta o cenário base para Conservador', async () => {
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    act(() => result.current.setBaseScenario('Otimista'));
+    await act(() => result.current.resetAllData());
+    expect(result.current.baseScenario).toBe('Conservador');
+  });
+
+  it('número digitado como Infinity vira vazio (null), no reajuste e nos juros da dívida', async () => {
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    act(() => result.current.updateReajusteMedio('Infinity'));
+    expect(result.current.planData.orcamentoPelaMeta?.reajusteMedioPct).toBeNull();
+    act(() => result.current.updateJurosDividaAtual('-Infinity'));
+    expect(result.current.planData.investment2026.jurosDividaAtualPct).toBeNull();
+  });
+});

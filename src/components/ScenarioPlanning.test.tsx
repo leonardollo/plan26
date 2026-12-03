@@ -6,7 +6,7 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import ScenarioPlanning from './ScenarioPlanning';
-import { planoDeTeste } from './orcamento/planoDeTeste.test.apoio';
+import { folhaDeTeste, planoDeTeste } from './orcamento/planoDeTeste.test.apoio';
 
 function usar(modos: Record<string, string>, extra: Record<string, any> = {}) {
     Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
@@ -49,5 +49,21 @@ describe('ScenarioPlanning — modo de projeção', () => {
         usar({ Otimista: 'percentage', Conservador: 'meta', Disruptivo: 'percentage' }, { planoDeCliente: { uid: 'c1' } });
         render(<ScenarioPlanning />);
         expect(screen.getByText('A receita deste cenário passa a ser a meta de receita do plano.')).toBeTruthy();
+    });
+
+    it("selo de crescimento: no percentual é o de hoje; no modo meta, o da meta", () => {
+        usar({ Otimista: "percentage", Conservador: "meta", Disruptivo: "percentage" });
+        render(<ScenarioPlanning />);
+        // Otimista 20 + score 0 + bônus 2; Disruptivo −5 + 0 + 2; Conservador: 1,5 mi ÷ 1,2 mi − 1.
+        expect(screen.getByText("22,0% crescimento")).toBeTruthy();
+        expect(screen.getByText("-3,0% crescimento")).toBeTruthy();
+        expect(screen.getByText("25,0% crescimento")).toBeTruthy();
+        expect(screen.queryByText("12,0% crescimento")).toBeNull();
+    });
+
+    it("selo no modo meta sem receita no ano base: pela meta", () => {
+        usar({ Otimista: "percentage", Conservador: "meta", Disruptivo: "percentage" }, { planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: {} } }) } });
+        render(<ScenarioPlanning />);
+        expect(screen.getByText("pela meta")).toBeTruthy();
     });
 });

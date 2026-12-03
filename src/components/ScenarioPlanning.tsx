@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import FinancialDataRow from './shared/FinancialDataRow';
 import PonteDaMeta from './orcamento/PonteDaMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
+import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
@@ -31,7 +32,8 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
         recalculateAllScenarios,
         anoPlano,
         anoBase,
-        planoDeCliente
+        planoDeCliente,
+        goals2026
     } = usePlan();
 
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
@@ -166,7 +168,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
     const scenarioSummary = useMemo(() => {
         return (['Otimista', 'Conservador', 'Disruptivo'] as ScenarioName[]).map(name => {
             const s = scenarios2026[name];
-            if (!s?.projection) return { name, receita: 0, ebitda: 0, margem: 0, crescimento: 0 };
+            if (!s?.projection) return { name, receita: 0, ebitda: 0, margem: 0, crescimento: 0 as number | null };
             const p = s.projection;
             const recBruta = sumMonthlyData(p.receitaBruta);
             const impostos = sumMonthlyData(p.impostosSobreFaturamento);
@@ -175,10 +177,15 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
             const custVar = sumMonthlyData(p.cmv) + sumMonthlyData(p.comissoes) + sumMonthlyData(p.fretes) + (p.customCustosVariaveis || []).reduce((sum, i) => sum + sumMonthlyData(i.values), 0);
             const ebitda = recLiq - custVar - custFixos;
             const margem = recLiq > 0 ? (ebitda / recLiq) * 100 : 0;
-            const crescimento = (s.growthPercentage || 0) + planData.analysis.strategicScore.total + productivityGainFactor;
+            // No modo meta o percentual digitado não é usado: o selo mostra o crescimento que a meta pede.
+            const crescimento = crescimentoEfetivoPct(
+                planData.scenariosInputMode?.[name], goals2026?.financeiras?.metaReceita,
+                totalDoAno(planData.financialSheet?.receitaBruta?.values2025),
+                (s.growthPercentage || 0) + planData.analysis.strategicScore.total + productivityGainFactor,
+            );
             return { name, receita: recLiq, ebitda, margem, crescimento };
         });
-    }, [scenarios2026, planData.analysis.strategicScore.total, productivityGainFactor]);
+    }, [scenarios2026, planData.analysis.strategicScore.total, productivityGainFactor, planData.scenariosInputMode, goals2026, planData.financialSheet]);
 
     const scenarioColors: Record<string, { bg: string; border: string; text: string; badge: string }> = {
         'Otimista': { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', badge: 'bg-emerald-100' },
@@ -226,7 +233,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                                 <div className="flex items-center justify-between mb-4">
                                     <span className={clsx("text-lg font-extrabold", colors.text)}>{s.name}</span>
                                     <span className={clsx("px-2.5 py-1 rounded-full text-xs font-bold", colors.badge, colors.text)}>
-                                        {formatPercentage(s.crescimento, 1)} crescimento
+                                        {s.crescimento === null ? 'pela meta' : `${formatPercentage(s.crescimento, 1)} crescimento`}
                                     </span>
                                 </div>
                                 <div className="space-y-3">
@@ -266,11 +273,11 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                         <div className="flex rounded-md shadow-sm">
                             <button onClick={() => updateScenarioInputMode(scenarioName, 'percentage')} className={clsx("px-3 py-1 text-sm font-semibold rounded-l-md", planData.scenariosInputMode[scenarioName] === 'percentage' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>% Crescimento</button>
                             <button onClick={() => updateScenarioInputMode(scenarioName, 'manual')} className={clsx("px-3 py-1 text-sm font-semibold", planData.scenariosInputMode[scenarioName] === 'manual' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Manual</button>
-                            <button onClick={() => updateScenarioInputMode(scenarioName, 'meta')} className={clsx("px-3 py-1 text-sm font-semibold rounded-r-md", planData.scenariosInputMode[scenarioName] === 'meta' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Partir da meta</button>
+                            <button onClick={() => updateScenarioInputMode(scenarioName, 'meta')} className={clsx("px-3 py-1 text-sm font-semibold rounded-r-md", planData.scenariosInputMode?.[scenarioName] === 'meta' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>Partir da meta</button>
                         </div>
                     </div>
 
-                    {planData.scenariosInputMode[scenarioName] === 'meta' && (
+                    {planData.scenariosInputMode?.[scenarioName] === 'meta' && (
                         <div className="space-y-4">
                             <p className="text-sm text-gray-600">
                                 {planoDeCliente

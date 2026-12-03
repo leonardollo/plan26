@@ -388,8 +388,8 @@ describe('etapa 8 — orçamento pela meta', () => {
         expect(e.oQueFalta).toBe('explicar de onde vem o que falta para a meta');
     });
 
-    it('sobra grande também não está explicada', () => {
-        expect(etapa(comMeta(900)).estado).toBe('comecada');
+    it('sobra (as áreas entregam mais que a meta): feita', () => {
+        expect(etapa(comMeta(900)).estado).toBe('feita');
     });
 
     it('modo meta sem meta de receita: começada, pede a meta', () => {

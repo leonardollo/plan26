@@ -18,7 +18,7 @@ import {
     ListaInvestimento2026, ScenarioInputMode
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { projetarPelaMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { metaAtiva, projetarPelaMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -264,7 +264,8 @@ const initialTaxes: TaxesData = {
 const numeroOuNulo = (value: string): number | null => {
     if (value === '') return null;
     const n = parseFloat(value);
-    return Number.isNaN(n) ? null : n;
+    // Infinity também é inválido: parseFloat('Infinity') passa pelo isNaN e quebraria as contas.
+    return Number.isFinite(n) ? n : null;
 };
 
 const novoItemInvestimento2026 = (lista: ListaInvestimento2026) => {
@@ -282,9 +283,6 @@ const cenarioBaseValido = (valor: unknown): ScenarioName =>
 const temReceitaNoAnoBase = (sheet: FinancialSheetData) =>
     MONTHS.some(m => (sheet.receitaBruta?.values2025?.[m] || 0) > 0);
 
-// Modo meta só manda quando há meta: meta vazia cai no percentual, nunca em receita zero silenciosa.
-const metaAtiva = (modo: ScenarioInputMode | undefined, metaReceita: MonthlyData | undefined) =>
-    modo === 'meta' && totalDoAno(metaReceita) > 0;
 
 /** Projeção de um cenário pelo modo dele. Usada na carga e no recálculo, para os dois darem o mesmo número. */
 const projecaoDoCenario = (
@@ -827,9 +825,12 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         NOMES_DOS_CENARIOS.forEach(name => {
             // O que o cliente digitou no modo manual nunca é sobrescrito pelo recálculo automático.
             if (planData.scenariosInputMode?.[name] === 'manual') return;
-            // Sem receita no ano base só o modo meta (com meta definida) tem de onde projetar.
-            if (!hasData && !metaAtiva(planData.scenariosInputMode?.[name], goals2026.financeiras?.metaReceita)) return;
             const scenario = scenarios2026[name];
+            // Sem receita no ano base só o modo meta (com meta definida) tem de onde projetar. A exceção é a
+            // projeção que ainda traz receita (ficou da meta): recalculada, volta a zero. Projeção já zerada
+            // ou vazia não é tocada, para plano antigo sem receita não regravar.
+            if (!hasData && !metaAtiva(planData.scenariosInputMode?.[name], goals2026.financeiras?.metaReceita)
+                && totalDoAno(scenario.projection?.receitaBruta) === 0) return;
             const growthPct = scenario.growthPercentage || 0;
             const newProjection = calculateScenarioProjection(planData.financialSheet, growthPct, strategicScore, name);
 
@@ -1822,6 +1823,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             setPlanData(initialPlanData);
             setGoals2026(initialGoals);
             setScenarios2026(initialScenarios);
+            // O plano zerado não tem cenarioBase: o padrão volta a valer.
+            setBaseScenarioState('Conservador');
             setTracking2026({});
             setPricingItems([]);
             setTaxes({

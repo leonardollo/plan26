@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, FinancialSheetData, MonthlyData, TaxesData } from '../../types';
 import { projetarCenario } from './cenario';
 import {
-    distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte, entradaDaPonte,
+    distribuirMeta, totalDoAno, projetarPelaMeta, ponteDaMeta, fechamentoDaMeta, EntradaDaPonte, entradaDaPonte, crescimentoEfetivoPct, metaAtiva,
 } from './orcamentoPelaMeta';
 
 const ANO = 2026;
@@ -257,7 +257,7 @@ describe('entradaDaPonte', () => {
                 leadsQualificados: { jan: 100, fev: 100 }, taxaConversao: { jan: 15, fev: 15 },
                 clientesRecorrentes: { jan: 50 }, ticketMedio: { jan: 900, fev: 900 },
             } },
-            // Média dos meses com clientes ativos (> 0): (90 + 110) ÷ 2 = 100.
+            // Média como no resumo do ano base: todo mês lançado, zero incluído: (90 + 110 + 0) ÷ 3.
             commercial: { clientes: { totalClientesAtivos: { jan: 90, fev: 110, mar: 0 }, clientesPerdidos: { jan: 3, fev: 5 } } },
             analysis: { peopleAnalytics: { productivityGainFactor: 2, projectedRevenue: 0 } },
         }));
@@ -265,7 +265,7 @@ describe('entradaDaPonte', () => {
         expect(e.reajusteMedioPct).toBe(6);
         expect(e.receitaDeClientesNovos).toBeCloseTo(27000);
         expect(e.clientesPerdidosNoAno).toBe(8);
-        expect(e.mediaDeClientesAtivos).toBe(100);
+        expect(e.mediaDeClientesAtivos).toBeCloseTo(200 / 3);
         expect(e.ganhoDeProdutividadePct).toBe(2);
     });
 
@@ -276,5 +276,89 @@ describe('entradaDaPonte', () => {
         }));
         expect(e.reajusteMedioPct).toBe(0);
         expect(e.crescimentoMercadoPct).toBe(-3);
+    });
+});
+
+describe('clientes perdidos (revisão)', () => {
+    const base: EntradaDaPonte = {
+        receitaBase: 1_200_000, meta: 1_500_000, crescimentoMercadoPct: null, reajusteMedioPct: null,
+        receitaDeClientesNovos: null, clientesPerdidosNoAno: 0, mediaDeClientesAtivos: 100, ganhoDeProdutividadePct: null,
+    };
+    it('zero perdidos: sem dado e valor +0, nunca −0', () => {
+        const l = ponteDaMeta(base).linhas.find(x => x.id === 'clientesPerdidos')!;
+        expect(l.temDado).toBe(false);
+        expect(Object.is(l.valor, 0)).toBe(true);
+    });
+    it('perdidos lançados como zero no plano: sem dado', () => {
+        const e = entradaDaPonte({ planData: { financialSheet: baseDeExemplo(), commercial: { clientes: { totalClientesAtivos: mesesIguais(100), clientesPerdidos: { jan: 0 } } } } as any });
+        expect(e.clientesPerdidosNoAno).toBeNull();
+        expect(e.mediaDeClientesAtivos).toBe(100);
+    });
+    it('clientes ativos todos zero: média sem dado', () => {
+        const e = entradaDaPonte({ planData: { commercial: { clientes: { totalClientesAtivos: mesesIguais(0), clientesPerdidos: { jan: 3 } } } } as any });
+        expect(e.mediaDeClientesAtivos).toBeNull();
+        expect(e.clientesPerdidosNoAno).toBe(3);
+    });
+});
+
+describe('metaAtiva e crescimentoEfetivoPct', () => {
+    it('meta ativa só no modo meta com meta > 0', () => {
+        expect(metaAtiva('meta', mesesIguais(10))).toBe(true);
+        expect(metaAtiva('meta', {})).toBe(false);
+        expect(metaAtiva('meta', mesesIguais(-10))).toBe(false);
+        expect(metaAtiva('percentage', mesesIguais(10))).toBe(false);
+        expect(metaAtiva(undefined, mesesIguais(10))).toBe(false);
+    });
+    it('fora do modo meta devolve exatamente o crescimento de hoje', () => {
+        expect(crescimentoEfetivoPct('percentage', mesesIguais(125000), 1_200_000, 21.3)).toBe(21.3);
+        expect(crescimentoEfetivoPct('manual', mesesIguais(125000), 1_200_000, 8.5)).toBe(8.5);
+        expect(crescimentoEfetivoPct('meta', {}, 1_200_000, 8.5)).toBe(8.5);
+    });
+    it('meta ativa: meta ÷ receita base − 1', () => {
+        expect(crescimentoEfetivoPct('meta', mesesIguais(125000), 1_200_000, 8.5)).toBeCloseTo(25);
+        expect(crescimentoEfetivoPct('meta', mesesIguais(90000), 1_200_000, 8.5)).toBeCloseTo(-10);
+    });
+    it('meta ativa sem receita base: null', () => {
+        expect(crescimentoEfetivoPct('meta', mesesIguais(125000), 0, 8.5)).toBeNull();
+    });
+});
+
+describe('limites (revisão de segurança)', () => {
+    const finitos = (d: MonthlyData) => MONTHS.forEach(m => expect(Number.isFinite(d[m])).toBe(true));
+    it('meta mensal acima de 1e12 vira 1e12; negativa vira 0', () => {
+        const p = projetarPelaMeta(baseDeExemplo(), { ...mesesIguais(1e308), fev: -500 } as MonthlyData, 4.5, simples, ANO);
+        expect(p.receitaBruta.jan).toBe(1e12);
+        expect(p.receitaBruta.fev).toBe(0);
+        [p.receitaBruta, p.cmv, p.impostosSobreFaturamento, p.customCustosVariaveis[0].values].forEach(finitos);
+    });
+    it('ano base com meses de 1e308: nada sai NaN ou Infinity', () => {
+        const base = baseDeExemplo();
+        base.receitaBruta = linha(1e308);
+        base.cmv = linha(1e308);
+        const p = projetarPelaMeta(base, mesesIguais(100000), 4.5, simples, ANO);
+        [p.receitaBruta, p.cmv, p.comissoes, p.impostosSobreFaturamento].forEach(finitos);
+        finitos(distribuirMeta(1_500_000, linha(1e308).values2025));
+        finitos(distribuirMeta(1e308, mesesIguais(100)));
+        const e = entradaDaPonte({ planData: { financialSheet: base } as any, goals2026: { financeiras: { metaReceita: mesesIguais(1e308) } } as any });
+        expect(Number.isFinite(e.receitaBase)).toBe(true);
+        expect(e.meta).toBe(12e12);
+        const ponte = ponteDaMeta({ ...e, crescimentoMercadoPct: 4, reajusteMedioPct: 6 });
+        [ponte.entregue, ponte.faltaExplicar, ...ponte.linhas.map(l => l.valor)].forEach(v => expect(Number.isFinite(v)).toBe(true));
+        const c = crescimentoEfetivoPct("meta", mesesIguais(1e308), 1e-300, 0);
+        expect(c === null || Number.isFinite(c)).toBe(true);
+    });
+    it('percentuais da ponte limitados a [−100, 1000]', () => {
+        const p = ponteDaMeta({
+            receitaBase: 1000, meta: 2000, crescimentoMercadoPct: 1e6, reajusteMedioPct: -500,
+            receitaDeClientesNovos: null, clientesPerdidosNoAno: null, mediaDeClientesAtivos: null, ganhoDeProdutividadePct: 2000,
+        });
+        const valor = (id: string) => p.linhas.find(l => l.id === id)!.valor;
+        expect(valor('mercado')).toBe(10000);
+        expect(valor('preco')).toBe(-1000);
+        expect(valor('produtividade')).toBe(10000);
+    });
+    it('lista de custos personalizados que não é lista: tratada como vazia', () => {
+        const base = { ...baseDeExemplo(), customCustosVariaveis: {} as any };
+        expect(projetarPelaMeta(base, mesesIguais(100000), 4.5, { ...simples }, ANO).customCustosVariaveis).toEqual([]);
     });
 });
