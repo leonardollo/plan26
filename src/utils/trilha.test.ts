@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ETAPAS, progressoDoPlano } from './trilha';
+import { etapasDoAno, progressoDoPlano } from './trilha';
+import { montarPlanoDoAnoSeguinte } from '../services/planos';
 import type { IdDaEtapa, PlanoParaTrilha } from './trilha';
 
 const ANO = 2026;
@@ -18,12 +19,34 @@ const recemCriado = (): PlanoParaTrilha => ({
     planData: {
         companyProfile: { name: '', cnpj: '', industry: '', geminiApiKey: '' },
         financialSheet: folha(),
-        marketAnalysis: { swot: { ...swotVazia } },
+        // Valores de fábrica copiados de initialPlanData (usePlanData.tsx não exporta): só os campos que a trilha lê.
+        marketAnalysis: {
+            marketCompetition: { tamanhoMercado: 0, taxaCrescimentoMercado: 0, suaParticipacao: 0, numConcorrentesDiretos: 0, principalConcorrente: '', seuDiferencial: '' },
+            swot: { ...swotVazia },
+            blueOcean: { factors: [{ id: 'price', name: 'Preço', yourCompanyScore: 3, competitorScore: 3 }], fourActions: { eliminate: '', reduce: '', raise: '', create: '' } },
+            bowmanClockProducts: [],
+        },
         okrsAndKpis: { okrs: [], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
-        commercialPlanning: { demandPlanning: { channels: [], analysis: '' } },
+        commercialPlanning: {
+            demandPlanning: { channels: [], analysis: '' },
+            salesFunnel: { workingDays: 252, conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, conversionRateSqlToSale: 0, activitiesPerRep: 0, avgTicket: 0, rampUpTime: 0 },
+            funnelSuggestions: '',
+            driverBasedPlanning: { leadsQualificados: {}, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} },
+        },
         hiringProjection: [],
+        scenariosInputMode: { Otimista: 'percentage', Conservador: 'percentage', Disruptivo: 'percentage' },
+        scenarioRelatedData: {
+            Otimista: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' },
+            Conservador: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' },
+            Disruptivo: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' },
+        },
     } as any,
-    goals2026: { financeiras: { metaReceita: {}, metaMargemEbitda: 0, metaLucroLiquido: 0 }, objetivosEstrategicos: { ...objetivos } } as any,
+    goals2026: {
+        financeiras: { metaReceita: {}, metaMargemEbitda: 0, metaLucroLiquido: 0 },
+        comerciais: { metaNumClientes: {}, metaTicketMedio: 0, metaTaxaConversao: 0 },
+        pessoas: { metaHeadcount: 0, metaTurnover: 0, metaInvestimentoTD: 0, metaRoiTreinamento: 0, metaAbsenteismo: 0 },
+        objetivosEstrategicos: { ...objetivos },
+    } as any,
     scenarios2026: { Conservador: { growthPercentage: 10 }, Otimista: { growthPercentage: 20 }, Disruptivo: { growthPercentage: -5 } } as any,
     taxes: { regimeTributario: 'Simples Nacional', anexoSimples: '', aliquotaEfetiva: 0, simplesNacional: 0, iss: 0, icms: 0, pis: 0, cofins: 0, irpj: 0, csll: 0, inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, totalImpostos2024: 0, totalImpostos2025: 0, cbsEfetiva: null } as any,
 });
@@ -41,12 +64,19 @@ const estado = (plano: PlanoParaTrilha, id: IdDaEtapa) => progressoDoPlano(plano
 // Números reais completos: receita, um custo e nenhuma estimativa.
 const numerosReais = { financialSheet: folha({ receitaBruta: linha(1000), cmv: linha(300) }), estimativaInicial: null };
 
-describe('ETAPAS', () => {
-    it('são oito, na ordem da spec, com a tela de cada uma', () => {
-        expect(ETAPAS.map(e => [e.id, e.view])).toEqual([
+describe('etapasDoAno', () => {
+    it('são oito, na ordem da spec, com a tela e o nome no menu', () => {
+        const etapas = etapasDoAno(2026);
+        expect(etapas.map(e => [e.id, e.view])).toEqual([
             ['empresa', 'settings'], ['numeros', 'data-collection'], ['impostos', 'taxes'], ['analise', 'strategic-analysis'],
             ['metas', 'goal-setting'], ['okrs', 'okrs-kpis'], ['comercial', 'commercial-planning'], ['orcamento', 'scenario-planning'],
         ]);
+        expect(etapas.map(e => e.noMenu)).toEqual([
+            'Configurações', 'Coleta de Dados 2026', 'Impostos', 'Análise Estratégica', 'Metas e Objetivos', 'OKRs e KPIs', 'Comercial e RH', 'Orçamento e Cenários',
+        ]);
+    });
+    it('nenhum rótulo sai com marcador cru', () => {
+        expect(etapasDoAno(2031).some(e => e.rotulo.includes('{') || e.noMenu.includes('{'))).toBe(false);
     });
 });
 
@@ -71,7 +101,7 @@ describe('progressoDoPlano — plano vazio, antigo ou recém-criado', () => {
 
     it('plano recém-criado (valores de fábrica): todas em branco', () => {
         const p = progressoDoPlano(recemCriado(), ANO);
-        expect(p.etapas.map(e => [e.id, e.estado])).toEqual(ETAPAS.map(e => [e.id, 'em-branco']));
+        expect(p.etapas.map(e => [e.id, e.estado])).toEqual(etapasDoAno(ANO).map(e => [e.id, 'em-branco']));
         expect(p.feitas).toBe(0);
     });
 
@@ -98,7 +128,7 @@ describe('progressoDoPlano — logo após as boas-vindas', () => {
         expect(estado(plano, 'orcamento')).not.toBe('feita');
         expect(p.etapas.filter(e => !['empresa', 'numeros', 'orcamento'].includes(e.id)).every(e => e.estado === 'em-branco')).toBe(true);
         expect(p.proxima?.id).toBe('numeros');
-        expect(p.proxima?.oQueFalta).toBe('trocar a estimativa pelos números reais');
+        expect(p.proxima?.oQueFalta).toBe('trocar a estimativa pelos números reais, ou confirmar no aviso amarelo que já são os seus');
     });
 
     it('plano de antes do registro: o desenho de total ÷ 12 também vale como estimativa', () => {
@@ -206,19 +236,100 @@ describe('etapa 7 — comercial e RH', () => {
 });
 
 describe('etapa 8 — orçamento e cenários', () => {
-    const cresc = (n: number | null) => ({ Conservador: { growthPercentage: n }, Otimista: { growthPercentage: 20 }, Disruptivo: { growthPercentage: -5 } });
-    it('com a etapa 2 feita e crescimento definido: feita', () => {
-        const plano = com(recemCriado(), { planData: numerosReais, scenarios2026: cresc(12) });
+    const texto = (cenario: string, campo: string, valor: string) => ({
+        scenarioRelatedData: { Otimista: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' }, Conservador: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' }, Disruptivo: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' }, [cenario]: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '', [campo]: valor } },
+    });
+    it('etapa 2 feita e crescimento de fábrica (10): em branco', () => {
+        expect(estado(com(recemCriado(), { planData: numerosReais }), 'orcamento')).toBe('em-branco');
+    });
+    it('crescimento apagado (0) com a etapa 2 feita também não faz a etapa', () => {
+        expect(estado(com(recemCriado(), { planData: numerosReais, scenarios2026: { Conservador: { growthPercentage: 0 } } }), 'orcamento')).toBe('em-branco');
+    });
+    it('receita lançada (a projeção é calculada sozinha): em branco', () => {
+        const plano = com(recemCriado(), { planData: numerosReais, scenarios2026: { Conservador: { growthPercentage: 12, projection: { receitaBruta: doze(1200) } } } });
+        expect(estado(plano, 'orcamento')).toBe('em-branco');
+    });
+    it('texto nos gatilhos com a etapa 2 feita: feita', () => {
+        expect(estado(com(recemCriado(), { planData: { ...numerosReais, ...texto('Otimista', 'decisionTriggers', 'Se a receita subir 10%') } }), 'orcamento')).toBe('feita');
+    });
+    it('texto nas ações de qualquer cenário vale', () => {
+        expect(estado(com(recemCriado(), { planData: { ...numerosReais, ...texto('Disruptivo', 'strategicActions', 'Cortar custo fixo') } }), 'orcamento')).toBe('feita');
+    });
+    it('cenário em modo manual com a etapa 2 feita: feita', () => {
+        const plano = com(recemCriado(), { planData: { ...numerosReais, scenariosInputMode: { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' } } });
         expect(estado(plano, 'orcamento')).toBe('feita');
     });
-    it('orçamento em cima de estimativa não conta: sem a etapa 2 feita, no máximo começada', () => {
-        const plano = com(recemCriado(), { planData: { financialSheet: folha({ receitaBruta: linha(1000) }), estimativaInicial: { campos: ['receitaBruta'] } }, scenarios2026: cresc(12) });
+    it('sinal sem a etapa 2 feita: só começada, e diz para terminar os números', () => {
+        const plano = com(recemCriado(), { planData: { financialSheet: folha({ receitaBruta: linha(1000) }), estimativaInicial: { campos: ['receitaBruta'] }, ...texto('Otimista', 'decisionTriggers', 'x') } });
         expect(estado(plano, 'orcamento')).toBe('comecada');
-        expect(estado(plano, 'numeros')).toBe('comecada');
         expect(progressoDoPlano(plano, ANO).etapas.find(e => e.id === 'orcamento')!.oQueFalta).toBe('terminar os números de 2026 antes de fechar o orçamento');
     });
-    it('crescimento indefinido: em branco, mesmo com a etapa 2 feita', () => {
-        expect(estado(com(recemCriado(), { planData: numerosReais, scenarios2026: cresc(null) }), 'orcamento')).toBe('em-branco');
+    it('texto só com espaços não conta como sinal', () => {
+        expect(estado(com(recemCriado(), { planData: { ...numerosReais, ...texto('Otimista', 'decisionTriggers', '   ') } }), 'orcamento')).toBe('em-branco');
+    });
+    it('etapa 2 feita e sem sinal: diz o que revisar', () => {
+        expect(progressoDoPlano(com(recemCriado(), { planData: numerosReais }), ANO).etapas.find(e => e.id === 'orcamento')!.oQueFalta)
+            .toBe('revisar o crescimento e escrever os gatilhos e as ações de um cenário');
+    });
+});
+
+describe('etapa 7 — funil e drivers (inclui o que vem do diagnóstico)', () => {
+    const cp = (parte: Record<string, any>) => com(recemCriado(), { planData: { commercialPlanning: { ...(recemCriado().planData as any).commercialPlanning, ...parte } } });
+    const funil = (o: Record<string, any>) => ({ salesFunnel: { ...(recemCriado().planData as any).commercialPlanning.salesFunnel, ...o } });
+    it('dias úteis de fábrica (252) não contam', () => expect(estado(cp(funil({})), 'comercial')).toBe('em-branco'));
+    it('dias úteis diferentes de 252 contam', () => expect(estado(cp(funil({ workingDays: 220 })), 'comercial')).toBe('feita'));
+    it('taxa de conversão do funil conta', () => expect(estado(cp(funil({ conversionRateSqlToSale: 20 })), 'comercial')).toBe('feita'));
+    it('ticket médio do funil conta', () => expect(estado(cp(funil({ avgTicket: 500 })), 'comercial')).toBe('feita'));
+    it('driver com algum mês > 0 conta', () => {
+        expect(estado(cp({ driverBasedPlanning: { leadsQualificados: { jan: 50 }, taxaConversao: {}, clientesRecorrentes: {}, ticketMedio: {} } }), 'comercial')).toBe('feita');
+    });
+});
+
+describe('etapa 5 — metas comerciais e de pessoas (inclui o que vem do diagnóstico)', () => {
+    const metasCom = (o: Record<string, any>) => com(recemCriado(), { goals2026: { comerciais: { metaNumClientes: {}, metaTicketMedio: 0, metaTaxaConversao: 0, ...o } } });
+    const metasPes = (o: Record<string, any>) => com(recemCriado(), { goals2026: { pessoas: { metaHeadcount: 0, metaTurnover: 0, metaInvestimentoTD: 0, metaRoiTreinamento: 0, metaAbsenteismo: 0, ...o } } });
+    it('meta de clientes em algum mês: começada', () => expect(estado(metasCom({ metaNumClientes: { mar: 40 } }), 'metas')).toBe('comecada'));
+    it('ticket médio: começada', () => expect(estado(metasCom({ metaTicketMedio: 300 }), 'metas')).toBe('comecada'));
+    it('conversão: começada', () => expect(estado(metasCom({ metaTaxaConversao: 15 }), 'metas')).toBe('comecada'));
+    it('meta de pessoas: começada', () => expect(estado(metasPes({ metaHeadcount: 12 }), 'metas')).toBe('comecada'));
+});
+
+describe('etapa 4 — Oceano Azul, Bowman e mercado (inclui o que vem do diagnóstico)', () => {
+    const mercado = (parte: Record<string, any>) => com(recemCriado(), { planData: { marketAnalysis: { ...(recemCriado().planData as any).marketAnalysis, ...parte } } });
+    const fab = () => (recemCriado().planData as any).marketAnalysis;
+    it('uma das quatro ações do Oceano Azul: começada', () => {
+        expect(estado(mercado({ blueOcean: { ...fab().blueOcean, fourActions: { eliminate: '', reduce: '', raise: '', create: 'Entrega no mesmo dia' } } }), 'analise')).toBe('comecada');
+    });
+    it('produto no Bowman: começada', () => {
+        expect(estado(mercado({ bowmanClockProducts: [{ id: 'p', name: 'Pão', priceLevel: 3, perceivedValue: 4 }] }), 'analise')).toBe('comecada');
+    });
+    it('dado de mercado numérico ou de concorrente: começada', () => {
+        expect(estado(mercado({ marketCompetition: { ...fab().marketCompetition, tamanhoMercado: 5000000 } }), 'analise')).toBe('comecada');
+        expect(estado(mercado({ marketCompetition: { ...fab().marketCompetition, principalConcorrente: 'Padaria Sol' } }), 'analise')).toBe('comecada');
+    });
+    it('as notas 3 do Oceano Azul (de fábrica) e notas mudadas não contam', () => {
+        expect(estado(mercado({ blueOcean: { ...fab().blueOcean, factors: [{ id: 'price', name: 'Preço', yourCompanyScore: 5, competitorScore: 1 }] } }), 'analise')).toBe('em-branco');
+    });
+});
+
+describe('plano do ano seguinte (montarPlanoDoAnoSeguinte)', () => {
+    // Registro de como a trilha se comporta hoje; é decisão do dono do produto se cadastro copiado deve valer como feito.
+    it('empresa, análise e impostos nascem feitas por serem cadastro copiado; o resto em branco', () => {
+        const iniciais = { ...recemCriado(), tracking2026: {}, pricingItems: [] } as any;
+        const origem = {
+            ...recemCriado(),
+            planData: {
+                ...recemCriado().planData,
+                companyProfile: { name: 'Padaria', cnpj: '', industry: 'Alimentação', geminiApiKey: '' },
+                marketAnalysis: { ...(recemCriado().planData as any).marketAnalysis, swot: { strengths: 'a', weaknesses: 'b', opportunities: 'c', threats: 'd' } },
+                productPortfolio: [],
+            },
+            taxes: { ...recemCriado().taxes, aliquotaEfetiva: 6 },
+        } as any;
+        const novo = montarPlanoDoAnoSeguinte(origem, iniciais, 1);
+        const p = progressoDoPlano(novo as any, 2027);
+        expect(p.etapas.filter(e => e.estado === 'feita').map(e => e.id)).toEqual(['empresa', 'impostos', 'analise']);
+        expect(p.etapas.filter(e => e.estado !== 'feita').every(e => e.estado === 'em-branco')).toBe(true);
     });
 });
 
@@ -229,7 +340,8 @@ describe('progressoDoPlano — próximo passo e conclusão', () => {
             companyProfile: { name: 'P', cnpj: '', industry: 'V', geminiApiKey: '' },
             marketAnalysis: { swot: { strengths: 'a', weaknesses: 'b', opportunities: 'c', threats: 'd' } },
             okrsAndKpis: { okrs: [{ id: '1', objective: 'O', keyResults: [{ id: 'a', name: 'KR' }] }], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
-            commercialPlanning: { demandPlanning: { channels: [{ id: 'c', name: 'X', budget: 10, leads: null, expectedRevenue: null }], analysis: '' } },
+            commercialPlanning: { ...(recemCriado().planData as any).commercialPlanning, demandPlanning: { channels: [{ id: 'c', name: 'X', budget: 10, leads: null, expectedRevenue: null }], analysis: '' } },
+            scenarioRelatedData: { Otimista: { decisionTriggers: 'Se vender 10% mais', strategicActions: '', scenarioAnalysis: '' }, Conservador: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' }, Disruptivo: { decisionTriggers: '', strategicActions: '', scenarioAnalysis: '' } },
         },
         goals2026: { financeiras: { metaReceita: doze(1000), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
         taxes: { aliquotaEfetiva: 6 },

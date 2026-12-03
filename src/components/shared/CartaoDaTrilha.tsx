@@ -27,7 +27,7 @@ const CartaoDaTrilha: React.FC<{ onIrPara: (view: View) => void }> = ({ onIrPara
                 <p className="text-sm font-medium text-gray-600">{feitas} de {total} etapas feitas</p>
             </div>
             <div
-                role="progressbar" aria-label="Etapas feitas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={feitas}
+                role="progressbar" aria-label="Etapas feitas do plano" aria-valuemin={0} aria-valuemax={total} aria-valuenow={feitas}
                 className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden"
             >
                 <div className="h-full bg-brand-orange transition-all" style={{ width: `${(feitas / total) * 100}%` }} />
@@ -70,6 +70,10 @@ const CartaoDaTrilha: React.FC<{ onIrPara: (view: View) => void }> = ({ onIrPara
                                 <button type="button" onClick={() => onIrPara(etapa.view)} className="text-sm font-medium text-gray-800 hover:text-brand-orange text-left truncate">
                                     {etapa.rotulo}
                                 </button>
+                                {/* O nome no menu nem sempre é o da etapa: ajuda a achar o item na barra lateral. */}
+                                {etapa.noMenu.toLowerCase() !== etapa.rotulo.toLowerCase() && (
+                                    <span className="text-xs text-gray-400 truncate">no menu: {etapa.noMenu}</span>
+                                )}
                             </span>
                             <span className={clsx('flex-shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full', COR_DO_ESTADO[etapa.estado])}>
                                 {TEXTO_DO_ESTADO[etapa.estado]}

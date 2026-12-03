@@ -610,7 +610,7 @@ const HelpGuide: React.FC = () => {
         <p className="text-gray-300 mb-6">Siga esta ordem para garantir que todos os dados estejam conectados corretamente:</p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           {[
-            ...progressoDoPlano({}, anoBase).etapas.map(e => ({ label: e.rotulo, desc: e.descricao })),
+            ...progressoDoPlano({}, anoBase).etapas.map(e => ({ label: e.rotulo, desc: e.descricao, noMenu: e.noMenu })),
             { label: 'Planejamento Financeiro', desc: `DRE/DFC/BP ${anoPlano}` },
             { label: 'Resumo e Relatório', desc: 'Consolidar tudo' },
           ].map((item, i) => ({ ...item, step: i + 1 })).map(item => (
@@ -620,6 +620,9 @@ const HelpGuide: React.FC = () => {
                 <span className="font-semibold text-sm">{item.label}</span>
               </div>
               <p className="text-gray-400 text-xs">{item.desc}</p>
+              {'noMenu' in item && item.noMenu.toLowerCase() !== item.label.toLowerCase() && (
+                <p className="text-gray-500 text-[11px] mt-1">no menu: {item.noMenu}</p>
+              )}
             </div>
           ))}
         </div>

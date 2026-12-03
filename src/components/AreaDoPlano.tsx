@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Sidebar from './Sidebar';
 import Dashboard from './Dashboard';
 import DataCollection from './DataCollection';
@@ -38,6 +38,10 @@ interface Props {
 
 /** Menu + conteúdo do plano, o mesmo para o plano próprio e para o plano de um cliente aberto pelo admin. */
 const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentView, onAbrirPlano, children }) => {
+  // O <main> é quem rola: sem isto, ir do cartão da trilha (embaixo) a outra tela a abriria no meio.
+  const principalRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (principalRef.current) principalRef.current.scrollTop = 0; }, [currentView]);
+
   const renderView = () => {
     switch (currentView) {
       case 'dashboard': return <Dashboard onIrPara={setCurrentView} />;
@@ -74,7 +78,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
     <div className="flex flex-col lg:flex-row flex-1 min-h-0 bg-[#f1f5f9] text-gray-800 relative">
       {children}
       <Sidebar currentView={currentView} setCurrentView={setCurrentView} user={user} onLogout={onLogout} />
-      <main className="flex-1 min-h-0 min-w-0 p-4 sm:p-6 lg:p-8 xl:p-10 overflow-y-auto">
+      <main ref={principalRef} className="flex-1 min-h-0 min-w-0 p-4 sm:p-6 lg:p-8 xl:p-10 overflow-y-auto">
         <div className="max-w-7xl mx-auto animate-fadeIn">
           {currentView !== 'administracao' && (
             <AvisoDeEstimativa onPreencher={currentView === 'data-collection' ? undefined : () => setCurrentView('data-collection')} />

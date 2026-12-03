@@ -42,11 +42,9 @@ const NavButton: React.FC<{
             </span>
             <span className="text-sm font-medium truncate flex-1">{label}</span>
             {(estado === 'feita' || estado === 'comecada') && (
-                <span
-                    aria-label={estado === 'feita' ? 'feita' : 'começada'}
-                    className={clsx('flex-shrink-0 text-xs font-bold', estado === 'feita' ? 'text-emerald-400' : 'text-amber-400')}
-                >
-                    {estado === 'feita' ? '✓' : '◐'}
+                <span className={clsx('flex-shrink-0 text-xs font-bold', estado === 'feita' ? 'text-emerald-400' : 'text-amber-400')}>
+                    <span aria-hidden="true">{estado === 'feita' ? '✓' : '◐'}</span>
+                    <span className="sr-only">{estado === 'feita' ? 'feita' : 'começada'}</span>
                 </span>
             )}
         </button>
@@ -246,7 +244,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
         <div className="px-3 pb-2">
             <p className="text-[11px] font-semibold text-gray-300">{trilha.feitas} de {trilha.total} etapas</p>
             <div
-                role="progressbar" aria-label="Etapas feitas" aria-valuemin={0} aria-valuemax={trilha.total} aria-valuenow={trilha.feitas}
+                role="progressbar" aria-label="Etapas feitas, no menu" aria-valuemin={0} aria-valuemax={trilha.total} aria-valuenow={trilha.feitas}
                 className="mt-1 h-1.5 rounded-full bg-white/10 overflow-hidden"
             >
                 <div className="h-full bg-brand-orange" style={{ width: `${(trilha.feitas / trilha.total) * 100}%` }} />

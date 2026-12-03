@@ -190,15 +190,18 @@ describe('Sidebar — trilha', () => {
   it('mostra as marcas só nos itens da trilha, com o texto certo', () => {
     comProgresso();
     montar();
-    expect(item(/Configurações/).querySelector('[aria-label="feita"]')).not.toBeNull();
-    expect(item('Impostos').querySelector('[aria-label="feita"]')).not.toBeNull();
-    expect(item(/Coleta de Dados 2025/).querySelector('[aria-label="começada"]')).not.toBeNull();
-    expect(item('Análise Estratégica').querySelector('[aria-label="começada"]')).not.toBeNull();
+    const marcaDe = (el: HTMLElement) => el.querySelector('.sr-only')?.textContent ?? null;
+    expect(marcaDe(item(/Configurações/))).toBe('feita');
+    expect(marcaDe(item('Impostos'))).toBe('feita');
+    expect(marcaDe(item(/Coleta de Dados 2025/))).toBe('começada');
+    expect(marcaDe(item('Análise Estratégica'))).toBe('começada');
+    // o glifo fica fora do leitor de tela; só o texto "feita"/"começada" é lido
+    expect(item('Impostos').querySelector('[aria-hidden="true"]')?.textContent).toBe('✓');
     // em branco: sem marca
-    expect(item('Metas e Objetivos').querySelector('[aria-label]')).toBeNull();
+    expect(marcaDe(item('Metas e Objetivos'))).toBeNull();
     // fora da trilha: sem marca, mesmo com dado
     for (const nome of ['Dashboard', 'Plano de Ação', 'Planejamento Financeiro', 'Resumo do Plano', 'Relatórios', 'Guia de Uso']) {
-      expect(item(nome).querySelector('[aria-label="feita"], [aria-label="começada"]')).toBeNull();
+      expect(item(nome).querySelector('.sr-only')).toBeNull();
     }
   });
 
@@ -206,7 +209,7 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(screen.getByText('2 de 8 etapas')).toBeTruthy();
-    const barra = screen.getByRole('progressbar');
+    const barra = screen.getByRole('progressbar', { name: 'Etapas feitas, no menu' });
     expect(barra.getAttribute('aria-valuenow')).toBe('2');
     expect(barra.getAttribute('aria-valuemax')).toBe('8');
   });

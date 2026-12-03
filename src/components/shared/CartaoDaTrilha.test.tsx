@@ -15,7 +15,7 @@ const folha = (o: Record<string, any> = {}) => ({
 });
 const swotCheia = { strengths: 'a', weaknesses: 'b', opportunities: 'c', threats: 'd' };
 
-/** Empresa, números reais e (pelo crescimento de fábrica) orçamento feitos; o resto em branco. */
+/** Empresa e números reais feitos; o resto em branco. */
 function plano(extra: Record<string, any> = {}) {
     Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
     Object.assign(planoFalso, {
@@ -41,6 +41,7 @@ const completo = () => plano({
         marketAnalysis: { swot: swotCheia },
         okrsAndKpis: { okrs: [{ id: '1', objective: 'O', keyResults: [{ id: 'k', name: 'KR' }] }], kpis: {} },
         commercialPlanning: { demandPlanning: { channels: [{ id: 'c', name: 'X', budget: 10 }] } }, hiringProjection: [],
+        scenarioRelatedData: { Otimista: { decisionTriggers: 'Se vender mais' } },
     },
 });
 
@@ -51,9 +52,9 @@ describe('CartaoDaTrilha', () => {
         plano();
         render(<CartaoDaTrilha onIrPara={() => {}} />);
         expect(screen.getByText('Seu plano 2027')).toBeTruthy();
-        expect(screen.getByText('3 de 8 etapas feitas')).toBeTruthy();
-        const barra = screen.getByRole('progressbar');
-        expect(barra.getAttribute('aria-valuenow')).toBe('3');
+        expect(screen.getByText('2 de 8 etapas feitas')).toBeTruthy();
+        const barra = screen.getByRole('progressbar', { name: 'Etapas feitas do plano' });
+        expect(barra.getAttribute('aria-valuenow')).toBe('2');
         expect(barra.getAttribute('aria-valuemax')).toBe('8');
         expect(screen.getByText(/Próximo passo: Impostos/)).toBeTruthy();
     });
@@ -73,8 +74,11 @@ describe('CartaoDaTrilha', () => {
         expect(screen.queryByRole('list')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Ver as etapas' }));
         expect(screen.getAllByRole('listitem')).toHaveLength(8);
-        expect(screen.getAllByText('Feita')).toHaveLength(3);
-        expect(screen.getAllByText('Em branco')).toHaveLength(5);
+        expect(screen.getAllByText('Feita')).toHaveLength(2);
+        expect(screen.getAllByText('Em branco')).toHaveLength(6);
+        expect(screen.getByText('no menu: Coleta de Dados 2026')).toBeTruthy();
+        expect(screen.getByText('no menu: Configurações')).toBeTruthy();
+        expect(screen.queryByText('no menu: Impostos')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Análise estratégica' }));
         expect(onIrPara).toHaveBeenCalledWith('strategic-analysis');
         fireEvent.click(screen.getByRole('button', { name: 'Esconder as etapas' }));
