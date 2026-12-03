@@ -25,7 +25,7 @@ import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/c
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
-import { semOsCampos } from '../utils/estimativaInicial';
+import { novaEstimativa, semOsCampos } from '../utils/estimativaInicial';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1037,6 +1037,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const updateSheetValue = (rowKey: LinhaSimples, month: Month, value: string) => {
         setPlanData(prev => ({
             ...prev,
+            // Linha digitada à mão deixa de ser estimativa das boas-vindas (que marcam depois de gravar).
+            estimativaInicial: semOsCampos(prev, [rowKey]),
             financialSheet: {
                 ...prev.financialSheet,
                 [rowKey]: {
@@ -1050,6 +1052,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const updateSheetAllValues = (rowKey: keyof FinancialSheetData, newValues: MonthlyData) => {
         setPlanData(prev => ({
             ...prev,
+            estimativaInicial: semOsCampos(prev, [rowKey]),
             financialSheet: {
                 ...prev.financialSheet,
                 [rowKey]: {
@@ -1114,13 +1117,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             ...prev,
             financialSheet: aplicarNaFolha(prev.financialSheet, reconhecidas, extras, uuidv4),
             // A linha que veio da planilha deixou de ser estimativa das boas-vindas.
-            estimativaInicial: semOsCampos(prev.estimativaInicial, reconhecidas.map(l => l.chave)),
+            estimativaInicial: semOsCampos(prev, reconhecidas.map(l => l.chave)),
         }));
     };
 
     // As boas-vindas gravam contas nossas (receita / 12, custos pela margem): a tela precisa dizer que não é dado.
     const marcarEstimativaInicial = (campos: ChaveFinanceira[]) => {
-        setPlanData(prev => ({ ...prev, estimativaInicial: semOsCampos({ campos }, []) }));
+        setPlanData(prev => ({ ...prev, estimativaInicial: novaEstimativa(campos) }));
     };
     const confirmarDadosReais = () => {
         setPlanData(prev => ({ ...prev, estimativaInicial: null }));
@@ -1622,7 +1625,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             }
             if (patch.financialSheet) {
                 novo.financialSheet = { ...prev.financialSheet, ...patch.financialSheet };
-                novo.estimativaInicial = semOsCampos(prev.estimativaInicial, Object.keys(patch.financialSheet));
+                // Só o que o diagnóstico traz como dado do cliente. CMV e custos fixos ele mesmo anota como estimados.
+                const dadosDoCliente = ['receitaBruta', 'impostosSobreFaturamento'].filter(chave => chave in patch.financialSheet!);
+                novo.estimativaInicial = semOsCampos(prev, dadosDoCliente);
             }
             if (patch.commercial) {
                 novo.commercial = { ...prev.commercial, ...patch.commercial };

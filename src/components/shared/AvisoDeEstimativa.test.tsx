@@ -8,7 +8,7 @@ vi.mock('../../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 import AvisoDeEstimativa from './AvisoDeEstimativa';
 
 const comEstimativa = (estimativaInicial: unknown) =>
-    Object.assign(planoFalso, { anoBase: 2026, planData: { estimativaInicial }, confirmarDadosReais: vi.fn() });
+    Object.assign(planoFalso, { anoBase: 2026, planData: { estimativaInicial }, confirmarDadosReais: vi.fn(), planoDeCliente: null });
 
 afterEach(cleanup);
 
@@ -27,6 +27,36 @@ describe('AvisoDeEstimativa', () => {
         render(<AvisoDeEstimativa onPreencher={() => {}} />);
         expect(screen.getByRole('status').textContent).toMatch(/números de 2026 é estimativa/);
         expect(screen.getByText('Receita Bruta Total, CMV')).toBeTruthy();
+    });
+
+    it('a explicação só fala do que está marcado', () => {
+        comEstimativa({ campos: ['receitaBruta'] });
+        render(<AvisoDeEstimativa />);
+        expect(screen.getByRole('status').textContent).toMatch(/dividida igualmente pelos 12 meses/);
+        expect(screen.getByRole('status').textContent).not.toMatch(/margem/);
+        cleanup();
+        comEstimativa({ campos: ['cmv'] });
+        render(<AvisoDeEstimativa />);
+        expect(screen.getByRole('status').textContent).toMatch(/CMV: calculado a partir da margem/);
+        expect(screen.getByRole('status').textContent).not.toMatch(/dividida igualmente/);
+    });
+
+    it('o aviso sai na impressão e o relatório leva a nota sem botões', () => {
+        comEstimativa({ campos: ['receitaBruta'] });
+        render(<AvisoDeEstimativa />);
+        expect(screen.getByRole('status').className).not.toMatch(/no-print/);
+        cleanup();
+        const { container } = render(<AvisoDeEstimativa soTexto />);
+        expect(container.textContent).toMatch(/este relatório usa estimativas/);
+        expect(container.querySelector('button')).toBeNull();
+    });
+
+    it('o admin, dentro do plano de um cliente, vê o aviso mas não confirma por ele', () => {
+        comEstimativa({ campos: ['receitaBruta'] });
+        planoFalso.planoDeCliente = { uid: 'c1' };
+        render(<AvisoDeEstimativa onPreencher={() => {}} />);
+        expect(screen.getByRole('status').textContent).toMatch(/empresa do cliente/);
+        expect(screen.queryByRole('button', { name: 'Já conferi, esses são os meus números' })).toBeNull();
     });
 
     it('"Preencher os números reais" leva para a Coleta; na própria Coleta o botão não aparece', () => {

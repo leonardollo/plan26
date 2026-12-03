@@ -40,7 +40,7 @@ const DataCollection: React.FC = () => {
 
     const { financialSheet } = planData;
     // Linhas que as boas-vindas preencheram por conta própria: a dica da linha diz isso no lugar da instrução.
-    const estimados = camposEstimados(planData.estimativaInicial);
+    const estimados = camposEstimados(planData);
     const dica = (chave: (typeof estimados)[number], normal: string) => (estimados.includes(chave) ? 'Estimativa: troque pelo real' : normal);
 
     const TABS: { id: DataCategory; label: string; }[] = [

@@ -712,9 +712,11 @@ export interface PlanContextType {
     souAdmin: boolean;
     /** Onde esta pessoa está na fila de liberação. */
     statusAcesso: import('./services/acesso').StatusAcesso | null;
-    /** Traz para o PLAN o que o cliente respondeu no diagnóstico (DPE-GI). */
+    /** As boas-vindas avisam quais linhas da Coleta preencheram por conta própria. */
     marcarEstimativaInicial: (campos: import('./utils/importarPlanilha').ChaveFinanceira[]) => void;
+    /** A pessoa conferiu: os números da Coleta são os da empresa. */
     confirmarDadosReais: () => void;
+    /** Traz para o PLAN o que o cliente respondeu no diagnóstico (DPE-GI). */
     aplicarImportacaoDpe: (patch: import('./services/dpeImport').PatchPlano, metas: Partial<Goals2026>) => void;
     planData: PlanData;
     goals2026: Goals2026;

@@ -211,10 +211,36 @@ describe('usePlanData — estimativa das boas-vindas', () => {
     lerMock.mockResolvedValue({ exists: () => false } as any);
     const { result } = await montar();
     act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
-    act(() => result.current.aplicarImportacaoDpe({ financialSheet: { cmv: { values2025: doze(5) } } } as any, {}));
-    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    // O diagnóstico traz a receita como dado do cliente; o CMV ele mesmo estima, então a marca fica.
+    act(() => result.current.aplicarImportacaoDpe(
+      { financialSheet: { receitaBruta: { values2025: doze(9) }, cmv: { values2025: doze(5) } } } as any, {},
+    ));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['cmv'] });
     act(() => result.current.confirmarDadosReais());
     expect(result.current.planData.estimativaInicial).toBeNull();
+  });
+
+  it('digitar o número real numa linha tira a marca só dela', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '1000'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais', 'cmv'] });
+    act(() => result.current.updateSheetAllValues('cmv', doze(7)));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais'] });
+    act(() => result.current.updateSheetValue('aluguel', 'jan', '500'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais'] });
+  });
+
+  it('as boas-vindas gravam e depois marcam: a marca sobrevive às próprias gravações', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => {
+      result.current.updateSheetValue('receitaBruta', 'jan', '1000');
+      result.current.updateSheetValue('cmv', 'jan', '480');
+      result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']);
+    });
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'cmv'] });
   });
 });
 

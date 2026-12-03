@@ -16,7 +16,7 @@ function preparar() {
     });
 }
 
-function percorrer(margem?: string) {
+function percorrer(margem?: string, faturamento = '120000') {
     render(<OnboardingWizard />);
     fireEvent.change(screen.getByPlaceholderText('Ex: Tech Solutions Ltda'), { target: { value: 'Padaria' } });
     fireEvent.change(screen.getByPlaceholderText(/Varejo de Moda/), { target: { value: 'Alimentação' } });
@@ -27,7 +27,7 @@ function percorrer(margem?: string) {
         fireEvent.change(campo, { target: { value: valor } });
         fireEvent.blur(campo);
     };
-    digitar(screen.getByPlaceholderText('0,00'), '120000');
+    digitar(screen.getByPlaceholderText('0,00'), faturamento);
     if (margem) digitar(screen.getByPlaceholderText('Ex: 20'), margem);
     fireEvent.click(screen.getByRole('button', { name: 'Próximo' }));
     fireEvent.click(screen.getByText('25%'));
@@ -42,6 +42,7 @@ describe('OnboardingWizard — o que as boas-vindas preenchem é marcado como es
         percorrer('20');
         expect(planoFalso.updateSheetValue).toHaveBeenCalledWith('cmv', 'jan', expect.any(String));
         expect(planoFalso.marcarEstimativaInicial).toHaveBeenCalledWith(['receitaBruta', 'cmv', 'despesasOperacionais']);
+        expect(planoFalso.marcarEstimativaInicial).toHaveBeenCalledTimes(1);
         const ultimaGravacao = Math.max(...planoFalso.updateSheetValue.mock.invocationCallOrder);
         expect(planoFalso.marcarEstimativaInicial.mock.invocationCallOrder[0]).toBeGreaterThan(ultimaGravacao);
     });
@@ -51,5 +52,11 @@ describe('OnboardingWizard — o que as boas-vindas preenchem é marcado como es
         percorrer();
         expect(planoFalso.marcarEstimativaInicial).toHaveBeenCalledWith(['receitaBruta']);
         expect(planoFalso.updateSheetValue).not.toHaveBeenCalledWith('cmv', expect.anything(), expect.anything());
+    });
+
+    it('margem de 100% deixa os custos zerados: só a receita é estimativa', () => {
+        preparar();
+        percorrer('100');
+        expect(planoFalso.marcarEstimativaInicial).toHaveBeenCalledWith(['receitaBruta']);
     });
 });
