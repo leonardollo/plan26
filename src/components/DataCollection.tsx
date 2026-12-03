@@ -192,9 +192,8 @@ const DataCollection: React.FC = () => {
              <PasteDataModal
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                onImport={(reconhecidas, extras) => {
+                onImport={(reconhecidas, extras, quantas) => {
                     importarPlanilhaFinanceira(reconhecidas, extras);
-                    const quantas = reconhecidas.length + extras.length;
                     setAvisoDaImportacao(quantas === 1 ? '1 linha importada da planilha.' : `${quantas} linhas importadas da planilha.`);
                 }}
                 folhaAtual={financialSheet}

@@ -186,6 +186,13 @@ describe('lerPlanilha — números', () => {
         expect(previa.reconhecidas[0].total).toBe(96000);
     });
 
+    it('um mês negativo no meio de um custo positivo é crédito: mantém o sinal', () => {
+        const previa = lerPlanilha(linha('Impostos', '-2000', ...Array(11).fill('14250')));
+        expect(previa.reconhecidas[0].valores.jan).toBe(-2000);
+        expect(previa.reconhecidas[0].total).toBe(154750);
+        expect(previa.reconhecidas[0].eraNegativa).toBe(false);
+    });
+
     it('receita negativa em um mês (estorno) mantém o sinal', () => {
         const previa = lerPlanilha(linha('Faturamento Bruto', '-100', ...Array(11).fill('1000')));
         expect(previa.reconhecidas[0].valores.jan).toBe(-100);
@@ -203,9 +210,11 @@ describe('lerPlanilha — números', () => {
     });
 
     it('número absurdo não entra', () => {
-        const previa = lerPlanilha(linha('Aluguel', ...doze('9'.repeat(308))));
-        expect(previa.reconhecidas).toHaveLength(0);
-        expect(previa.ignoradas[0]).toMatchObject({ motivo: 'invalida', podeEntrar: false });
+        for (const digitos of [308, 400]) {
+            const previa = lerPlanilha(linha('Aluguel', '9'.repeat(digitos), ...Array(11).fill('8000')));
+            expect(previa.reconhecidas).toHaveLength(0);
+            expect(previa.ignoradas[0]).toMatchObject({ motivo: 'invalida', podeEntrar: false });
+        }
     });
 });
 
@@ -239,6 +248,25 @@ describe('lerPlanilha — colunas', () => {
         const previa = lerPlanilha(linha('Aluguel', '7', ...doze('8000')));
         expect(previa.reconhecidas).toHaveLength(0);
         expect(previa.ignoradas[0]).toMatchObject({ motivo: 'colunas', podeEntrar: false });
+    });
+
+    it('vazio antes de janeiro e última célula igual à soma: duas leituras possíveis, não chuta', () => {
+        const previa = lerPlanilha(['Folha', '', ...Array(10).fill('0'), '5000', '5000'].join('\t'));
+        expect(previa.reconhecidas).toHaveLength(0);
+        expect(previa.ignoradas[0]).toMatchObject({ motivo: 'colunas' });
+    });
+
+    it('texto no lugar de janeiro com total no fim não desloca os meses', () => {
+        const previa = lerPlanilha(['Fretes', 'isento', ...Array(11).fill('500'), '5500'].join('\t'));
+        expect(previa.reconhecidas).toHaveLength(0);
+        expect(previa.ignoradas[0]).toMatchObject({ motivo: 'colunas' });
+    });
+
+    it('total e separador sobrando no fim da linha não impedem a leitura', () => {
+        const previa = lerPlanilha('Aluguel;' + doze('8000').join(';') + ';96000;');
+        expect(previa.reconhecidas[0].total).toBe(96000);
+        const comVazio = lerPlanilha(['Aluguel', '', '96000', ...doze('8000')].join('\t'));
+        expect(comVazio.reconhecidas[0].total).toBe(96000);
     });
 
     it('coluna de numeração antes do nome não esconde a linha', () => {
@@ -313,7 +341,21 @@ describe('aplicarNaFolha', () => {
         expect(nova.customCustosFixos.map(i => i.values2025.jan)).toEqual([500, 300]);
     });
 
-    it('custo personalizado sempre positivo, e destino fora da lista é recusado', () => {
+    it('com um custo de mesmo nome já na folha, duas linhas iguais na colagem atualizam um e criam outro', () => {
+        const folha = folhaVazia();
+        folha.customCustosFixos = [{ id: 'a', name: 'Outros', values2025: { jan: 1 } }];
+        const nova = aplicarNaFolha(
+            folha, [],
+            [
+                { destino: 'customCustosFixos', nome: 'Outros', valores: { jan: 500 } },
+                { destino: 'customCustosFixos', nome: 'Outros', valores: { jan: 300 } },
+            ],
+            () => 'novo',
+        );
+        expect(nova.customCustosFixos.map(i => [i.id, i.values2025.jan])).toEqual([['a', 500], ['novo', 300]]);
+    });
+
+    it('custo personalizado todo negativo entra positivo, e destino fora da lista é recusado', () => {
         const nova = aplicarNaFolha(
             folhaVazia(), [{ chave: '__proto__' as never, valores: { jan: 1 } }],
             [

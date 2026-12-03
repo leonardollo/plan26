@@ -3,20 +3,21 @@ import { MONTHS } from '../../types';
 import type { FinancialSheetData, MonthlyData } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 import {
-  lerPlanilha, modeloDePlanilha, somarNaLinha, substituiPersonalizada, MAX_CARACTERES,
-  GrupoPersonalizado, LinhaExtra, LinhaReconhecida, MotivoDeFicarFora, PreviaDaPlanilha,
+  comoCusto, comoLinhaDoSistema, lerPlanilha, modeloDePlanilha, somarNaLinha, substituiPersonalizada,
+  LINHAS_DO_SISTEMA, MAX_CARACTERES, ChaveFinanceira, GrupoPersonalizado, LinhaExtra, LinhaReconhecida, MotivoDeFicarFora, PreviaDaPlanilha,
 } from '../../utils/importarPlanilha';
 
 interface PasteDataModalProps {
   isOpen: boolean;
   onClose: () => void;
   /** Só é chamado depois da prévia, com o que a pessoa confirmou. */
-  onImport: (reconhecidas: LinhaReconhecida[], extras: LinhaExtra[]) => void;
+  onImport: (reconhecidas: LinhaReconhecida[], extras: LinhaExtra[], linhasDaPlanilha: number) => void;
   folhaAtual: FinancialSheetData;
   anoBase: number;
 }
 
-type Destino = 'ignorar' | 'somar' | GrupoPersonalizado;
+type Destino = 'ignorar' | GrupoPersonalizado | `campo:${ChaveFinanceira}`;
+const ehGrupo = (d: Destino): d is GrupoPersonalizado => d === 'customCustosFixos' || d === 'customCustosVariaveis';
 
 const MOTIVO: Record<MotivoDeFicarFora, string> = {
   desconhecida: 'o sistema não tem esse campo',
@@ -29,6 +30,10 @@ const MOTIVO: Record<MotivoDeFicarFora, string> = {
 
 /** O Excel brasileiro salva .csv em ANSI; lido como UTF-8, "Comissões" perde o acento e deixa de bater. */
 function decodificar(bytes: ArrayBuffer): string {
+  // "Texto Unicode" do Excel é UTF-16 com BOM.
+  const [a, b] = new Uint8Array(bytes.slice(0, 2));
+  if (a === 0xff && b === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (a === 0xfe && b === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -46,25 +51,31 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
   const [aviso, setAviso] = useState('');
   const arquivoRef = useRef<HTMLInputElement>(null);
 
-  // O que a pessoa escolheu para cada linha de fora: somar num campo, virar custo ou não entrar.
-  const { reconhecidas, extras, somadas } = useMemo(() => {
+  // O que a pessoa escolheu para cada linha de fora: ir para um campo do sistema, virar custo ou não entrar.
+  const { reconhecidas, extras, somadas, quantas } = useMemo(() => {
     let linhas: LinhaReconhecida[] = previa ? previa.reconhecidas : [];
     const novas: LinhaExtra[] = [];
     const juntadas: Record<string, string[]> = {};
+    let escolhidas = 0;
     (previa ? previa.ignoradas : []).forEach((fora, i) => {
       const destino = destinos[i] ?? 'ignorar';
       if (!fora.podeEntrar || destino === 'ignorar') return;
-      if (destino === 'somar') {
-        if (!fora.chave) return;
-        linhas = linhas.map(l => (l.chave === fora.chave ? somarNaLinha(l, fora.valores) : l));
-        juntadas[fora.chave] = [...(juntadas[fora.chave] ?? []), fora.rotulo];
-      } else {
+      escolhidas += 1;
+      if (ehGrupo(destino)) {
         novas.push({ destino, nome: fora.rotulo, valores: fora.valores });
+        return;
+      }
+      const chave = destino.slice('campo:'.length) as ChaveFinanceira;
+      if (linhas.some(l => l.chave === chave)) {
+        linhas = linhas.map(l => (l.chave === chave ? somarNaLinha(l, fora.valores) : l));
+        juntadas[chave] = [...(juntadas[chave] ?? []), fora.rotulo];
+      } else {
+        linhas = [...linhas, comoLinhaDoSistema(chave, fora.rotulo, fora.valores)];
       }
     });
-    return { reconhecidas: linhas, extras: novas, somadas: juntadas };
+    return { reconhecidas: linhas, extras: novas, somadas: juntadas, quantas: (previa?.reconhecidas.length ?? 0) + escolhidas };
   }, [previa, destinos]);
-  const quantas = reconhecidas.length + extras.length + Object.values(somadas).flat().length;
+  const faltando = LINHAS_DO_SISTEMA.filter(l => !reconhecidas.some(r => r.chave === l.chave));
 
   if (!isOpen) return null;
 
@@ -122,7 +133,7 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
 
   const importar = () => {
     if (!previa || quantas === 0) return;
-    onImport(reconhecidas, extras);
+    onImport(reconhecidas, extras, quantas);
     fechar();
   };
 
@@ -216,28 +227,36 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
                 <ul className="divide-y divide-gray-100 border border-amber-200 rounded-md">
                   {previa.ignoradas.map((linha, i) => {
                     const destino = destinos[i] ?? 'ignorar';
-                    const campo = linha.chave ? reconhecidas.find(l => l.chave === linha.chave)?.rotuloDoSistema : undefined;
+                    const comoFicaCusto = comoCusto(linha.valores);
                     return (
                       <li key={i} className="p-2.5 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="font-semibold text-gray-900">{linha.rotulo}</span>
                         <span className="text-gray-500">{MOTIVO[linha.motivo]}</span>
                         {linha.podeEntrar && (
                           <>
-                            {(destino === 'customCustosFixos' || destino === 'customCustosVariaveis')
-                              && substituiPersonalizada(folhaAtual, destino, linha.rotulo) && (
+                            {ehGrupo(destino) && substituiPersonalizada(folhaAtual, destino, linha.rotulo) && (
                               <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">substitui a linha de mesmo nome que já existe</span>
                             )}
-                            <span className="ml-auto text-gray-500 tabular-nums">{formatCurrency(somaDoAno(linha.valores))} no ano</span>
+                            {destino !== 'ignorar' && destino !== 'campo:receitaBruta' && comoFicaCusto.inverteu && (
+                              <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800">veio negativa na planilha; entra como custo positivo</span>
+                            )}
+                            <span className="ml-auto text-gray-500 tabular-nums">
+                              {formatCurrency(somaDoAno(destino === 'ignorar' || destino === 'campo:receitaBruta' ? linha.valores : comoFicaCusto.valores))} no ano
+                            </span>
                             <select
                               aria-label={`O que fazer com ${linha.rotulo}`}
                               value={destino}
                               onChange={(e) => setDestinos(d => ({ ...d, [i]: e.target.value as Destino }))}
-                              className="px-2 py-1.5 border border-gray-300 rounded-md text-sm"
+                              className="w-full sm:w-56 px-2 py-1.5 border border-gray-300 rounded-md text-sm"
                             >
                               <option value="ignorar">Não importar</option>
-                              {campo && <option value="somar">Somar em {campo}</option>}
                               <option value="customCustosFixos">Adicionar como custo fixo</option>
                               <option value="customCustosVariaveis">Adicionar como custo variável</option>
+                              {LINHAS_DO_SISTEMA.map(campo => (
+                                <option key={campo.chave} value={`campo:${campo.chave}`}>
+                                  {previa.reconhecidas.some(l => l.chave === campo.chave) ? 'Somar em' : 'Usar como'} {campo.rotulo}
+                                </option>
+                              ))}
                             </select>
                           </>
                         )}
@@ -248,11 +267,11 @@ const PasteDataModal: React.FC<PasteDataModalProps> = ({ isOpen, onClose, onImpo
               </section>
             )}
 
-            {previa.faltando.length > 0 && (
+            {faltando.length > 0 && (
               <section className="mb-5">
-                <h3 className="text-sm font-bold text-red-800 mb-2">Não vieram na planilha ({previa.faltando.length})</h3>
+                <h3 className="text-sm font-bold text-red-800 mb-2">Não vieram na planilha ({faltando.length})</h3>
                 <p className="text-sm text-gray-600">
-                  {previa.faltando.map(f => f.rotulo).join(', ')}. Esses campos continuam como estão; preencha na tela se fizerem parte da empresa.
+                  {faltando.map(f => f.rotulo).join(', ')}. Esses campos continuam como estão; preencha na tela se fizerem parte da empresa.
                 </p>
               </section>
             )}

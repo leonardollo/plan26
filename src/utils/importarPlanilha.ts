@@ -164,7 +164,8 @@ function lerNumero(celula: string, formato: Formato): number {
     const s = soNumero(celula);
     const limpo = formato === 'br' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
     const valor = parseFloat(limpo);
-    if (!Number.isFinite(valor)) return 0;
+    if (Number.isNaN(valor)) return 0;
+    // Infinito (centenas de dígitos) segue adiante para a linha cair em "número fora do normal".
     return negativo ? -valor : valor;
 }
 
@@ -195,6 +196,8 @@ interface LinhaBruta {
     meses: string[] | null;
     /** Sem cabeçalho: tudo o que veio depois do nome, para decidir quais são os meses. */
     resto: string[];
+    /** Havia coluna de texto entre o nome e os valores ("Instruções", ou um "isento" em janeiro). */
+    pulouTexto: boolean;
 }
 
 function separarLinhas(texto: string): { brutas: LinhaBruta[]; cortada: boolean } {
@@ -222,7 +225,7 @@ function separarLinhas(texto: string): { brutas: LinhaBruta[]; cortada: boolean 
         const resto = primeiroValor === -1 ? [] : depois.slice(primeiroValor);
         const meses = colunas ? colunas.map(i => celulas[i] ?? '') : null;
         if (!(meses ?? resto).some(ehNumero)) continue;
-        brutas.push({ rotulo, meses, resto });
+        brutas.push({ rotulo, meses, resto, pulouTexto: primeiroValor > 0 });
     }
     return { brutas, cortada: todas.length > MAX_LINHAS };
 }
@@ -230,24 +233,59 @@ function separarLinhas(texto: string): { brutas: LinhaBruta[]; cortada: boolean 
 const perto = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.005);
 const soma = (numeros: number[]) => numeros.reduce((total, n) => total + n, 0);
 
-/** Sem cabeçalho, acha os 12 meses entre as células; se não der para ter certeza, não chuta. */
-function mesesSemCabecalho(resto: string[], formato: Formato): string[] | 'incompleta' | 'colunas' {
+/**
+ * Sem cabeçalho, acha os 12 meses entre as células. Quando há duas leituras possíveis
+ * (a coluna a mais é um total ou é um mês?), não chuta: a linha fica de fora com o motivo.
+ */
+function mesesSemCabecalho(bruta: LinhaBruta, formato: Formato): string[] | 'incompleta' | 'colunas' {
+    const resto = [...bruta.resto];
+    // Separador sobrando no fim do .csv, ou coluna vazia depois do total.
+    while (resto.length > 12 && resto[resto.length - 1] === '') resto.pop();
     if (resto.length < 12) return 'incompleta';
-    if (resto.length === 12) return resto;
-    if (resto.slice(12).every(c => c === '')) return resto.slice(0, 12);
-    if (resto.length > 13) return 'colunas';
     const n = resto.map(c => lerNumero(c, formato));
-    if (perto(n[12], soma(n.slice(0, 12)))) return resto.slice(0, 12); // total depois de dezembro
-    if (resto[0] === '' || perto(n[0], soma(n.slice(1)))) return resto.slice(1); // vazio ou total antes de janeiro
+    if (resto.length === 12) {
+        // O texto pulado podia ser janeiro ("isento") e a última célula, o total do ano.
+        const ultimaEhTotal = n[11] !== 0 && perto(n[11], soma(n.slice(0, 11)));
+        return bruta.pulouTexto && ultimaEhTotal ? 'colunas' : resto;
+    }
+    if (resto.length === 13) {
+        const totalNoFim = perto(n[12], soma(n.slice(0, 12)));
+        const totalNoComeco = perto(n[0], soma(n.slice(1)));
+        if (resto[0] === '') return totalNoFim ? 'colunas' : resto.slice(1);
+        if (totalNoFim !== totalNoComeco) return totalNoFim ? resto.slice(0, 12) : resto.slice(1);
+        return 'colunas';
+    }
+    // Vazio e total antes de janeiro.
+    if (resto.length === 14 && resto[0] === '' && perto(n[1], soma(n.slice(2)))) return resto.slice(2);
     return 'colunas';
 }
 
 const ehCusto = (chave: ChaveFinanceira) => chave !== 'receitaBruta';
 
-function positivos(valores: MonthlyData): MonthlyData {
+/**
+ * DRE em formato contábil traz o custo negativo ou entre parênteses; o sistema subtrai custo
+ * positivo. Só inverte quando a linha inteira veio negativa: um mês negativo no meio de meses
+ * positivos é crédito ou estorno, e inverter aumentaria o custo do ano.
+ */
+export function comoCusto(valores: MonthlyData): { valores: MonthlyData; inverteu: boolean } {
+    const preenchidos = MONTHS.map(mes => valores[mes] ?? 0).filter(v => v !== 0);
+    const inverteu = preenchidos.length > 0 && preenchidos.every(v => v < 0);
     const novo: MonthlyData = {};
-    MONTHS.forEach(mes => { novo[mes] = Math.abs(valores[mes] ?? 0); });
-    return novo;
+    MONTHS.forEach(mes => { novo[mes] = inverteu ? Math.abs(valores[mes] ?? 0) : valores[mes] ?? 0; });
+    return { valores: novo, inverteu };
+}
+
+/** Linha que a pessoa mandou, na prévia, para um campo do sistema que não tinha vindo. */
+export function comoLinhaDoSistema(chave: ChaveFinanceira, rotuloOriginal: string, valores: MonthlyData): LinhaReconhecida {
+    const custo = ehCusto(chave) ? comoCusto(valores) : { valores: { ...valores }, inverteu: false };
+    return {
+        chave,
+        rotuloDoSistema: LINHAS_DO_SISTEMA.find(l => l.chave === chave)!.rotulo,
+        rotuloOriginal,
+        valores: custo.valores,
+        total: totalDe(custo.valores),
+        eraNegativa: custo.inverteu,
+    };
 }
 
 const totalDe = (valores: MonthlyData) => MONTHS.reduce((total, mes) => total + (valores[mes] ?? 0), 0);
@@ -263,7 +301,7 @@ export function lerPlanilha(texto: string): PreviaDaPlanilha {
     const jaVeio = new Set<ChaveFinanceira>();
 
     for (const bruta of brutas) {
-        const achados = bruta.meses ?? mesesSemCabecalho(bruta.resto, formato);
+        const achados = bruta.meses ?? mesesSemCabecalho(bruta, formato);
         const celulas = Array.isArray(achados) ? achados : [];
         const valores: MonthlyData = {};
         MONTHS.forEach((mes, i) => { valores[mes] = lerNumero(celulas[i] ?? '', formato); });
@@ -299,17 +337,7 @@ export function lerPlanilha(texto: string): PreviaDaPlanilha {
             continue;
         }
         jaVeio.add(chave);
-        // DRE em formato contábil traz custo entre parênteses; o sistema subtrai custo positivo.
-        const eraNegativa = ehCusto(chave) && MONTHS.some(mes => (valores[mes] ?? 0) < 0);
-        const finais = ehCusto(chave) ? positivos(valores) : valores;
-        reconhecidas.push({
-            chave,
-            rotuloDoSistema: LINHAS_DO_SISTEMA.find(l => l.chave === chave)!.rotulo,
-            rotuloOriginal: bruta.rotulo,
-            valores: finais,
-            total: totalDe(finais),
-            eraNegativa,
-        });
+        reconhecidas.push(comoLinhaDoSistema(chave, bruta.rotulo, valores));
     }
 
     return { reconhecidas, ignoradas, faltando: LINHAS_DO_SISTEMA.filter(l => !jaVeio.has(l.chave)), cortada };
@@ -317,7 +345,7 @@ export function lerPlanilha(texto: string): PreviaDaPlanilha {
 
 /** Soma outra linha da planilha num campo já reconhecido (ex.: "Contabilidade" em Administrativo). */
 export function somarNaLinha(linha: LinhaReconhecida, valores: MonthlyData): LinhaReconhecida {
-    const parcela = ehCusto(linha.chave) ? positivos(valores) : valores;
+    const parcela = ehCusto(linha.chave) ? comoCusto(valores).valores : valores;
     const novos: MonthlyData = {};
     MONTHS.forEach(mes => { novos[mes] = (linha.valores[mes] ?? 0) + (parcela[mes] ?? 0); });
     return { ...linha, valores: novos, total: totalDe(novos) };
@@ -351,16 +379,25 @@ export function aplicarNaFolha(
         customCustosFixos: nova.customCustosFixos.length,
         customCustosVariaveis: nova.customCustosVariaveis.length,
     };
+    const atualizadas: Record<GrupoPersonalizado, Set<number>> = {
+        customCustosFixos: new Set(),
+        customCustosVariaveis: new Set(),
+    };
     for (const extra of extras) {
         const nome = extra.nome.trim().slice(0, MAX_ROTULO);
         if (!nome || !GRUPOS.includes(extra.destino)) continue;
         const lista: CustomLineItem[] = nova[extra.destino];
-        const valores = positivos(extra.valores);
-        // Importar a mesma planilha de novo atualiza a linha que já existia. Duas linhas de mesmo
-        // nome na mesma colagem viram duas: a prévia prometeu esse número de linhas.
-        const i = lista.findIndex((item, posicao) => posicao < jaExistiam[extra.destino] && mesmoNome(item.name, nome));
-        if (i >= 0) lista[i] = { ...lista[i], values2025: valores };
-        else lista.push({ id: novoId(), name: nome, values2025: valores });
+        const valores = comoCusto(extra.valores).valores;
+        // Importar a mesma planilha de novo atualiza a linha que já existia, uma vez só. Duas linhas
+        // de mesmo nome na mesma colagem viram duas: a prévia prometeu esse número de linhas.
+        const i = lista.findIndex((item, posicao) =>
+            posicao < jaExistiam[extra.destino] && !atualizadas[extra.destino].has(posicao) && mesmoNome(item.name, nome));
+        if (i >= 0) {
+            lista[i] = { ...lista[i], values2025: valores };
+            atualizadas[extra.destino].add(i);
+        } else {
+            lista.push({ id: novoId(), name: nome, values2025: valores });
+        }
     }
     return nova;
 }

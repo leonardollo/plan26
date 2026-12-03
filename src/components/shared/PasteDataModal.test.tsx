@@ -66,12 +66,32 @@ describe('PasteDataModal — prévia antes de gravar', () => {
     it('linha repetida pode ser somada no campo que a primeira preencheu', () => {
         const { onImport } = abrir();
         colar([linha('Administrativo', '3000'), linha('Contabilidade', '1200')].join('\n'));
-        fireEvent.change(screen.getByLabelText('O que fazer com Contabilidade'), { target: { value: 'somar' } });
+        fireEvent.change(screen.getByLabelText('O que fazer com Contabilidade'), { target: { value: 'campo:administrativo' } });
         fireEvent.click(screen.getByRole('button', { name: 'Importar 2 linhas' }));
-        const [reconhecidas, extras] = onImport.mock.calls[0];
+        const [reconhecidas, extras, quantas] = onImport.mock.calls[0];
         expect(reconhecidas).toHaveLength(1);
         expect(reconhecidas[0]).toMatchObject({ chave: 'administrativo', total: 50400 });
         expect(extras).toEqual([]);
+        expect(quantas).toBe(2);
+    });
+
+    it('linha que o sistema não conhece pode virar um campo que não veio (ex.: "Vendas" é a receita)', () => {
+        const { onImport } = abrir();
+        colar(linha('Vendas', '95000'));
+        expect(screen.getByText('Não vieram na planilha (10)')).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('O que fazer com Vendas'), { target: { value: 'campo:receitaBruta' } });
+        expect(screen.getByText('Não vieram na planilha (9)')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Importar 1 linha' }));
+        expect(onImport.mock.calls[0][0]).toEqual([expect.objectContaining({ chave: 'receitaBruta', total: 1140000 })]);
+    });
+
+    it('custo de fora todo negativo: a prévia mostra o valor que será gravado e avisa', () => {
+        abrir();
+        colar(linha('Devoluções', '(100)'));
+        expect(screen.getByText(/-R\$\s?1\.200,00 no ano/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('O que fazer com Devoluções'), { target: { value: 'customCustosVariaveis' } });
+        expect(screen.getByText(/^R\$\s?1\.200,00 no ano/)).toBeTruthy();
+        expect(screen.getByText('veio negativa na planilha; entra como custo positivo')).toBeTruthy();
     });
 
     it('avisa quando a linha extra vai trocar um custo personalizado que já existe', () => {
