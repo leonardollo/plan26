@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import FinancialDataRow from './shared/FinancialDataRow';
 import PonteDaMeta from './orcamento/PonteDaMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
+import DescidaDaMeta from './orcamento/DescidaDaMeta';
 import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
@@ -285,6 +286,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                                     : 'A receita deste cenário passa a ser a sua meta de receita.'}
                             </p>
                             <PonteDaMeta cenario={scenarioName} onIrPara={onIrPara} />
+                            <DescidaDaMeta cenario={scenarioName} onIrPara={onIrPara} />
                             <FechamentoDaMeta cenario={scenarioName} />
                         </div>
                     )}

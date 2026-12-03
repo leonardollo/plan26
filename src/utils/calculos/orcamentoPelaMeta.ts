@@ -227,6 +227,122 @@ export function entradaDaPonte(plano: PlanoParaPonte): EntradaDaPonte {
     };
 }
 
+export interface EntradaDaDescida {
+    /** Receita anual da meta. */
+    meta: number;
+    /** Receita base − clientes perdidos + preço + mercado + produtividade: a ponte sem clientes novos. Nunca < 0. */
+    receitaDaBaseAtual: number;
+    /** Ticket por venda. */
+    ticketMedio: number | null;
+    /** Produto das três taxas do funil, em %. */
+    conversaoLeadEmVendaPct: number | null;
+    leadsPlanejados: number;
+    verbaPlanejada: number;
+    /** Soma da receita esperada dos canais. */
+    receitaNovaPlanejada: number;
+    /** activitiesPerRep × workingDays. */
+    atividadesPorVendedorAoAno: number | null;
+    /** currentHeadcount + newHires do departamento "comercial". */
+    vendedoresPlanejados: number;
+}
+export type IdDaDescida = 'receitaNova' | 'vendas' | 'leads' | 'verba' | 'vendedores';
+export interface LinhaDaDescida {
+    id: IdDaDescida; rotulo: string; necessario: number | null; planejado: number | null; falta: number | null;
+    unidade: 'dinheiro' | 'numero'; view: View; oQuePreencher: string;
+}
+
+const positivoOuNulo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+// Contagem de vendas, leads e vendedores: fração vira a unidade seguinte. A folga absorve o erro de ponto
+// flutuante (216.000 ÷ 900 não pode virar 241).
+// `+ 0` desfaz o −0 de Math.ceil(−1e-9).
+const contagem = (v: number) => Math.ceil(v - 1e-9) + 0;
+
+/** A descida da meta: o que cada área precisa entregar, contra o que está planejado em Comercial e RH. */
+export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
+    const meta = limitar(num(e.meta), 0, LIMITE_MENSAL * 12);
+    const base = limitar(num(e.receitaDaBaseAtual), 0, LIMITE_MENSAL * 12);
+    const ticket = positivoOuNulo(e.ticketMedio);
+    const conversao = positivoOuNulo(e.conversaoLeadEmVendaPct);
+    const leadsPlanejados = Math.max(0, finito(num(e.leadsPlanejados)));
+    const verbaPlanejada = Math.max(0, finito(num(e.verbaPlanejada)));
+    const atividades = positivoOuNulo(e.atividadesPorVendedorAoAno);
+
+    const receitaNova = Math.max(0, meta - base);
+    const vendas = ticket !== null ? finito(receitaNova / ticket) : null;
+    const leads = vendas !== null && conversao !== null ? finito(vendas / (conversao / 100)) : null;
+    // Sem leads ou sem verba nos canais não se sabe o custo por lead: a verba fica sem número.
+    const custoPorLead = leadsPlanejados > 0 && verbaPlanejada > 0 ? verbaPlanejada / leadsPlanejados : null;
+    const verba = leads !== null && custoPorLead !== null ? finito(leads * custoPorLead) : null;
+    const vendedores = leads !== null && atividades !== null ? finito(leads / atividades) : null;
+
+    const preencherTicket = 'o ticket médio por venda nos Drivers (Comercial e RH)';
+    const preencherFunil = 'as taxas de conversão do funil (Comercial e RH)';
+    // O que pedir é o primeiro dado que falta na cadeia da linha.
+    const pedido = (...faltas: [boolean, string][]) => faltas.find(([falta]) => falta)?.[1] ?? '';
+
+    const linha = (id: IdDaDescida, rotulo: string, unidade: LinhaDaDescida['unidade'], necessario: number | null,
+        planejado: number | null, oQuePreencher: string): LinhaDaDescida => ({
+        id, rotulo, unidade, necessario, planejado, view: 'commercial-planning', oQuePreencher,
+        falta: necessario === null ? null : Math.max(0, necessario - num(planejado)),
+    });
+
+    return [
+        linha('receitaNova', 'Receita de clientes novos', 'dinheiro', receitaNova,
+            Math.max(0, finito(num(e.receitaNovaPlanejada))), 'a receita esperada dos canais (Comercial e RH)'),
+        linha('vendas', 'Vendas no ano', 'numero', vendas === null ? null : contagem(vendas),
+            conversao !== null ? finito(leadsPlanejados * conversao / 100) : null,
+            pedido([ticket === null, preencherTicket])),
+        linha('leads', 'Leads no ano', 'numero', leads === null ? null : contagem(leads), leadsPlanejados,
+            pedido([ticket === null, preencherTicket], [conversao === null, preencherFunil])),
+        linha('verba', 'Verba de marketing', 'dinheiro', verba, verbaPlanejada,
+            pedido([ticket === null, preencherTicket], [conversao === null, preencherFunil],
+                [custoPorLead === null, 'a verba e os leads dos canais (Comercial e RH)'])),
+        linha('vendedores', 'Vendedores', 'numero', vendedores === null ? null : contagem(vendedores),
+            Math.max(0, finito(num(e.vendedoresPlanejados))),
+            pedido([ticket === null, preencherTicket], [conversao === null, preencherFunil],
+                [atividades === null, 'as atividades por dia e os dias úteis do funil (Comercial e RH)'])),
+    ];
+}
+
+export function entradaDaDescida(plano: PlanoParaPonte): EntradaDaDescida {
+    const p = plano.planData;
+    const comercial = p?.commercialPlanning;
+    const ponte = ponteDaMeta(entradaDaPonte(plano));
+    // A base atual é a ponte sem os clientes novos: eles são justamente o que a descida mede.
+    const semClientesNovos = ponte.linhas.filter(l => l.id !== 'clientesNovos').reduce((s, l) => s + l.valor, 0);
+
+    // Ticket por venda só dos Drivers. O ticket do resumo do ano base (summary2025) é receita ÷ 12 ÷ clientes
+    // ativos, por cliente ao mês: usado como ticket de venda, erraria o número de vendas.
+    const tickets = MONTHS.map(m => num(comercial?.driverBasedPlanning?.ticketMedio?.[m])).filter(v => v > 0 && Number.isFinite(v));
+    const ticketMedio = tickets.length > 0 ? tickets.reduce((s, v) => s + v, 0) / tickets.length : null;
+
+    const funil = comercial?.salesFunnel;
+    const taxas = [funil?.conversionRateLeadToMql, funil?.conversionRateMqlToSql, funil?.conversionRateSqlToSale].map(positivoOuNulo);
+    const conversao = taxas.every(t => t !== null) ? finito(taxas.reduce((acc, t) => acc * (t as number) / 100, 1) * 100) : null;
+    const porVendedorDia = positivoOuNulo(funil?.activitiesPerRep);
+    const dias = positivoOuNulo(funil?.workingDays);
+
+    const canais = listaSegura(comercial?.demandPlanning?.channels as unknown[] | undefined)
+        .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null);
+    const somaPositiva = (campo: string) => canais.reduce<number>((s, c) => s + (positivoOuNulo(c[campo]) ?? 0), 0);
+
+    // Mesmo critério de Comercial e RH para achar o time de vendas.
+    const comercialRh = listaSegura(p?.hiringProjection)
+        .find(d => typeof d?.department === 'string' && d.department.toLowerCase() === 'comercial');
+
+    return {
+        meta: ponte.meta,
+        receitaDaBaseAtual: Math.max(0, finito(ponte.receitaBase + semClientesNovos)),
+        ticketMedio,
+        conversaoLeadEmVendaPct: conversao !== null && conversao > 0 ? conversao : null,
+        leadsPlanejados: limitar(somaPositiva('leads'), 0, LIMITE_MENSAL * 12),
+        verbaPlanejada: verbaDeMarketingDosCanais(p),
+        receitaNovaPlanejada: limitar(somaPositiva('expectedRevenue'), 0, LIMITE_MENSAL * 12),
+        atividadesPorVendedorAoAno: porVendedorDia !== null && dias !== null ? porVendedorDia * dias : null,
+        vendedoresPlanejados: Math.max(0, finito(num(comercialRh?.currentHeadcount)) + finito(num(comercialRh?.newHires))),
+    };
+}
+
 // Abaixo de 0,5% da meta, a diferença é arredondamento de quem planeja, não um buraco no plano.
 export const metaEstaExplicada = (ponte: Ponte): boolean =>
     ponte.meta > 0 && Math.abs(ponte.faltaExplicar) < ponte.meta * 0.005;
