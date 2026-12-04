@@ -213,12 +213,19 @@ export interface KeyResult {
     currentValue: number | null; 
     targetValue: number | null;
     unit: 'number' | 'currency' | 'percentage';
+    /** Id estável do número de origem (ex. 'receita', 'leads'): presente só no resultado nascido das metas. */
+    origemDaMeta?: string;
 }
+
+export type SetorDoOkr = 'comercial' | 'marketing' | 'pessoas' | 'financeiro' | 'operacao';
 
 export interface OKR {
     id: string;
     objective: string;
     keyResults: KeyResult[];
+    setor?: SetorDoOkr;
+    responsavel?: string;
+    origem?: 'metas';
 }
 
 export interface KPI {
@@ -808,6 +815,9 @@ export interface PlanContextType {
     addKeyResult: (okrId: string) => void;
     updateKeyResult: (okrId: string, krId: string, field: keyof Omit<KeyResult, 'id'>, value: string) => void;
     removeKeyResult: (okrId: string, krId: string) => void;
+    /** Acrescenta (ou atualiza o alvo d)os OKRs por setor nascidos das metas; nunca remove. */
+    mesclarOkrsDasMetas: () => void;
+    updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
     updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;
     removeKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string) => void;

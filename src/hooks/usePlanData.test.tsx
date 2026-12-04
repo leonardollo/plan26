@@ -1763,3 +1763,74 @@ describe('usePlanData — levantamento (.xlsx)', () => {
     expect(result.current.planData.levantamento).toBeUndefined();
   });
 });
+
+describe('usePlanData — OKRs a partir das metas', () => {
+  const okrManual = { id: 'm1', objective: 'Abrir loja nova', keyResults: [] };
+  const docComMeta = (meta: number) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [okrManual], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
+    },
+    goals2026: { financeiras: { metaReceita: mesesIguais(meta), metaMargemEbitda: 0, metaLucroLiquido: 150000 } },
+  });
+
+  it('abrir o plano não monta nada nem grava', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    expect(result.current.planData.okrsAndKpis.okrs).toEqual([okrManual]);
+    await avancar(5000);
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+
+  it('montar duas vezes acrescenta uma vez só, depois do OKR manual, com a receita base de início', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.mesclarOkrsDasMetas());
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    expect(okrs.map(o => o.id)).toEqual(['m1', 'meta-comercial', 'meta-marketing', 'meta-pessoas', 'meta-financeiro', 'meta-operacao']);
+    expect(okrs[0]).toEqual(okrManual);
+    const receita = okrs[1].keyResults.find(k => k.id === 'meta-comercial-receita')!;
+    expect(receita.startValue).toBeCloseTo(1_200_000, 2);
+    expect(receita.targetValue).toBeCloseTo(1_500_000, 2);
+    expect(okrs[1].objective).toBe('Bater a meta de faturamento de 2027');
+    await avancar(3500);
+    expect(gravarMock).toHaveBeenCalled();
+  });
+
+  it('meta mudou: montar de novo atualiza o alvo e preserva o valor atual digitado', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'currentValue', '300000'));
+    act(() => result.current.updateGoal('financeiras', 'metaReceita', '150000', 'jan'));
+    act(() => result.current.mesclarOkrsDasMetas());
+    const receita = result.current.planData.okrsAndKpis.okrs[1].keyResults.find(k => k.id === 'meta-comercial-receita')!;
+    expect(receita.currentValue).toBe(300000);
+    expect(receita.targetValue).toBeCloseTo(1_525_000, 2);
+  });
+
+  it('sem meta de receita, montar não faz nada', async () => {
+    lerMock.mockResolvedValue(docComMeta(0));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    expect(result.current.planData.okrsAndKpis.okrs).toEqual([okrManual]);
+  });
+
+  it('setor e responsável: setor fora da lista (ou vazio) vira "sem setor"; responsável limitado a 200 caracteres, sem espaço à esquerda', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => result.current.updateOkrDetalhe('m1', 'setor', 'marketing'));
+    act(() => result.current.updateOkrDetalhe('m1', 'responsavel', '  Ana ' + 'x'.repeat(300)));
+    let okr = result.current.planData.okrsAndKpis.okrs[0];
+    expect(okr.setor).toBe('marketing');
+    expect(okr.responsavel).toHaveLength(200);
+    expect(okr.responsavel!.startsWith('Ana ')).toBe(true);
+    act(() => result.current.updateOkrDetalhe('m1', 'setor', 'qualquer'));
+    act(() => result.current.updateOkrDetalhe('m1', 'responsavel', 'Ana '));
+    okr = result.current.planData.okrsAndKpis.okrs[0];
+    expect(okr.setor).toBeUndefined();
+    expect(okr.responsavel).toBe('Ana ');
+  });
+});
