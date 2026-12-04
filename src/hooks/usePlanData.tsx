@@ -18,7 +18,7 @@ import {
     ListaInvestimento2026, ScenarioInputMode, Investimento2026
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { LIMITE_MENSAL, metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
@@ -31,7 +31,7 @@ import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativa
 import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
-import { categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas } from '../utils/calculos/okrsDasMetas';
+import { acoesSeguras, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -534,6 +534,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                     }
                 },
                 analysis: { ...(p.analysis ?? initialPlanData.analysis), strategicScore, peopleAnalytics },
+                // OKR, resultado e ação sem id (gravados crus pela IA antiga) ganham id: sem ele, editar um mexeria nos outros.
+                okrsAndKpis: { ...initialPlanData.okrsAndKpis, ...p.okrsAndKpis, okrs: okrsSeguros(p.okrsAndKpis?.okrs, uuidv4) },
+                actionPlan: acoesSeguras(p.actionPlan, uuidv4),
                 // Revisão salva malformada (dado antigo ou importado) abre como "sem revisão", nunca crua.
                 orcamentoRevisado: revisaoSegura(p.orcamentoRevisado),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
@@ -1812,8 +1815,26 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateCompanyProfile, updateSheetValue, updateSheetAllValues, updateCustomItem, updateCustomItemAllValues, addCustomItem, removeCustomItem, importarPlanilhaFinanceira,
         updateCommercialData, updatePeopleData, updateMarketingData, updateInvestmentData, updateProductPortfolioItem, addProductPortfolioItem, removeProductPortfolioItem,
         updateMarketCompetitionData, updateSWOTData, updateSwotImpact, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions, updateBowmanClockProduct, addBowmanClockProduct, removeBowmanClockProduct,
-        generateOkrKpiSuggestions: async () => { const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos); setPlanData(p => ({...p, okrsAndKpis: s})); },
-        addOkr: () => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: '', keyResults: [] }]}})),
+        // A IA acrescenta (nunca substitui): OKRs e KPIs sugeridos vão para o fim, sempre com ids novos, para não
+        // colidir com os das metas nem desligar as ações que apontam para os OKRs que já existem.
+        generateOkrKpiSuggestions: async () => {
+            const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos);
+            const sugeridos = okrsSeguros(s?.okrs, uuidv4).map(o => ({...o, id: uuidv4(), keyResults: o.keyResults.map(k => ({...k, id: uuidv4()}))}));
+            const kpisSugeridos = (dept: keyof OkrsAndKpis['kpis']) => (Array.isArray(s?.kpis?.[dept]) ? s.kpis[dept] : [])
+                .filter(k => typeof k === 'object' && k !== null).map(k => ({...k, id: uuidv4()}));
+            setPlanData(p => ({...p, okrsAndKpis: {
+                ...p.okrsAndKpis,
+                okrs: [...p.okrsAndKpis.okrs, ...sugeridos],
+                kpis: {
+                    financeiro: [...(p.okrsAndKpis.kpis?.financeiro ?? []), ...kpisSugeridos('financeiro')],
+                    comercial: [...(p.okrsAndKpis.kpis?.comercial ?? []), ...kpisSugeridos('comercial')],
+                    pessoas: [...(p.okrsAndKpis.kpis?.pessoas ?? []), ...kpisSugeridos('pessoas')],
+                    operacoes: [...(p.okrsAndKpis.kpis?.operacoes ?? []), ...kpisSugeridos('operacoes')],
+                },
+            }}));
+        },
+        // Com o filtro de setor ligado, o objetivo novo já nasce naquele setor (valor que não é setor, como o evento do clique, é ignorado).
+        addOkr: (setor) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: '', keyResults: [], ...(ehSetorDoOkr(setor) ? { setor } : {}) }]}})),
         updateOkr: (id, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === id ? {...o, objective: val} : o)}})),
         removeOkr: (id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.filter(o => o.id !== id)}})),
         addKeyResult: (okrId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: [...o.keyResults, { id: uuidv4(), name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' }]} : o)}})),
@@ -1821,12 +1842,12 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
         mesclarOkrsDasMetas: () => setPlanData(p => {
-            const novos = okrsDasMetas({ planData: p, goals2026 }, anoPlano, totalDoAno(p.financialSheet?.receitaBruta?.values2025));
+            const novos = okrsDasMetas({ planData: p, goals2026 }, anoPlano, totalDoAno(p.financialSheet?.receitaBruta?.values2025), summary2025?.turnoverPercent);
             if (novos.length === 0) return p;
             return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
         }),
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
-        updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id !== okrId ? o
+        updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => !okrId ? p : ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o?.id !== okrId ? o
             : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
             : {...o, responsavel: String(val ?? '').replace(/^\s+/, '').slice(0, 200)})}})),
         addKpi: (dept) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: [...p.okrsAndKpis.kpis[dept], { id: uuidv4(), name: '', value2025: 0, target2026: 0, unit: 'number' }]}}})),
@@ -1852,12 +1873,15 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
         adicionarAcaoDoOkr: (okrId, keyResultId) => {
+            // Sem os dois ids a ação não teria a que se ligar (e undefined === undefined casaria com qualquer um).
+            if (!okrId || !keyResultId) return '';
             const id = uuidv4();
+            const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : '');
             setPlanData(p => {
-                const okr = p.okrsAndKpis.okrs.find(o => o.id === okrId);
-                const kr = okr?.keyResults.find(k => k.id === keyResultId);
+                const okr = p.okrsAndKpis.okrs.find(o => o?.id === okrId);
+                const kr = Array.isArray(okr?.keyResults) ? okr.keyResults.find(k => k?.id === keyResultId) : undefined;
                 const acao: ActionPlanItem = {
-                    id, what: '', why: kr?.name ?? '', who: okr?.responsavel ?? '', when: '', where: '', how: '', howMuch: 0,
+                    id, what: '', why: texto(kr?.name), who: texto(okr?.responsavel), when: '', where: '', how: '', howMuch: 0,
                     status: 'Não Iniciado', category: categoriaDoSetor(okr?.setor), priority: 'Média', expectedResult: '',
                     okrId, keyResultId,
                 };
@@ -1868,20 +1892,23 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
         // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
         levarAcaoParaInvestimentos: (acaoId) => setPlanData(p => {
-            const acao = p.actionPlan.find(a => a.id === acaoId);
-            const valor = Number(acao?.howMuch);
-            if (!acao || !Number.isFinite(valor) || valor <= 0) return p;
+            if (!acaoId) return p;
+            const acao = p.actionPlan.find(a => a?.id === acaoId);
+            const custo = Number(acao?.howMuch);
+            if (!acao || !Number.isFinite(custo) || custo <= 0) return p;
+            // Mesmo teto das contas do orçamento: valor absurdo não entra no plano financeiro.
+            const valor = Math.min(custo, LIMITE_MENSAL);
             const bloco = normalizarInvestimento2026(p.investment2026);
-            const descricao = (acao.what || acao.why || 'Ação do plano').trim().slice(0, 200);
-            const existente = acao.investimentoId ? bloco.investimentos.find(i => i.id === acao.investimentoId) : undefined;
+            const descricao = String(acao.what || acao.why || 'Ação do plano').trim().slice(0, 200);
+            const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
             if (existente) {
-                return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i.id === existente.id ? {...i, descricao, valor} : i)}};
+                return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
             }
             const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
             return {
                 ...p,
                 investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
-                actionPlan: p.actionPlan.map(a => a.id === acaoId ? {...a, investimentoId: novo.id} : a),
+                actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, investimentoId: novo.id} : a),
             };
         }),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,

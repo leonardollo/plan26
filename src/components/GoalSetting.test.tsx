@@ -32,18 +32,72 @@ const todoMes = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', '
 const texto = (el: HTMLElement) => (el.textContent ?? '').replace(/\s/g, ' ');
 
 describe('GoalSetting — margem mostrada e conferência das metas comerciais', () => {
-    afterEach(() => { planoFalso.goals2026 = metasVazias; });
+    const comAtivos = (n: number | null) => {
+        planoFalso.planData = { commercial: { clientes: { totalClientesAtivos: n === null ? {} : { jan: n - 50, dez: n } } } };
+    };
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; });
 
-    it('meta 1.500.000 com lucro 150.000 mostra margem de 10,0%; 100 clientes × 1.000 mostram que faltam R$ 300.000', () => {
+    it('lucro 150.000 sobre meta 1.500.000 mostra margem de 10,0%; 1.000 ativos + 12 novos por mês × 1.100 contra 14.000.000: sobram', () => {
+        comAtivos(1000);
         planoFalso.goals2026 = {
             financeiras: { metaReceita: todoMes(125_000), metaLucroLiquido: 150_000, metaMargemEbitda: 0 },
-            comerciais: { metaNumClientes: todoMes(100), metaTicketMedio: 1000 },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: null },
             pessoas: {}, objetivosEstrategicos: {},
         };
         const { container } = render(<GoalSetting />);
-        const t = texto(container);
-        expect(t).toMatch(/Margem que essa meta dá: 10,0%/);
-        expect(t).toMatch(/Suas metas comerciais somam R\$ 1\.200\.000,00; a meta de faturamento é R\$ 1\.500\.000,00; faltam R\$ 300\.000,00/);
+        expect(texto(container)).toMatch(/Margem que essa meta dá: 10,0%/);
+        cleanup();
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(14_000_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const r = render(<GoalSetting />);
+        expect(texto(r.container)).toMatch(/Com os 1\.000 clientes de hoje, mais os novos de cada mês, pagando R\$ 1\.100,00 por mês cada \(sem contar clientes perdidos\): R\$ 14\.229\.600,00\. A meta de faturamento é R\$ 14\.000\.000,00; sobram R\$ 229\.600,00\./);
+        expect(texto(r.container)).toMatch(/Clientes novos por mês/);
+    });
+
+    it('meta de faturamento zero: pede a meta antes de conferir', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: {} },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Defina a meta de faturamento para conferir\./);
+        expect(texto(container)).not.toMatch(/sobram/);
+    });
+
+    it('sem clientes ativos do ano base: não afirma faltam nem sobram, pede o dado da Coleta', () => {
+        comAtivos(null);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(100_000) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Informe os clientes ativos de 2026 na Coleta de Dados para conferir\./);
+        expect(texto(container)).not.toMatch(/faltam|sobram/);
+    });
+
+    it('faltam: meta acima do que os clientes dão', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(15_000_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/faltam R\$ 770\.400,00\./);
+    });
+
+    it('sem valor salvo, a margem EBITDA fica recolhida em "Detalhes"', () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(125_000), metaLucroLiquido: 150_000, metaMargemEbitda: 0 },
+            comerciais: { metaNumClientes: {} }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
         // Sem valor salvo, a margem EBITDA fica recolhida em "Detalhes".
         const detalhes = container.querySelector('details');
         expect(detalhes).not.toBeNull();
@@ -62,27 +116,25 @@ describe('GoalSetting — margem mostrada e conferência das metas comerciais', 
         expect((detalhes.querySelector('input') as HTMLInputElement).value).toMatch(/25/);
     });
 
-    it('sem clientes ou ticket, pede para preencher; metas comerciais acima da meta mostram que sobram', () => {
-        const { container } = render(<GoalSetting />);
-        expect(texto(container)).toMatch(/Preencha clientes e ticket para conferir com a meta\./);
-        cleanup();
+    it('sem ticket, pede para preencher', () => {
+        comAtivos(1000);
         planoFalso.goals2026 = {
             financeiras: { metaReceita: todoMes(100_000) },
-            comerciais: { metaNumClientes: todoMes(100), metaTicketMedio: 1100 },
-            pessoas: {}, objetivosEstrategicos: {},
+            comerciais: { metaNumClientes: todoMes(12) }, pessoas: {}, objetivosEstrategicos: {},
         };
-        const r = render(<GoalSetting />);
-        expect(texto(r.container)).toMatch(/sobram R\$ 120\.000,00/);
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Preencha clientes e ticket para conferir com a meta\./);
     });
 
     it('diferença abaixo de 1% da meta: as metas batem', () => {
+        comAtivos(1000);
         planoFalso.goals2026 = {
-            financeiras: { metaReceita: todoMes(100_000) },
-            comerciais: { metaNumClientes: todoMes(100), metaTicketMedio: 995 },
+            financeiras: { metaReceita: todoMes(14_200_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
             pessoas: {}, objetivosEstrategicos: {},
         };
         const { container } = render(<GoalSetting />);
-        expect(texto(container)).toMatch(/batem com a meta de faturamento/);
+        expect(texto(container)).toMatch(/A meta de faturamento é R\$ 14\.200\.000,00; as metas batem\./);
     });
 });
 

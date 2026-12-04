@@ -814,7 +814,7 @@ export interface PlanContextType {
     addBowmanClockProduct: () => void;
     removeBowmanClockProduct: (id: string) => void;
     generateOkrKpiSuggestions: () => Promise<void>;
-    addOkr: () => void;
+    addOkr: (setor?: SetorDoOkr) => void;
     updateOkr: (okrId: string, value: string) => void;
     removeOkr: (okrId: string) => void;
     addKeyResult: (okrId: string) => void;

@@ -94,6 +94,46 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
         expect(objetivos()).toEqual(['Abrir loja nova']);
     });
 
+    it('filtro ligado: objetivo novo nasce no setor; "Montar" e trocar o setor de um cartão voltam o filtro para todos', () => {
+        const { container } = render(<OkrsAndKpis />);
+        const filtro = screen.getByLabelText('Filtrar por setor') as HTMLSelectElement;
+        fireEvent.change(filtro, { target: { value: 'comercial' } });
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith('comercial');
+        fireEvent.change(screen.getByLabelText('Setor do objetivo'), { target: { value: 'marketing' } });
+        expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('meta-comercial', 'setor', 'marketing');
+        expect(filtro.value).toBe('todos');
+        expect(container.querySelectorAll('textarea')).toHaveLength(3);
+        fireEvent.change(filtro, { target: { value: 'sem-setor' } });
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith(undefined);
+        fireEvent.click(screen.getByRole('button', { name: 'Montar a partir das metas' }));
+        expect(filtro.value).toBe('todos');
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('rotatividade sem início: não desenha progresso, pede o início', () => {
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            id: 'meta-pessoas', objective: 'Time', setor: 'pessoas', origem: 'metas',
+            keyResults: [
+                { id: 'meta-pessoas-turnover', name: 'Rotatividade', startValue: null, currentValue: 5, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' },
+                { id: 'meta-pessoas-t2', name: 'Rotatividade com início', startValue: 20, currentValue: 15, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' },
+            ],
+        }];
+        render(<OkrsAndKpis />);
+        expect(screen.getAllByText('informe o início para ver o progresso')).toHaveLength(1);
+        expect(screen.getAllByText('50%')).toHaveLength(1);
+    });
+
+    it('ação só leva ao Plano de Ação quando foi criada', () => {
+        planoFalso.adicionarAcaoDoOkr = vi.fn(() => '');
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        fireEvent.click(screen.getAllByRole('button', { name: '+ Ação para este resultado' })[0]);
+        expect(irPara).not.toHaveBeenCalled();
+    });
+
     it('setor e responsável editáveis em cada objetivo; responsável aparado ao sair do campo', () => {
         render(<OkrsAndKpis />);
         const setores = screen.getAllByLabelText('Setor do objetivo') as HTMLSelectElement[];

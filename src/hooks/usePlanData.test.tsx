@@ -27,6 +27,7 @@ vi.mock('../services/acesso', () => ({
 vi.mock('../services/geminiService');
 
 import { ehAdministrador, obterAcesso } from '../services/acesso';
+import * as api from '../services/geminiService';
 import { montarPlanoDoAnoSeguinte } from '../services/planos';
 import { PlanProvider, authService, usePlan } from './usePlanData';
 import { MONTHS } from '../types';
@@ -1835,6 +1836,99 @@ describe('usePlanData — OKRs a partir das metas', () => {
   });
 });
 
+describe('usePlanData — OKRs: carga, IA e filtros (revisão)', () => {
+  const kpisVazios = { financeiro: [], comercial: [], pessoas: [], operacoes: [] };
+  const base = (planData: Record<string, any>, goals2026?: Record<string, any>) => documentoCom({
+    planData: { companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo(), ...planData },
+    ...(goals2026 ? { goals2026 } : {}),
+  });
+
+  it('carga: descarta o que não é objeto, dá id a OKR, resultado e ação sem id, tira setor inválido; e não grava', async () => {
+    lerMock.mockResolvedValue(base({
+      okrsAndKpis: { okrs: [null, 'x', { objective: 'Da IA', setor: 'invalido', keyResults: [7, { name: 'kr' }] }], kpis: kpisVazios },
+      actionPlan: [null, { what: 'sem id' }],
+    }));
+    const { result } = await montar();
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    expect(okrs).toHaveLength(1);
+    expect(okrs[0].id).toEqual(expect.any(String));
+    expect(okrs[0].id.length).toBeGreaterThan(0);
+    expect(okrs[0].setor).toBeUndefined();
+    expect(okrs[0].keyResults).toHaveLength(1);
+    expect(okrs[0].keyResults[0].id.length).toBeGreaterThan(0);
+    const acoes = result.current.planData.actionPlan;
+    expect(acoes).toHaveLength(1);
+    expect(acoes[0].id.length).toBeGreaterThan(0);
+    await avancar(5000);
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+
+  it('IA acrescenta no fim, com ids novos: os 5 OKRs das metas e as 6 ações ligadas continuam', async () => {
+    lerMock.mockResolvedValue(base({ okrsAndKpis: { okrs: [], kpis: { ...kpisVazios, financeiro: [{ id: 'kp1', name: 'Margem', value2025: 1, target2026: 2, unit: 'percentage' }] } } },
+      { financeiras: { metaReceita: mesesIguais(125000), metaMargemEbitda: 0, metaLucroLiquido: 150000 }, pessoas: { metaHeadcount: 20 } }));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    const okrsDasMetas = result.current.planData.okrsAndKpis.okrs;
+    expect(okrsDasMetas).toHaveLength(5);
+    act(() => result.current.updateOkrDetalhe('meta-comercial', 'responsavel', 'Ana'));
+    const comKr = result.current.planData.okrsAndKpis.okrs.filter(o => o.keyResults.length > 0);
+    act(() => {
+      for (let i = 0; i < 6; i++) {
+        const o = comKr[i % comKr.length];
+        result.current.adicionarAcaoDoOkr(o.id, o.keyResults[0].id);
+      }
+    });
+    const antes = result.current.planData.okrsAndKpis.okrs;
+    vi.mocked(api.getOkrKpiSuggestions).mockResolvedValue({
+      okrs: [{ id: 'meta-comercial', objective: 'Sugestão da IA', keyResults: [{ id: 'k', name: 'x', startValue: 0, currentValue: 0, targetValue: 1, unit: 'number' }] } as any, { objective: 'Outra' } as any],
+      kpis: { ...kpisVazios, comercial: [{ id: 'kp2', name: 'Conversão', value2025: 1, target2026: 2, unit: 'percentage' }] },
+    });
+    await act(() => result.current.generateOkrKpiSuggestions());
+    const depois = result.current.planData.okrsAndKpis.okrs;
+    expect(depois.slice(0, 5)).toEqual(antes);
+    expect(depois).toHaveLength(7);
+    expect(depois[5].objective).toBe('Sugestão da IA');
+    expect(depois[5].id).not.toBe('meta-comercial');
+    expect(new Set(depois.map(o => o.id)).size).toBe(7);
+    expect(depois[5].keyResults[0].id).not.toBe('k');
+    const acoes = result.current.planData.actionPlan;
+    expect(acoes).toHaveLength(6);
+    expect(acoes.every(a => antes.some(o => o.id === a.okrId))).toBe(true);
+    // KPIs digitados ficam; os da IA entram depois.
+    const kpis = result.current.planData.okrsAndKpis.kpis;
+    expect(kpis.financeiro.map(k => k.id)).toEqual(['kp1']);
+    expect(kpis.comercial).toHaveLength(1);
+    expect(kpis.comercial[0].name).toBe('Conversão');
+  });
+
+  it('"+ Adicionar Objetivo" pode nascer com setor; valor que não é setor é ignorado', async () => {
+    lerMock.mockResolvedValue(base({}));
+    const { result } = await montar();
+    act(() => result.current.addOkr('pessoas'));
+    act(() => result.current.addOkr({ type: 'click' } as any));
+    act(() => result.current.addOkr());
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    expect(okrs[0].setor).toBe('pessoas');
+    expect('setor' in okrs[1]).toBe(false);
+    expect('setor' in okrs[2]).toBe(false);
+  });
+
+  it('rotatividade do ano base acima da meta vira o início do resultado', async () => {
+    const meses = mesesIguais(10);
+    lerMock.mockResolvedValue(base({
+      people: {
+        headcount: { totalColaboradores: meses, contratacoes: {}, desligamentosVoluntarios: { jan: 1, fev: 1 }, desligamentosInvoluntarios: {} },
+        custos: { folhaTotalAnual: {} }, treinamento: { investimentoTD: {}, horasTreinamento: {}, ganhoTreinamento: {} }, clima: { taxaAbsenteismo: {}, eNPS: {} },
+      },
+    }, { financeiras: { metaReceita: mesesIguais(125000) }, pessoas: { metaTurnover: 10 } }));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    const turnover = result.current.planData.okrsAndKpis.okrs.flatMap(o => o.keyResults).find(k => k.id === 'meta-pessoas-turnover')!;
+    expect(turnover.startValue).toBeCloseTo(20, 6);
+    expect(turnover.targetValue).toBe(10);
+  });
+});
+
 describe('usePlanData — ações dos OKRs e investimentos', () => {
   const okrComercial = {
     id: 'meta-comercial', objective: 'Bater a meta', setor: 'comercial', origem: 'metas', responsavel: 'Ana',
@@ -1913,6 +2007,46 @@ describe('usePlanData — ações dos OKRs e investimentos', () => {
     const invs = result.current.planData.investment2026.investimentos;
     expect(invs).toHaveLength(1);
     expect(result.current.planData.actionPlan[0].investimentoId).toBe(invs[0].id);
+  });
+
+  it('sem id de OKR ou de resultado, não cria ação nem mexe em nada', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    let id = 'x';
+    act(() => { id = result.current.adicionarAcaoDoOkr('', 'k1'); });
+    expect(id).toBe('');
+    act(() => { result.current.adicionarAcaoDoOkr('m1', undefined as any); });
+    act(() => result.current.updateOkrDetalhe(undefined as any, 'setor', 'marketing'));
+    expect(result.current.planData.actionPlan).toHaveLength(1);
+    expect(result.current.planData.okrsAndKpis.okrs.every(o => o.setor !== 'marketing')).toBe(true);
+  });
+
+  it('motivo e responsável só de texto, no máximo 200 caracteres', async () => {
+    const d = doc();
+    d.planData.okrsAndKpis.okrs = [
+      { ...okrComercial, responsavel: 'R'.repeat(500), keyResults: [{ ...okrComercial.keyResults[0], name: 'N'.repeat(500) }] },
+      { ...okrSemSetor, responsavel: { malicioso: true }, keyResults: [{ ...okrSemSetor.keyResults[0], name: 42 }] },
+    ];
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    act(() => { result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    act(() => { result.current.adicionarAcaoDoOkr('m1', 'k1'); });
+    const [, a, b] = result.current.planData.actionPlan;
+    expect(a.who).toHaveLength(200);
+    expect(a.why).toHaveLength(200);
+    expect(b.who).toBe('');
+    expect(b.why).toBe('');
+  });
+
+  it('levar: nome que não é texto vira texto; valor absurdo fica no limite', async () => {
+    const d = doc();
+    d.planData.actionPlan = [{ ...d.planData.actionPlan[0], what: 12345, howMuch: 1e300 }];
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    const inv = result.current.planData.investment2026.investimentos[0];
+    expect(inv.descricao).toBe('12345');
+    expect(inv.valor).toBe(1e12);
   });
 
   it('apagar o OKR não apaga as ações ligadas a ele', async () => {
