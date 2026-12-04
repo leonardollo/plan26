@@ -39,12 +39,39 @@ export const CBS_DE_REFERENCIA = 11.3;
 const somaDoAno = (valores: MonthlyData | undefined): number =>
     MONTHS.reduce((s, m) => s + num(valores?.[m]), 0);
 
-/** Impostos ÷ receita bruta do ano base, em %. null quando não há receita ou não há imposto lançado. */
+/** Soma só os meses do ano base que têm receita E imposto lançados; `mesesComReceita` conta os que têm receita. */
+export function numerosDoAnoBase(base: Partial<FinancialSheetData>): {
+    receita: number; impostos: number; meses: number; mesesComReceita: number;
+} {
+    let receita = 0, impostos = 0, meses = 0, mesesComReceita = 0;
+    MONTHS.forEach(m => {
+        const r = num(base.receitaBruta?.values2025?.[m]);
+        const i = num(base.impostosSobreFaturamento?.values2025?.[m]);
+        if (r > 0) mesesComReceita++;
+        if (r > 0 && i > 0) { receita += r; impostos += i; meses++; }
+    });
+    return { receita, impostos, meses, mesesComReceita };
+}
+
+/** Impostos ÷ receita bruta do ano base, em %, só dos meses com receita e imposto. null quando não há nenhum. */
 export function aliquotaPelosNumerosDoAnoBase(base: Partial<FinancialSheetData>): number | null {
-    const receita = somaDoAno(base.receitaBruta?.values2025);
-    const impostos = somaDoAno(base.impostosSobreFaturamento?.values2025);
-    if (receita <= 0 || impostos <= 0) return null;
+    const { receita, impostos, meses } = numerosDoAnoBase(base);
+    if (meses === 0) return null;
     return (impostos / receita) * 100;
+}
+
+/** true quando, em todos os meses lançados, o imposto é a receita × a alíquota (o que o app grava em
+ *  `applyTaxesTo2025`, com 1 centavo de folga): essa linha não serve para conferir a alíquota. */
+export function linhaPreenchidaPeloApp(base: Partial<FinancialSheetData>, aliquota: number): boolean {
+    let lancados = 0;
+    for (const m of MONTHS) {
+        const r = num(base.receitaBruta?.values2025?.[m]);
+        const i = num(base.impostosSobreFaturamento?.values2025?.[m]);
+        if (r <= 0 || i <= 0) continue;
+        lancados++;
+        if (Math.abs(i - (r * aliquota) / 100) > 0.01 + 1e-9) return false;
+    }
+    return lancados > 0;
 }
 
 export type AnexoDoSimples = 'I' | 'II' | 'III' | 'IV' | 'V';

@@ -274,3 +274,114 @@ describe('Taxes — imposto sobre a venda em uma pergunta', () => {
         expect(screen.getByText('Sugestão Tributária Personalizada')).toBeTruthy();
     });
 });
+
+describe('Taxes — correções da revisão', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const taxesDe = (extra: Record<string, any>, anoPlano = 2026) => {
+        planoFalso.anoPlano = anoPlano;
+        planoFalso.anoBase = anoPlano - 1;
+        planoFalso.taxes = {
+            regimeTributario: 'Simples Nacional', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, ...extra,
+        };
+    };
+    const receitaEm = (valores: Record<string, number>) => {
+        planoFalso.planData.financialSheet.receitaBruta = { values2025: valores };
+    };
+    const seisMeses = Object.fromEntries(MESES.slice(0, 6).map(m => [m, 100000]));
+
+    it('Presumido: avisa que o número precisa incluir IRPJ e CSLL, antes do clique', () => {
+        montarPlano(mesesIguais(8000));
+        taxesDe({ regimeTributario: 'Lucro Presumido' });
+        render(<Taxes />);
+        expect(screen.getByText(/No Lucro Presumido, este número precisa incluir IRPJ e CSLL\. Se a linha de impostos da Coleta não os inclui, o plano deixa de descontá-los\./)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /IRPJ e CSLL =/ })).toBeNull();
+    });
+
+    it('Presumido com IRPJ 4,8 e CSLL 2,88: segundo botão soma tudo', () => {
+        montarPlano(mesesIguais(8000));
+        taxesDe({ regimeTributario: 'Lucro Presumido', irpj: 4.8, csll: 2.88 });
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 8,00% + IRPJ e CSLL = 15,68%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '15.68');
+    });
+
+    it('ano base incompleto: só os meses com receita e imposto entram e a tela diz quantos', () => {
+        montarPlano({ jan: 8000, fev: 8000, mar: 8000 });
+        taxesDe({});
+        render(<Taxes />);
+        expect(screen.getByText(/Só 3 meses entraram na conta/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Usar 8,00%' })).toBeTruthy();
+    });
+
+    it('faturamento da tabela é editável e avisa quando faltam meses', () => {
+        montarPlano({});
+        receitaEm(seisMeses);
+        taxesDe({ anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        expect(screen.getByText('Só 6 meses lançados: confira se este é o faturamento de 12 meses.')).toBeTruthy();
+        const campo = screen.getByLabelText('Faturamento dos últimos 12 meses');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '1.200.000' } });
+        fireEvent.blur(campo);
+        expect(screen.getByRole('button', { name: 'Usar 13,03%' })).toBeTruthy();
+        expect(screen.queryByText(/Só 6 meses lançados/)).toBeNull();
+    });
+
+    it('linha de impostos preenchida pelo próprio app não é sugerida de volta', () => {
+        montarPlano(mesesIguais(6000));
+        taxesDe({ simplesNacional: 6 });
+        render(<Taxes />);
+        expect(screen.getByText('A linha de impostos da Coleta foi preenchida pelo próprio PLAN com a alíquota configurada. Ela não serve para conferir: use a guia de impostos paga ou pergunte ao contador.')).toBeTruthy();
+        expect((screen.getByRole('button', { name: 'Usar pelos números' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('com CBS, fora do Simples: avisa que o número de 2026 carrega PIS e COFINS', () => {
+        montarPlano(mesesIguais(8000));
+        taxesDe({ regimeTributario: 'Lucro Presumido' }, 2027);
+        render(<Taxes />);
+        expect(screen.getByText('O número de 2026 ainda carrega PIS e COFINS. Usá-lo substitui a conta da CBS de 2027.')).toBeTruthy();
+    });
+
+    it('regime vazio vale Simples nos detalhes e no aviso da CBS', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: '', simplesNacional: 6, aliquotaEfetiva: 10 }, 2027);
+        render(<Taxes />);
+        expect(screen.getByText('Simples Nacional (%)')).toBeTruthy();
+        expect(screen.queryByText('ISS (%)')).toBeNull();
+        expect(screen.queryByText(/deixam de existir e entra a CBS/)).toBeNull();
+        expect(screen.queryByText(/ainda carrega PIS e COFINS/)).toBeNull();
+    });
+
+    it('6ª faixa do Simples: avisa do ISS e do ICMS fora do Simples', () => {
+        montarPlano({});
+        planoFalso.planData.financialSheet.receitaBruta = { values2025: mesesIguais(350000) };
+        taxesDe({ anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        expect(screen.getByText('Acima de R$ 3,6 milhões o ISS e o ICMS são pagos fora do Simples. Some-os a este número ou fale com o contador.')).toBeTruthy();
+    });
+
+    it('sem a 6ª faixa, sem esse aviso', () => {
+        montarPlano({});
+        taxesDe({ anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        expect(screen.queryByText(/Acima de R\$ 3,6 milhões/)).toBeNull();
+    });
+
+    it('cartão da IA não promete número', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        expect(screen.getByText('A IA analisa o seu regime e a reforma tributária em português simples. Ela não calcula a alíquota: para o número, use um dos outros dois jeitos ou o contador.')).toBeTruthy();
+    });
+
+    it('campos de porcentagem e de dinheiro têm nome para leitor de tela', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido' });
+        render(<Taxes />);
+        expect(screen.getByLabelText('Imposto sobre a venda (%)')).toBeTruthy();
+        expect(screen.getByLabelText('ISS (%)')).toBeTruthy();
+        expect(screen.getByLabelText('Total Impostos 2025 (R$)')).toBeTruthy();
+    });
+});

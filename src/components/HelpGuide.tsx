@@ -57,16 +57,17 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: `Ferramenta para calcular a carga tributária da sua empresa em ${anoBase}. O imposto é fundamental para calcular a Receita Líquida, que é a base de todo o planejamento financeiro.`,
     howTo: [
       'Acesse a aba "Impostos" no menu lateral.',
-      'Selecione seu regime tributário: Simples Nacional, Lucro Presumido ou Lucro Real.',
-      'Preencha as alíquotas de cada imposto (ISS, PIS, COFINS, IRPJ, CSLL, etc.).',
-      'O sistema calcula automaticamente o imposto total com base na Receita Bruta informada na Coleta de Dados.',
+      'Responda a pergunta do topo: quanto de imposto você paga sobre cada R$ 100 que vende (a alíquota média).',
+      'Não sabe o número? Use um dos três jeitos: pelos números do ano base da Coleta de Dados, pela tabela do Simples (escolha o anexo e confira o faturamento) ou com a ajuda da IA, que explica o regime mas não calcula a alíquota.',
+      'Selecione seu regime tributário: Simples Nacional, Lucro Presumido ou Lucro Real. Ele define o imposto sobre o lucro.',
+      'Se preferir informar imposto por imposto (ISS, PIS, COFINS, IRPJ, CSLL, etc.), abra "Detalhes", logo abaixo.',
       'Veja o resumo com: Receita Bruta, Total de Impostos, Alíquota Efetiva e Receita Líquida.',
-      `Clique em "Aplicar aos Dados de ${anoBase}" para que o imposto seja usado em todos os cálculos do sistema.`,
+      `Ao mudar a alíquota, o imposto de ${anoBase} na Coleta de Dados é preenchido sozinho, se a linha estiver vazia.`,
     ],
     connection: 'O valor do imposto calculado aqui é subtraído da Receita Bruta para gerar a Receita Líquida. Essa Receita Líquida é usada no Dashboard, nos Cenários, no Planejamento Financeiro e em todas as análises de margem.',
     tips: [
       'Se você está no Simples Nacional, a alíquota varia conforme a faixa de faturamento. Consulte seu contador.',
-      `Sempre clique em "Aplicar aos Dados de ${anoBase}" após preencher.`,
+      'Na dúvida entre os três jeitos, confira com a guia de impostos paga ou com o contador.',
     ],
   },
   {

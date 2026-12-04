@@ -5,7 +5,7 @@ import type { MonthlyData, TaxesData } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
     aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
-    cbsSugerida, faixaDoSimplesDoAnexo, lerAnexoDoSimples, num,
+    cbsSugerida, faixaDoSimplesDoAnexo, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
 import CurrencyInput from './shared/CurrencyInput';
 import { getTaxRecommendation } from '../services/geminiService';
@@ -42,7 +42,8 @@ const Taxes: React.FC = () => {
     const [isLoadingRecommendation, setIsLoadingRecommendation] = useState(false);
     const [recommendationError, setRecommendationError] = useState<string>('');
     // Faturamento digitado só para a conta da tabela do Simples; não é gravado no plano.
-    const [faturamentoDigitado, setFaturamentoDigitado] = useState<number | null>(null);
+    // Começa vazio (undefined) e mostra a receita da Coleta; ao editar passa a valer o que o aluno digitou.
+    const [faturamentoDigitado, setFaturamentoDigitado] = useState<number | null | undefined>(undefined);
 
     const handleGetTaxRecommendation = async () => {
         const cnpj = planData.companyProfile?.cnpj;
@@ -79,18 +80,23 @@ const Taxes: React.FC = () => {
     const temCbs = anoPlano >= ANO_DA_CBS;
     const faseDoPlano = faseDoAno(anoPlano);
     const baseDoPlano = planData.financialSheet;
-    const foraDoSimples = taxes.regimeTributario !== 'Simples Nacional';
     // Regime vazio vale Simples, como nas contas (regimeDe).
     const ehSimples = !taxes.regimeTributario || taxes.regimeTributario === 'Simples Nacional';
+    const foraDoSimples = !ehSimples;
     const efetivaPreenchida = num(taxes.aliquotaEfetiva) > 0;
 
     const somaDoAno = (valores: MonthlyData | undefined) => MONTHS.reduce((s, m) => s + num(valores?.[m]), 0);
     const receitaDaColeta = somaDoAno(baseDoPlano?.receitaBruta?.values2025);
-    const impostosDaColeta = somaDoAno(baseDoPlano?.impostosSobreFaturamento?.values2025);
-    const aliquotaPelaColeta = aliquotaPelosNumerosDoAnoBase(baseDoPlano ?? {});
+        const aliquotaPelaColeta = aliquotaPelosNumerosDoAnoBase(baseDoPlano ?? {});
+    const numerosDaColeta = numerosDoAnoBase(baseDoPlano ?? {});
+    // O que o próprio app gravou na linha de impostos não confirma nada: sugerir isso seria um círculo.
+    const linhaDoApp = aliquotaPelaColeta !== null && linhaPreenchidaPeloApp(baseDoPlano ?? {}, aliquotaDeducao(taxes));
+    const irpjMaisCsll = num(taxes.irpj) + num(taxes.csll);
+    const podeUsarPelaColeta = aliquotaPelaColeta !== null && !linhaDoApp;
 
     const anexoLido = lerAnexoDoSimples(taxes.anexoSimples);
-    const faturamentoSimples = receitaDaColeta > 0 ? receitaDaColeta : num(faturamentoDigitado);
+    const faturamentoMostrado = faturamentoDigitado !== undefined ? faturamentoDigitado : (receitaDaColeta > 0 ? receitaDaColeta : null);
+    const faturamentoSimples = num(faturamentoMostrado);
     const aliquotaSimples = anexoLido ? aliquotaEfetivaDoSimples(anexoLido, faturamentoSimples) : null;
     const faixaSimples = anexoLido ? faixaDoSimplesDoAnexo(anexoLido, faturamentoSimples) : null;
 
@@ -167,6 +173,8 @@ const Taxes: React.FC = () => {
                         className={`block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange ${opcoes?.grande ? 'text-2xl font-bold p-3 pr-10' : 'sm:text-sm p-2 pr-8'} ${disabled ? 'bg-gray-100' : ''}`}
                         placeholder={opcoes?.placeholder ?? '0'}
                         disabled={disabled}
+                        percentual
+                        aria-label={label}
                     />
                     <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
                         <span className="text-gray-500 sm:text-sm">%</span>
@@ -191,6 +199,7 @@ const Taxes: React.FC = () => {
                         onChange={(v) => handleCurrencyChange(name, v)}
                         className="block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2 pl-8"
                         placeholder="0"
+                        aria-label={label}
                     />
                 </div>
                 {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
@@ -259,25 +268,44 @@ const Taxes: React.FC = () => {
                         <h3 className="font-bold text-gray-900">{`Pelos números de ${anoBase}`}</h3>
                         {aliquotaPelaColeta === null ? (
                             <p className="text-sm text-gray-600">{`Lance a receita e os impostos de ${anoBase} na Coleta de Dados primeiro.`}</p>
+                        ) : linhaDoApp ? (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">A linha de impostos da Coleta foi preenchida pelo próprio PLAN com a alíquota configurada. Ela não serve para conferir: use a guia de impostos paga ou pergunte ao contador.</p>
                         ) : (
                             <>
-                                <p className="text-sm text-gray-700">{`${formatCurrency(impostosDaColeta)} ÷ ${formatCurrency(receitaDaColeta)} = ${pct(aliquotaPelaColeta)}%`}</p>
+                                <p className="text-sm text-gray-700">{`${formatCurrency(numerosDaColeta.impostos)} ÷ ${formatCurrency(numerosDaColeta.receita)} = ${pct(aliquotaPelaColeta)}%`}</p>
+                                {numerosDaColeta.meses < 12 && (
+                                    <p className="text-xs text-gray-500">{`Só ${numerosDaColeta.meses} ${numerosDaColeta.meses === 1 ? 'mês entrou' : 'meses entraram'} na conta (os que têm receita e imposto lançados).`}</p>
+                                )}
                                 {taxes.regimeTributario === 'Lucro Real' && (
                                     <p className="text-xs text-gray-500">Se a linha de impostos da Coleta inclui IRPJ e CSLL, desconte-os.</p>
                                 )}
                                 {taxes.regimeTributario === 'Lucro Presumido' && (
-                                    <p className="text-xs text-gray-500">Se a linha de impostos da Coleta inclui IRPJ e CSLL, eles já entram nesta conta.</p>
+                                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">No Lucro Presumido, este número precisa incluir IRPJ e CSLL. Se a linha de impostos da Coleta não os inclui, o plano deixa de descontá-los.</p>
+                                )}
+                                {temCbs && foraDoSimples && (
+                                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{`O número de ${anoBase} ainda carrega PIS e COFINS. Usá-lo substitui a conta da CBS de ${anoPlano}.`}</p>
                                 )}
                             </>
                         )}
-                        <button
-                            type="button"
-                            disabled={aliquotaPelaColeta === null}
-                            onClick={() => aliquotaPelaColeta !== null && updateTaxes('aliquotaEfetiva', aliquotaPelaColeta.toFixed(2))}
-                            className="mt-auto rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
-                        >
-                            {aliquotaPelaColeta === null ? 'Usar pelos números' : `Usar ${pct(aliquotaPelaColeta)}%`}
-                        </button>
+                        <div className="mt-auto space-y-2">
+                            <button
+                                type="button"
+                                disabled={!podeUsarPelaColeta}
+                                onClick={() => podeUsarPelaColeta && aliquotaPelaColeta !== null && updateTaxes('aliquotaEfetiva', aliquotaPelaColeta.toFixed(2))}
+                                className="w-full rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+                            >
+                                {podeUsarPelaColeta && aliquotaPelaColeta !== null ? `Usar ${pct(aliquotaPelaColeta)}%` : 'Usar pelos números'}
+                            </button>
+                            {podeUsarPelaColeta && aliquotaPelaColeta !== null && taxes.regimeTributario === 'Lucro Presumido' && irpjMaisCsll > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => updateTaxes('aliquotaEfetiva', (aliquotaPelaColeta + irpjMaisCsll).toFixed(2))}
+                                    className="w-full rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
+                                >
+                                    {`Usar ${pct(aliquotaPelaColeta)}% + IRPJ e CSLL = ${pct(aliquotaPelaColeta + irpjMaisCsll)}%`}
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
@@ -300,24 +328,27 @@ const Taxes: React.FC = () => {
                                         {(['I', 'II', 'III', 'IV', 'V'] as const).map(a => <option key={a} value={`Anexo ${a}`}>{`Anexo ${a}`}</option>)}
                                     </select>
                                 </div>
-                                {receitaDaColeta > 0 ? (
-                                    <p className="text-xs text-gray-500">{`Faturamento dos últimos 12 meses: ${formatCurrency(receitaDaColeta)} (receita de ${anoBase} da Coleta).`}</p>
-                                ) : (
-                                    <div>
-                                        <label htmlFor="faturamento12Meses" className="block text-sm font-medium text-gray-700">Faturamento dos últimos 12 meses</label>
-                                        <div className="mt-1 relative rounded-md shadow-sm">
-                                            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 z-10">
-                                                <span className="text-gray-500 sm:text-sm">R$</span>
-                                            </div>
-                                            <CurrencyInput
-                                                value={faturamentoDigitado}
-                                                onChange={(v) => setFaturamentoDigitado(parseFloat(v) || null)}
-                                                className="block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2 pl-8"
-                                                placeholder="0"
-                                            />
+                                <div>
+                                    <label htmlFor="faturamento12Meses" className="block text-sm font-medium text-gray-700">Faturamento dos últimos 12 meses</label>
+                                    <div className="mt-1 relative rounded-md shadow-sm">
+                                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 z-10">
+                                            <span className="text-gray-500 sm:text-sm">R$</span>
                                         </div>
+                                        <CurrencyInput
+                                            value={faturamentoMostrado}
+                                            onChange={(v) => setFaturamentoDigitado(parseFloat(v) || null)}
+                                            className="block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2 pl-8"
+                                            placeholder="0"
+                                            aria-label="Faturamento dos últimos 12 meses"
+                                        />
                                     </div>
-                                )}
+                                    {faturamentoDigitado === undefined && receitaDaColeta > 0 && (
+                                        <p className="mt-1 text-xs text-gray-500">{`Vem da receita de ${anoBase} da Coleta. Pode corrigir.`}</p>
+                                    )}
+                                    {faturamentoDigitado === undefined && numerosDaColeta.mesesComReceita > 0 && numerosDaColeta.mesesComReceita < 12 && (
+                                        <p className="mt-1 text-xs text-amber-800">{`Só ${numerosDaColeta.mesesComReceita} meses lançados: confira se este é o faturamento de 12 meses.`}</p>
+                                    )}
+                                </div>
                                 {!anexoLido ? (
                                     <p className="text-sm text-gray-600">
                                         {taxes.anexoSimples ? `Não reconheci o anexo "${taxes.anexoSimples}". Escolha um da lista.` : 'Escolha o anexo para calcular.'}
@@ -327,9 +358,14 @@ const Taxes: React.FC = () => {
                                 ) : aliquotaSimples === null || faixaSimples === null ? (
                                     <p className="text-sm text-amber-800">Acima do limite do Simples. Fale com o contador.</p>
                                 ) : (
+                                    <div className="space-y-2">
                                     <p className="text-sm text-gray-700">
                                         {`Faixa ${faixaSimples.faixa}: (${formatCurrency(faturamentoSimples)} × ${pct(faixaSimples.nominal)}% − ${formatCurrency(faixaSimples.parcela)}) ÷ ${formatCurrency(faturamentoSimples)} = ${pct(aliquotaSimples)}%`}
                                     </p>
+                                    {faixaSimples.faixa === 6 && (
+                                        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de R$ 3,6 milhões o ISS e o ICMS são pagos fora do Simples. Some-os a este número ou fale com o contador.</p>
+                                    )}
+                                    </div>
                                 )}
                             </>
                         )}
@@ -347,7 +383,7 @@ const Taxes: React.FC = () => {
 
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
-                        <p className="text-sm text-gray-600">A IA explica o seu regime em português simples e sugere um número a partir do CNPJ.</p>
+                        <p className="text-sm text-gray-600">A IA analisa o seu regime e a reforma tributária em português simples. Ela não calcula a alíquota: para o número, use um dos outros dois jeitos ou o contador.</p>
                         <button
                             type="button"
                             onClick={() => setActiveTab('sugestao')}
@@ -399,10 +435,10 @@ const Taxes: React.FC = () => {
                             {taxes.regimeTributario === 'Lucro Real' && ' No Lucro Real, o IRPJ e a CSLL são calculados pelo app sobre o lucro; esses dois campos não entram na conta.'}
                         </p>
                         <div className="space-y-4">
-                            {taxes.regimeTributario === 'Simples Nacional' &&
+                            {ehSimples &&
                                 renderPercentInput('simplesNacional', 'Simples Nacional (%)', 'Alíquota única do Simples')
                             }
-                            {taxes.regimeTributario !== 'Simples Nacional' && (
+                            {!ehSimples && (
                                 <>
                                     {renderPercentInput('iss', 'ISS (%)', 'Imposto Sobre Serviço')}
                                     {renderPercentInput('icms', 'ICMS (%)', 'Se vende produto')}

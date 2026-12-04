@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types';
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
-    aliquotaPelosNumerosDoAnoBase, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
+    aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -170,12 +170,28 @@ describe('alíquota pelos números do ano base', () => {
     it('receita zero: null', () => expect(aliquotaPelosNumerosDoAnoBase(base(0, 96000))).toBeNull());
     it('impostos zero: null', () => expect(aliquotaPelosNumerosDoAnoBase(base(1200000, 0))).toBeNull());
     it('base vazia: null', () => expect(aliquotaPelosNumerosDoAnoBase({})).toBeNull());
-    it('meses faltando contam como zero', () => {
+    it('só os meses com receita E imposto entram: receita jan+fev 200.000, imposto só de jan 10.000 dá 10%', () => {
         const parcial = {
             receitaBruta: { values2025: { jan: 100000, fev: 100000 } },
             impostosSobreFaturamento: { values2025: { jan: 10000 } },
         } as unknown as Partial<FinancialSheetData>;
-        expect(aliquotaPelosNumerosDoAnoBase(parcial)).toBeCloseTo(5, 5);
+        expect(aliquotaPelosNumerosDoAnoBase(parcial)).toBeCloseTo(10, 5);
+        expect(numerosDoAnoBase(parcial)).toEqual({ receita: 100000, impostos: 10000, meses: 1, mesesComReceita: 2 });
+    });
+    it('ano completo conta 12 meses', () => expect(numerosDoAnoBase(base(1200000, 96000)).meses).toBe(12));
+});
+
+describe('linha de impostos preenchida pelo próprio app', () => {
+    const base = (receita: number, imposto: number | ((m: number) => number)) => ({
+        receitaBruta: { values2025: mesesIguais(receita) },
+        impostosSobreFaturamento: { values2025: MONTHS.reduce((a, m, i) => ({ ...a, [m]: typeof imposto === 'function' ? imposto(i) : imposto }), {}) },
+    } as Partial<FinancialSheetData>);
+    it('imposto = receita × alíquota em todos os meses: sim', () => expect(linhaPreenchidaPeloApp(base(100000, 6000), 6)).toBe(true));
+    it('diferença de 1 centavo por mês ainda é do app', () => expect(linhaPreenchidaPeloApp(base(100000, 6000.01), 6)).toBe(true));
+    it('um mês digitado à mão: não', () => expect(linhaPreenchidaPeloApp(base(100000, i => (i === 3 ? 7000 : 6000)), 6)).toBe(false));
+    it('sem receita ou sem imposto: não', () => {
+        expect(linhaPreenchidaPeloApp({}, 6)).toBe(false);
+        expect(linhaPreenchidaPeloApp(base(100000, 0), 0)).toBe(false);
     });
 });
 
