@@ -43,20 +43,23 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
         
         return (
             <tr className="hover:bg-gray-50">
-                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800">{label}</td>
-                <td className="p-3 text-gray-500 text-xs italic">{hint}</td>
-                <td className="p-3 text-right font-semibold text-brand-dark bg-gray-50">
+                <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
+                    {label}
+                    {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
+                </td>
+                <td className="px-1 py-1.5 align-top text-right text-xs font-semibold text-brand-dark bg-gray-50">
                     <div className="flex flex-col items-end">
                         <span>{formatFn(total)}</span>
                         {isStockMetric && <span className="text-[10px] text-gray-400 font-normal">(Fechamento)</span>}
                     </div>
                 </td>
                 {MONTHS.map(month => (
-                    <td key={month} className="p-0">
+                    <td key={month} className="relative h-9 p-0">
                         <CurrencyInput
+                            modoPlanilha
                             value={metricData?.[month] ?? null}
                             onChange={(v) => onUpdate(section, metric, month, v)}
-                            className="w-32 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-1 text-right text-xs border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-36 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     </td>
@@ -68,11 +71,13 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
     const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, formatFn: (v: number | undefined) => string = formatNumber) => {
         return (
              <tr className="bg-gray-50 font-semibold">
-                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800">{label}</td>
-                <td className="p-3 text-gray-500 text-xs italic">{hint}</td>
-                <td className="p-3 text-right text-brand-dark font-bold">{formatFn(totalValue)}</td>
+                <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
+                    {label}
+                    {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
+                </td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{formatFn(totalValue)}</td>
                 {monthlyValues.map((value, index) => (
-                    <td key={MONTHS[index]} className="p-2 text-right text-sm text-gray-700">
+                    <td key={MONTHS[index]} className="px-1 py-2 text-right text-xs text-gray-700">
                         {value !== undefined ? formatFn(value) : '-'}
                     </td>
                 ))}
@@ -117,18 +122,17 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
 
     return (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
-            <table className="min-w-full text-sm">
+            <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                 <thead className="bg-gray-100 text-gray-600">
                     <tr>
-                        <th className="sticky left-0 bg-gray-100 z-10 p-3 text-left font-semibold" style={{width: '250px'}}>Indicador</th>
-                        <th className="p-3 text-left font-semibold">Instruções</th>
-                        <th className="p-3 text-right font-semibold">Total {anoBase}</th>
-                        {MONTHS.map(m => <th key={`25-${m}`} className="p-2 text-center font-medium">{MONTH_LABELS[m]}</th>)}
+                        <th className="sticky left-0 bg-gray-100 z-10 w-44 xl:w-52 px-2 py-3 text-left font-semibold">Indicador</th>
+                        <th className="w-24 px-1 py-3 text-right text-xs font-semibold">Total {anoBase}</th>
+                        {MONTHS.map(m => <th key={`25-${m}`} className="px-1 py-3 text-center text-xs font-medium">{MONTH_LABELS[m]}</th>)}
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* HEADCOUNT */}
-                    <tr className="bg-orange-50"><td colSpan={15} className="p-2 font-bold text-orange-800">HEADCOUNT</td></tr>
+                    <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">HEADCOUNT</td></tr>
                     {renderInputRow('headcount', 'totalColaboradores', 'Nº Total Colaboradores', 'Ponto final do mês (Dezembro no Total)')}
                     {renderInputRow('headcount', 'contratações', 'Nº Contratações', 'Entraram no ano')}
                     {renderInputRow('headcount', 'desligamentosVoluntarios', 'Nº Desligamentos Voluntários', 'Pediram para sair')}
@@ -136,20 +140,20 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                     {renderCalculatedRow('Taxa Turnover (%)', '(Total Deslig./Headcount Médio)', monthlyTurnover, totalTurnover, (v) => formatPercentage(v))}
 
                     {/* CUSTOS */}
-                    <tr className="bg-blue-50"><td colSpan={15} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
+                    <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
                     {renderInputRow('custos', 'folhaTotalAnual', 'Folha Total Anual (R$)', 'Salários + Encargos', true)}
                     {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha / Headcount', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v))}
                     {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha Total / Headcount Médio', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v))}
                     
                     {/* TREINAMENTO */}
-                    <tr className="bg-yellow-50"><td colSpan={15} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>
+                    <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>
                     {renderInputRow('treinamento', 'investimentoTD', 'Investimento T&D (R$)', 'Treinamentos', true)}
                     {renderInputRow('treinamento', 'horasTreinamento', 'Horas de Treinamento', 'Total horas')}
                     {renderInputRow('treinamento', 'ganhoTreinamento', 'Ganho/Resultado do T&D (R$)', 'Ganhos gerados pelo investimento', true)}
                     {renderCalculatedRow('ROI Treinamento', '(Ganho / Investimento) * 100', monthlyRoiTreinamento, totalRoi, (v) => formatPercentage(v))}
                     
                     {/* CLIMA */}
-                    <tr className="bg-green-50"><td colSpan={15} className="p-2 font-bold text-green-800">CLIMA</td></tr>
+                    <tr className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">CLIMA</td></tr>
                     {renderInputRow('clima', 'taxaAbsenteismo', 'Taxa Absenteísmo (%)', '% faltas')}
                     {renderInputRow('clima', 'eNPS', 'eNPS', 'Satisfação equipe')}
                 </tbody>

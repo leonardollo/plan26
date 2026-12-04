@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { descerUmaLinha } from './navegacaoDaPlanilha';
 
 interface CurrencyInputProps {
     value: number | null | undefined;
@@ -7,6 +8,12 @@ interface CurrencyInputProps {
     placeholder?: string;
     disabled?: boolean;
     step?: string;
+    /**
+     * Comportamento de planilha (opcional; sem ele nada muda): ao focar seleciona o conteúdo,
+     * Enter desce para a linha de baixo e, fora do foco, valores a partir de mil aparecem sem centavos.
+     */
+    modoPlanilha?: boolean;
+    'data-mes'?: string;
     'aria-label'?: string;
 }
 
@@ -21,6 +28,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     className = '',
     placeholder = '0',
     disabled = false,
+    modoPlanilha = false,
+    'data-mes': dataMes,
     'aria-label': ariaLabel,
 }) => {
     const [displayValue, setDisplayValue] = useState('');
@@ -28,14 +37,16 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     const inputRef = useRef<HTMLInputElement>(null);
 
     // Formata número para exibição brasileira
-    const formatForDisplay = (num: number | null | undefined): string => {
+    const formatForDisplay = (num: number | null | undefined, semCentavos = false): string => {
         if (num === null || num === undefined || isNaN(num)) return '';
         if (num === 0) return '0';
         return new Intl.NumberFormat('pt-BR', {
             minimumFractionDigits: 0,
-            maximumFractionDigits: 2,
+            maximumFractionDigits: semCentavos && Math.abs(num) >= 1000 ? 0 : 2,
         }).format(num);
     };
+    // Só arredonda o que se vê; o valor guardado continua exato (o title mostra o exato).
+    const exato = modoPlanilha && value != null && !isNaN(value) && Math.abs(value) >= 1000 && !Number.isInteger(value);
 
     // Converte string brasileira para número
     const parseFromBrazilian = (str: string): string => {
@@ -50,9 +61,9 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     // Atualiza display quando valor externo muda e campo não está em foco
     useEffect(() => {
         if (!isFocused) {
-            setDisplayValue(formatForDisplay(value));
+            setDisplayValue(formatForDisplay(value, modoPlanilha));
         }
-    }, [value, isFocused]);
+    }, [value, isFocused, modoPlanilha]);
 
     const handleFocus = () => {
         setIsFocused(true);
@@ -72,8 +83,13 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         onChange(numericValue);
         // Reformata para exibição
         const num = parseFloat(numericValue);
-        setDisplayValue(formatForDisplay(isNaN(num) ? null : num));
+        setDisplayValue(formatForDisplay(isNaN(num) ? null : num, modoPlanilha));
     };
+
+    // O texto é refeito ao focar; selecionar depois da renderização evita perder a seleção.
+    useEffect(() => {
+        if (modoPlanilha && isFocused) inputRef.current?.select();
+    }, [modoPlanilha, isFocused]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const raw = e.target.value;
@@ -84,6 +100,10 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
+            if (modoPlanilha && inputRef.current && descerUmaLinha(inputRef.current)) {
+                e.preventDefault();
+                return;
+            }
             inputRef.current?.blur();
         }
     };
@@ -102,6 +122,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
             placeholder={placeholder}
             disabled={disabled}
             aria-label={ariaLabel}
+            data-mes={dataMes}
+            title={exato ? formatForDisplay(value) : undefined}
         />
     );
 };
