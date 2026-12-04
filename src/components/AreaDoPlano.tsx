@@ -6,6 +6,8 @@ import GoalSetting from './GoalSetting';
 import ScenarioPlanning from './ScenarioPlanning';
 import MonthlyTracking from './MonthlyTracking';
 import Forecast from './Forecast';
+import CalendarioEEconomia from './CalendarioEEconomia';
+import RitmoDiario from './RitmoDiario';
 import Taxes from './Taxes';
 import { StrategicAnalysis } from './StrategicAnalysis';
 import ActionPlan from './ActionPlan';
@@ -57,6 +59,8 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'data-collection': return <DataCollection onIrPara={setCurrentView} />;
       case 'strategic-analysis': return <StrategicAnalysis />;
       case 'goal-setting': return <GoalSetting />;
+      case 'calendario-economia': return <CalendarioEEconomia onIrPara={setCurrentView} />;
+      case 'ritmo-diario': return <RitmoDiario onIrPara={setCurrentView} />;
       case 'okrs-kpis': return <OkrsAndKpis onIrPara={setCurrentView} />;
       case 'commercial-planning': return <CommercialPlanning />;
       case 'marketing-funnel': return <MarketingFunnel />;

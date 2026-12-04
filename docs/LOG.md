@@ -3,6 +3,31 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Calendário, economia e ritmo diário (entrega 4 de "tudo conectado")
+
+- **O quê:** ramo `feat/calendario-economia-ritmo`, sobre `feat/metas-okrs-acoes` (feito num worktree em
+  paralelo; traz dois merges desse ramo). Nível Estrutural + Sensível (`usePlanData.tsx`, `src/services/`,
+  chamada a serviço externo). Plano `docs/superpowers/plans/2026-12-03-calendario-economia-ritmo.md`.
+  - `calendario.ts`: feriados nacionais (fixos e móveis pela Páscoa), pontos facultativos opcionais, datas do
+    comércio e dias úteis por mês conforme os dias de funcionamento. `ritmo.ts`: meta por dia, por hora, vendas e
+    leads por dia, por vendedor. `services/bancoCentral.ts`: Selic, IPCA 12 meses, dólar (SGS) e Focus do ano do
+    plano (Olinda, `baseCalculo eq 0`), GET sem credenciais, 10 s, resposta validada.
+  - Telas "Calendário e economia" e "Ritmo: quanto por dia" (menu, depois de Metas). Bloco opcional
+    `planData.calendario` (dias por semana, horas por dia, pontos facultativos, datas do aluno).
+  - **Os números do Banco Central não entram no plano:** ficam em `localStorage` (`plan:economia:<ano>`). Abrir
+    a tela não grava nada. O "252" do funil e a inflação das Metas só mudam por clique.
+- **Verificação:** `tsc` limpo, 92 arquivos / 1218 testes, `vite build` ok (Node 24), em `1483562`.
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `702466c`: os 12 meses de
+    2027 conferidos à mão (254 dias úteis com 5 dias por semana), dados reais do Banco Central chegando (Selic
+    13,75; IPCA 12m 4,63; Focus IPCA 2027 5,19), ritmo de janeiro (120.000 ÷ 20 = 6.000 por dia; 750 por hora),
+    tabela sem rolagem lateral. CORS das duas APIs conferido por `curl` com a origem de produção.
+  - **Não conferido:** `1483562` no navegador; celular; logado; feriados estaduais e municipais (são do aluno).
+- **Revisão:** base e segurança em processos separados. Base: 7 importantes e 2 detalhes; segurança: 1 médio
+  (gravar no plano ao abrir a tela, que regravava o documento inteiro) e 4 baixos. Todos corrigidos em
+  `1483562`, que não foi relido.
+- **Em aberto:** `metaTaxaConversao` não é usada no ritmo (a tela de Metas não diz de quê para quê é a
+  conversão). Sem `connect-src` em CSP: a lista dos dois hosts existe só no código.
+
 ## 2026-12-03 — Metas → OKRs por setor → plano de ação (entrega 2 de "tudo conectado")
 
 - **O quê:** ramo `feat/metas-okrs-acoes`, sobre `feat/importar-levantamento`. Nível Estrutural + Sensível
