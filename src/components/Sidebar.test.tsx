@@ -214,7 +214,17 @@ describe('Sidebar — trilha', () => {
     expect(barra.getAttribute('aria-valuemax')).toBe('8');
   });
 
-  it('nenhum item some: o menu tem os mesmos 22 botões de navegação, com ou sem progresso', () => {
+  it('Forecast fica logo depois de Acompanhamento Mensal e abre a tela', () => {
+    const setCurrentView = vi.fn();
+    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    const nomes = [...screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button')].map(b => b.textContent?.trim());
+    expect(nomes[nomes.indexOf('Acompanhamento Mensal') + 1]).toBe('Forecast');
+    fireEvent.click(screen.getByText('Forecast'));
+    expect(setCurrentView).toHaveBeenCalledWith('forecast');
+  });
+
+  // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23.
+  it('nenhum item some: o menu tem os mesmos 23 botões de navegação, com ou sem progresso', () => {
     const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
     plano();
     montar();
@@ -223,6 +233,6 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(contar()).toBe(semProgresso);
-    expect(semProgresso).toBe(22);
+    expect(semProgresso).toBe(23);
   });
 });
