@@ -50,6 +50,11 @@ describe('realizadoDoMes', () => {
             .toEqual({ receita: 100, custos: 40, despesas: 30 });
     });
 
+    it('lançamento misto (bruta + impostos + custos simples, sem CMV): os impostos contam uma vez só', () => {
+        const t = track({ receitaBruta: 100000, impostos: 8000, custosRealizados: 40000, despesasRealizadas: 30000 });
+        expect(realizadoDoMes(t, [], [])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
+    });
+
     it('receita, custos e despesas todos zero ou ausentes: mês não lançado (o campo grava 0 ao sair)', () => {
         expect(realizadoDoMes(track({ receitaRealizada: 0 }), [], [])).toBeNull();
         expect(realizadoDoMes(track({ receitaRealizada: 0, custosRealizados: 0, despesasRealizadas: 0 }), [], [])).toBeNull();

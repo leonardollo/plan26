@@ -20,6 +20,14 @@ const seguro = (v: unknown): number => lido(v) ?? 0;
 const algumLancado = (track: MonthlyTrackingData, campos: string[]) => campos.some(c => lido(track[c]) !== null);
 const soma = (track: MonthlyTrackingData, campos: string[]) => campos.reduce((s, c) => s + seguro(track[c]), 0);
 
+/** Os itens principais do detalhe: lançar um deles troca o total simples pela soma das linhas. */
+export const ITENS_VARIAVEIS = ['cmv', 'comissoes', 'fretes'];
+export const ITENS_FIXOS = ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional'];
+
+/** O mês foi lançado linha por linha (algum item principal, variável ou fixo, tem número). */
+export const lancadoLinhaPorLinha = (track: MonthlyTrackingData | undefined): boolean =>
+    !!track && typeof track === 'object' && algumLancado(track, [...ITENS_VARIAVEIS, ...ITENS_FIXOS]);
+
 /**
  * O realizado de um mês, pelo mesmo critério do Comparativo DRE: receita sempre BRUTA; o detalhe só vale quando
  * algum dos itens principais (CMV, comissões, fretes; folha, aluguel, marketing, administrativo, operacional) foi
@@ -33,8 +41,8 @@ export function realizadoDoMes(
     const receita = lido(track.receitaBruta) ?? lido(track.receitaRealizada);
     if (receita === null) return null;
     const custom = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
-    const variaveis = ['cmv', 'comissoes', 'fretes'];
-    const fixos = ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional'];
+    const variaveis = ITENS_VARIAVEIS;
+    const fixos = ITENS_FIXOS;
     const custos = algumLancado(track, variaveis)
         ? soma(track, ['impostos', ...variaveis, ...custom(idsCustomVariaveis)])
         : seguro(track.custosRealizados);
