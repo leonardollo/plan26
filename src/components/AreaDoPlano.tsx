@@ -70,7 +70,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'plan-summary': return <PlanSummary />;
       case 'monthly-tracking': return <MonthlyTracking />;
       case 'forecast': return <Forecast onIrPara={setCurrentView} />;
-      case 'dre-comparison': return <DreComparison />;
+      case 'dre-comparison': return <DreComparison onIrPara={setCurrentView} />;
       case 'taxes': return <Taxes />;
       case 'pricing-calculator': return <PricingCalculator />;
       case 'report-generator': return <ReportGenerator />;

@@ -1,10 +1,13 @@
 
 import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { MONTHS, MONTH_LABELS, Month, MonthlyData } from '../types';
+import { MONTHS, MONTH_LABELS, Month, MonthlyData, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
+import { realizadoDoMes } from '../utils/calculos/forecast';
+import { itensValidos } from '../utils/calculos/lancamentoDoMes';
 import CurrencyInput from './shared/CurrencyInput';
+import LancarOMes from './dre/LancarOMes';
 import clsx from 'clsx';
 
 const SummaryCard: React.FC<{ title: string; planned: number; actual: number; higherIsBetter?: boolean }> = ({ title, planned, actual, higherIsBetter = true }) => {
@@ -124,11 +127,13 @@ const DreRow: React.FC<{
     );
 };
 
-const DreComparison: React.FC = () => {
+const DreComparison: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { scenarios2026, tracking2026, updateTracking2026, baseScenario, taxes } = usePlan();
     const scenario = scenarios2026[baseScenario];
     const projection = scenario.projection;
-    
+    // Abre lançando o mês; a tabela do ano continua inteira na outra aba.
+    const [aba, setAba] = useState<'lancar' | 'ano'>('lancar');
+
     // Filtro de trimestre para facilitar visualização
     const [quarterFilter, setQuarterFilter] = useState<'all' | 'q1' | 'q2' | 'q3' | 'q4'>('all');
     
@@ -166,7 +171,13 @@ const DreComparison: React.FC = () => {
             return Number(item.values[month]) || 0;
         };
 
-        const customVariaveis = (projection.customCustosVariaveis || []).map(item => {
+        // Item nulo ou sem id (dado antigo) fica de fora, como no Forecast.
+        const itensVariaveis = itensValidos(projection?.customCustosVariaveis);
+        const itensFixos = itensValidos(projection?.customCustosFixos);
+        const idsVariaveis = itensVariaveis.map(i => i.id);
+        const idsFixos = itensFixos.map(i => i.id);
+
+        const customVariaveis = itensVariaveis.map(item => {
             const monthData: any = {};
             MONTHS.forEach(m => {
                 const track = tracking2026[m];
@@ -176,7 +187,7 @@ const DreComparison: React.FC = () => {
             return { id: item.id, name: item.name, monthData };
         });
 
-        const customFixos = (projection.customCustosFixos || []).map(item => {
+        const customFixos = itensFixos.map(item => {
             const monthData: any = {};
             MONTHS.forEach(m => {
                 const track = tracking2026[m];
@@ -227,66 +238,43 @@ const DreComparison: React.FC = () => {
 
             const aRb = getVal('receitaBruta');
             const aImp = getVal('impostos');
-            const aRl_Detailed = (aRb !== null && aImp !== null) ? aRb - aImp : null;
             // A receita informada no Acompanhamento é bruta (os custos informados já têm os impostos): aparece na
-            // linha da bruta, e a líquida só existe com os impostos lançados. A margem não muda: bruta − custos com impostos.
+            // linha da bruta, e a líquida só existe com os impostos lançados.
             const aRbHerdada = aRb === null ? getVal('receitaRealizada') : null;
             const aRbExibida = aRb ?? aRbHerdada;
-            // Só para a linha da líquida: a margem continua saindo de aRl, como antes.
             const aRlExibida = aRbExibida !== null && aImp !== null ? aRbExibida - aImp : null;
-            const aRl = aRl_Detailed !== null ? aRl_Detailed : getVal('receitaRealizada');
 
             const aCmv = getVal('cmv');
             const aCom = getVal('comissoes');
             const aFre = getVal('fretes');
-            const aCustVarCustom = (projection.customCustosVariaveis || []).reduce((s, i) => {
-                const v = getVal(`custom_${i.id}`);
-                return s + (v || 0);
-            }, 0);
-            
-            let aCustVarTotal: number | null = null;
-            if (aCmv !== null || aCom !== null || aFre !== null) {
-                aCustVarTotal = (aCmv||0) + (aCom||0) + (aFre||0) + aCustVarCustom;
-            } else {
-                aCustVarTotal = getVal('custosRealizados');
-            }
-
-            const aMc = (aRl !== null && aCustVarTotal !== null) ? aRl - aCustVarTotal : null;
-
             const aFolha = getVal('folha');
             const aAluguel = getVal('aluguel');
             const aMkt = getVal('marketing');
             const aAdmin = getVal('administrativo');
             const aOps = getVal('operacional');
-            const aDespFixCustom = (projection.customCustosFixos || []).reduce((s, i) => {
-                const v = getVal(`custom_${i.id}`);
-                return s + (v || 0);
-            }, 0);
 
-            let aDespFixTotal: number | null = null;
-            if (aFolha !== null || aAluguel !== null || aMkt !== null || aAdmin !== null || aOps !== null) {
-                aDespFixTotal = (aFolha||0) + (aAluguel||0) + (aMkt||0) + (aAdmin||0) + (aOps||0) + aDespFixCustom;
-            } else {
-                aDespFixTotal = getVal('despesasRealizadas');
-            }
-
-            const aEbitda = (aMc !== null && aDespFixTotal !== null) ? aMc - aDespFixTotal : null;
+            // Totais, margem e resultado saem da mesma leitura do Forecast e do Lançar o mês: os impostos contam
+            // uma vez só (o total simples de custos já os inclui) e o mês sem nada lançado não entra no acumulado.
+            const real = realizadoDoMes(track, idsVariaveis, idsFixos);
+            const aResultado = real ? real.receita - real.custos - real.despesas : null;
+            // Custos variáveis mostrados = custos sem os impostos, para líquida − custos variáveis = margem.
+            const aCustVarTotal = real ? real.custos - (aImp ?? 0) : null;
+            const aMc = real ? real.receita - real.custos : null;
+            const aDespFixTotal = real ? real.despesas : null;
+            const aEbitda = aResultado;
 
             receitaPlanejada[m] = pRb;
             ebitdaPlanejado[m] = pEbitda;
-            // Sem receita bruta realizada, usa a receita informada no lugar (o Presumido tributa a receita).
-            receitaRealizada[m] = aRb ?? aRl ?? 0;
-            // Mês sem EBITDA realizado conta 0 no acumulado do IR, mas continua aparecendo vazio.
+            receitaRealizada[m] = real?.receita ?? 0;
+            // Mês sem lançamento conta 0 no acumulado do IR, mas continua aparecendo vazio.
             ebitdaRealizado[m] = aEbitda ?? 0;
 
             data.receitaBruta[m] = { planned: pRb, actual: aRb, herdado: aRbHerdada };
             data.impostos[m] = { planned: pImp, actual: aImp };
             data.receitaLiquida[m] = { planned: pRl, actual: aRlExibida };
-            // EBITDA e lucro acumulados contam os mesmos meses de antes (os que têm receita para a margem);
-            // a receita bruta acumulada conta todo mês com bruta exibida.
-            contaNoAcumulado[m] = aRl !== null;
-            brutaExibida[m] = aRbExibida;
-            
+            contaNoAcumulado[m] = real !== null;
+            brutaExibida[m] = real ? real.receita : null;
+
             data.custosVariaveisTotal[m] = { planned: pCustVarTotal, actual: aCustVarTotal };
             subItems.cmv[m] = { planned: pCmv, actual: aCmv };
             subItems.comissoes[m] = { planned: pCom, actual: aCom };
@@ -341,9 +329,9 @@ const DreComparison: React.FC = () => {
         <div className="space-y-8">
             <header className="flex justify-between items-center no-print">
                 <div>
-                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">13. Comparativo DRE (Orçado x Realizado)</h1>
+                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">13. Lançar o mês (Comparativo DRE)</h1>
                     <p className="text-gray-500 mt-2">
-                        Acompanhe mês a mês o desempenho real vs. planejado. Preencha os sub-itens e os totais são calculados automaticamente.
+                        Lance o que aconteceu em cada mês, ao lado do que estava orçado. A tabela do ano inteiro fica em "Ver o ano".
                     </p>
                     <p className="text-xs text-brand-orange font-bold mt-1">Cenário Base: {baseScenario}</p>
                 </div>
@@ -354,6 +342,27 @@ const DreComparison: React.FC = () => {
                     Imprimir
                 </button>
             </header>
+
+            <div role="tablist" aria-label="Como ver o DRE" className="flex gap-2 border-b border-gray-200 no-print">
+                {([['lancar', 'Lançar o mês'], ['ano', 'Ver o ano']] as const).map(([id, rotulo]) => (
+                    <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={aba === id}
+                        onClick={() => setAba(id)}
+                        className={clsx(
+                            '-mb-px px-4 py-2 text-sm font-semibold border-b-2 transition-colors',
+                            aba === id ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-500 hover:text-gray-800',
+                        )}
+                    >
+                        {rotulo}
+                    </button>
+                ))}
+            </div>
+
+            {aba === 'lancar' ? <LancarOMes onIrPara={onIrPara} /> : (
+            <>
 
             {/* Instruções claras */}
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
@@ -468,6 +477,8 @@ const DreComparison: React.FC = () => {
                     <strong>Dica:</strong> Preencha os sub-itens (CMV, Folha, etc.) e os totais serão calculados automaticamente. Use o filtro de trimestre para facilitar o preenchimento.
                 </div>
             </div>
+            </>
+            )}
         </div>
     );
 };

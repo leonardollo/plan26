@@ -64,11 +64,14 @@ export function linhasDoMes(projecao: ScenarioProjectionData | undefined, track:
     ];
     return base.map(l => {
         const realizado = track && typeof track === 'object' ? lido(track[l.chave]) : null;
-        const diferenca = l.orcado !== null && realizado !== null ? realizado - l.orcado : null;
-        // Sem base (orçado zero ou sem orçamento) não há percentual: a tela mostra "—".
-        const diferencaPct = diferenca !== null && l.orcado ? diferenca / Math.abs(l.orcado) * 100 : null;
-        return { ...l, realizado, diferenca, diferencaPct, maiorEhMelhor: l.grupo === 'receita' };
+        return { ...l, realizado, ...diferencaDe(l.orcado, realizado), maiorEhMelhor: l.grupo === 'receita' };
     });
+}
+
+/** Diferença realizado − orçado. Sem um dos dois: null. Sem base (orçado zero ou sem orçamento): % null ("—"). */
+export function diferencaDe(orcado: number | null, realizado: number | null): { diferenca: number | null; diferencaPct: number | null } {
+    const diferenca = orcado !== null && realizado !== null ? realizado - orcado : null;
+    return { diferenca, diferencaPct: diferenca !== null && orcado ? diferenca / Math.abs(orcado) * 100 : null };
 }
 
 const comResultado = (l: LinhaDoMes): ResultadoDoMes => {
