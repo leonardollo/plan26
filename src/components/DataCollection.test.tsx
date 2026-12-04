@@ -41,3 +41,15 @@ describe('DataCollection — anos do plano aberto', () => {
         expect(container.textContent).not.toMatch(/2025/);
     });
 });
+
+describe('DataCollection — explicação e dicas', () => {
+    it('mostra a explicação em cima e as dicas novas, sem a coluna Instruções', () => {
+        const { container } = render(<DataCollection />);
+        expect(container.textContent).toMatch(/antes de tirar imposto ou custo/);
+        expect(container.textContent).toMatch(/salários, pró-labore, encargos, benefícios, 13º e férias/i);
+        expect(container.textContent).toMatch(/aluguel, condomínio e IPTU/i);
+        expect(container.textContent).toMatch(/taxa de cartão e marketplace/i);
+        expect(container.textContent).toMatch(/entrega paga pela empresa/i);
+        expect(container.textContent).not.toMatch(/Instruções/);
+    });
+});
