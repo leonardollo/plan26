@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import FinancialDataRow from './shared/FinancialDataRow';
 import { usePlan } from '../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, MonthlyData } from '../types';
@@ -7,6 +7,7 @@ import CommercialDataSheet from './shared/CommercialDataSheet';
 import PeopleDataSheet from './shared/PeopleDataSheet';
 import MarketingDataSheet from './shared/MarketingDataSheet';
 import InvestmentDataSheet from './shared/InvestmentDataSheet';
+import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import ExplicacaoDosDados from './shared/ExplicacaoDosDados';
 import { DICAS } from './shared/dicasFinanceiras';
 import PasteDataModal from './shared/PasteDataModal';
@@ -19,6 +20,8 @@ const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data)
 const DataCollection: React.FC = () => {
     const [activeTab, setActiveTab] = useState<DataCategory>('financialSheet');
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const tabelaRef = useRef<HTMLDivElement>(null);
+    const pedirFocoNaLinhaNova = useFocoNaLinhaNova(tabelaRef);
     const [avisoDaImportacao, setAvisoDaImportacao] = useState('');
     const { 
         planData, 
@@ -128,7 +131,7 @@ const DataCollection: React.FC = () => {
         <>
         <ExplicacaoDosDados />
         {/* Em tela larga (xl) o ano inteiro cabe sem rolar; em tela estreita rola de lado com o rótulo fixo. */}
-        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
+        <div ref={tabelaRef} className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
             <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                  <thead className="bg-gray-50 text-gray-500">
                     <tr>
@@ -169,9 +172,9 @@ const DataCollection: React.FC = () => {
                     <FinancialDataRow label="Marketing (R$)" rowData={{ values: financialSheet.marketingFixo.values2025 }} onUpdate={(m, v) => updateSheetValue('marketingFixo', m, v)} onUpdateAll={(v) => updateSheetAllValues('marketingFixo', v)} hint={DICAS.marketing}/>
                     <FinancialDataRow label="Administrativo (R$)" rowData={{ values: financialSheet.administrativo.values2025 }} onUpdate={(m, v) => updateSheetValue('administrativo', m, v)} onUpdateAll={(v) => updateSheetAllValues('administrativo', v)} hint={DICAS.administrativo}/>
                     {(financialSheet.customCustosFixos || []).map(item => (
-                         <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosFixos', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosFixos', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosFixos', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosFixos', item.id, v)} onRemove={() => removeCustomItem('customCustosFixos', item.id)} isCustom={true} />
+                         <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosFixos', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosFixos', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosFixos', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosFixos', item.id, v)} onRemove={() => removeCustomItem('customCustosFixos', item.id)} isCustom={true} grupoDaLinha="fixos" />
                     ))}
-                     <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => addCustomItem('customCustosFixos')} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Fixo</button></td><td colSpan={13}></td></tr>
+                     <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => { pedirFocoNaLinhaNova('fixos'); addCustomItem('customCustosFixos'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Fixo</button></td><td colSpan={13}></td></tr>
                     <FinancialDataRow label="Total Custos Fixos (R$)" rowData={{ values: custosFixosRow.values2025 }} calculatedValue={totalCustosFixos2025} isTotal={true}/>
 
                     {/* CUSTOS VARIÁVEIS */}
@@ -180,9 +183,9 @@ const DataCollection: React.FC = () => {
                     <FinancialDataRow label="Comissões (R$)" rowData={{ values: financialSheet.comissoes.values2025 }} onUpdate={(m, v) => updateSheetValue('comissoes', m, v)} onUpdateAll={(v) => updateSheetAllValues('comissoes', v)} hint={DICAS.comissoes}/>
                     <FinancialDataRow label="Fretes (R$)" rowData={{ values: financialSheet.fretes.values2025 }} onUpdate={(m, v) => updateSheetValue('fretes', m, v)} onUpdateAll={(v) => updateSheetAllValues('fretes', v)} hint={DICAS.fretes}/>
                     {(financialSheet.customCustosVariaveis || []).map(item => (
-                         <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosVariaveis', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosVariaveis', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosVariaveis', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosVariaveis', item.id, v)} onRemove={() => removeCustomItem('customCustosVariaveis', item.id)} isCustom={true} />
+                         <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosVariaveis', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosVariaveis', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosVariaveis', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosVariaveis', item.id, v)} onRemove={() => removeCustomItem('customCustosVariaveis', item.id)} isCustom={true} grupoDaLinha="variaveis" />
                     ))}
-                    <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => addCustomItem('customCustosVariaveis')} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Variável</button></td><td colSpan={13}></td></tr>
+                    <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => { pedirFocoNaLinhaNova('variaveis'); addCustomItem('customCustosVariaveis'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Variável</button></td><td colSpan={13}></td></tr>
                     <FinancialDataRow label="Total Custos Variáveis (R$)" rowData={{ values: custosVariaveisRow.values2025 }} calculatedValue={totalCustosVariaveis2025} isTotal={true}/>
                     
                     {/* RESULTADOS */}

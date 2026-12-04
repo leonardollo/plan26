@@ -1,10 +1,11 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { ScenarioName, ScenarioData, Month, MONTHS, MONTH_LABELS, ScenarioInputMode, MonthlyData, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import FinancialDataRow from './shared/FinancialDataRow';
 import { DICAS } from './shared/dicasFinanceiras';
 import PonteDaMeta from './orcamento/PonteDaMeta';
@@ -15,6 +16,8 @@ import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPe
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
 const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+    const raizRef = useRef<HTMLDivElement>(null);
+    const pedirFocoNaLinhaNova = useFocoNaLinhaNova(raizRef);
     const { 
         scenarios2026, 
         planData,
@@ -91,6 +94,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
             if (!isManual) {
                 updateScenarioInputMode(scenarioName, 'manual');
             }
+            pedirFocoNaLinhaNova(`${scenarioName}-${type}`);
             addScenarioCustomItem(scenarioName, type);
         };
 
@@ -117,7 +121,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                         <FinancialDataRow label="Marketing (R$)" rowData={{values: projection.marketingFixo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'marketingFixo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'marketingFixo', v) : undefined} seasonalReference={planData.financialSheet.marketingFixo.values2025} hint={DICAS.marketing}/>
                         <FinancialDataRow label="Administrativo (R$)" rowData={{values: projection.administrativo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'administrativo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'administrativo', v) : undefined} seasonalReference={planData.financialSheet.administrativo.values2025} hint={DICAS.administrativo}/>
                         {(projection.customCustosFixos || []).map(item => (
-                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosFixos', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosFixos', item.id) : undefined} isCustom={true} seasonalReference={planData.financialSheet.customCustosFixos.find(c => c.id === item.id)?.values2025} />
+                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosFixos', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosFixos', item.id) : undefined} isCustom={true} grupoDaLinha={`${scenarioName}-customCustosFixos`} seasonalReference={planData.financialSheet.customCustosFixos.find(c => c.id === item.id)?.values2025} />
                         ))}
                         <tr>
                             <td className="sticky left-0 bg-white z-10 p-3">
@@ -138,7 +142,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                         <FinancialDataRow label="Comissões (R$)" rowData={{values: projection.comissoes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'comissoes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'comissoes', v) : undefined} seasonalReference={planData.financialSheet.comissoes.values2025} hint={DICAS.comissoes}/>
                         <FinancialDataRow label="Fretes (R$)" rowData={{values: projection.fretes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'fretes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'fretes', v) : undefined} seasonalReference={planData.financialSheet.fretes.values2025} hint={DICAS.fretes}/>
                         {(projection.customCustosVariaveis || []).map(item => (
-                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosVariaveis', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id) : undefined} isCustom={true} seasonalReference={planData.financialSheet.customCustosVariaveis.find(c => c.id === item.id)?.values2025}/>
+                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosVariaveis', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id) : undefined} isCustom={true} grupoDaLinha={`${scenarioName}-customCustosVariaveis`} seasonalReference={planData.financialSheet.customCustosVariaveis.find(c => c.id === item.id)?.values2025}/>
                         ))}
                         <tr>
                             <td className="sticky left-0 bg-white z-10 p-3">
@@ -195,7 +199,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
     };
 
     return (
-        <div className="space-y-8">
+        <div ref={raizRef} className="space-y-8">
             <header className="flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Orçamento e Cenários {anoPlano}</h1>

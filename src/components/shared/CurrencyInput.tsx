@@ -36,6 +36,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     const [displayValue, setDisplayValue] = useState('');
     const [isFocused, setIsFocused] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
+    // Em planilha, passar por uma célula sem digitar (Tab/Enter) não pode gravar nada.
+    const editou = useRef(false);
 
     // Formata número para exibição brasileira
     const formatForDisplay = (num: number | null | undefined, semCentavos = false): string => {
@@ -68,6 +70,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     }, [value, isFocused, modoPlanilha]);
 
     const handleFocus = () => {
+        editou.current = false;
         setIsFocused(true);
         // Ao focar, mostra o valor numérico limpo para edição
         if (value !== null && value !== undefined && !isNaN(value) && value !== 0) {
@@ -80,6 +83,10 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
 
     const handleBlur = () => {
         setIsFocused(false);
+        if (modoPlanilha && !editou.current) {
+            setDisplayValue(formatForDisplay(value, true));
+            return;
+        }
         // Ao sair do foco, converte e envia o valor
         const numericValue = parseFromBrazilian(displayValue);
         onChange(numericValue);
@@ -97,6 +104,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         const raw = e.target.value;
         // Permite apenas dígitos, vírgula, ponto e sinal negativo
         const filtered = raw.replace(/[^0-9.,\-]/g, '');
+        editou.current = true;
         setDisplayValue(filtered);
     };
 
@@ -121,7 +129,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
             onBlur={handleBlur}
             onKeyDown={handleKeyDown}
             // Em planilha o texto visível fora do foco é o da sobreposição (inteiro ou compacto, conforme a largura).
-            className={modoPlanilha ? `${className} peer text-transparent focus:text-gray-900` : className}
+            className={modoPlanilha ? `${className} peer text-transparent placeholder:text-gray-400 focus:text-gray-900` : className}
             placeholder={placeholder}
             disabled={disabled}
             aria-label={ariaLabel}

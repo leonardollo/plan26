@@ -3,7 +3,7 @@ import React from 'react';
 import { PeopleData2025, Month, MONTHS, MONTH_LABELS } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
-import { TotalDaPlanilha, semRS } from './ValorDaPlanilha';
+import { TotalDaPlanilha, ValorDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 interface PeopleDataSheetProps {
@@ -33,14 +33,12 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
         return values.length > 0 ? sumMonthlyData(monthlyData) / values.length : 0;
     }
 
-    const renderInputRow = (section: keyof PeopleData2025, metric: string, label: string, hint: string, isCurrency = false) => {
+    const renderInputRow = (section: keyof PeopleData2025, metric: string, label: string, hint: string) => {
         const metricData = (data[section] as any)[metric] || {};
         
         // LOGIC FIX: If it's the total headcount, use the last value. Otherwise, use sum.
         const isStockMetric = metric === 'totalColaboradores';
         const total = isStockMetric ? getLastFilledValue(metricData) : sumMonthlyData(metricData);
-        
-        const formatFn = isCurrency ? formatCurrency : formatNumber;
         
         return (
             <tr className="hover:bg-gray-50">
@@ -69,17 +67,17 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
         );
     };
     
-    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, formatFn: (v: number | undefined) => string = formatNumber) => {
+    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, formatFn: (v: number | undefined) => string = formatNumber, numerico = false) => {
         return (
              <tr className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(totalValue))}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{numerico ? <TotalDaPlanilha valor={totalValue} /> : formatFn(totalValue)}</td>
                 {monthlyValues.map((value, index) => (
                     <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
-                        {value !== undefined ? semRS(formatFn(value)) : '-'}
+                        {value === undefined ? '-' : numerico ? <ValorDaPlanilha valor={value} /> : formatFn(value)}
                     </td>
                 ))}
             </tr>
@@ -142,15 +140,15 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
 
                     {/* CUSTOS */}
                     <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
-                    {renderInputRow('custos', 'folhaTotalAnual', 'Folha Total Anual (R$)', 'Salários + Encargos', true)}
-                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha / Headcount', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v))}
-                    {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha Total / Headcount Médio', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v))}
+                    {renderInputRow('custos', 'folhaTotalAnual', 'Folha Total Anual (R$)', 'Salários + Encargos')}
+                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha / Headcount', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v), true)}
+                    {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha Total / Headcount Médio', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v), true)}
                     
                     {/* TREINAMENTO */}
                     <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>
-                    {renderInputRow('treinamento', 'investimentoTD', 'Investimento T&D (R$)', 'Treinamentos', true)}
+                    {renderInputRow('treinamento', 'investimentoTD', 'Investimento T&D (R$)', 'Treinamentos')}
                     {renderInputRow('treinamento', 'horasTreinamento', 'Horas de Treinamento', 'Total horas')}
-                    {renderInputRow('treinamento', 'ganhoTreinamento', 'Ganho/Resultado do T&D (R$)', 'Ganhos gerados pelo investimento', true)}
+                    {renderInputRow('treinamento', 'ganhoTreinamento', 'Ganho/Resultado do T&D (R$)', 'Ganhos gerados pelo investimento')}
                     {renderCalculatedRow('ROI Treinamento', '(Ganho / Investimento) * 100', monthlyRoiTreinamento, totalRoi, (v) => formatPercentage(v))}
                     
                     {/* CLIMA */}

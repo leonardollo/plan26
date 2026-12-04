@@ -3,7 +3,7 @@ import React from 'react';
 import { CommercialData2025, Month, MONTHS, MONTH_LABELS } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
-import { TotalDaPlanilha, semRS } from './ValorDaPlanilha';
+import { TotalDaPlanilha, ValorDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 interface CommercialDataSheetProps {
@@ -49,10 +49,10 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(totalValue))}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{isPercentage ? formatFn(totalValue) : <TotalDaPlanilha valor={totalValue} />}</td>
                 {monthlyValues.map((value, index) => (
                     <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
-                        {value !== undefined ? semRS(formatFn(value)) : '-'}
+                        {value === undefined ? '-' : !isPercentage ? <ValorDaPlanilha valor={value} /> : formatFn(value)}
                     </td>
                 ))}
             </tr>

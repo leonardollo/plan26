@@ -3,7 +3,7 @@ import React from 'react';
 import { MarketingData2025, Month, MONTHS, MONTH_LABELS, Summary2025, FinancialSheetData, CommercialData2025 } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
-import { TotalDaPlanilha, semRS } from './ValorDaPlanilha';
+import { TotalDaPlanilha, ValorDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 interface MarketingDataSheetProps {
@@ -19,10 +19,9 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
     
     const sumMonthlyData = (monthlyData: { [key: string]: number | undefined }) => Object.values(monthlyData).reduce((sum, val) => sum + (val || 0), 0);
 
-    const renderInputRow = (section: keyof MarketingData2025, metric: string, label: string, hint: string, isCurrency = true) => {
+    const renderInputRow = (section: keyof MarketingData2025, metric: string, label: string, hint: string) => {
         const metricData = (data[section] as any)[metric];
         const total = sumMonthlyData(metricData);
-        const formatFn = isCurrency ? formatCurrency : formatNumber;
         return (
             <tr className="hover:bg-gray-50">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
@@ -53,27 +52,27 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(totalValue))}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{isPercentage ? formatFn(totalValue) : <TotalDaPlanilha valor={totalValue} />}</td>
                 {monthlyValues.map((value, index) => (
                     <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
-                        {value !== undefined ? semRS(formatFn(value)) : '-'}
+                        {value === undefined ? '-' : !isPercentage ? <ValorDaPlanilha valor={value} /> : formatFn(value)}
                     </td>
                 ))}
             </tr>
         )
     }
 
-     const renderPerformanceRow = (label: string, hint: string, value: number, monthlyValues: (number|undefined)[], formatFn: (v: number) => string) => {
+     const renderPerformanceRow = (label: string, hint: string, value: number, monthlyValues: (number|undefined)[], formatFn: (v: number) => string, numerico = false) => {
         return (
              <tr className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(value))}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{numerico ? <TotalDaPlanilha valor={value} /> : formatFn(value)}</td>
                 {MONTHS.map((month, index) => (
                     <td key={month} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
-                        {monthlyValues[index] !== undefined && monthlyValues[index] !== Infinity && !isNaN(monthlyValues[index]!) ? semRS(formatFn(monthlyValues[index]!)) : '-'}
+                        {monthlyValues[index] !== undefined && monthlyValues[index] !== Infinity && !isNaN(monthlyValues[index]!) ? (numerico ? <ValorDaPlanilha valor={monthlyValues[index]} /> : formatFn(monthlyValues[index]!)) : '-'}
                     </td>
                 ))}
             </tr>
@@ -160,16 +159,16 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
 
                     {/* PERFORMANCE DE MARKETING DIGITAL */}
                     <tr className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">PERFORMANCE DE MARKETING DIGITAL</td></tr>
-                    {renderInputRow('performance', 'impressoes', 'Impressões', 'Nº de vezes que o anúncio foi visto', false)}
-                    {renderInputRow('performance', 'cliques', 'Cliques', 'Nº de cliques nos anúncios', false)}
+                    {renderInputRow('performance', 'impressoes', 'Impressões', 'Nº de vezes que o anúncio foi visto')}
+                    {renderInputRow('performance', 'cliques', 'Cliques', 'Nº de cliques nos anúncios')}
                     {renderCalculatedRow('CTR (%)', '(Cliques / Impressões)', monthlyCtr, totalCtr, true)}
                     {renderCalculatedRow('CPC (R$)', '(Custo Mídia Paga / Cliques)', monthlyCpc, totalCpc)}
-                    {renderInputRow('performance', 'conversoes', 'Conversões (Leads)', 'Leads gerados via marketing', false)}
+                    {renderInputRow('performance', 'conversoes', 'Conversões (Leads)', 'Leads gerados via marketing')}
                     {renderCalculatedRow('CPA (R$)', '(Custo Mídia Paga / Conversões)', monthlyCpa, totalCpa)}
 
                     {/* PERFORMANCE GERAL */}
                     <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">PERFORMANCE GERAL</td></tr>
-                    {renderPerformanceRow('CAC (R$)', 'Invest. Total / Novos Clientes (Comercial)', summary.cac, monthlyCac, formatCurrency)}
+                    {renderPerformanceRow('CAC (R$)', 'Invest. Total / Novos Clientes (Comercial)', summary.cac, monthlyCac, formatCurrency, true)}
                     {renderPerformanceRow('Relação LTV/CAC', 'Ideal: >3', summary.relacaoLtvCac, monthlyLtvCac, (v) => `${formatNumber(v, false)}x`)}
                     {renderPerformanceRow('ROI Marketing (%)', '(Receita - Invest) / Invest', summary.roiMarketing * 100, monthlyRoi, (v) => formatPercentage(v))}
                 </tbody>

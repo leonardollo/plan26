@@ -17,10 +17,10 @@ export const valorExato = (n: number) => fmt(n, 2);
  * Mostra o valor inteiro quando a tabela é larga e compacto quando é estreita. A escolha é do CSS
  * (container query do Tailwind no `@container` da caixa da tabela), sem medir nada por JavaScript.
  */
-export const LARGURA_PARA_VALOR_INTEIRO = '1150px';
+// (corte de 1150px escrito direto nas classes abaixo, porque o Tailwind só enxerga classes literais)
 
 export const ValorDaPlanilha: React.FC<{ valor: number | null | undefined; className?: string }> = ({ valor, className = '' }) => {
-    if (valor === null || valor === undefined || isNaN(valor)) return <span className={className}>-</span>;
+    if (valor === null || valor === undefined || !Number.isFinite(valor)) return <span className={className}>-</span>;
     const { cheio, curto } = textosDoValor(valor);
     const arredondado = Math.abs(valor) >= 1000 && !Number.isInteger(valor);
     const title = arredondado || curto !== cheio ? valorExato(valor) : undefined;
@@ -28,17 +28,24 @@ export const ValorDaPlanilha: React.FC<{ valor: number | null | undefined; class
         <span className={`tabular-nums whitespace-nowrap ${className}`} title={title}>
             {curto === cheio ? cheio : (
                 <>
-                    <span className="hidden @[1150px]:inline">{cheio}</span>
-                    <span className="@[1150px]:hidden">{curto}</span>
+                    {/* Compacto só com a tabela sem rolagem (xl) e a caixa estreita; fora disso o número inteiro. */}
+                    <span className="xl:@max-[1150px]:hidden">{cheio}</span>
+                    <span className="hidden xl:@max-[1150px]:inline">{curto}</span>
                 </>
             )}
         </span>
     );
 };
 
-/** Total da linha: sem "R$" e sem centavos, nunca compacto. */
-export const TotalDaPlanilha: React.FC<{ valor: number }> = ({ valor }) => (
-    <span className="tabular-nums whitespace-nowrap" title={Number.isInteger(valor) ? undefined : valorExato(valor)}>{fmt(valor, 0)}</span>
-);
+/** Total da linha: sem "R$", nunca compacto; centavos só abaixo de mil (mesma regra do mês). */
+export const TotalDaPlanilha: React.FC<{ valor: number }> = ({ valor }) => {
+    const arredondado = Math.abs(valor) >= 1000 && !Number.isInteger(valor);
+    return (
+        <span className="tabular-nums whitespace-nowrap" title={arredondado ? valorExato(valor) : undefined}>
+            {fmt(valor, Math.abs(valor) >= 1000 ? 0 : 2)}
+        </span>
+    );
+};
 
-export const semRS = (texto: string) => texto.replace(/^R\$\s?/, '');
+// Tira o "R$" também de negativos ("-R$ 12,50" e "R$ -12,50" viram "-12,50").
+export const semRS = (texto: string) => texto.replace(/^(-?)R\$\s?(-?)/, '$1$2');

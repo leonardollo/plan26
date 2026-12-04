@@ -15,6 +15,8 @@ const DistributeButton: React.FC<{
     const [isOpen, setIsOpen] = useState(false);
 
     const handleDistribute = (method: 'linear' | 'seasonal' | 'progressive') => {
+        // Sem dados do ano de referência não há o que distribuir: sair antes evita gravar {} e apagar os 12 meses.
+        if (method === 'seasonal' && !referenceData) return;
         const newValues: MonthlyData = {};
         if (method === 'linear') {
             const monthlyValue = total / 12;
@@ -49,7 +51,7 @@ const DistributeButton: React.FC<{
                     <div className="py-1" role="menu" aria-orientation="vertical">
                         <a href="#" tabIndex={-1} onClick={(e) => { e.preventDefault(); handleDistribute('linear'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Linear (Igualmente)</a>
                         <a href="#" tabIndex={-1} onClick={(e) => { e.preventDefault(); handleDistribute('progressive'); }} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Crescente</a>
-                        <a href="#" tabIndex={-1} onClick={(e) => { e.preventDefault(); handleDistribute('seasonal'); }} className={`block px-4 py-2 text-sm ${!referenceData ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'}`} title={!referenceData ? 'Dados de referência não disponíveis' : ''}>Baseado em {anoBase}</a>
+                        <a href="#" tabIndex={-1} onClick={(e) => { e.preventDefault(); handleDistribute('seasonal'); }} aria-disabled={!referenceData} className={`block px-4 py-2 text-sm ${!referenceData ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'}`} title={!referenceData ? 'Dados de referência não disponíveis' : ''}>Baseado em {anoBase}</a>
                     </div>
                 </div>
             )}
@@ -72,11 +74,13 @@ export type FinancialDataRowProps = {
     calculatedValue?: number;
     seasonalReference?: MonthlyData;
     actionButton?: React.ReactNode;
+    /** Identifica o campo de nome da linha personalizada, para o foco ir até ele quando a linha é criada. */
+    grupoDaLinha?: string;
 };
 
 const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
     label, hint, rowData, onUpdate, onUpdateAll, onUpdateName, onUpdateHint, onRemove, isCustom = false,
-    isTotal = false, isPercentage = false, calculatedValue, seasonalReference, actionButton
+    isTotal = false, isPercentage = false, calculatedValue, seasonalReference, actionButton, grupoDaLinha
 }) => {
     const [showZeroAlert, setShowZeroAlert] = useState(false);
 
@@ -106,6 +110,7 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
                         <input
                             type="text"
                             tabIndex={-1}
+                            data-nome-linha={grupoDaLinha}
                             value={label}
                             onChange={(e) => onUpdateName(e.target.value)}
                             className="w-full bg-transparent border-b border-transparent focus:border-brand-orange focus:outline-none"
