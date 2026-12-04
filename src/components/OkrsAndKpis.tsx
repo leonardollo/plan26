@@ -31,7 +31,10 @@ const KeyResultRow: React.FC<{
     const target = kr.targetValue ?? 0;
     const current = kr.currentValue ?? 0;
     let progress = 0;
-    if (target > start) {
+    // Sem o "atual" preenchido não há progresso: num resultado de "quanto menos, melhor" o vazio viraria 100%.
+    if (kr.currentValue == null) {
+        progress = 0;
+    } else if (target > start) {
         progress = ((current - start) / (target - start)) * 100;
     } else if (target < start) { // for metrics where lower is better, e.g., reduce churn
         progress = ((start - current) / (start - target)) * 100;
@@ -46,6 +49,7 @@ const KeyResultRow: React.FC<{
                 <input
                     type="text"
                     value={kr.name}
+                    title={kr.name}
                     onChange={(e) => onUpdate(okrId, kr.id, 'name', e.target.value)}
                     className="w-full text-sm font-medium text-gray-700 bg-transparent border-0 focus:ring-1 focus:ring-brand-orange rounded-md"
                 />
@@ -70,7 +74,8 @@ const KeyResultRow: React.FC<{
                     <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
                 </div>
             )}
-            <div className="grid grid-cols-4 gap-2 text-xs">
+            {/* Duas colunas: em quatro, o cartão estreito cortava "1.572.000" e o nome da unidade. */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
                     <label className="font-semibold text-gray-500">Unidade</label>
                     <select value={kr.unit} onChange={(e) => onUpdate(okrId, kr.id, 'unit', e.target.value)} className="w-full p-1 border-gray-300 rounded-md">

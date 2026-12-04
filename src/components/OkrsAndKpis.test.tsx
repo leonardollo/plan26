@@ -126,6 +126,16 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
         expect(screen.getAllByText('50%')).toHaveLength(1);
     });
 
+    it('"quanto menos, melhor" sem o atual preenchido: progresso 0%, não 100%', () => {
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            id: 'meta-pessoas', objective: 'Time', setor: 'pessoas', origem: 'metas',
+            keyResults: [{ id: 'meta-pessoas-turnover', name: 'Rotatividade', startValue: 18, currentValue: null, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' }],
+        }];
+        render(<OkrsAndKpis />);
+        expect(screen.getByText('0%')).toBeTruthy();
+        expect(screen.queryByText('100%')).toBeNull();
+    });
+
     it('ação só leva ao Plano de Ação quando foi criada', () => {
         planoFalso.adicionarAcaoDoOkr = vi.fn(() => '');
         const irPara = vi.fn();

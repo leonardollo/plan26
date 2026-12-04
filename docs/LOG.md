@@ -22,7 +22,12 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   `metaNumClientes` lido como clientes novos por mês (é a leitura do resto do app); o custo da ação entra como
   compra de bem (amortizada), o que é errado para campanha ou treinamento: falta a opção "gasto do ano".
 - **Verificação:** `tsc` limpo, 87 arquivos / 1128 testes, `vite build` ok (Node 24), em `0825aba`.
-  **Não conferido:** nenhuma das três telas foi vista no navegador; `npm run test:db` (sem Docker).
+  - Vistas no navegador depois (página de conferência, plano falso, sem login, 1280px), em `0825aba`: Metas
+    (margem 240.000 ÷ 1.572.000 = 15,3%; conferência 91 clientes + 3 por mês × R$ 1.100 = R$ 1.458.600,
+    conferida à mão), "Montar a partir das metas" criando os objetivos por setor, e a ação nascida do
+    resultado aparecendo no Plano de Ação com o objetivo. Dois defeitos achados e corrigidos em seguida:
+    rotatividade com o "atual" vazio marcava 100%, e o cartão estreito cortava os valores (4 colunas → 2).
+  **Não conferido:** a correção visual no navegador; celular; logado; `npm run test:db` (sem Docker).
 - **Revisão:** base e segurança em processos separados (`claude -p`, somente leitura). Base: 6 importantes, 1
   antigo, 3 detalhes; segurança: 6 baixos e 2 observações. Todos corrigidos em `0825aba`, que não foi relido.
 - **Em aberto:** a importação do diagnóstico (DPE) ainda substitui o plano de ação inteiro e solta as ligações
