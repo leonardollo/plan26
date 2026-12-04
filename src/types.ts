@@ -418,6 +418,8 @@ export interface PlanData {
     orcamentoRevisado?: OrcamentoRevisado;
     /** Tudo o que veio da planilha de levantamento, inclusive o que ainda não tem tela. Ausente: nunca importou. */
     levantamento?: LevantamentoGuardado;
+    /** Dias e horas de funcionamento, datas do aluno e a última consulta da economia. Ausente: padrão (5 dias, 8 h). */
+    calendario?: CalendarioDoPlano;
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -441,6 +443,27 @@ export interface LevantamentoGuardado {
     /** ISO 8601 */
     importadoEm: string;
     abas: import('./utils/levantamento/interpretar').Levantamento['abas'];
+}
+
+/** Feriado da cidade ou data importante do setor, marcada pelo aluno. */
+export interface DataMarcada { id: string; /** AAAA-MM-DD */ data: string; nome: string; tipo: 'feriado' | 'data' }
+export interface Indicador { valor: number; /** AAAA-MM-DD */ data: string }
+/** Última consulta aos indicadores do Banco Central, guardada para quando a rede falhar. */
+export interface EconomiaGuardada {
+    /** AAAA-MM-DD */
+    consultadoEm: string;
+    selic?: Indicador; ipca12m?: Indicador; dolar?: Indicador;
+    focus?: { ano: number; ipca?: Indicador; selic?: Indicador; pib?: Indicador; cambio?: Indicador };
+}
+export interface CalendarioDoPlano {
+    /** 1..7, padrão 5 (segunda a sexta) */
+    diasPorSemana: number;
+    /** 1..24, padrão 8 */
+    horasPorDia: number;
+    /** Carnaval e Corpus Christi contam como folga. */
+    contarPontosFacultativos: boolean;
+    datas: DataMarcada[];
+    economia?: EconomiaGuardada;
 }
 
 export interface FinancialGoals {
