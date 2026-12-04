@@ -1,11 +1,13 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { ScenarioName, ScenarioData, Month, MONTHS, MONTH_LABELS, ScenarioInputMode, MonthlyData, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import FinancialDataRow from './shared/FinancialDataRow';
+import { DICAS } from './shared/dicasFinanceiras';
 import PonteDaMeta from './orcamento/PonteDaMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
@@ -14,6 +16,8 @@ import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPe
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
 const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+    const raizRef = useRef<HTMLDivElement>(null);
+    const pedirFocoNaLinhaNova = useFocoNaLinhaNova(raizRef);
     const { 
         scenarios2026, 
         planData,
@@ -90,34 +94,34 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
             if (!isManual) {
                 updateScenarioInputMode(scenarioName, 'manual');
             }
+            pedirFocoNaLinhaNova(`${scenarioName}-${type}`);
             addScenarioCustomItem(scenarioName, type);
         };
 
         return (
-             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
-                <table className="min-w-full text-sm">
+             <div className="@container -mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
+                <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                     <thead className="bg-gray-50 text-gray-500">
                         <tr>
-                            <th className="sticky left-0 bg-gray-50 z-10 p-3 text-left font-semibold" style={{width: '250px'}}>Indicador</th>
-                            <th className="p-3 text-left font-semibold">Instruções</th>
-                            <th className="p-3 text-right font-semibold">Total {anoPlano}</th>
-                            {MONTHS.map(m => <th key={m} className="p-2 text-center font-medium">{MONTH_LABELS[m]}</th>)}
+                            <th className="sticky left-0 bg-gray-50 z-10 w-44 px-2 py-3 text-left font-semibold">Indicador</th>
+                            <th className="w-[84px] px-1 py-3 text-right text-xs font-semibold">Total {anoPlano}</th>
+                            {MONTHS.map(m => <th key={m} title={MONTH_LABELS[m]} aria-label={MONTH_LABELS[m]} className="px-0 py-3 text-center text-xs font-medium">{MONTH_LABELS[m].slice(0, 3)}</th>)}
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                        <tr className="bg-orange-50/50"><td colSpan={15} className="p-2.5 font-bold text-orange-700 text-sm">RECEITA</td></tr>
-                        <FinancialDataRow label="Receita Bruta Total (R$)" rowData={{values: projection.receitaBruta}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'receitaBruta', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'receitaBruta', v) : undefined} seasonalReference={planData.financialSheet.receitaBruta.values2025} hint="Faturamento total"/>
-                        <FinancialDataRow label="(-) Impostos (R$)" rowData={{values: projection.impostosSobreFaturamento}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'impostosSobreFaturamento', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'impostosSobreFaturamento', v) : undefined} seasonalReference={planData.financialSheet.impostosSobreFaturamento.values2025} hint="Com base na receita"/>
+                        <tr className="bg-orange-50/50"><td colSpan={14} className="p-2.5 font-bold text-orange-700 text-sm">RECEITA</td></tr>
+                        <FinancialDataRow label="Receita Bruta Total (R$)" rowData={{values: projection.receitaBruta}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'receitaBruta', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'receitaBruta', v) : undefined} seasonalReference={planData.financialSheet.receitaBruta.values2025} hint={DICAS.receitaBruta}/>
+                        <FinancialDataRow label="(-) Impostos (R$)" rowData={{values: projection.impostosSobreFaturamento}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'impostosSobreFaturamento', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'impostosSobreFaturamento', v) : undefined} seasonalReference={planData.financialSheet.impostosSobreFaturamento.values2025} hint={DICAS.impostos}/>
                         <FinancialDataRow label="(=) Receita Líquida (R$)" rowData={{values: monthlyReceitaLiquida}} calculatedValue={receitaLiquidaTotal} isTotal={true} />
                         
-                        <tr className="bg-blue-50/50"><td colSpan={15} className="p-2.5 font-bold text-blue-700 text-sm">CUSTOS FIXOS</td></tr>
-                        <FinancialDataRow label="Folha de Pagamento (R$)" rowData={{values: projection.folhaPagamento}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'folhaPagamento', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'folhaPagamento', v) : undefined} seasonalReference={planData.financialSheet.folhaPagamento.values2025} hint="Salários + Encargos"/>
-                        <FinancialDataRow label="Aluguel (R$)" rowData={{values: projection.aluguel}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'aluguel', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'aluguel', v) : undefined} seasonalReference={planData.financialSheet.aluguel.values2025} hint="Infraestrutura"/>
-                        <FinancialDataRow label="Despesas Operacionais (R$)" rowData={{values: projection.despesasOperacionais}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'despesasOperacionais', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'despesasOperacionais', v) : undefined} seasonalReference={planData.financialSheet.despesasOperacionais.values2025} hint="Água, luz, internet"/>
-                        <FinancialDataRow label="Marketing (R$)" rowData={{values: projection.marketingFixo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'marketingFixo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'marketingFixo', v) : undefined} seasonalReference={planData.financialSheet.marketingFixo.values2025} hint="Marketing fixo"/>
-                        <FinancialDataRow label="Administrativo (R$)" rowData={{values: projection.administrativo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'administrativo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'administrativo', v) : undefined} seasonalReference={planData.financialSheet.administrativo.values2025} hint="Contabilidade, juri"/>
+                        <tr className="bg-blue-50/50"><td colSpan={14} className="p-2.5 font-bold text-blue-700 text-sm">CUSTOS FIXOS</td></tr>
+                        <FinancialDataRow label="Folha de Pagamento (R$)" rowData={{values: projection.folhaPagamento}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'folhaPagamento', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'folhaPagamento', v) : undefined} seasonalReference={planData.financialSheet.folhaPagamento.values2025} hint={DICAS.folha}/>
+                        <FinancialDataRow label="Aluguel (R$)" rowData={{values: projection.aluguel}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'aluguel', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'aluguel', v) : undefined} seasonalReference={planData.financialSheet.aluguel.values2025} hint={DICAS.aluguel}/>
+                        <FinancialDataRow label="Despesas Operacionais (R$)" rowData={{values: projection.despesasOperacionais}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'despesasOperacionais', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'despesasOperacionais', v) : undefined} seasonalReference={planData.financialSheet.despesasOperacionais.values2025} hint={DICAS.despesasOperacionais}/>
+                        <FinancialDataRow label="Marketing (R$)" rowData={{values: projection.marketingFixo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'marketingFixo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'marketingFixo', v) : undefined} seasonalReference={planData.financialSheet.marketingFixo.values2025} hint={DICAS.marketing}/>
+                        <FinancialDataRow label="Administrativo (R$)" rowData={{values: projection.administrativo}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'administrativo', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'administrativo', v) : undefined} seasonalReference={planData.financialSheet.administrativo.values2025} hint={DICAS.administrativo}/>
                         {(projection.customCustosFixos || []).map(item => (
-                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosFixos', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosFixos', item.id) : undefined} isCustom={true} seasonalReference={planData.financialSheet.customCustosFixos.find(c => c.id === item.id)?.values2025} />
+                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosFixos', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosFixos', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosFixos', item.id) : undefined} isCustom={true} grupoDaLinha={`${scenarioName}-customCustosFixos`} seasonalReference={planData.financialSheet.customCustosFixos.find(c => c.id === item.id)?.values2025} />
                         ))}
                         <tr>
                             <td className="sticky left-0 bg-white z-10 p-3">
@@ -129,16 +133,16 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                                     {!isManual && <span className="text-[10px] bg-orange-100 text-orange-800 px-1 rounded border border-orange-200">(Muda para Manual)</span>}
                                 </button>
                             </td>
-                            <td colSpan={14}></td>
+                            <td colSpan={13}></td>
                         </tr>
                         <FinancialDataRow label="(=) Total Custos Fixos (R$)" calculatedValue={custosFixosTotal} isTotal={true}/>
 
-                        <tr className="bg-amber-50/50"><td colSpan={15} className="p-2.5 font-bold text-amber-700 text-sm">CUSTOS VARIÁVEIS</td></tr>
-                        <FinancialDataRow label="CMV (R$)" rowData={{values: projection.cmv}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'cmv', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'cmv', v) : undefined} seasonalReference={planData.financialSheet.cmv.values2025} hint="Custo direto prod."/>
-                        <FinancialDataRow label="Comissões (R$)" rowData={{values: projection.comissoes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'comissoes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'comissoes', v) : undefined} seasonalReference={planData.financialSheet.comissoes.values2025} hint="Comissão de vendas"/>
-                        <FinancialDataRow label="Fretes (R$)" rowData={{values: projection.fretes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'fretes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'fretes', v) : undefined} seasonalReference={planData.financialSheet.fretes.values2025} hint="Logística"/>
+                        <tr className="bg-amber-50/50"><td colSpan={14} className="p-2.5 font-bold text-amber-700 text-sm">CUSTOS VARIÁVEIS</td></tr>
+                        <FinancialDataRow label="CMV (R$)" rowData={{values: projection.cmv}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'cmv', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'cmv', v) : undefined} seasonalReference={planData.financialSheet.cmv.values2025} hint={DICAS.cmv}/>
+                        <FinancialDataRow label="Comissões (R$)" rowData={{values: projection.comissoes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'comissoes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'comissoes', v) : undefined} seasonalReference={planData.financialSheet.comissoes.values2025} hint={DICAS.comissoes}/>
+                        <FinancialDataRow label="Fretes (R$)" rowData={{values: projection.fretes}} onUpdate={isManual ? (m,v) => updateScenarioProjectionValue(scenarioName, 'fretes', m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioProjectionAllValues(scenarioName, 'fretes', v) : undefined} seasonalReference={planData.financialSheet.fretes.values2025} hint={DICAS.fretes}/>
                         {(projection.customCustosVariaveis || []).map(item => (
-                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosVariaveis', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id) : undefined} isCustom={true} seasonalReference={planData.financialSheet.customCustosVariaveis.find(c => c.id === item.id)?.values2025}/>
+                            <FinancialDataRow key={item.id} label={item.name} rowData={{values: item.values}} onUpdateName={isManual ? (v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, 'name', v) : undefined} onUpdate={isManual ? (m,v) => updateScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id, m, v) : undefined} onUpdateAll={isManual ? (v) => updateScenarioCustomItemAllValues(scenarioName, 'customCustosVariaveis', item.id, v) : undefined} onRemove={isManual ? () => removeScenarioCustomItem(scenarioName, 'customCustosVariaveis', item.id) : undefined} isCustom={true} grupoDaLinha={`${scenarioName}-customCustosVariaveis`} seasonalReference={planData.financialSheet.customCustosVariaveis.find(c => c.id === item.id)?.values2025}/>
                         ))}
                         <tr>
                             <td className="sticky left-0 bg-white z-10 p-3">
@@ -150,11 +154,11 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                                     {!isManual && <span className="text-[10px] bg-orange-100 text-orange-800 px-1 rounded border border-orange-200">(Muda para Manual)</span>}
                                 </button>
                             </td>
-                            <td colSpan={14}></td>
+                            <td colSpan={13}></td>
                         </tr>
                          <FinancialDataRow label="(=) Total Custos Variáveis (R$)" calculatedValue={custosVariaveisTotal} isTotal={true}/>
                         
-                        <tr className="bg-emerald-50/50"><td colSpan={15} className="p-2.5 font-bold text-emerald-700 text-sm">RESULTADOS</td></tr>
+                        <tr className="bg-emerald-50/50"><td colSpan={14} className="p-2.5 font-bold text-emerald-700 text-sm">RESULTADOS</td></tr>
                         <FinancialDataRow label="Margem de Contribuição (R$)" rowData={{values: monthlyMargemContribuicao}} calculatedValue={margemContribuicaoTotal} isTotal={true} hint="Receita Líquida - Custos Variáveis"/>
                         <FinancialDataRow label="EBITDA (R$)" rowData={{values: monthlyEbitda}} calculatedValue={ebitdaTotal} isTotal={true} hint="Margem de Contrib. - Custos Fixos"/>
                         <FinancialDataRow label="Margem EBITDA (%)" calculatedValue={margemEbitda} isPercentage={true} isTotal={true} hint="(EBITDA / Receita Líquida)"/>
@@ -195,7 +199,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
     };
 
     return (
-        <div className="space-y-8">
+        <div ref={raizRef} className="space-y-8">
             <header className="flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Orçamento e Cenários {anoPlano}</h1>
