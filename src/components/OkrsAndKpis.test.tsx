@@ -68,6 +68,17 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
         expect(irPara).toHaveBeenCalledWith('goal-setting');
     });
 
+    it('"+ Ação para este resultado" cria a ação ligada e leva ao Plano de Ação', () => {
+        planoFalso.adicionarAcaoDoOkr = vi.fn(() => 'nova');
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        const botoes = screen.getAllByRole('button', { name: '+ Ação para este resultado' });
+        expect(botoes).toHaveLength(2);
+        fireEvent.click(botoes[1]);
+        expect(planoFalso.adicionarAcaoDoOkr).toHaveBeenCalledWith('meta-comercial', 'meta-comercial-receita');
+        expect(irPara).toHaveBeenCalledWith('action-plan');
+    });
+
     it('setor sem resultado pede um resultado', () => {
         render(<OkrsAndKpis />);
         expect(screen.getByText(/acrescente um resultado para este setor/i)).toBeTruthy();

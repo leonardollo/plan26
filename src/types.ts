@@ -204,6 +204,11 @@ export interface ActionPlanItem {
     category: ActionPlanCategory;
     priority: ActionPlanPriority;
     expectedResult: string;
+    /** OKR e resultado-chave de onde a ação nasceu (podem ter sido apagados depois). */
+    okrId?: string;
+    keyResultId?: string;
+    /** Item de `investment2026.investimentos` criado a partir desta ação. */
+    investimentoId?: string;
 }
 
 export interface KeyResult {
@@ -839,6 +844,10 @@ export interface PlanContextType {
     addActionPlanItem: () => void;
     removeActionPlanItem: (id: string) => void;
     updateActionPlanItem: (id: string, field: keyof Omit<ActionPlanItem, 'id'>, value: string) => void;
+    /** Cria a ação ligada ao resultado-chave e devolve o id dela. */
+    adicionarAcaoDoOkr: (okrId: string, keyResultId: string) => string;
+    /** Põe o custo da ação nos investimentos do ano (ou atualiza o item que ela já criou). */
+    levarAcaoParaInvestimentos: (acaoId: string) => void;
     generateGoalSuggestions: () => Promise<void>;
     updateGoal: (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => void;
     updateObjective: (metric: keyof StrategicObjectives, value: string) => void;

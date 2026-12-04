@@ -1,10 +1,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority } from '../types';
+import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, OKR, View } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 
 // --- CONSTANTS ---
 const CATEGORIES: ActionPlanCategory[] = ['Comercial', 'Financeiro', 'Pessoas', 'Operacional', 'Marketing', 'Estratégico'];
@@ -36,6 +37,16 @@ const statusConfig: Record<ActionPlanStatus, { color: string; bg: string; border
 type ViewMode = 'board' | 'list';
 type FilterCategory = ActionPlanCategory | 'Todas';
 type FilterPriority = ActionPlanPriority | 'Todas';
+type FilterSetor = 'Todos' | 'sem-setor' | NonNullable<OKR['setor']>;
+
+/** O que a ação sabe de fora dela: o objetivo de origem e o investimento que ela criou. */
+interface LigacoesDaAcao {
+    okrs: OKR[];
+    investimentos: Investimento2026[];
+    anoPlano: number;
+    onLevar: (id: string) => void;
+    onIrPara?: (v: View) => void;
+}
 
 // --- ACTION CARD COMPONENT ---
 const ActionCard: React.FC<{
@@ -44,7 +55,12 @@ const ActionCard: React.FC<{
     removeItem: (id: string) => void;
     isExpanded: boolean;
     toggleExpand: () => void;
-}> = ({ item, updateItem, removeItem, isExpanded, toggleExpand }) => {
+    ligacoes: LigacoesDaAcao;
+}> = ({ item, updateItem, removeItem, isExpanded, toggleExpand, ligacoes }) => {
+    const okr = item.okrId ? ligacoes.okrs.find(o => o.id === item.okrId) : undefined;
+    const investimento = item.investimentoId ? ligacoes.investimentos.find(i => i.id === item.investimentoId) : undefined;
+    const custo = Number(item.howMuch);
+    const temCusto = Number.isFinite(custo) && custo > 0;
     const cat = categoryConfig[item.category] || categoryConfig['Estratégico'];
     const pri = priorityConfig[item.priority] || priorityConfig['Média'];
     const sta = statusConfig[item.status] || statusConfig['Não Iniciado'];
@@ -74,6 +90,11 @@ const ActionCard: React.FC<{
                         <h4 className="text-sm font-bold text-gray-900 leading-snug">
                             {item.what || <span className="text-gray-400 italic">Clique para definir a ação...</span>}
                         </h4>
+                        {item.okrId && (
+                            <p className="mt-1 text-xs text-gray-500">
+                                {okr ? `Objetivo: ${okr.objective || '(sem nome)'}` : 'objetivo removido'}
+                            </p>
+                        )}
                         {/* Expected Result */}
                         {item.expectedResult && (
                             <div className="mt-1.5 flex items-start gap-1.5">
@@ -187,6 +208,26 @@ const ActionCard: React.FC<{
                         </div>
                     </div>
 
+                    {/* Custo da ação no orçamento: só por clique, pela lista de investimentos do ano. */}
+                    {investimento ? (
+                        <div className="flex flex-wrap items-center gap-3 text-sm bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                            <span className="text-emerald-800">Já está nos investimentos de {ligacoes.anoPlano} ({formatCurrency(investimento.valor)}).</span>
+                            {temCusto && custo !== Number(investimento.valor) && (
+                                <button type="button" onClick={() => ligacoes.onLevar(item.id)} className="text-brand-orange font-semibold hover:underline">Atualizar o investimento</button>
+                            )}
+                            {ligacoes.onIrPara && (
+                                <button type="button" onClick={() => ligacoes.onIrPara!('financial-planning')} className="text-brand-orange font-semibold hover:underline">ver investimentos</button>
+                            )}
+                        </div>
+                    ) : temCusto && (
+                        <div>
+                            <button type="button" onClick={() => ligacoes.onLevar(item.id)}
+                                className="text-sm font-semibold text-emerald-700 bg-white border border-emerald-300 rounded-xl px-3 py-2 hover:bg-emerald-50">
+                                Levar para os investimentos de {ligacoes.anoPlano}
+                            </button>
+                        </div>
+                    )}
+
                     {/* Delete Button */}
                     <div className="flex justify-end pt-2">
                         <button onClick={() => removeItem(item.id)}
@@ -203,9 +244,24 @@ const ActionCard: React.FC<{
 
 
 // --- MAIN COMPONENT ---
-const ActionPlan: React.FC = () => {
-    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem } = usePlan();
+const ActionPlan: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, removeItemInvestimento2026, anoPlano } = usePlan();
     const [expandedId, setExpandedId] = useState<string | null>(null);
+    const [filterSetor, setFilterSetor] = useState<FilterSetor>('Todos');
+    const okrs = Array.isArray(planData.okrsAndKpis?.okrs) ? planData.okrsAndKpis.okrs : [];
+    const investimentos = Array.isArray(planData.investment2026?.investimentos) ? planData.investment2026.investimentos : [];
+    const ligacoes: LigacoesDaAcao = { okrs, investimentos, anoPlano, onLevar: levarAcaoParaInvestimentos, onIrPara };
+    const setorDaAcao = (item: ActionPlanItem) => okrs.find(o => o.id === item.okrId)?.setor;
+
+    // Apagar a ação que foi para os investimentos pergunta pelo item de lá, para não deixá-lo esquecido.
+    const removerAcao = (id: string) => {
+        const acao = planData.actionPlan.find(a => a.id === id);
+        const inv = acao?.investimentoId ? investimentos.find(i => i.id === acao.investimentoId) : undefined;
+        if (inv && window.confirm(`Esta ação está nos investimentos de ${anoPlano} (${formatCurrency(inv.valor)}). Apagar o investimento também?`)) {
+            removeItemInvestimento2026('investimentos', inv.id);
+        }
+        removeActionPlanItem(id);
+    };
     const [filterCategory, setFilterCategory] = useState<FilterCategory>('Todas');
     const [filterPriority, setFilterPriority] = useState<FilterPriority>('Todas');
     const [filterStatus, setFilterStatus] = useState<ActionPlanStatus | 'Todas'>('Todas');
@@ -225,9 +281,13 @@ const ActionPlan: React.FC = () => {
             if (filterCategory !== 'Todas' && item.category !== filterCategory) return false;
             if (filterPriority !== 'Todas' && item.priority !== filterPriority) return false;
             if (filterStatus !== 'Todas' && item.status !== filterStatus) return false;
+            if (filterSetor !== 'Todos') {
+                const setor = setorDaAcao(item);
+                if (filterSetor === 'sem-setor' ? !!setor : setor !== filterSetor) return false;
+            }
             return true;
         });
-    }, [items, filterCategory, filterPriority, filterStatus]);
+    }, [items, filterCategory, filterPriority, filterStatus, filterSetor, okrs]);
 
     // Sorted by priority
     const sortedItems = useMemo(() => {
@@ -276,6 +336,7 @@ const ActionPlan: React.FC = () => {
                 <p className="text-gray-500 mt-2">
                     Transforme seus objetivos estratégicos em ações concretas, priorizadas e com resultados mensuráveis.
                 </p>
+                <p className="text-sm text-gray-700 mt-2">As ações nascem dos objetivos. Ação sem objetivo é permitida, mas pergunte para que ela serve.</p>
             </header>
 
             {/* Progress Dashboard */}
@@ -352,6 +413,15 @@ const ActionPlan: React.FC = () => {
                             {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                         </select>
                     </div>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor="filtro-setor-acao" className="text-xs font-bold text-gray-500 uppercase">Setor:</label>
+                        <select id="filtro-setor-acao" value={filterSetor} onChange={(e) => setFilterSetor(e.target.value as FilterSetor)}
+                            className="text-sm border border-gray-200 rounded-lg p-1.5 focus:ring-brand-orange focus:border-brand-orange">
+                            <option value="Todos">Todos</option>
+                            {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                            <option value="sem-setor">Sem setor</option>
+                        </select>
+                    </div>
                     <div className="flex-1" />
                     <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
                         <button onClick={() => setViewMode('board')}
@@ -395,7 +465,8 @@ const ActionPlan: React.FC = () => {
                                             key={item.id}
                                             item={item}
                                             updateItem={updateActionPlanItem}
-                                            removeItem={removeActionPlanItem}
+                                            removeItem={removerAcao}
+                                            ligacoes={ligacoes}
                                             isExpanded={expandedId === item.id}
                                             toggleExpand={() => setExpandedId(expandedId === item.id ? null : item.id)}
                                         />
@@ -430,7 +501,8 @@ const ActionPlan: React.FC = () => {
                                             key={item.id}
                                             item={item}
                                             updateItem={updateActionPlanItem}
-                                            removeItem={removeActionPlanItem}
+                                            removeItem={removerAcao}
+                                            ligacoes={ligacoes}
                                             isExpanded={expandedId === item.id}
                                             toggleExpand={() => setExpandedId(expandedId === item.id ? null : item.id)}
                                         />

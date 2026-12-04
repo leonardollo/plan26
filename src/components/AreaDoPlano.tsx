@@ -60,7 +60,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'okrs-kpis': return <OkrsAndKpis onIrPara={setCurrentView} />;
       case 'commercial-planning': return <CommercialPlanning />;
       case 'marketing-funnel': return <MarketingFunnel />;
-      case 'action-plan': return <ActionPlan />;
+      case 'action-plan': return <ActionPlan onIrPara={setCurrentView} />;
       case 'scenario-planning': return <ScenarioPlanning onIrPara={setCurrentView} />;
       case 'financial-planning': return <FinancialPlanning2026 />;
       case 'plan-summary': return <PlanSummary />;

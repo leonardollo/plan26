@@ -1,4 +1,4 @@
-import { KeyResult, MONTHS, OKR, SetorDoOkr } from '../../types';
+import { ActionPlanCategory, KeyResult, MONTHS, OKR, SetorDoOkr } from '../../types';
 import { num } from './impostos';
 import { descidaDaMeta, entradaDaDescida, IdDaDescida, metaSegura, PlanoParaPonte, totalDoAno } from './orcamentoPelaMeta';
 
@@ -11,6 +11,18 @@ export const SETORES_DO_OKR: { id: SetorDoOkr; nome: string }[] = [
 ];
 
 export const ehSetorDoOkr = (v: unknown): v is SetorDoOkr => SETORES_DO_OKR.some(s => s.id === v);
+
+/** Categoria do plano de ação mais próxima do setor do OKR; sem setor, "Estratégico". */
+export const categoriaDoSetor = (setor: SetorDoOkr | undefined): ActionPlanCategory => {
+    switch (setor) {
+        case 'comercial': return 'Comercial';
+        case 'marketing': return 'Marketing';
+        case 'pessoas': return 'Pessoas';
+        case 'financeiro': return 'Financeiro';
+        case 'operacao': return 'Operacional';
+        default: return 'Estratégico';
+    }
+};
 
 const positivo = (v: unknown): number | null => {
     const n = num(v);

@@ -1834,3 +1834,93 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(okr.responsavel).toBe('Ana ');
   });
 });
+
+describe('usePlanData — ações dos OKRs e investimentos', () => {
+  const okrComercial = {
+    id: 'meta-comercial', objective: 'Bater a meta', setor: 'comercial', origem: 'metas', responsavel: 'Ana',
+    keyResults: [{ id: 'meta-comercial-vendas', name: 'Vendas no ano', startValue: null, currentValue: null, targetValue: 84, unit: 'number', origemDaMeta: 'vendas' }],
+  };
+  const okrSemSetor = { id: 'm1', objective: 'Abrir loja', keyResults: [{ id: 'k1', name: 'Loja aberta', startValue: 0, currentValue: 0, targetValue: 1, unit: 'number' }] };
+  const doc = () => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [okrComercial, okrSemSetor], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
+      actionPlan: [{ id: 'a0', what: 'Ação antiga', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico', priority: 'Média', expectedResult: '' }],
+    },
+  });
+  const fciDoAno = (r: any) => MESES.reduce((s, m) => s + (r.current.planData.financialPlan2026.dfc.fci[m] || 0), 0);
+
+  it('ação do resultado-chave: ligada ao OKR, motivo = nome do resultado, categoria e responsável pelo objetivo, depois das antigas', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    let id = '';
+    act(() => { id = result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    const acoes = result.current.planData.actionPlan;
+    expect(acoes.map(a => a.id)).toEqual(['a0', id]);
+    expect(acoes[1]).toMatchObject({ okrId: 'meta-comercial', keyResultId: 'meta-comercial-vendas', why: 'Vendas no ano', category: 'Comercial', who: 'Ana', status: 'Não Iniciado' });
+    act(() => { id = result.current.adicionarAcaoDoOkr('m1', 'k1'); });
+    expect(result.current.planData.actionPlan[2]).toMatchObject({ okrId: 'm1', category: 'Estratégico', why: 'Loja aberta', who: '' });
+  });
+
+  it('nenhuma ação levada: o plano financeiro não muda; levar duas vezes cria um investimento só', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    const planoAntes = result.current.planData.financialPlan2026;
+    let id = '';
+    act(() => { id = result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    act(() => result.current.updateActionPlanItem(id, 'what', 'Contratar CRM'));
+    act(() => result.current.updateActionPlanItem(id, 'howMuch', '12000'));
+    await act(async () => {});
+    expect(result.current.planData.financialPlan2026).toEqual(planoAntes);
+
+    act(() => result.current.levarAcaoParaInvestimentos(id));
+    act(() => result.current.levarAcaoParaInvestimentos(id));
+    await act(async () => {});
+    const invs = result.current.planData.investment2026.investimentos;
+    expect(invs).toHaveLength(1);
+    expect(invs[0]).toMatchObject({ descricao: 'Contratar CRM', valor: 12000, mes: 'jan', vidaUtilAnos: null });
+    expect(result.current.planData.actionPlan.find(a => a.id === id)!.investimentoId).toBe(invs[0].id);
+    expect(fciDoAno(result)).toBeCloseTo(-12000, 2);
+  });
+
+  it('custo mudou: levar de novo atualiza o valor do mesmo investimento', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    let id = '';
+    act(() => { id = result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    act(() => result.current.updateActionPlanItem(id, 'howMuch', '12000'));
+    act(() => result.current.levarAcaoParaInvestimentos(id));
+    act(() => result.current.updateActionPlanItem(id, 'howMuch', '15000'));
+    act(() => result.current.levarAcaoParaInvestimentos(id));
+    await act(async () => {});
+    const invs = result.current.planData.investment2026.investimentos;
+    expect(invs).toHaveLength(1);
+    expect(invs[0].valor).toBe(15000);
+    expect(fciDoAno(result)).toBeCloseTo(-15000, 2);
+  });
+
+  it('ação sem custo não vai; investimento apagado na outra tela: levar cria de novo, sem órfão', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    expect(result.current.planData.investment2026.investimentos).toEqual([]);
+    act(() => result.current.updateActionPlanItem('a0', 'howMuch', '500'));
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    const primeiro = result.current.planData.investment2026.investimentos[0].id;
+    act(() => result.current.removeItemInvestimento2026('investimentos', primeiro));
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    const invs = result.current.planData.investment2026.investimentos;
+    expect(invs).toHaveLength(1);
+    expect(result.current.planData.actionPlan[0].investimentoId).toBe(invs[0].id);
+  });
+
+  it('apagar o OKR não apaga as ações ligadas a ele', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    act(() => { result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    act(() => result.current.removeOkr('meta-comercial'));
+    expect(result.current.planData.actionPlan).toHaveLength(2);
+    expect(result.current.planData.actionPlan[1].okrId).toBe('meta-comercial');
+  });
+});

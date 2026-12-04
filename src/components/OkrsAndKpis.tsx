@@ -25,7 +25,8 @@ const KeyResultRow: React.FC<{
     onUpdate: (okrId: string, krId: string, field: keyof Omit<KeyResult, 'id'>, value: string) => void;
     onRemove: (okrId: string, krId: string) => void;
     onIrPara?: (v: View) => void;
-}> = ({ okrId, kr, onUpdate, onRemove, onIrPara }) => {
+    onNovaAcao: (okrId: string, krId: string) => void;
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao }) => {
     const start = kr.startValue ?? 0;
     const target = kr.targetValue ?? 0;
     const current = kr.currentValue ?? 0;
@@ -86,6 +87,7 @@ const KeyResultRow: React.FC<{
                      <CurrencyInput value={kr.targetValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'targetValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
             </div>
+            <button type="button" onClick={() => onNovaAcao(okrId, kr.id)} className="text-xs text-brand-orange font-semibold hover:text-orange-700">+ Ação para este resultado</button>
         </div>
     );
 };
@@ -149,7 +151,7 @@ const KpiDashboard: React.FC = () => {
 type FiltroDeSetor = 'todos' | 'sem-setor' | NonNullable<OKR['setor']>;
 
 const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { planData, goals2026, generateOkrKpiSuggestions, mesclarOkrsDasMetas, updateOkrDetalhe, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
+    const { planData, goals2026, generateOkrKpiSuggestions, mesclarOkrsDasMetas, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
     const [filtro, setFiltro] = useState<FiltroDeSetor>('todos');
     const temMeta = totalDoAno(metaSegura(goals2026?.financeiras?.metaReceita)) > 0;
@@ -223,7 +225,8 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                             {okr.origem === 'metas' && okr.keyResults.length === 0 && (
                                 <p className="text-xs text-gray-500">Acrescente um resultado para este setor.</p>
                             )}
-                            {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}/>)}
+                            {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
+                                onNovaAcao={(o, k) => { adicionarAcaoDoOkr(o, k); onIrPara?.('action-plan'); }}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}

@@ -1,0 +1,103 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
+
+vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+
+import ActionPlan from './ActionPlan';
+
+const acao = (o: Record<string, unknown>) => ({
+    id: 'x', what: '', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado',
+    category: 'Estratégico', priority: 'Média', expectedResult: '', ...o,
+});
+
+beforeEach(() => {
+    for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+    Object.assign(planoFalso, {
+        anoPlano: 2027,
+        planData: {
+            okrsAndKpis: { okrs: [{ id: 'meta-comercial', objective: 'Bater a meta de faturamento de 2027', setor: 'comercial', keyResults: [] }] },
+            actionPlan: [
+                acao({ id: 'a1', what: 'Contratar CRM', howMuch: 12000, okrId: 'meta-comercial', category: 'Comercial' }),
+                acao({ id: 'a2', what: 'Treinar time', okrId: 'okr-apagado' }),
+                acao({ id: 'a3', what: 'Pintar a fachada' }),
+                acao({ id: 'a4', what: 'Comprar notebook', howMuch: 5000, investimentoId: 'inv1' }),
+            ],
+            investment2026: { investimentos: [{ id: 'inv1', descricao: 'Comprar notebook', valor: 4000, mes: 'jan', vidaUtilAnos: null }], emprestimos: [], aportes: [], jurosDividaAtualPct: null },
+        },
+        addActionPlanItem: vi.fn(), removeActionPlanItem: vi.fn(), updateActionPlanItem: vi.fn(),
+        levarAcaoParaInvestimentos: vi.fn(), removeItemInvestimento2026: vi.fn(),
+    });
+});
+
+// Sem globals no Vitest, o Testing Library não desmonta sozinho entre os testes.
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const titulos = (container: HTMLElement) => Array.from(container.querySelectorAll('h4')).map(h => h.textContent);
+
+describe('ActionPlan — ações nascem dos objetivos', () => {
+    it('a frase do topo e o objetivo de cada ação (ou "objetivo removido")', () => {
+        render(<ActionPlan />);
+        expect(screen.getByText('As ações nascem dos objetivos. Ação sem objetivo é permitida, mas pergunte para que ela serve.')).toBeTruthy();
+        expect(screen.getByText('Objetivo: Bater a meta de faturamento de 2027')).toBeTruthy();
+        expect(screen.getByText('objetivo removido')).toBeTruthy();
+    });
+
+    it('filtro por setor usa o setor do objetivo', () => {
+        const { container } = render(<ActionPlan />);
+        expect(titulos(container)).toHaveLength(4);
+        fireEvent.change(screen.getByLabelText('Setor:'), { target: { value: 'comercial' } });
+        expect(titulos(container)).toEqual(['Contratar CRM']);
+        fireEvent.change(screen.getByLabelText('Setor:'), { target: { value: 'sem-setor' } });
+        expect(titulos(container).sort()).toEqual(['Comprar notebook', 'Pintar a fachada', 'Treinar time']);
+    });
+
+    it('ação com custo pode ir para os investimentos do ano', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Contratar CRM'));
+        fireEvent.click(screen.getByRole('button', { name: 'Levar para os investimentos de 2027' }));
+        expect(planoFalso.levarAcaoParaInvestimentos).toHaveBeenCalledWith('a1');
+    });
+
+    it('ação sem custo não mostra o botão', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Pintar a fachada'));
+        expect(screen.queryByRole('button', { name: /Levar para os investimentos/ })).toBeNull();
+    });
+
+    it('já levada: mostra o valor de lá, oferece atualizar quando o custo mudou e o atalho', () => {
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        fireEvent.click(screen.getByText('Comprar notebook'));
+        expect(screen.getByText(/Já está nos investimentos/).textContent?.replace(/\s/g, ' ')).toMatch(/R\$ 4\.000,00/);
+        expect(screen.queryByRole('button', { name: /Levar para os investimentos/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar o investimento' }));
+        expect(planoFalso.levarAcaoParaInvestimentos).toHaveBeenCalledWith('a4');
+        fireEvent.click(screen.getByRole('button', { name: 'ver investimentos' }));
+        expect(irPara).toHaveBeenCalledWith('financial-planning');
+    });
+
+    it('apagar ação levada pergunta sobre o investimento', () => {
+        const confirmar = vi.spyOn(window, 'confirm').mockReturnValueOnce(true).mockReturnValueOnce(false);
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Comprar notebook'));
+        fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
+        expect(confirmar).toHaveBeenCalledTimes(1);
+        expect(planoFalso.removeItemInvestimento2026).toHaveBeenCalledWith('investimentos', 'inv1');
+        expect(planoFalso.removeActionPlanItem).toHaveBeenCalledWith('a4');
+        fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
+        expect(planoFalso.removeItemInvestimento2026).toHaveBeenCalledTimes(1);
+        expect(planoFalso.removeActionPlanItem).toHaveBeenCalledTimes(2);
+    });
+
+    it('apagar ação sem investimento não pergunta nada', () => {
+        const confirmar = vi.spyOn(window, 'confirm');
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Pintar a fachada'));
+        fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
+        expect(confirmar).not.toHaveBeenCalled();
+        expect(planoFalso.removeActionPlanItem).toHaveBeenCalledWith('a3');
+    });
+});

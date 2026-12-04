@@ -15,7 +15,7 @@ import {
     ActionPlanItem, ScenarioData, DriverBasedPlanningData, MonthlyData, DRE2026, DFC2026, BP2026,
     LiquidityMetrics, FinancialKPIs, SensitivityMatrix, SaveStatus, EstadoDaCarga, PricingItem, FinancialSheetRow, CustomLineItem,
     BlueOceanFactor, BlueOceanFourActions, ScenarioProjectionData, StrategicObjectives, CustomProjectionLineItem,
-    ListaInvestimento2026, ScenarioInputMode
+    ListaInvestimento2026, ScenarioInputMode, Investimento2026
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
@@ -31,7 +31,7 @@ import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativa
 import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
-import { ehSetorDoOkr, mesclarOkrs, okrsDasMetas } from '../utils/calculos/okrsDasMetas';
+import { categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -1851,6 +1851,39 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addActionPlanItem: () => setPlanData(p => ({...p, actionPlan: [...p.actionPlan, { id: uuidv4(), what: '', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico' as const, priority: 'Média' as const, expectedResult: '' }]})),
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
+        adicionarAcaoDoOkr: (okrId, keyResultId) => {
+            const id = uuidv4();
+            setPlanData(p => {
+                const okr = p.okrsAndKpis.okrs.find(o => o.id === okrId);
+                const kr = okr?.keyResults.find(k => k.id === keyResultId);
+                const acao: ActionPlanItem = {
+                    id, what: '', why: kr?.name ?? '', who: okr?.responsavel ?? '', when: '', where: '', how: '', howMuch: 0,
+                    status: 'Não Iniciado', category: categoriaDoSetor(okr?.setor), priority: 'Média', expectedResult: '',
+                    okrId, keyResultId,
+                };
+                return {...p, actionPlan: [...p.actionPlan, acao]};
+            });
+            return id;
+        },
+        // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
+        // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
+        levarAcaoParaInvestimentos: (acaoId) => setPlanData(p => {
+            const acao = p.actionPlan.find(a => a.id === acaoId);
+            const valor = Number(acao?.howMuch);
+            if (!acao || !Number.isFinite(valor) || valor <= 0) return p;
+            const bloco = normalizarInvestimento2026(p.investment2026);
+            const descricao = (acao.what || acao.why || 'Ação do plano').trim().slice(0, 200);
+            const existente = acao.investimentoId ? bloco.investimentos.find(i => i.id === acao.investimentoId) : undefined;
+            if (existente) {
+                return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i.id === existente.id ? {...i, descricao, valor} : i)}};
+            }
+            const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
+            return {
+                ...p,
+                investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
+                actionPlan: p.actionPlan.map(a => a.id === acaoId ? {...a, investimentoId: novo.id} : a),
+            };
+        }),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
         updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
