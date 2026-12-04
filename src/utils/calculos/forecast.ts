@@ -1,10 +1,10 @@
-import { MONTHS, Month, MonthlyData, MonthlyTrackingData } from '../../types';
+import { MONTHS, Month, MonthlyData, MonthlyTrackingData, OrcamentoRevisado } from '../../types';
 import { LIMITE_MENSAL, metaSegura, totalDoAno } from './orcamentoPelaMeta';
 
+export type { OrcamentoRevisado };
 /** Uma linha do mês: receita bruta, custos (variáveis + impostos sobre vendas) e despesas fixas. */
 export interface LinhaDoMes { receita: number; custos: number; despesas: number }
 export type PorMes<T> = Partial<Record<Month, T>>;
-export interface OrcamentoRevisado { receita?: MonthlyData; custos?: MonthlyData; despesas?: MonthlyData }
 
 const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
@@ -70,15 +70,50 @@ const ZERO: LinhaDoMes = { receita: 0, custos: 0, despesas: 0 };
 const linhaSegura = (l: LinhaDoMes | null | undefined): LinhaDoMes =>
     l && typeof l === 'object' ? { receita: seguro(l.receita), custos: seguro(l.custos), despesas: seguro(l.despesas) } : ZERO;
 
+const ehObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /** Valor revisado de um mês: só número finito e não negativo vale; acima do limite, o limite. */
 const revisaoDoMes = (revisado: unknown, campo: Campo, m: Month): number | null => {
-    if (!revisado || typeof revisado !== 'object' || Array.isArray(revisado)) return null;
-    const porMes = (revisado as Record<string, unknown>)[campo];
-    if (!porMes || typeof porMes !== 'object' || Array.isArray(porMes)) return null;
-    const v = (porMes as Record<string, unknown>)[m];
+    if (!ehObjeto(revisado)) return null;
+    const porMes = revisado[campo];
+    if (!ehObjeto(porMes)) return null;
+    const v = porMes[m];
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return null;
     return Math.min(v, LIMITE_MENSAL);
 };
+
+/**
+ * O orçamento revisado só com o que vale (mês conhecido, número finito, não negativo, dentro do limite).
+ * Nada que valha: undefined, como num plano que nunca teve revisão.
+ */
+export function revisaoSegura(revisado: unknown): OrcamentoRevisado | undefined {
+    const limpo: OrcamentoRevisado = {};
+    CAMPOS.forEach(c => {
+        const porMes: MonthlyData = {};
+        MONTHS.forEach(m => {
+            const v = revisaoDoMes(revisado, c, m);
+            if (v !== null) porMes[m] = v;
+        });
+        if (Object.keys(porMes).length > 0) limpo[c] = porMes;
+    });
+    return Object.keys(limpo).length > 0 ? limpo : undefined;
+}
+
+/**
+ * Revisa um mês a partir do texto digitado. Vazio apaga a revisão do mês (volta ao original); texto, NaN,
+ * Infinity ou negativo não mudam nada; acima do limite grava o limite.
+ */
+export function revisarMes(revisado: unknown, mes: Month, campo: Campo, valor: string): OrcamentoRevisado | undefined {
+    const atual = revisaoSegura(revisado);
+    if (!MONTHS.includes(mes) || !CAMPOS.includes(campo)) return atual;
+    if (valor.trim() === '') {
+        const { [mes]: _apagado, ...resto } = atual?.[campo] ?? {};
+        return revisaoSegura({ ...atual, [campo]: resto });
+    }
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 0) return atual;
+    return { ...atual, [campo]: { ...atual?.[campo], [mes]: Math.min(n, LIMITE_MENSAL) } };
+}
 
 export function calcularForecast(e: EntradaDoForecast): Forecast {
     const orcamento = (m: Month) => linhaSegura(e.orcamento?.[m]);

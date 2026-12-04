@@ -400,6 +400,8 @@ export interface PlanData {
     /** Cenário que alimenta plano financeiro, acompanhamento e relatórios. Ausente em planos antigos: Conservador. */
     cenarioBase?: ScenarioName;
     orcamentoPelaMeta?: { reajusteMedioPct: number | null };
+    /** Revisão do resto do ano feita no Forecast; o orçamento original fica intacto. Ausente: sem revisão. */
+    orcamentoRevisado?: OrcamentoRevisado;
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -490,6 +492,9 @@ export interface MonthlyTrackingData {
     analysisText: string | null;
     [key: string]: number | string | null; 
 }
+
+/** Valores revisados por mês: receita bruta, custos (variáveis + impostos) e despesas fixas. */
+export interface OrcamentoRevisado { receita?: MonthlyData; custos?: MonthlyData; despesas?: MonthlyData }
 
 export interface Tracking2026 {
     [key: string]: MonthlyTrackingData;
@@ -814,6 +819,7 @@ export interface PlanContextType {
     updateScenarioGrowthPercentage: (scenario: ScenarioName, value: string) => void;
     updateScenarioInputMode: (scenario: ScenarioName, mode: ScenarioInputMode) => void;
     updateReajusteMedio: (valor: string) => void;
+    updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;
