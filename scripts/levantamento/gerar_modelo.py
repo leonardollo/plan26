@@ -211,7 +211,8 @@ for rot, txt in [
     ('Quanto tempo leva', 'De 2 a 4 horas no total, divididas entre as pessoas que têm cada número. Dá para fazer em partes.'),
     ('O que preencher', 'Só as células em laranja claro. As cinzas e azuis são calculadas sozinhas. '
                         f'Um valor por mês, de janeiro a dezembro de {ANO}. Mês que ainda não fechou: melhor estimativa.'),
-    ('Como digitar', 'Valores em reais, sem "R$". Tudo positivo, inclusive custos e impostos. Sem o dado: deixe em branco, não invente.'),
+    ('Como digitar', 'Valores em reais, sem "R$". Pode digitar 1000, 1.000 ou 1.000,00: o Excel em português entende os três e mostra 1.000,00. '
+                     'Olhe sempre como a célula ficou depois do Enter. Tudo positivo, inclusive custos e impostos. Sem o dado: deixe em branco, não invente.'),
     ('Mínimo para começar', 'Abas 1 (Empresa) e 2 (Financeiro). Com elas o orçamento já sai. As demais deixam o plano mais preciso.'),
     ('Como levar para o PLAN', 'Salve este arquivo (sem mudar o formato .xlsx) e envie o arquivo inteiro no PLAN, em "Importar levantamento". '
                                'O sistema lê as nove abas, mostra o que entendeu e só grava depois que você confirmar. '
@@ -227,6 +228,23 @@ for rot, txt in [
     ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=6)
     ws.row_dimensions[r].height = 46 if len(txt) > 190 else 32
     r += 1
+
+r += 1
+ws.cell(r, 2, 'Teste do seu Excel (faça antes de começar)').font = f_sub
+r += 1
+ws.cell(r, 2, 'Digite aqui "mil reais e cinquenta centavos", do jeito que você costuma digitar:').alignment = quebra
+teste = ws.cell(r, 3)
+teste.fill, teste.border, teste.number_format = p_digitar, borda, RS
+teste.protection = Protection(locked=False)
+teste.alignment = Alignment(horizontal='left')
+resposta = ws.cell(r, 4, f'=IF(ISBLANK(C{r}),"← digite na célula laranja para testar",IF(ISNUMBER(C{r}),IF(ABS(C{r}-1000.5)<0.001,'
+                         f'"CERTO. Seu Excel entendeu mil reais e cinquenta centavos. Pode preencher.",'
+                         f'"ATENÇÃO. Seu Excel entendeu "&TEXT(C{r},"0.00")&" (com ponto no lugar da vírgula). Nesta planilha, digite sem ponto de milhar e confira cada valor."),'
+                         f'"ATENÇÃO. Seu Excel não entendeu como número. Digite só algarismos e o separador de centavos do seu teclado numérico."))')
+resposta.alignment, resposta.font = quebra, Font(bold=True, color=PETROLEO)
+ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=6)
+ws.row_dimensions[r].height = 46
+r += 1
 
 r += 1
 ws.cell(r, 2, 'Quem preenche cada aba').font = f_sub
@@ -510,7 +528,7 @@ cf['A19'].font = f_sub
 for k, txt in enumerate([
     'Resultado negativo em todos os meses: provavelmente há custo lançado duas vezes ou receita faltando.',
     'Impostos acima de 20% da receita, ou zerados: confira com o contador.',
-    'Um mês muito diferente dos outros sem motivo: confira se o valor não foi digitado com um zero a mais.',
+    'Um mês muito diferente dos outros sem motivo: confira se o valor não foi digitado com um zero a mais, ou se 1.000 não virou 1,00.',
     'Custos variáveis iguais todos os meses com a receita variando: provavelmente são custos fixos.',
     'Receita líquida diferente do que entrou no banco no ano: falta receita ou sobra imposto.',
 ]):
