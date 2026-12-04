@@ -59,12 +59,17 @@ const KeyResultRow: React.FC<{
                     )}
                 </div>
             )}
-            <div className="flex items-center space-x-2">
-                <div className="w-full bg-gray-200 rounded-full h-2.5">
-                    <div className="bg-brand-orange h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
+            {/* Rotatividade é "quanto menos, melhor": sem início, a barra partiria de zero e mentiria o progresso. */}
+            {kr.origemDaMeta === 'turnover' && kr.startValue == null ? (
+                <p className="text-xs text-gray-500">informe o início para ver o progresso</p>
+            ) : (
+                <div className="flex items-center space-x-2">
+                    <div className="w-full bg-gray-200 rounded-full h-2.5">
+                        <div className="bg-brand-orange h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
+                    </div>
+                    <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
                 </div>
-                <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
-            </div>
+            )}
             <div className="grid grid-cols-4 gap-2 text-xs">
                 <div>
                     <label className="font-semibold text-gray-500">Unidade</label>
@@ -177,7 +182,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                  <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
                     <h2 className="text-lg font-bold text-gray-900">OKRs Estratégicos {anoPlano}</h2>
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={mesclarOkrsDasMetas} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
+                        <button type="button" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
                             Montar a partir das metas
                         </button>
                         <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
@@ -209,7 +214,11 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                             <div className="grid grid-cols-2 gap-2 text-xs">
                                 <label className="font-semibold text-gray-500">
                                     <span>Setor</span>
-                                    <select aria-label="Setor do objetivo" value={okr.setor ?? ''} onChange={e => updateOkrDetalhe(okr.id, 'setor', e.target.value)} className="mt-0.5 w-full p-1 border border-gray-300 rounded-md bg-white font-normal">
+                                    <select aria-label="Setor do objetivo" value={okr.setor ?? ''} onChange={e => {
+                                        updateOkrDetalhe(okr.id, 'setor', e.target.value);
+                                        // Com filtro ligado, o cartão sumiria da tela ao mudar de setor.
+                                        if (filtro !== 'todos') setFiltro('todos');
+                                    }} className="mt-0.5 w-full p-1 border border-gray-300 rounded-md bg-white font-normal">
                                         <option value="">Sem setor</option>
                                         {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
                                     </select>
@@ -226,12 +235,12 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                                 <p className="text-xs text-gray-500">Acrescente um resultado para este setor.</p>
                             )}
                             {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
-                                onNovaAcao={(o, k) => { adicionarAcaoDoOkr(o, k); onIrPara?.('action-plan'); }}/>)}
+                                onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}
                 </div>
-                 <button onClick={addOkr} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
+                 <button onClick={() => addOkr(filtro === 'todos' || filtro === 'sem-setor' ? undefined : filtro)} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
             </div>
 
              <div>

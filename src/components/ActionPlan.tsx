@@ -57,8 +57,8 @@ const ActionCard: React.FC<{
     toggleExpand: () => void;
     ligacoes: LigacoesDaAcao;
 }> = ({ item, updateItem, removeItem, isExpanded, toggleExpand, ligacoes }) => {
-    const okr = item.okrId ? ligacoes.okrs.find(o => o.id === item.okrId) : undefined;
-    const investimento = item.investimentoId ? ligacoes.investimentos.find(i => i.id === item.investimentoId) : undefined;
+    const okr = item.okrId ? ligacoes.okrs.find(o => o?.id === item.okrId) : undefined;
+    const investimento = item.investimentoId ? ligacoes.investimentos.find(i => i?.id === item.investimentoId) : undefined;
     const custo = Number(item.howMuch);
     const temCusto = Number.isFinite(custo) && custo > 0;
     const cat = categoryConfig[item.category] || categoryConfig['Estratégico'];
@@ -251,14 +251,19 @@ const ActionPlan: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
     const okrs = Array.isArray(planData.okrsAndKpis?.okrs) ? planData.okrsAndKpis.okrs : [];
     const investimentos = Array.isArray(planData.investment2026?.investimentos) ? planData.investment2026.investimentos : [];
     const ligacoes: LigacoesDaAcao = { okrs, investimentos, anoPlano, onLevar: levarAcaoParaInvestimentos, onIrPara };
-    const setorDaAcao = (item: ActionPlanItem) => okrs.find(o => o.id === item.okrId)?.setor;
+    // Sem okrId não há setor: OKR sem id não pode "casar" com ação sem objetivo (undefined === undefined).
+    const setorDaAcao = (item: ActionPlanItem) => item.okrId ? okrs.find(o => o?.id === item.okrId)?.setor : undefined;
 
-    // Apagar a ação que foi para os investimentos pergunta pelo item de lá, para não deixá-lo esquecido.
+    // Ação que foi para os investimentos: primeiro confirma a remoção (cancelar desiste de tudo); depois pergunta
+    // pelo item de lá, para não deixá-lo esquecido.
     const removerAcao = (id: string) => {
-        const acao = planData.actionPlan.find(a => a.id === id);
-        const inv = acao?.investimentoId ? investimentos.find(i => i.id === acao.investimentoId) : undefined;
-        if (inv && window.confirm(`Esta ação está nos investimentos de ${anoPlano} (${formatCurrency(inv.valor)}). Apagar o investimento também?`)) {
-            removeItemInvestimento2026('investimentos', inv.id);
+        const acao = planData.actionPlan.find(a => a?.id === id);
+        const inv = acao?.investimentoId ? investimentos.find(i => i?.id === acao.investimentoId) : undefined;
+        if (inv) {
+            if (!window.confirm('Remover esta ação?')) return;
+            if (window.confirm(`Ela está nos investimentos de ${anoPlano} (${formatCurrency(inv.valor)}). Apagar o investimento também?`)) {
+                removeItemInvestimento2026('investimentos', inv.id);
+            }
         }
         removeActionPlanItem(id);
     };

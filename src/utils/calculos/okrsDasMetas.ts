@@ -1,4 +1,4 @@
-import { ActionPlanCategory, KeyResult, MONTHS, OKR, SetorDoOkr } from '../../types';
+import { ActionPlanCategory, ActionPlanItem, KeyResult, MONTHS, OKR, SetorDoOkr } from '../../types';
 import { num } from './impostos';
 import { descidaDaMeta, entradaDaDescida, IdDaDescida, metaSegura, PlanoParaPonte, totalDoAno } from './orcamentoPelaMeta';
 
@@ -33,7 +33,7 @@ const positivo = (v: unknown): number | null => {
  * Os OKRs por setor que a meta pede. Sem meta de receita, nada. Resultado-chave só nasce de número > 0:
  * o sistema não inventa alvo. Ids determinísticos para que montar de novo atualize em vez de duplicar.
  */
-export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBase: number): OKR[] {
+export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBase: number, turnoverBasePct?: number | null): OKR[] {
     const goals = plano.goals2026;
     const meta = totalDoAno(metaSegura(goals?.financeiras?.metaReceita));
     if (!(meta > 0)) return [];
@@ -56,12 +56,21 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
     });
 
     const lucro = positivo(goals?.financeiras?.metaLucroLiquido);
+    // lucro × 100 antes de dividir: lucro absurdo vira Infinity e é descartado, não uma margem gigante.
+    const margemBruta = lucro !== null ? lucro * 100 / meta : null;
+    const margem = margemBruta !== null && Number.isFinite(margemBruta) ? Math.min(1000, margemBruta) : null;
+    // A meta de clientes é de clientes novos por mês (como no resumo do plano): o resultado é a soma do ano.
+    const novosNoAno = MONTHS.reduce((s, m) => s + Math.max(0, num(goals?.comerciais?.metaNumClientes?.[m])), 0);
+    const metaTurnover = positivo(goals?.pessoas?.metaTurnover);
+    const turnoverBase = positivo(turnoverBasePct);
+    // Rotatividade é "quanto menos, melhor": só há de onde partir se o ano base estava acima da meta.
+    const inicioTurnover = metaTurnover !== null && turnoverBase !== null && turnoverBase > metaTurnover ? turnoverBase : null;
     return [
         okr('comercial', `Bater a meta de faturamento de ${anoPlano}`, [
             ['receita', `Faturamento de ${anoPlano}`, meta, 'currency', positivo(receitaBase)],
             ['vendas', 'Vendas no ano', daDescida('vendas'), 'number'],
             ['ticket', 'Ticket médio por cliente ao mês', positivo(goals?.comerciais?.metaTicketMedio), 'currency'],
-            ['clientes', 'Clientes ativos em dezembro', positivo(goals?.comerciais?.metaNumClientes?.[MONTHS[11]]), 'number'],
+            ['clientes', 'Clientes novos no ano', positivo(novosNoAno), 'number'],
         ]),
         okr('marketing', 'Gerar a demanda que a meta pede', [
             ['leads', 'Leads no ano', daDescida('leads'), 'number'],
@@ -70,12 +79,12 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
         okr('pessoas', 'Ter o time que a meta precisa', [
             ['vendedores', 'Vendedores', daDescida('vendedores'), 'number'],
             ['headcount', 'Pessoas no time', positivo(goals?.pessoas?.metaHeadcount), 'number'],
-            ['turnover', 'Rotatividade (turnover) máxima', positivo(goals?.pessoas?.metaTurnover), 'percentage'],
+            ['turnover', 'Rotatividade (turnover) máxima', metaTurnover, 'percentage', inicioTurnover],
             ['td', 'Investimento em treinamento', positivo(goals?.pessoas?.metaInvestimentoTD), 'currency'],
         ]),
         okr('financeiro', 'Crescer sobrando dinheiro', [
             ['lucro', 'Lucro líquido do ano', lucro, 'currency'],
-            ['margem', 'Margem (lucro ÷ faturamento)', lucro !== null ? lucro / meta * 100 : null, 'percentage'],
+            ['margem', 'Margem (lucro ÷ faturamento)', margem, 'percentage'],
         ]),
         okr('operacao', 'Entregar o que foi vendido sem perder qualidade', []),
     ];
@@ -88,20 +97,57 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
  */
 export function mesclarOkrs(atuais: OKR[], novos: OKR[]): OKR[] {
     const lista = Array.isArray(atuais) ? atuais : [];
-    const idsAtuais = new Set(lista.map(o => o.id));
+    const idsAtuais = new Set(lista.map(o => o?.id));
     const mesclados = lista.map(atual => {
-        const novo = novos.find(n => n.id === atual.id);
+        const novo = novos.find(n => n.id === atual?.id);
         if (!novo) return atual;
         const krsAtuais = Array.isArray(atual.keyResults) ? atual.keyResults : [];
-        const origens = new Set(krsAtuais.map(k => k.origemDaMeta).filter(Boolean));
-        const keyResults = [
-            ...krsAtuais.map(k => {
-                const n = k.origemDaMeta ? novo.keyResults.find(x => x.origemDaMeta === k.origemDaMeta) : undefined;
-                return n ? { ...k, targetValue: n.targetValue, startValue: n.startValue } : k;
-            }),
-            ...novo.keyResults.filter(n => !origens.has(n.origemDaMeta)),
-        ];
+        const usados = new Set<string>();
+        const keyResults = krsAtuais.map(k => {
+            // Mesmo número de origem, ou o mesmo resultado (id) que tinha perdido a origem e a recuperou.
+            const n = novo.keyResults.find(x => !usados.has(x.id) && ((k?.origemDaMeta && x.origemDaMeta === k.origemDaMeta) || x.id === k?.id));
+            if (n) {
+                usados.add(n.id);
+                // Meta sem início (ex.: sem ano base) não apaga o início que o aluno digitou.
+                return { ...k, targetValue: n.targetValue, startValue: n.startValue ?? k.startValue, origemDaMeta: n.origemDaMeta };
+            }
+            if (!k?.origemDaMeta) return k;
+            // O número de origem deixou de existir: o resultado fica, com o alvo que tinha, como resultado comum.
+            const { origemDaMeta: _semOrigem, ...comum } = k;
+            return comum;
+        });
+        keyResults.push(...novo.keyResults.filter(n => !usados.has(n.id)));
         return { ...atual, setor: atual.setor ?? novo.setor, origem: atual.origem ?? novo.origem, keyResults };
     });
     return [...mesclados, ...novos.filter(n => !idsAtuais.has(n.id))];
+}
+
+const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const idValido = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+
+/**
+ * OKRs lidos do banco ou vindos da IA: descarta o que não é objeto, dá id a quem não tem (sem id, editar um
+ * mexeria em todos os outros sem id) e tira setor fora da lista. OKR já válido sai igual.
+ */
+export function okrsSeguros(lido: unknown, novoId: () => string): OKR[] {
+    if (!Array.isArray(lido)) return [];
+    return lido.filter(ehObjeto).map(o => {
+        const { setor, ...resto } = o as unknown as OKR;
+        const id = idValido(o.id) ? o.id : novoId();
+        const keyResults = Array.isArray(o.keyResults)
+            ? (o.keyResults as unknown[]).filter(ehObjeto).map(k => (idValido(k.id) ? k : { ...k, id: novoId() }) as unknown as KeyResult)
+            : [];
+        return {
+            ...resto,
+            id,
+            ...(ehSetorDoOkr(setor) ? { setor } : {}),
+            keyResults,
+        } as OKR;
+    });
+}
+
+/** Ações lidas do banco: descarta o que não é objeto e dá id a quem não tem. */
+export function acoesSeguras(lido: unknown, novoId: () => string): ActionPlanItem[] {
+    if (!Array.isArray(lido)) return [];
+    return lido.filter(ehObjeto).map(a => (idValido(a.id) ? a : { ...a, id: novoId() }) as unknown as ActionPlanItem);
 }

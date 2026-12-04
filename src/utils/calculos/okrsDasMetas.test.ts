@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData, OKR } from '../../types';
-import { mesclarOkrs, okrsDasMetas, SETORES_DO_OKR } from './okrsDasMetas';
+import { acoesSeguras, mesclarOkrs, okrsDasMetas, okrsSeguros, SETORES_DO_OKR } from './okrsDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -43,7 +43,22 @@ describe('okrsDasMetas', () => {
         expect(kr(okrs, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_500_000, 2);
         expect(kr(okrs, 'meta-comercial-vendas')).toMatchObject({ targetValue: 84, unit: 'number' });
         expect(kr(okrs, 'meta-comercial-ticket')).toMatchObject({ targetValue: 1000, unit: 'currency' });
-        expect(kr(okrs, 'meta-comercial-clientes')).toMatchObject({ targetValue: 120, unit: 'number' });
+        // Meta de clientes é de clientes novos por mês: o resultado é a soma do ano (11 × 100 + 120).
+        expect(kr(okrs, 'meta-comercial-clientes')).toMatchObject({ targetValue: 1220, unit: 'number', name: 'Clientes novos no ano' });
+    });
+
+    it('rotatividade: começa na do ano base quando ela é maior que a meta; senão, início vazio', () => {
+        expect(kr(okrsDasMetas(plano(), 2027, 1_000_000, 18), 'meta-pessoas-turnover')).toMatchObject({ startValue: 18, targetValue: 10 });
+        expect(kr(okrsDasMetas(plano(), 2027, 1_000_000, 8), 'meta-pessoas-turnover')!.startValue).toBeNull();
+        expect(kr(okrsDasMetas(plano(), 2027, 1_000_000), 'meta-pessoas-turnover')!.startValue).toBeNull();
+    });
+
+    it('margem absurda não vira Infinity', () => {
+        const p = plano();
+        p.goals2026.financeiras.metaLucroLiquido = 1e307;
+        expect(kr(okrsDasMetas(p, 2027, 1_000_000), 'meta-financeiro-margem')).toBeUndefined();
+        p.goals2026.financeiras.metaLucroLiquido = 1e200;
+        expect(kr(okrsDasMetas(p, 2027, 1_000_000), 'meta-financeiro-margem')!.targetValue).toBe(1000);
     });
 
     it('Marketing, Pessoas e Financeiro com os números da descida e das metas', () => {
@@ -127,7 +142,27 @@ describe('mesclarOkrs', () => {
         expect(r.length).toBe(uma.length);
     });
 
-    it('resultado que passou a ter número é acrescentado ao objetivo que já existe; nada é removido', () => {
+    it('remontar não apaga o início digitado quando a meta não traz início', () => {
+        const uma = mesclarOkrs([], okrsDasMetas(plano(), 2027, 1_000_000));
+        const editado = uma.map(o => ({ ...o, keyResults: o.keyResults.map(k => k.id === 'meta-comercial-vendas' ? { ...k, startValue: 40 } : k) }));
+        const r = mesclarOkrs(editado, okrsDasMetas(plano(), 2027, 1_000_000));
+        expect(kr(r, 'meta-comercial-vendas')!.startValue).toBe(40);
+    });
+
+    it('número de origem que sumiu: o resultado fica, com o alvo que tinha, mas deixa de ser "da meta"', () => {
+        const uma = mesclarOkrs([], okrsDasMetas(plano(), 2027, 1_000_000));
+        const p = plano();
+        p.goals2026.pessoas.metaHeadcount = null as any;
+        const r = mesclarOkrs(uma, okrsDasMetas(p, 2027, 1_000_000));
+        const headcount = kr(r, 'meta-pessoas-headcount')!;
+        expect(headcount.targetValue).toBe(25);
+        expect(headcount.origemDaMeta).toBeUndefined();
+        expect('origemDaMeta' in headcount).toBe(false);
+        // Os outros continuam da meta.
+        expect(kr(r, 'meta-pessoas-turnover')!.origemDaMeta).toBe('turnover');
+    });
+
+    it('resultado que passou a ter número é acrescentado ao objetivo que já existe', () => {
         const p = plano();
         p.goals2026.pessoas.metaHeadcount = null as any;
         const uma = mesclarOkrs([], okrsDasMetas(p, 2027, 1_000_000));
@@ -135,6 +170,43 @@ describe('mesclarOkrs', () => {
         const duas = mesclarOkrs(uma, okrsDasMetas(plano(), 2027, 1_000_000));
         expect(kr(duas, 'meta-pessoas-headcount')!.targetValue).toBe(25);
         // Sem o número de novo, o resultado fica como estava.
-        expect(kr(mesclarOkrs(duas, okrsDasMetas(p, 2027, 1_000_000)), 'meta-pessoas-headcount')!.targetValue).toBe(25);
+        const tres = mesclarOkrs(duas, okrsDasMetas(p, 2027, 1_000_000));
+        expect(kr(tres, 'meta-pessoas-headcount')!.targetValue).toBe(25);
+        // O número voltou: o mesmo resultado volta a ser da meta, sem duplicar.
+        const quatro = mesclarOkrs(tres, okrsDasMetas(plano(), 2027, 1_000_000));
+        const ids = quatro.flatMap(o => o.keyResults.map(k => k.id));
+        expect(ids.filter(i => i === 'meta-pessoas-headcount')).toHaveLength(1);
+        expect(kr(quatro, 'meta-pessoas-headcount')!.origemDaMeta).toBe('headcount');
+    });
+});
+
+describe('okrsSeguros e acoesSeguras (carga e resposta da IA)', () => {
+    let n = 0;
+    const novoId = () => `id-${++n}`;
+
+    it('descarta o que não é objeto, dá id a quem não tem e tira setor inválido', () => {
+        n = 0;
+        const lido = [null, 'lixo', 3,
+            { objective: 'Sem id', setor: 'qualquer', keyResults: [null, { name: 'kr sem id' }, { id: 'k1', name: 'ok' }] },
+            { id: 'o2', objective: 'Com id', setor: 'pessoas', keyResults: 'não é lista' }];
+        const r = okrsSeguros(lido, novoId);
+        expect(r).toHaveLength(2);
+        expect(r[0].id).toBe('id-1');
+        expect('setor' in r[0]).toBe(false);
+        expect(r[0].keyResults.map(k => k.id)).toEqual(['id-2', 'k1']);
+        expect(r[1]).toMatchObject({ id: 'o2', setor: 'pessoas', keyResults: [] });
+        expect(okrsSeguros('não é lista', novoId)).toEqual([]);
+    });
+
+    it('OKR já válido sai igual', () => {
+        const okr = { id: 'm1', objective: 'X', setor: 'comercial' as const, keyResults: [{ id: 'k', name: 'n', startValue: 0, currentValue: 0, targetValue: 1, unit: 'number' as const }] };
+        expect(okrsSeguros([okr], novoId)).toEqual([okr]);
+    });
+
+    it('ações: descarta o que não é objeto e dá id a quem não tem', () => {
+        n = 0;
+        const r = acoesSeguras([null, 'x', { what: 'a' }, { id: 'a2', what: 'b' }], novoId);
+        expect(r).toEqual([{ id: 'id-1', what: 'a' }, { id: 'a2', what: 'b' }]);
+        expect(acoesSeguras(undefined, novoId)).toEqual([]);
     });
 });

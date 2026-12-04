@@ -79,17 +79,35 @@ describe('ActionPlan — ações nascem dos objetivos', () => {
         expect(irPara).toHaveBeenCalledWith('financial-planning');
     });
 
-    it('apagar ação levada pergunta sobre o investimento', () => {
-        const confirmar = vi.spyOn(window, 'confirm').mockReturnValueOnce(true).mockReturnValueOnce(false);
+    it('apagar ação levada: primeiro confirma a remoção (cancelar desiste de tudo), depois pergunta pelo investimento', () => {
+        const confirmar = vi.spyOn(window, 'confirm');
         render(<ActionPlan />);
         fireEvent.click(screen.getByText('Comprar notebook'));
-        fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
-        expect(confirmar).toHaveBeenCalledTimes(1);
+        const remover = () => fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
+
+        confirmar.mockReturnValueOnce(false);
+        remover();
+        expect(confirmar).toHaveBeenLastCalledWith('Remover esta ação?');
+        expect(planoFalso.removeActionPlanItem).not.toHaveBeenCalled();
+        expect(planoFalso.removeItemInvestimento2026).not.toHaveBeenCalled();
+
+        confirmar.mockReturnValueOnce(true).mockReturnValueOnce(true);
+        remover();
+        expect((confirmar.mock.lastCall?.[0] ?? '').replace(/\s/g, ' ')).toBe('Ela está nos investimentos de 2027 (R$ 4.000,00). Apagar o investimento também?');
         expect(planoFalso.removeItemInvestimento2026).toHaveBeenCalledWith('investimentos', 'inv1');
         expect(planoFalso.removeActionPlanItem).toHaveBeenCalledWith('a4');
-        fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
+
+        confirmar.mockReturnValueOnce(true).mockReturnValueOnce(false);
+        remover();
         expect(planoFalso.removeItemInvestimento2026).toHaveBeenCalledTimes(1);
         expect(planoFalso.removeActionPlanItem).toHaveBeenCalledTimes(2);
+    });
+
+    it('OKR sem id não "adota" as ações sem objetivo no filtro de setor', () => {
+        planoFalso.planData.okrsAndKpis.okrs.push({ objective: 'Sem id', setor: 'pessoas', keyResults: [] });
+        const { container } = render(<ActionPlan />);
+        fireEvent.change(screen.getByLabelText('Setor:'), { target: { value: 'pessoas' } });
+        expect(titulos(container)).toEqual([]);
     });
 
     it('apagar ação sem investimento não pergunta nada', () => {

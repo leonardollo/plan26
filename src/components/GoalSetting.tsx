@@ -4,7 +4,7 @@ import { usePlan } from '../hooks/usePlanData';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
-import { conferirMetas } from '../utils/calculos/metas';
+import { clientesAtivosNoFimDoAnoBase, conferirMetas } from '../utils/calculos/metas';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
@@ -66,8 +66,9 @@ const GoalSetting: React.FC = () => {
             mensal.forEach(m => { lair[m.month as Month] = m.ebitda; });
             lucroLiquido = totalDoAno(lucroLiquidoMensal(taxes || {}, planData?.financialSheet?.receitaBruta?.values2025 || {}, lair));
         }
-        return conferirMetas(goals2026, { receitaBrutaTotal: summary2025?.receitaBrutaTotal ?? 0, lucroLiquido });
-    }, [goals2026, summary2025, planData?.financialSheet?.receitaBruta?.values2025, taxes]);
+        return conferirMetas(goals2026, { receitaBrutaTotal: summary2025?.receitaBrutaTotal ?? 0, lucroLiquido },
+            clientesAtivosNoFimDoAnoBase(planData));
+    }, [goals2026, summary2025, planData, taxes]);
 
     const handleGenerateSuggestions = async () => {
         setIsLoading(true);
@@ -117,18 +118,21 @@ const GoalSetting: React.FC = () => {
     );
 
     const textoDaConferencia = () => {
-        const { receitaMeta, receitaPelasMetasComerciais: comerciais, diferenca } = conferencia;
+        const { receitaMeta, receitaPelasMetasComerciais: comerciais, diferenca, clientesAtivosBase, ticket } = conferencia;
+        if (!(receitaMeta > 0)) return 'Defina a meta de faturamento para conferir.';
+        if (ticket === null) return 'Preencha clientes e ticket para conferir com a meta.';
+        if (clientesAtivosBase === null) return `Informe os clientes ativos de ${anoBase} na Coleta de Dados para conferir.`;
         if (comerciais === null || diferenca === null) return 'Preencha clientes e ticket para conferir com a meta.';
-        const inicio = `Suas metas comerciais somam ${formatCurrency(comerciais)}`;
-        if (receitaMeta > 0 && Math.abs(diferenca) < receitaMeta * 0.01) return `${inicio} e batem com a meta de faturamento (${formatCurrency(receitaMeta)}).`;
+        const inicio = `Com os ${formatNumber(clientesAtivosBase)} clientes de hoje, mais os novos de cada mês, pagando ${formatCurrency(ticket)} por mês cada (sem contar clientes perdidos): ${formatCurrency(comerciais)}. A meta de faturamento é ${formatCurrency(receitaMeta)}`;
+        if (Math.abs(diferenca) < receitaMeta * 0.01) return `${inicio}; as metas batem.`;
         const fim = diferenca > 0 ? `faltam ${formatCurrency(diferenca)}` : `sobram ${formatCurrency(-diferenca)}`;
-        return `${inicio}; a meta de faturamento é ${formatCurrency(receitaMeta)}; ${fim}.`;
+        return `${inicio}; ${fim}.`;
     };
 
     const renderCommercialGoals = (goals: CommercialGoals) => (
          <div className="space-y-4">
             <MonthlyGoalInput
-                label="Meta de Numero de Clientes"
+                label="Meta de Clientes novos por mês"
                 monthlyData={goals.metaNumClientes}
                 onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
             />
