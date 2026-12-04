@@ -1,10 +1,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, OKR, View } from '../types';
+import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, OKR } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 
 // --- CONSTANTS ---
@@ -45,7 +46,7 @@ interface LigacoesDaAcao {
     investimentos: Investimento2026[];
     anoPlano: number;
     onLevar: (id: string) => void;
-    onIrPara?: (v: View) => void;
+    onIrPara?: IrPara;
 }
 
 // --- ACTION CARD COMPONENT ---
@@ -216,7 +217,7 @@ const ActionCard: React.FC<{
                                 <button type="button" onClick={() => ligacoes.onLevar(item.id)} className="text-brand-orange font-semibold hover:underline">Atualizar o investimento</button>
                             )}
                             {ligacoes.onIrPara && (
-                                <button type="button" onClick={() => ligacoes.onIrPara!('financial-planning')} className="text-brand-orange font-semibold hover:underline">ver investimentos</button>
+                                <button type="button" onClick={() => ligacoes.onIrPara!('financial-planning', 'investimentos')} className="text-brand-orange font-semibold hover:underline">ver investimentos</button>
                             )}
                         </div>
                     ) : temCusto && (
@@ -244,7 +245,7 @@ const ActionCard: React.FC<{
 
 
 // --- MAIN COMPONENT ---
-const ActionPlan: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, removeItemInvestimento2026, anoPlano } = usePlan();
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [filterSetor, setFilterSetor] = useState<FilterSetor>('Todos');
@@ -343,6 +344,13 @@ const ActionPlan: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                 </p>
                 <p className="text-sm text-gray-700 mt-2">As ações nascem dos objetivos. Ação sem objetivo é permitida, mas pergunte para que ela serve.</p>
             </header>
+
+            <ComoSeConecta
+                paraQueServe={`É o que o time vai fazer para os objetivos acontecerem. Ação com custo pode ir para os investimentos de ${anoPlano}.`}
+                vemDe={[{ texto: 'os resultados-chave dos OKRs', view: 'okrs-kpis', rotuloDoAtalho: 'Ver OKRs' }]}
+                vaiPara={[{ texto: 'a ação que você levar vira investimento do ano e entra no caixa e no resultado do plano financeiro', view: 'financial-planning', aba: 'investimentos', rotuloDoAtalho: `Ver Investimentos de ${anoPlano}` }]}
+                onIrPara={onIrPara}
+            />
 
             {/* Progress Dashboard */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">

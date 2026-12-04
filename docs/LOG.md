@@ -3,6 +3,30 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-04 — Cada tela diz de onde vêm e para onde vão os números (entrega 5 de "tudo conectado")
+
+- **O quê:** ramo `feat/conexoes-explicadas`, feito em paralelo num worktree sobre
+  `feat/calendario-economia-ritmo` e depois unido a `feat/lancar-o-mes` (um conflito em `AreaDoPlano.tsx`,
+  resolvido à mão). Nível Normal: nenhum arquivo sensível, nenhuma conta mudou. Plano
+  `docs/superpowers/plans/2026-12-03-conexoes-explicadas.md`.
+  - Faixa `ComoSeConecta` no topo de 9 telas (para que serve, de onde vem, para onde vai, com atalhos, inclusive
+    para uma aba específica). Efeito em reais da nota estratégica e do bônus de produtividade no cenário base
+    (`efeitosNoCenario.ts`), dizendo quando não vale (modo manual, modo meta).
+  - CAPEX do ano base (não lido por conta nenhuma) vai para "Detalhes", que abre sozinho quando há valor.
+  - "5. People Analytics" vira "5. Equipe: o que muda no resultado", com a conta do bônus por extenso.
+- **O que o código desmentiu (e a tela passou a dizer certo):** Demanda, Funil e Plano de Execução não leem a
+  meta, só os canais (a tela avisa quando os canais somam diferente da meta); no Comercial, o Funil regrava as
+  novas contratações e substitui o digitado; o bônus não usa absenteísmo; a nota não é "de 0 a 100"; a folha
+  das contratações conta só as novas; o Plano de Execução usa os dias úteis do Funil, não os do Calendário.
+- **Verificação:** `tsc` limpo, 101 arquivos / 1366 testes, `vite build` ok (Node 24), depois da união.
+  **Não conferido:** nenhuma faixa foi vista no navegador; celular.
+- **Revisão:** uma, em processo separado: 7 importantes (afirmações falsas nas faixas, várias vindas do plano),
+  1 antigo, 2 detalhes; corrigidos em `d9b2889`, que não foi relido. O revisor confirmou que o bônus
+  refatorado dá o mesmo resultado e que o efeito em reais bate com o cenário.
+- **Em aberto, para o Leonardo decidir:** (1) meta de turnover em branco vale 0% e soma até 3 pontos de
+  crescimento (turnover 10% → +3 pontos, +R$ 36.000 sobre R$ 1,2 mi) sem ninguém ter definido meta: a conta
+  ficou como está, a tela avisa; (2) ligar o Plano de Execução aos dias úteis do Calendário muda números.
+
 ## 2026-12-04 — Lançar o mês em um lugar só, com revisão do resto do ano (entrega 3 de "tudo conectado")
 
 - **O quê:** ramo `feat/lancar-o-mes`, sobre `feat/calendario-economia-ritmo`. Nível Estrutural + Sensível

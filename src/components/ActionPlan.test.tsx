@@ -76,7 +76,8 @@ describe('ActionPlan — ações nascem dos objetivos', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Atualizar o investimento' }));
         expect(planoFalso.levarAcaoParaInvestimentos).toHaveBeenCalledWith('a4');
         fireEvent.click(screen.getByRole('button', { name: 'ver investimentos' }));
-        expect(irPara).toHaveBeenCalledWith('financial-planning');
+        // Abre a aba de investimentos, não a DRE.
+        expect(irPara).toHaveBeenCalledWith('financial-planning', 'investimentos');
     });
 
     it('apagar ação levada: primeiro confirma a remoção (cancelar desiste de tudo), depois pergunta pelo investimento', () => {
@@ -117,5 +118,17 @@ describe('ActionPlan — ações nascem dos objetivos', () => {
         fireEvent.click(screen.getByRole('button', { name: /Remover Ação/ }));
         expect(confirmar).not.toHaveBeenCalled();
         expect(planoFalso.removeActionPlanItem).toHaveBeenCalledWith('a3');
+    });
+});
+
+describe('ActionPlan — de onde vem e para onde vai', () => {
+    it('diz que as ações vêm dos OKRs e que ação com custo pode ir para os investimentos, com atalhos', () => {
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        expect(screen.getByText(/Ação com custo pode ir para os investimentos de 2027/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver OKRs' }));
+        expect(irPara).toHaveBeenLastCalledWith('okrs-kpis');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Investimentos de 2027' }));
+        expect(irPara).toHaveBeenLastCalledWith('financial-planning', 'investimentos');
     });
 });

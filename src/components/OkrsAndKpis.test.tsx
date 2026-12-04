@@ -149,3 +149,15 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
         expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('meta-comercial', 'responsavel', 'Bia');
     });
 });
+
+describe('OkrsAndKpis — de onde vem e para onde vai', () => {
+    it('diz que é o que cada setor entrega para a meta, de onde vêm os números e para onde vão, com atalhos', () => {
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText('O que cada setor precisa entregar para a meta acontecer.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Metas' }));
+        expect(irPara).toHaveBeenLastCalledWith('goal-setting');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Plano de Ação' }));
+        expect(irPara).toHaveBeenLastCalledWith('action-plan');
+    });
+});

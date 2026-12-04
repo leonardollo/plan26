@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -144,5 +144,21 @@ describe('GoalSetting — anos do plano aberto', () => {
         expect(container.textContent).toMatch(/Metas & Objetivos para 2027/);
         expect(container.textContent).toMatch(/Diagnóstico Rápido 2026/);
         expect(container.textContent).not.toMatch(/2025/);
+    });
+});
+
+describe('GoalSetting — de onde vem e para onde vai', () => {
+    it('diz o que as metas alimentam e de onde vem a inflação, com atalhos', () => {
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(container.textContent).toMatch(/Aqui você diz o que quer do ano\. O orçamento e os OKRs partem daqui\./);
+        expect(container.textContent).toMatch(/inflação que o Calendário e economia sugere, se você aceitar/);
+        expect(container.textContent).toMatch(/a inflação entra nos cenários que não estão em modo manual/);
+        expect(container.textContent).toMatch(/soma ao crescimento dos cenários em modo % de crescimento/);
+        expect(container.textContent).not.toMatch(/todos os cenários/);
+        for (const [nome, view] of [['Abrir Calendário e economia', 'calendario-economia'], ['Ver Cenários', 'scenario-planning'], ['Ver OKRs', 'okrs-kpis'], ['Ver Ritmo diário', 'ritmo-diario']]) {
+            fireEvent.click(screen.getByRole('button', { name: nome }));
+            expect(irPara).toHaveBeenLastCalledWith(view);
+        }
     });
 });

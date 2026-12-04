@@ -128,3 +128,29 @@ describe('InvestimentosFinanciamentos2026', () => {
         expect(planoFalso.updateJurosDividaAtual).toHaveBeenCalledWith('1.5');
     });
 });
+
+describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('título do ano do plano, a frase de para que serve e o resumo do que vem e vai', () => {
+        montarPlano();
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.getByRole('heading', { name: 'Investimentos e financiamentos de 2026' })).toBeTruthy();
+        expect(container.textContent).toMatch(/É aqui que entra tudo o que você vai comprar ou financiar no ano\./);
+        expect(container.textContent).toMatch(/as ações do Plano de Ação que têm custo e foram levadas para cá/);
+        expect(container.textContent).toMatch(/o que foi investido em 2025 fica na Coleta de Dados, só como referência/);
+        expect(container.textContent).toMatch(/cada investimento vira depreciação/);
+    });
+
+    it('os atalhos levam ao Plano de Ação e à Coleta de Dados', () => {
+        montarPlano();
+        const irPara = vi.fn();
+        render(<InvestimentosFinanciamentos2026 onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Plano de Ação' }));
+        expect(irPara).toHaveBeenLastCalledWith('action-plan');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Coleta de Dados' }));
+        // Abre a Coleta já na aba Investimentos, onde está o CAPEX do ano base.
+        expect(irPara).toHaveBeenLastCalledWith('data-collection', 'investment');
+    });
+});

@@ -41,7 +41,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'Na planilha COMERCIAL: insira Número de Clientes, Ticket Médio, Taxa de Conversão, etc.',
       'Na planilha PESSOAS: insira Headcount, Turnover, Investimento em Treinamento, Absenteísmo, etc.',
       'Na planilha MARKETING: insira Investimento em Marketing, Leads, CAC, LTV, etc.',
-      'Na planilha INVESTIMENTOS: insira Capex, Investimentos em Tecnologia, etc.',
+      `Na planilha INVESTIMENTOS: insira o capital de giro (prazos de recebimento, estoque e pagamento), as dívidas atuais e o saldo de caixa. O que foi investido em ${anoBase} (CAPEX) fica em "Detalhes", só como referência: não entra em conta. O que você vai investir em ${anoPlano} fica em Planejamento Financeiro › Investimentos.`,
       'O sistema consolida automaticamente os totais anuais e calcula indicadores como Margem EBITDA, LTV/CAC, Ponto de Equilíbrio, etc.',
     ],
     connection: `Os dados inseridos aqui alimentam TODAS as outras abas: o Dashboard mostra os KPIs, os Impostos calculam sobre a receita, a Análise Estratégica usa os dados para posicionamento, as Metas comparam ${anoBase} vs. ${anoPlano}, e os Cenários projetam a partir desses números.`,
@@ -78,7 +78,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'SWOT: Preencha pelo menos 3 itens em cada quadrante (Forças, Fraquezas, Oportunidades, Ameaças). A IA pode gerar sugestões.',
       'OCEANO AZUL: Avalie de 1 a 10 os atributos de valor da sua empresa e dos concorrentes. Identifique onde você pode criar um "oceano azul" (mercado sem concorrência).',
       'BOWMAN: Posicione sua empresa no gráfico de Preço vs. Valor Percebido. O sistema identifica automaticamente sua posição estratégica (Diferenciação, Liderança em Custo, etc.).',
-      'Após preencher as 3 ferramentas, o sistema gera um Score Estratégico de 0 a 100.',
+      'Com as análises preenchidas, o sistema gera a Nota Estratégica: pontos que somam ou tiram do crescimento dos cenários em modo % de crescimento. A tela mostra o efeito em reais.',
     ],
     connection: 'O Score Estratégico gerado aqui é usado na aba Orçamento e Cenários como "Fator Estratégico". Quanto maior o score, maior o potencial de crescimento projetado nos cenários. Também alimenta as sugestões de metas da IA.',
     tips: [
@@ -135,6 +135,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       `Na seção PROJEÇÃO DE CONTRATAÇÕES: Defina as contratações previstas para ${anoPlano}, com cargo, salário e mês de entrada.`,
       'Na seção DRIVER-BASED PLANNING: Simule cenários alterando variáveis como "Se aumentar o ticket médio em 10%, qual o impacto na receita?".',
       'O sistema mostra automaticamente as metas de RH vindas da aba Metas (Turnover, ROI Treinamento, Headcount).',
+      'Na aba EQUIPE: O QUE MUDA NO RESULTADO (a aba de pessoas): veja a conta do bônus de produtividade, com os números do seu plano e quanto ele soma, em reais, à receita do cenário base.',
     ],
     connection: 'Recebe as metas de RH e comerciais da aba Metas. O planejamento de canais alimenta o Funil de Marketing. As contratações impactam os custos no Planejamento Financeiro.',
     tips: [
