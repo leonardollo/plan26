@@ -95,6 +95,31 @@ describe('lerXlsx', () => {
     expect(excel[2].celulas.has('N7')).toBe(false);
   });
 
+  it('fórmula vai para um mapa à parte: com o valor em cache, ou null quando o arquivo não tem cache', async () => {
+    const gerado = await lerXlsx(abrir('levantamento-preenchido.xlsx'));
+    expect(gerado[2].formulas!.has('N7')).toBe(true);
+    expect(gerado[2].formulas!.get('N7')).toBeNull();
+    const excel = await lerXlsx(abrir('levantamento-salvo-pelo-excel.xlsx'));
+    expect(typeof excel[2].formulas!.get('N7')).toBe('number');
+    const um = await lerXlsx(xlsxDeUmaAba('<row r="1"><c r="H1"><f>SUM(F1:G1)</f><v>3090</v></c><c r="I1" t="str"><f>A1</f><v>oi</v></c></row>'));
+    expect(Object.fromEntries(um[0].formulas!)).toEqual({ H1: 3090, I1: 'oi' });
+  });
+
+  it('navegador sem DecompressionStream("deflate-raw"): avisa para atualizar, antes de ler', async () => {
+    const original = globalThis.DecompressionStream;
+    try {
+      // simula navegador antigo
+      globalThis.DecompressionStream = undefined as unknown as typeof DecompressionStream;
+      await expect(lerXlsx(abrir('levantamento-preenchido.xlsx'))).rejects.toThrow(
+        'Seu navegador é antigo e não consegue abrir a planilha. Atualize o navegador ou use o Chrome.'
+      );
+      globalThis.DecompressionStream = class { constructor() { throw new TypeError('formato não suportado'); } } as unknown as typeof DecompressionStream;
+      await expect(lerXlsx(abrir('levantamento-preenchido.xlsx'))).rejects.toThrow(/Seu navegador é antigo/);
+    } finally {
+      globalThis.DecompressionStream = original;
+    }
+  });
+
   it('o arquivo regravado pelo Excel (textos em sharedStrings) dá o mesmo resultado', async () => {
     const gerado = await lerXlsx(abrir('levantamento-preenchido.xlsx'));
     const excel = await lerXlsx(abrir('levantamento-salvo-pelo-excel.xlsx'));

@@ -7,7 +7,7 @@ import { MONTHS } from '../../types';
 import type { Levantamento, LinhaLida } from './interpretar';
 import { interpretar } from './interpretar';
 import { lerXlsx } from './lerXlsx';
-import { levantamentoParaOPlano, juntarNoPlano, juntarMetas, juntarImpostos } from './paraOPlano';
+import { levantamentoParaOPlano, juntarNoPlano, juntarMetas, juntarImpostos, juntarAbasGuardadas } from './paraOPlano';
 
 const ANO = 2026; // ano base do formato v1, só nos testes
 const METAS_ABA = `9-metas-${ANO + 1}`;
@@ -96,7 +96,8 @@ describe('aba 2: cada seção soma mês a mês numa linha do sistema', () => {
   });
 
   it('mês em branco não apaga: plano com jan–dez e arquivo só com março troca só março', () => {
-    const antes = planoVazio();
+    // estimativa já confirmada (null): doze meses iguais seriam lidos como a estimativa das boas-vindas
+    const antes = { ...planoVazio(), estimativaInicial: null } as PlanData;
     antes.financialSheet.receitaBruta.values2025 = Object.fromEntries(MONTHS.map((m) => [m, 1000]));
     const { plano } = aplicar(lev({ '2-financeiro': { campos: { 'mes/receita-bruta/produto-ou-servico-1': meses([null, null, 7000]) } } }), antes);
     expect(plano.financialSheet.receitaBruta.values2025).toEqual({ ...Object.fromEntries(MONTHS.map((m) => [m, 1000])), mar: 7000 });
@@ -287,7 +288,8 @@ describe('o arquivo de exemplo inteiro', () => {
     const { plano } = aplicar(levantamento!);
     expect(plano.financialSheet.receitaBruta.values2025.jan).toBeCloseTo(3093 + 3108 + 3123 + 3138 + 3153 + 3168, 2);
     expect(plano.productPortfolio).toHaveLength(15);
-    expect(plano.commercialPlanning.demandPlanning.channels).toHaveLength(8);
+    // os canais da aba 4 ficam só guardados
+    expect(plano.commercialPlanning.demandPlanning.channels).toHaveLength(0);
   });
 
   it('arquivo vazio: nenhum destino, resumo do ano ausente', () => {
@@ -295,5 +297,124 @@ describe('o arquivo de exemplo inteiro', () => {
     expect(r.previa).toEqual([]);
     expect(r.resumoDoAno).toBeNull();
     expect(r.resumoPorAba.every((a) => a.preenchidos === 0)).toBe(true);
+  });
+});
+
+describe('revisão: o que a primeira versão errava', () => {
+  it('SWOT: "Marca forte (regional)" e item com quebra de linha, importados duas vezes, ficam uma vez', () => {
+    const l = lev({ '8-mercado': { listas: { 'lista/swot': [{ A: 'Marca forte (regional)' }, { A: 'Atendimento\nrápido' }] } } });
+    const um = aplicar(l).plano;
+    expect(um.marketAnalysis.swot.strengths).toBe('• Marca forte (regional)\n• Atendimento rápido');
+    const dois = juntarNoPlano(um, converter(l, um));
+    expect(dois.marketAnalysis.swot.strengths).toBe(um.marketAnalysis.swot.strengths);
+  });
+
+  it('linha que ainda é estimativa das boas-vindas: os meses em branco não herdam o estimado e a marca sai', () => {
+    const antes = { ...planoVazio(), estimativaInicial: { campos: ['receitaBruta', 'cmv'] } } as PlanData;
+    antes.financialSheet.receitaBruta.values2025 = Object.fromEntries(MONTHS.map((m) => [m, 1000]));
+    antes.financialSheet.cmv.values2025 = Object.fromEntries(MONTHS.map((m) => [m, 600]));
+    antes.financialSheet.aluguel.values2025 = Object.fromEntries(MONTHS.map((m) => [m, 300]));
+    const { r, plano } = aplicar(
+      lev({ '2-financeiro': { campos: {
+        'mes/receita-bruta/produto-ou-servico-1': meses([1, 2, 3, 4, 5, 6]),
+        'mes/aluguel/aluguel': meses([500, 500, 500, 500, 500, 500]),
+      } } }),
+      antes
+    );
+    expect(plano.financialSheet.receitaBruta.values2025).toEqual({ jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6 });
+    expect(plano.estimativaInicial).toEqual({ campos: ['cmv'] });
+    // aluguel não era estimativa: os meses em branco continuam como estavam
+    expect(plano.financialSheet.aluguel.values2025).toEqual({ ...Object.fromEntries(MONTHS.map((m) => [m, 300])), jan: 500, fev: 500, mar: 500, abr: 500, mai: 500, jun: 500 });
+    expect(r.previa.find((i) => /Receita bruta/.test(i.destino))!.observacao).toMatch(/6 de 12 meses; os outros ficam vazios/);
+    expect(r.previa.find((i) => /Aluguel/.test(i.destino))!.observacao).toMatch(/6 de 12 meses; os outros 6 continuam como estavam/);
+  });
+
+  it('canais da aba 4 ficam só guardados: a ponte e a verba de marketing não mudam', async () => {
+    const { entradaDaPonte, verbaDeMarketingDosCanais } = await import('../calculos/orcamentoPelaMeta');
+    const antes = planoVazio();
+    const { r, plano, metas } = aplicar(
+      lev({ '4-comercial': { listas: { 'lista/canais': [{ A: 'Instagram', B: 1000, C: 50, D: 10, E: 30000 }] } } }),
+      antes
+    );
+    expect(plano.commercialPlanning).toEqual(antes.commercialPlanning);
+    expect(entradaDaPonte({ planData: plano, goals2026: metas })).toEqual(entradaDaPonte({ planData: antes, goals2026: metasVazias() }));
+    expect(verbaDeMarketingDosCanais(plano)).toBe(verbaDeMarketingDosCanais(antes));
+    const item = r.previa.find((i) => i.aba === '4-comercial' && i.situacao === 'guardado')!;
+    expect(item.observacao).toMatch(`histórico de ${ANO}; servirá de referência no planejamento comercial`);
+  });
+
+  it('contratação com quantidade em branco ou texto não zera: Comercial continua com 2', () => {
+    const antes = planoVazio();
+    antes.hiringProjection = [{ id: 'h1', department: 'Comercial', currentHeadcount: 1, newHires: 2, avgAnnualCost: 30000, mesEntrada: 'mar' }];
+    for (const qtd of [undefined, 'alguns']) {
+      const linha: Cols = { A: 'Vendedor', B: 'Comercial', D: 'abril' };
+      if (qtd !== undefined) linha.C = qtd;
+      const { plano } = aplicar(lev({ [METAS_ABA]: { listas: { 'lista/contratacoes': [linha] } } }), antes);
+      expect(plano.hiringProjection[0].newHires).toBe(2);
+    }
+  });
+
+  it('Lucro Presumido: a alíquota fica guardada, não vai para o orçamento, e a prévia explica', () => {
+    const { impostos, r } = aplicar(lev({ '1-empresa': { campos: {
+      'campo/regime-tributario': { B: 'Lucro Presumido' },
+      'campo/aliquota-media-sobre-a-venda-em-ano-base': { B: 11.33 },
+    } } }));
+    expect(impostos.regimeTributario).toBe('Lucro Presumido');
+    expect(impostos.aliquotaEfetiva).toBe(impostosVazios().aliquotaEfetiva);
+    expect(r.previa.some((i) => i.observacao?.includes('No Lucro Presumido a alíquota não é aplicada sozinha: informe-a na tela de Impostos, onde o IRPJ e a CSLL são tratados.'))).toBe(true);
+    // Simples segue gravando
+    const simples = aplicar(lev({ '1-empresa': { campos: { 'campo/regime-tributario': { B: 'Simples Nacional' }, 'campo/aliquota-media-sobre-a-venda-em-ano-base': { B: 6 } } } }));
+    expect(simples.impostos.aliquotaEfetiva).toBe(6);
+  });
+
+  it('outro custo fixo renomeado ("Outro custo fixo 1" → "Seguro") continua um item só, pela chave da linha', () => {
+    const chave = 'mes/outros-custos-fixos/outro-custo-fixo-1';
+    const um = aplicar(lev({ '2-financeiro': { campos: { [chave]: { A: 'Outro custo fixo 1', ...doze(500) } } } })).plano;
+    const l2 = lev({ '2-financeiro': { campos: { [chave]: { A: 'Seguro', ...doze(500) } } } });
+    const dois = juntarNoPlano(um, converter(l2, um));
+    expect(dois.financialSheet.customCustosFixos).toHaveLength(1);
+    expect(dois.financialSheet.customCustosFixos[0]).toMatchObject({ name: 'Seguro', values2025: Object.fromEntries(MONTHS.map((m) => [m, 500])) });
+  });
+
+  it('duas linhas de outro custo fixo com o mesmo nome no mesmo arquivo somam mês a mês', () => {
+    const { plano } = aplicar(lev({ '2-financeiro': { campos: {
+      'mes/outros-custos-fixos/outro-custo-fixo-1': { A: 'Seguro', B: 100 },
+      'mes/outros-custos-fixos/outro-custo-fixo-2': { A: 'seguro', B: 50, C: 10 },
+    } } }));
+    expect(plano.financialSheet.customCustosFixos).toEqual([expect.objectContaining({ name: 'Seguro', values2025: { jan: 150, fev: 10 } })]);
+  });
+
+  it('o guardado junta por aba, chave e coluna: abas 1, 2 e 7 e depois só a 5 → as quatro continuam', () => {
+    const primeiro = lev({
+      '1-empresa': { campos: { 'campo/nome-da-empresa': { A: 'Nome', B: 'Clínica' } } },
+      '2-financeiro': { campos: { 'mes/aluguel/aluguel': { A: 'Aluguel', B: 100, C: 100 } } },
+      '7-caixa-e-dividas': { listas: { 'lista/emprestimos': [{ A: 'Banco A', B: 1000 }] } },
+    }).abas;
+    const segundo = lev({
+      '2-financeiro': { campos: { 'mes/aluguel/aluguel': { A: 'Aluguel', C: 200 } } },
+      '5-pessoas': { listas: { 'lista/setores': [{ A: 'Produção', B: 4 }] } },
+      '7-caixa-e-dividas': { listas: { 'lista/emprestimos': [{ A: 'banco a', D: 2 }, { A: 'Banco B', B: 5 }] } },
+    }).abas;
+    const junto = juntarAbasGuardadas(primeiro, segundo);
+    expect(junto['1-empresa'].campos['campo/nome-da-empresa'].colunas.B).toBe('Clínica');
+    expect(junto['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel', B: 100, C: 200 });
+    expect(junto['5-pessoas'].listas['lista/setores']).toHaveLength(1);
+    expect(junto['7-caixa-e-dividas'].listas['lista/emprestimos'].map((l) => l.colunas)).toEqual([{ A: 'banco a', B: 1000, D: 2 }, { A: 'Banco B', B: 5 }]);
+    // o mesmo arquivo de novo não muda nada
+    expect(juntarAbasGuardadas(junto, segundo)).toEqual(junto);
+  });
+
+  it('valor novo 0 aparece na prévia: "vai ficar 0" e "R$ 0,00"', () => {
+    const antes = planoVazio();
+    antes.investment.workingCapital.prazoMedioEstocagem = 30;
+    antes.investment.financing.saldoCaixaFinal2025 = 5000;
+    const { r } = aplicar(lev({ '7-caixa-e-dividas': { campos: {
+      'campo/prazo-medio-de-estoque-dias': { B: 0 },
+      'campo/dinheiro-em-caixa-e-bancos-r': { B: 0 },
+    } } }), antes);
+    const estoque = r.previa.find((i) => /estoque/.test(i.destino))!;
+    expect(estoque).toMatchObject({ situacao: 'substitui', depois: '0' });
+    const caixa = r.previa.find((i) => /Saldo de caixa/.test(i.destino))!;
+    expect(caixa.depois).toMatch(/R\$\s0,00/);
   });
 });

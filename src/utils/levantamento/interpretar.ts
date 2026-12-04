@@ -168,6 +168,13 @@ function colunaInteressa(chave: string, col: string): boolean {
   return true;
 }
 
+/**
+ * Onde o aluno digita: meses (B..M) das linhas `mes/` e o valor (B) das `campo/`. No modelo vazio nenhuma dessas
+ * células tem fórmula (o teste "no modelo publicado..." confere), então fórmula ali foi o aluno que pôs.
+ */
+const celulaDeDigitacao = (chave: string, col: string) =>
+  (chave.startsWith('mes/') && COLUNAS_DOS_MESES.includes(col)) || (chave.startsWith('campo/') && col === 'B');
+
 export function interpretar(
   abas: AbaLida[],
   anoBaseDoPlano: number
@@ -199,6 +206,17 @@ export function interpretar(
     return { levantamento: null, problemas };
   }
 
+  // aba copiada dentro do Excel leva a marca junto: qual das duas vale? Melhor o aluno apagar a cópia.
+  const vistos = new Set<string>();
+  const duplicadas = new Set<string>();
+  for (const m of marcadas) (vistos.has(m.slug) ? duplicadas : vistos).add(m.slug);
+  if (duplicadas.size) {
+    for (const slug of duplicadas) {
+      problemas.push({ gravidade: 'impede', aba: slug, mensagem: `Há duas abas '${nomeDaAba(slug)}' no arquivo. Apague a cópia e envie de novo.` });
+    }
+    return { levantamento: null, problemas };
+  }
+
   const porSlug = new Map(marcadas.map((m) => [m.slug, m.aba]));
   const faltando = abasDeDados(anoBase).filter((s) => !porSlug.has(s));
   for (const slug of faltando) {
@@ -211,10 +229,12 @@ export function interpretar(
   if (faltando.length) return { levantamento: null, problemas };
 
   if (anoBase !== anoBaseDoPlano) {
+    // os números iriam para os campos do ano base errado (e as metas, para o ano do plano errado)
     problemas.push({
-      gravidade: 'aviso',
-      mensagem: `Este levantamento é de ${anoBase} e o plano aberto usa ${anoBaseDoPlano}. Confira se é o plano certo antes de confirmar.`,
+      gravidade: 'impede',
+      mensagem: `Este levantamento é de ${anoBase} e o plano aberto usa ${anoBaseDoPlano} como ano base. Abra o plano certo ou use a planilha de ${anoBaseDoPlano}.`,
     });
+    return { levantamento: null, problemas };
   }
 
   const levantamento: Levantamento = { versao: `${MARCA} ${versao}`, anoBase, abas: {} };
@@ -227,9 +247,20 @@ export function interpretar(
       if (!p || p.col !== 'Z' || p.lin < 2 || typeof valor !== 'string' || !valor.trim()) continue;
       linhas.set(p.lin, { chave: valor.trim(), nome: null, colunas: {} });
     }
+    // Fórmula numa célula de digitação é do aluno (=1500*2): vale o valor que o Excel calculou. Nas listas e nas
+    // colunas de total, a fórmula é da planilha e fica de fora. Sem valor calculado, avisa.
+    const celulas: [string, ValorDeCelula][] = [...aba.celulas];
+    const semCache: { lin: number; col: string }[] = [];
+    for (const [ref, v] of aba.formulas ?? []) {
+      const p = separar(ref);
+      const linha = p ? linhas.get(p.lin) : undefined;
+      if (!p || !linha || !celulaDeDigitacao(linha.chave, p.col)) continue;
+      if (v === null || v === '') semCache.push(p);
+      else celulas.push([ref, v]);
+    }
     // Primeiro o texto e os números crus; os meses passam depois pela leitura de número (precisam do nome da linha).
     const mesesCrus = new Map<number, Record<string, ValorDeCelula>>();
-    for (const [ref, bruto] of aba.celulas) {
+    for (const [ref, bruto] of celulas) {
       const p = separar(ref);
       const linha = p ? linhas.get(p.lin) : undefined;
       if (!p || !linha || !colunaInteressa(linha.chave, p.col)) continue;
@@ -257,6 +288,17 @@ export function interpretar(
         if (n !== null) linha.colunas[col] = n;
       }
       if (EM_REAIS(slug, linha.chave)) avisarForaDaCurva(linha, slug, rotulo, problemas);
+    }
+    for (const { lin, col } of semCache) {
+      const linha = linhas.get(lin)!;
+      const a = linha.colunas.A;
+      const onde = linha.chave.startsWith('mes/')
+        ? `${rotuloDaLinhaMensal(linha.chave, a)}, ${NOME_DO_MES[col]}`
+        : typeof a === 'string' && a.trim() ? a.trim().slice(0, 60) : humanizar(linha.chave.split('/').pop() ?? '');
+      problemas.push({
+        gravidade: 'aviso', tipo: 'numero', aba: slug, onde,
+        mensagem: `Aba ${nomeAba}, ${onde}: tem uma fórmula que o sistema não conseguiu ler; digite o número.`,
+      });
     }
 
     const campos: Record<string, LinhaLida> = {};

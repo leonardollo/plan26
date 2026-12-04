@@ -3,8 +3,8 @@
  *
  * Um .xlsx é um ZIP de XML. Aqui o ZIP é aberto à mão (diretório central no fim do arquivo,
  * entradas sem compressão ou com deflate via DecompressionStream) e cada aba vira um mapa
- * "B6" -> valor. Fórmulas não são lidas: o arquivo gerado não traz valor em cache, e o
- * importador refaz as contas a partir do que o aluno digitou.
+ * "B6" -> valor. Células com fórmula vão para um mapa à parte, com o valor em cache (o que o
+ * Excel calculou) ou null: o arquivo gerado não traz cache. Quem decide se usa é `interpretar`.
  */
 
 export type ValorDeCelula = string | number | null;
@@ -12,10 +12,24 @@ export interface AbaLida {
   nome: string;
   /** "B6" -> valor; células com fórmula, vazias ou com erro ficam de fora */
   celulas: Map<string, ValorDeCelula>;
+  /** "N6" -> valor em cache da fórmula, ou null sem cache (opcional só para os testes montados à mão) */
+  formulas?: Map<string, ValorDeCelula>;
 }
 export class ArquivoInvalido extends Error {}
 
 const NAO_E_PLANILHA = 'Este arquivo não é uma planilha do Excel (.xlsx) que dê para ler.';
+const NAVEGADOR_ANTIGO = 'Seu navegador é antigo e não consegue abrir a planilha. Atualize o navegador ou use o Chrome.';
+
+/** Safari antes do 16.4 e navegadores velhos não têm `DecompressionStream('deflate-raw')`. */
+function navegadorAbreZip(): boolean {
+  try {
+    if (typeof DecompressionStream !== 'function') return false;
+    new DecompressionStream('deflate-raw');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* ZIP                                                                 */
@@ -136,7 +150,6 @@ function caminhoDoAlvo(alvo: string): string {
 }
 
 function valorDaCelula(c: Element, compartilhados: string[]): ValorDeCelula | undefined {
-  if (filhos(c, 'f').length) return undefined; // fórmula: o importador faz as contas
   const t = c.getAttribute('t');
   const v = filhos(c, 'v')[0]?.textContent ?? null;
   if (t === 'inlineStr') {
@@ -158,6 +171,7 @@ function valorDaCelula(c: Element, compartilhados: string[]): ValorDeCelula | un
 /* ------------------------------------------------------------------ */
 
 export async function lerXlsx(arquivo: ArrayBuffer): Promise<AbaLida[]> {
+  if (!navegadorAbreZip()) throw new ArquivoInvalido(NAVEGADOR_ANTIGO);
   const bytes = new Uint8Array(arquivo);
   const entradas = lerDiretorio(bytes);
   const ler = async (nome: string) => {
@@ -189,13 +203,16 @@ export async function lerXlsx(arquivo: ArrayBuffer): Promise<AbaLida[]> {
     const conteudo = caminho ? await ler(caminho) : null;
     if (!conteudo) throw new ArquivoInvalido(NAO_E_PLANILHA);
     const celulas = new Map<string, ValorDeCelula>();
+    const formulas = new Map<string, ValorDeCelula>();
     for (const c of Array.from(xml(conteudo).getElementsByTagName('*')).filter((e) => e.localName === 'c')) {
       const ref = c.getAttribute('r');
       if (!ref) continue;
       const valor = valorDaCelula(c, compartilhados);
-      if (valor !== undefined && valor !== null && valor !== '') celulas.set(ref, valor);
+      const cheio = valor !== undefined && valor !== null && valor !== '';
+      if (filhos(c, 'f').length) formulas.set(ref, cheio ? valor : null);
+      else if (cheio) celulas.set(ref, valor);
     }
-    abas.push({ nome: folha.getAttribute('name') ?? '', celulas });
+    abas.push({ nome: folha.getAttribute('name') ?? '', celulas, formulas });
   }
   return abas;
 }

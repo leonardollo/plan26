@@ -1730,6 +1730,20 @@ describe('usePlanData — levantamento (.xlsx)', () => {
     expect(result.current.planData.levantamento).toEqual(guardado);
   });
 
+  it('segundo arquivo só com a aba 5 não apaga o que o primeiro guardou das abas 1, 2 e 7', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    const completo = await levantamentoDoExemplo();
+    const so = (slugs: string[]) => ({
+      ...completo,
+      abas: Object.fromEntries(Object.keys(completo.abas).map((s) => [s, slugs.includes(s) ? completo.abas[s] : { campos: {}, listas: {} }])),
+    });
+    await aplicarNoHook(result, so(['1-empresa', '2-financeiro', '7-caixa-e-dividas']));
+    await aplicarNoHook(result, so(['5-pessoas']));
+    const abas = result.current.planData.levantamento!.abas;
+    for (const s of ['1-empresa', '2-financeiro', '5-pessoas', '7-caixa-e-dividas']) expect(abas[s]).toEqual(completo.abas[s]);
+  });
+
   it('zerar o plano apaga o levantamento', async () => {
     lerMock.mockResolvedValue(documento());
     const { result } = await montar();

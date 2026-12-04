@@ -38,7 +38,7 @@ import type { Levantamento, LinhaLida, Problema } from './interpretar';
 import { lerNumeroDaCelula, LIMITE_DE_TEXTO } from './interpretar';
 import type { ValorDeCelula } from './lerXlsx';
 import { distribuirMeta } from '../calculos/orcamentoPelaMeta';
-import { semOsCampos } from '../estimativaInicial';
+import { semOsCampos, camposEstimados } from '../estimativaInicial';
 import { formatCurrency, formatNumber } from '../formatters';
 import * as K from './chaves';
 
@@ -64,7 +64,8 @@ type MesesDe<T> = { [G in keyof T]?: { [L in keyof T[G]]?: MonthlyData } };
 export interface PatchDoLevantamento {
   companyProfile?: Partial<Pick<CompanyProfile, 'name' | 'cnpj' | 'industry'>>;
   financialSheet?: Partial<Record<LinhaFixa, MonthlyData>>;
-  customCustosFixos?: { name: string; values2025: MonthlyData }[];
+  /** `chave`: a da linha na planilha; o item do plano guarda essa chave para casar mesmo com o nome trocado */
+  customCustosFixos?: { chave: string; name: string; values2025: MonthlyData }[];
   commercial?: MesesDe<CommercialData2025>;
   people?: MesesDe<PeopleData2025>;
   marketing?: MesesDe<MarketingData2025>;
@@ -89,12 +90,11 @@ export interface ExtrasDoLevantamento {
   reajusteMedioPct?: number;
   /** "Equipe por setor, hoje" (aba 5): pessoas e custo anual por pessoa de cada departamento */
   setores: { department: string; currentHeadcount?: number; avgAnnualCost?: number }[];
-  /** "Contratações previstas" (aba 9), somadas por departamento */
-  contratacoes: { department: string; newHires: number; avgAnnualCost?: number; mesEntrada?: Month }[];
+  /** "Contratações previstas" (aba 9), somadas por departamento; sem quantidade lida, `newHires` fica de fora */
+  contratacoes: { department: string; newHires?: number; avgAnnualCost?: number; mesEntrada?: Month }[];
   /** Dívida que já existe (aba 7): vira financiamento de curto e longo prazo e o juro médio atual */
   emprestimos: { curtoPrazo: number; longoPrazo: number; jurosMensalPct?: number } | null;
   investimentosPlanejados: { descricao: string; valor?: number; mes: Month | null; vidaUtilAnos?: number }[];
-  canais: { name: string; budget?: number; leads?: number; expectedRevenue?: number }[];
   swot: { strengths: string[]; weaknesses: string[]; opportunities: string[]; threats: string[] };
 }
 
@@ -142,6 +142,15 @@ const texto = (v: ValorDeCelula | undefined): string | null => {
 const temMes = (m: MonthlyData | undefined) => !!m && Object.values(m).some((v) => v !== null && v !== undefined);
 const totalDe = (m: MonthlyData | undefined) => MONTHS.reduce((s, k) => s + (m?.[k] ?? 0), 0);
 const juntarMeses = (antes: MonthlyData | undefined, novo: MonthlyData | undefined): MonthlyData => ({ ...(antes ?? {}), ...(novo ?? {}) });
+
+/**
+ * Os meses de uma linha da aba 2 depois de importar. Linha que ainda é a estimativa das boas-vindas não é dado
+ * da empresa: fica só com os meses do arquivo (os em branco não herdam o estimado). As outras juntam mês a mês.
+ */
+function mesesDaLinha(plano: PlanData, linha: LinhaFixa, novo: MonthlyData): MonthlyData {
+  if (camposEstimados(plano).includes(linha as never)) return { ...novo };
+  return juntarMeses((plano.financialSheet?.[linha] as FinancialSheetRow | undefined)?.values2025, novo);
+}
 
 const PREFIXO_DO_MES: Record<string, Month> = Object.fromEntries(MONTHS.map((m) => [m, m]));
 /** "Março", "mar/27", "03/2027", 3 ou a data que o Excel guardou: o mês; o resto, null. */
@@ -193,7 +202,7 @@ export function levantamentoParaOPlano(
   const goals: MetasDoLevantamento = {};
   const taxas: Partial<TaxesData> = {};
   const extras: ExtrasDoLevantamento = {
-    setores: [], contratacoes: [], emprestimos: null, investimentosPlanejados: [], canais: [],
+    setores: [], contratacoes: [], emprestimos: null, investimentosPlanejados: [],
     swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] },
   };
   const observacoes: Record<string, string> = {};
@@ -227,7 +236,11 @@ export function levantamentoParaOPlano(
   const anexo = txt(campo(E, K.EMPRESA.anexo));
   if (anexo && anexo !== 'Não se aplica') taxas.anexoSimples = anexo;
   const aliquota = num(E, campo(E, K.EMPRESA.aliquota));
-  if (aliquota !== undefined) taxas.aliquotaEfetiva = aliquota;
+  if (aliquota !== undefined) {
+    // No Presumido a alíquota efetiva no lugar dos campos de PIS/COFINS/IRPJ/CSLL zeraria o IRPJ e a CSLL: fica guardada
+    if ((taxas.regimeTributario ?? impostos.regimeTributario) === 'Lucro Presumido') observacoes.aliquotaPresumido = 'sim';
+    else taxas.aliquotaEfetiva = aliquota;
+  }
   const impostosAnoAnterior = num(E, campo(E, K.EMPRESA.impostosAnoAnterior));
   if (impostosAnoAnterior !== undefined) taxas.totalImpostos2024 = impostosAnoAnterior; // *2024 = ano antes do ano base
 
@@ -250,10 +263,21 @@ export function levantamentoParaOPlano(
     if (temMes(m)) folha[s.linha] = m;
   }
   if (Object.keys(folha).length) patch.financialSheet = folha;
-  const outrosFixos = camposFin
-    .filter((l) => l.chave.startsWith(K.SECAO_OUTROS_FIXOS))
-    .map((l) => ({ name: rotuloDe(l), values2025: somaDaSecao(l.chave) }))
-    .filter((o) => temMes(o.values2025));
+  // duas linhas com o mesmo nome no mesmo arquivo são um custo só: somam mês a mês e ficam com a chave da primeira
+  const outrosFixos: NonNullable<PatchDoLevantamento['customCustosFixos']> = [];
+  for (const l of camposFin.filter((c) => c.chave.startsWith(K.SECAO_OUTROS_FIXOS))) {
+    const values2025 = somaDaSecao(l.chave);
+    if (!temMes(values2025)) continue;
+    const name = rotuloDe(l);
+    const igual = outrosFixos.find((o) => normalizarNome(o.name) === normalizarNome(name));
+    if (!igual) {
+      outrosFixos.push({ chave: l.chave, name, values2025 });
+      continue;
+    }
+    for (const m of MONTHS) {
+      if (typeof values2025[m] === 'number') igual.values2025[m] = Math.round(((igual.values2025[m] ?? 0) + values2025[m]!) * 100) / 100;
+    }
+  }
   if (outrosFixos.length) patch.customCustosFixos = outrosFixos;
 
   const resumoDoAno: ResumoDoAno | null = (() => {
@@ -303,12 +327,9 @@ export function levantamentoParaOPlano(
   });
   if (produtos.length) patch.productPortfolio = produtos;
 
-  /* ---------- 4. Comercial: canais e rampa ---------- */
-  extras.canais = lista(C, K.CANAIS).flatMap((l, i) => {
-    const name = txt(l, 'A');
-    const onde = (col: string) => `${nomeDaLinhaDeLista('Canais', l, i)}, coluna ${col}`;
-    return name ? [{ name, budget: num(C, l, 'B', false, onde('B')), leads: num(C, l, 'C', false, onde('C')), expectedRevenue: num(C, l, 'E', false, onde('E')) }] : [];
-  });
+  /* ---------- 4. Comercial: rampa ---------- */
+  // Os canais (gasto, leads e receita do ano base) ficam só guardados: nos canais de demanda eles viram verba e
+  // receita do ANO DO PLANO e entram na ponte da meta, inflando a receita prevista.
   const rampa = num(C, campo(C, K.TEMPO_DE_RAMPA));
   if (rampa !== undefined) patch.salesFunnel = { rampUpTime: rampa };
 
@@ -404,7 +425,7 @@ export function levantamentoParaOPlano(
   const fin: Partial<FinancialGoals> = {};
   if (metaReceita !== undefined) {
     // o desenho do ano é o da receita do ano base como vai ficar depois desta importação
-    fin.metaReceita = distribuirMeta(metaReceita, juntarMeses(plano.financialSheet?.receitaBruta?.values2025, folha.receitaBruta));
+    fin.metaReceita = distribuirMeta(metaReceita, folha.receitaBruta ? mesesDaLinha(plano, 'receitaBruta', folha.receitaBruta) : plano.financialSheet?.receitaBruta?.values2025 ?? {});
   }
   const lucro = num(MT, campo(MT, K.METAS.lucro), 'B', true);
   if (lucro !== undefined) fin.metaLucroLiquido = lucro;
@@ -430,7 +451,7 @@ export function levantamentoParaOPlano(
   });
   if (Object.keys(obj).length) goals.objetivosEstrategicos = obj;
 
-  const porDepto = new Map<string, { department: string; newHires: number; custo: number; peso: number; mes: Month | null }>();
+  const porDepto = new Map<string, { department: string; newHires: number | undefined; custo: number; peso: number; mes: Month | null }>();
   lista(MT, K.CONTRATACOES).forEach((l, i) => {
     const department = txt(l, 'B') ?? txt(l, 'A');
     if (!department) return;
@@ -438,8 +459,9 @@ export function levantamentoParaOPlano(
     const qtd = num(MT, l, 'C', false, onde('C'));
     const custo = num(MT, l, 'E', false, onde('E'));
     const k = normalizarNome(department);
-    const g = porDepto.get(k) ?? { department, newHires: 0, custo: 0, peso: 0, mes: null };
-    g.newHires += qtd ?? 0;
+    const g = porDepto.get(k) ?? { department, newHires: undefined, custo: 0, peso: 0, mes: null };
+    // quantidade em branco ou texto não é zero: não mexe no que o plano já tem
+    if (qtd !== undefined) g.newHires = (g.newHires ?? 0) + qtd;
     if (custo !== undefined) {
       g.custo += custo * 12 * (qtd ?? 1);
       g.peso += qtd ?? 1;
@@ -495,14 +517,18 @@ const juntarGrupos = <T extends object>(atual: T | undefined, patch: MesesDe<T> 
 };
 
 const ITEM_SWOT = /^[\s•*-]+/;
+/** O texto do item como é gravado: sem marcador e numa linha só (a quebra de linha da célula viraria outro item). */
+const textoDoItemSwot = (s: string) => s.replace(/\s*\n\s*/g, ' ').replace(ITEM_SWOT, '').trim();
+/** Para comparar: o mesmo texto, sem o parêntese final ("Marca forte (DPE)" é "Marca forte"). */
+const chaveDoItemSwot = (s: string) => normalizarNome(textoDoItemSwot(s).replace(/\s*\([^)]*\)\s*$/, ''));
 function juntarSwot(atual: string | undefined, novos: string[]): string {
   const linhas = (atual ?? '').split('\n').filter((l) => l.trim());
-  const vistos = new Set(linhas.map((l) => normalizarNome(l.replace(ITEM_SWOT, '').replace(/\s*\([^)]*\)\s*$/, ''))));
+  const vistos = new Set(linhas.map(chaveDoItemSwot));
   for (const n of novos) {
-    const k = normalizarNome(n);
-    if (vistos.has(k)) continue;
+    const k = chaveDoItemSwot(n);
+    if (!k || vistos.has(k)) continue;
     vistos.add(k);
-    linhas.push(`• ${n}`);
+    linhas.push(`• ${textoDoItemSwot(n)}`);
   }
   return linhas.join('\n');
 }
@@ -516,18 +542,21 @@ export function juntarNoPlano(plano: PlanData, r: ResultadoDoLevantamento): Plan
   if (patch.financialSheet || patch.customCustosFixos) {
     const fs = { ...plano.financialSheet } as FinancialSheetData;
     for (const [linha, m] of Object.entries(patch.financialSheet ?? {}) as [LinhaFixa, MonthlyData][]) {
-      fs[linha] = { ...(fs[linha] as FinancialSheetRow), values2025: juntarMeses((fs[linha] as FinancialSheetRow | undefined)?.values2025, m) };
+      fs[linha] = { ...(fs[linha] as FinancialSheetRow), values2025: mesesDaLinha(plano, linha, m) };
     }
     if (patch.customCustosFixos) {
-      fs.customCustosFixos = juntarListaPorNome<CustomLineItem>(
-        fs.customCustosFixos,
-        patch.customCustosFixos.map((c) => ({ chave: c.name })),
-        (t) => t.name,
-        (t, i) => {
-          const c = patch.customCustosFixos![i];
-          return t ? { ...t, values2025: juntarMeses(t.values2025, c.values2025) } : { id: uuidv4(), name: c.name, values2025: { ...c.values2025 } };
+      // casa primeiro pela chave da linha (o aluno pode ter trocado o nome), depois pelo nome
+      const itens = [...(fs.customCustosFixos ?? [])];
+      const chavesDoArquivo = new Set(patch.customCustosFixos.map((c) => c.chave));
+      for (const c of patch.customCustosFixos) {
+        let idx = itens.findIndex((t) => t.chaveLevantamento === c.chave);
+        if (idx < 0) {
+          idx = itens.findIndex((t) => !chavesDoArquivo.has(t.chaveLevantamento ?? '') && normalizarNome(t.name ?? '') === normalizarNome(c.name));
         }
-      );
+        if (idx >= 0) itens[idx] = { ...itens[idx], name: c.name, chaveLevantamento: c.chave, values2025: juntarMeses(itens[idx].values2025, c.values2025) };
+        else itens.push({ id: uuidv4(), name: c.name, chaveLevantamento: c.chave, values2025: { ...c.values2025 } });
+      }
+      fs.customCustosFixos = itens;
     }
     novo.financialSheet = fs;
     // dado da empresa: as linhas que vieram deixam de ser a estimativa das boas-vindas
@@ -579,21 +608,9 @@ export function juntarNoPlano(plano: PlanData, r: ResultadoDoLevantamento): Plan
     };
   }
 
-  if (patch.salesFunnel || extras.canais.length) {
+  if (patch.salesFunnel) {
     const cp = plano.commercialPlanning;
-    novo.commercialPlanning = {
-      ...cp,
-      salesFunnel: patch.salesFunnel ? comOQueVeio(cp.salesFunnel, patch.salesFunnel) : cp.salesFunnel,
-      demandPlanning: extras.canais.length
-        ? {
-            ...cp.demandPlanning,
-            channels: juntarListaPorNome(cp.demandPlanning?.channels, extras.canais.map((c) => ({ chave: c.name })), (t) => t.name, (t, i) => {
-              const c = extras.canais[i];
-              return comOQueVeio(t ?? { id: uuidv4(), name: c.name, budget: null, leads: null, expectedRevenue: null }, { budget: c.budget, leads: c.leads, expectedRevenue: c.expectedRevenue });
-            }),
-          }
-        : cp.demandPlanning,
-    };
+    novo.commercialPlanning = { ...cp, salesFunnel: comOQueVeio(cp.salesFunnel, patch.salesFunnel) };
   }
 
   if (extras.setores.length || extras.contratacoes.length) {
@@ -651,6 +668,42 @@ export function juntarImpostos(impostos: TaxesData, r: ResultadoDoLevantamento):
   return Object.keys(r.impostos).length ? { ...impostos, ...r.impostos } : impostos;
 }
 
+type AbasGuardadas = Levantamento['abas'];
+const juntarLinha = (antes: LinhaLida, novo: LinhaLida): LinhaLida => ({
+  chave: novo.chave,
+  nome: novo.nome ?? antes.nome,
+  colunas: { ...antes.colunas, ...novo.colunas },
+});
+
+/**
+ * O levantamento guardado no plano, com o arquivo novo por cima, pelas mesmas regras do resto: por aba, chave e
+ * coluna, só o que veio preenchido substitui; linhas de lista juntam pelo nome (coluna A), como as listas do plano.
+ * Um segundo arquivo só com a aba 5 não apaga o que o primeiro guardou das outras.
+ */
+export function juntarAbasGuardadas(antigas: AbasGuardadas | undefined, novas: AbasGuardadas): AbasGuardadas {
+  const saida: AbasGuardadas = Object.create(null);
+  for (const [slug, a] of Object.entries(antigas ?? {})) saida[slug] = a;
+  for (const [slug, n] of Object.entries(novas)) {
+    const a = saida[slug] ?? { campos: {}, listas: {} };
+    const campos: Record<string, LinhaLida> = { ...a.campos };
+    for (const [chave, l] of Object.entries(n.campos)) campos[chave] = campos[chave] ? juntarLinha(campos[chave], l) : l;
+    const listas: Record<string, LinhaLida[]> = { ...a.listas };
+    for (const [chave, linhas] of Object.entries(n.listas)) {
+      const juntas = [...(listas[chave] ?? [])];
+      for (const l of linhas) {
+        const nome = l.nome ? normalizarNome(l.nome) : '';
+        const igual = JSON.stringify(l.colunas);
+        const idx = juntas.findIndex((x) => (nome ? normalizarNome(x.nome ?? '') === nome : JSON.stringify(x.colunas) === igual));
+        if (idx >= 0) juntas[idx] = juntarLinha(juntas[idx], l);
+        else juntas.push(l);
+      }
+      listas[chave] = juntas;
+    }
+    saida[slug] = { campos, listas };
+  }
+  return { ...saida };
+}
+
 /* ------------------------------------------------------------------ */
 /* Prévia                                                              */
 /* ------------------------------------------------------------------ */
@@ -659,8 +712,9 @@ interface Estado { plano: PlanData; metas: Goals2026; impostos: TaxesData }
 type Formato = 'reais' | 'numero' | 'pct' | 'texto' | 'mesesReais' | 'mesesNumero' | 'lista';
 interface Destino { destino: string; aba: string; ler: (e: Estado) => unknown; formato: Formato; observacao?: string }
 
+/** Ausência é só null/undefined e texto vazio: 0 é um valor ("vai ficar 0"). */
 const ehVazio = (v: unknown): boolean => {
-  if (v === undefined || v === null || v === '' || v === 0) return true;
+  if (v === undefined || v === null || v === '') return true;
   if (Array.isArray(v)) return v.length === 0;
   if (typeof v === 'object') return !temMes(v as MonthlyData);
   return false;
@@ -693,8 +747,9 @@ const ROTULOS_MENSAIS: Record<string, string> = {
 };
 const EM_REAIS = new Set(['pipelineAtual', 'ticketMedioPipeline', 'folhaTotalAnual', 'investimentoTD', 'ganhoTreinamento', 'investimentoTotal', 'midiaPaga', 'conteudo']);
 
-function destinos(r: ResultadoDoLevantamento, anoBase: number, observacoes: Record<string, string>): Destino[] {
+function destinos(r: ResultadoDoLevantamento, anoBase: number, observacoes: Record<string, string>, antes: Estado): Destino[] {
   const { patch, goals2026: g, impostos: t, extras } = r;
+  const estimadas: string[] = camposEstimados(antes.plano);
   const d: Destino[] = [];
   const E = K.ABA.empresa, F = K.ABA.financeiro, MT = K.abaDeMetas(anoBase);
   const add = (destino: string, aba: string, formato: Formato, ler: (e: Estado) => unknown, observacao?: string) => d.push({ destino, aba, formato, ler, observacao });
@@ -709,8 +764,10 @@ function destinos(r: ResultadoDoLevantamento, anoBase: number, observacoes: Reco
   for (const s of K.SECOES_DO_FINANCEIRO) {
     if (patch.financialSheet?.[s.linha]) {
       const meses = MONTHS.filter((m) => typeof patch.financialSheet![s.linha]![m] === 'number').length;
+      const resto = meses === 12 ? '' : estimadas.includes(s.linha) ? '; os outros ficam vazios' : `; os outros ${12 - meses} continuam como estavam`;
       add(`Coleta de Dados › ${s.rotulo}`, F, 'mesesReais', (e) => (e.plano.financialSheet?.[s.linha] as FinancialSheetRow | undefined)?.values2025,
-        `Soma das linhas da seção, mês a mês (${meses} ${meses === 1 ? 'mês' : 'meses'} preenchidos).`);
+        `Soma das linhas da seção, mês a mês: ${meses} de 12 meses${resto}.` +
+          (estimadas.includes(s.linha) ? ' A estimativa das boas-vindas sai desta linha.' : ''));
     }
   }
   if (patch.customCustosFixos) {
@@ -732,8 +789,6 @@ function destinos(r: ResultadoDoLevantamento, anoBase: number, observacoes: Reco
 
   if (patch.productPortfolio) add('Análise Estratégica › Portfólio', K.ABA.produtos, 'lista', (e) => e.plano.productPortfolio ?? [],
     'Nome, receita, custo e quantidade de cada produto. Produto com o mesmo nome é atualizado, não duplicado. A observação fica guardada.');
-  if (extras.canais.length) add('Comercial e RH › Canais de demanda', K.ABA.comercial, 'lista', (e) => e.plano.commercialPlanning?.demandPlanning?.channels ?? [],
-    `Gasto, leads e receita de ${anoBase} entram como ponto de partida dos canais; ajuste para ${anoBase + 1}. As vendas por canal ficam guardadas.`);
   if (patch.salesFunnel?.rampUpTime !== undefined) add('Comercial e RH › Tempo de ramp-up', K.ABA.comercial, 'numero', (e) => e.plano.commercialPlanning?.salesFunnel?.rampUpTime);
   if (extras.setores.length || extras.contratacoes.length) add('Comercial e RH › Contratações por departamento', extras.setores.length ? K.ABA.pessoas : MT, 'lista', (e) => e.plano.hiringProjection ?? [],
     'Pessoas de hoje e custo anual por pessoa vêm da aba 5; quantas entram e o mês vêm da aba 9. Cargo e motivo ficam guardados.');
@@ -802,7 +857,7 @@ const linhaPreenchida = (l: LinhaLida) =>
 
 function montarPrevia(lev: Levantamento, r: ResultadoDoLevantamento, antes: Estado, observacoes: Record<string, string>): ItemDaPrevia[] {
   const depois: Estado = { plano: juntarNoPlano(antes.plano, r), metas: juntarMetas(antes.metas, r), impostos: juntarImpostos(antes.impostos, r) };
-  const previa: ItemDaPrevia[] = destinos(r, lev.anoBase, observacoes).map((d) => {
+  const previa: ItemDaPrevia[] = destinos(r, lev.anoBase, observacoes, antes).map((d) => {
     const a = d.ler(antes);
     const b = d.ler(depois);
     const situacao: Situacao = JSON.stringify(a) === JSON.stringify(b) ? 'igual' : ehVazio(a) ? 'novo' : 'substitui';
@@ -818,8 +873,21 @@ function montarPrevia(lev: Levantamento, r: ResultadoDoLevantamento, antes: Esta
     };
   });
 
+  const guardado = (aba: string, destino: string, observacao: string) =>
+    previa.push({ destino, origem: `Aba ${K.nomeDaAba(aba)}`, confianca: 'dado', situacao: 'guardado', aba, observacao });
+  if (observacoes.aliquotaPresumido) {
+    guardado(K.ABA.empresa, 'Impostos › Alíquota média sobre a venda (só guardada)',
+      'No Lucro Presumido a alíquota não é aplicada sozinha: informe-a na tela de Impostos, onde o IRPJ e a CSLL são tratados.');
+  }
+  const canais = lev.abas[K.ABA.comercial]?.listas[K.CANAIS] ?? [];
+  if (canais.length) {
+    guardado(K.ABA.comercial, 'Comercial e RH › Canais de venda (só guardados)',
+      `${canais.length} ${canais.length === 1 ? 'canal' : 'canais'}: histórico de ${lev.anoBase}; servirá de referência no planejamento comercial.`);
+  }
+
   // o que veio preenchido e não tem lugar no PLAN: guardado, uma linha por aba
   const usadas = chavesUsadas(lev.anoBase);
+  usadas.add(`${K.ABA.comercial}|${K.CANAIS}`); // já tem a linha própria acima
   for (const slug of K.abasDeDados(lev.anoBase)) {
     const a = lev.abas[slug];
     if (!a) continue;

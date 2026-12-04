@@ -120,11 +120,77 @@ describe('interpretar: arquivo errado', () => {
     expect(r.problemas[0].mensagem).toMatch(/5\. Pessoas/);
   });
 
-  it('levantamento de outro ano só avisa', () => {
+  it('levantamento de outro ano impede', () => {
     const r = interpretar(arquivo(), ANO + 1);
-    expect(r.levantamento).not.toBeNull();
-    expect(r.problemas).toEqual([expect.objectContaining({ gravidade: 'aviso' })]);
-    expect(r.problemas[0].mensagem).toBe(`Este levantamento é de ${ANO} e o plano aberto usa ${ANO + 1}. Confira se é o plano certo antes de confirmar.`);
+    expect(r.levantamento).toBeNull();
+    expect(r.problemas).toEqual([expect.objectContaining({ gravidade: 'impede' })]);
+    expect(r.problemas[0].mensagem).toBe(
+      `Este levantamento é de ${ANO} e o plano aberto usa ${ANO + 1} como ano base. Abra o plano certo ou use a planilha de ${ANO + 1}.`
+    );
+  });
+
+  it('aba duplicada (cópia da aba 2) impede', () => {
+    const abas = arquivo();
+    abas.push({ nome: '2. Financeiro (2)', celulas: new Map([['Z1', marca('2-financeiro')]]) });
+    const r = interpretar(abas, ANO);
+    expect(r.levantamento).toBeNull();
+    expect(r.problemas).toEqual([
+      expect.objectContaining({ gravidade: 'impede', mensagem: "Há duas abas '2. Financeiro' no arquivo. Apague a cópia e envie de novo." }),
+    ]);
+  });
+});
+
+describe('interpretar: fórmula digitada pelo aluno', () => {
+  const comFormulas = (celulas: Record<string, string | number>, formulas: Record<string, string | number | null>): AbaLida[] =>
+    arquivo({ '2-financeiro': celulas }).map((a) =>
+      a.nome === '2-financeiro' ? { ...a, formulas: new Map(Object.entries(formulas)) } : a
+    );
+
+  it('mês com fórmula (=1500*2) e valor em cache: entra o valor calculado; total da coluna N continua de fora', () => {
+    const r = interpretar(comFormulas({ Z6: 'mes/aluguel/aluguel', A6: 'Aluguel', B6: 100 }, { C6: 3000, N6: 3100 }), ANO);
+    expect(r.problemas).toEqual([]);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel', B: 100, C: 3000 });
+  });
+
+  it('campo com fórmula e cache entra; em lista a fórmula continua ignorada', () => {
+    const abas = arquivo({
+      '1-empresa': { Z5: 'campo/total-de-impostos-pagos-em-ano-anterior-r', A5: 'Impostos' },
+      '3-produtos-e-clientes': { Z8: 'lista/produtos', A8: 'Consulta' },
+    }).map((a) =>
+      a.nome === '1-empresa' ? { ...a, formulas: new Map([['B5', 42000]]) }
+      : a.nome === '3-produtos-e-clientes' ? { ...a, formulas: new Map([['B8', 999]]) } : a
+    );
+    const r = interpretar(abas, ANO);
+    expect(r.levantamento!.abas['1-empresa'].campos['campo/total-de-impostos-pagos-em-ano-anterior-r'].colunas.B).toBe(42000);
+    expect(r.levantamento!.abas['3-produtos-e-clientes'].listas['lista/produtos'][0].colunas).toEqual({ A: 'Consulta' });
+  });
+
+  it('fórmula sem valor em cache numa célula de digitação avisa com aba, linha e mês', () => {
+    const r = interpretar(comFormulas({ Z6: 'mes/aluguel/aluguel', A6: 'Aluguel' }, { D6: null }), ANO);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel' });
+    expect(r.problemas).toEqual([
+      expect.objectContaining({
+        gravidade: 'aviso',
+        mensagem: 'Aba 2. Financeiro, Aluguel › Aluguel, março: tem uma fórmula que o sistema não conseguiu ler; digite o número.',
+      }),
+    ]);
+  });
+
+  it('no modelo publicado, nenhuma célula de digitação com chave tem fórmula (só o total, na coluna N)', async () => {
+    const abas = await lerXlsx(abrir(join(__dirname, '..', '..', '..', 'public', 'modelos', 'PLAN-levantamento-2026.xlsx')));
+    const achadas: string[] = [];
+    let totais = 0;
+    for (const aba of abas) {
+      for (const ref of aba.formulas?.keys() ?? []) {
+        const [, col, lin] = /^([A-Z]+)(\d+)$/.exec(ref)!;
+        const chave = aba.celulas.get(`Z${lin}`);
+        if (typeof chave !== 'string' || lin === '1') continue;
+        if (chave.startsWith('mes/') && col === 'N') { totais++; continue; }
+        if (chave.startsWith('mes/') || chave.startsWith('campo/')) achadas.push(`${aba.nome}!${ref} ${chave}`);
+      }
+    }
+    expect(achadas).toEqual([]);
+    expect(totais).toBeGreaterThan(80);
   });
 });
 

@@ -173,6 +173,16 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
             ))}
           </div>
 
+          {/* o bloco "Confira estes valores" fica no fim, junto do botão; esta faixa avisa logo no começo */}
+          {avisosDeNumero.length > 0 && (
+            <a
+              href="#confira-estes-valores"
+              className="block p-3 bg-amber-50 border-l-4 border-amber-400 text-amber-900 text-sm font-semibold rounded hover:bg-amber-100"
+            >
+              {avisosDeNumero.length} {avisosDeNumero.length === 1 ? 'valor' : 'valores'} para conferir antes de confirmar
+            </a>
+          )}
+
           {resumo && (
             <section aria-label={`Resumo do ano de ${previa.bruto.anoBase}`} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
               <h2 className="text-lg font-bold text-brand-dark">Resumo do ano de {previa.bruto.anoBase}, calculado do arquivo</h2>
@@ -227,7 +237,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
           </div>
 
           {avisosDeNumero.length > 0 && (
-            <section aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
+            <section id="confira-estes-valores" aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
               <h2 className="font-semibold text-amber-900 text-sm">Confira estes valores</h2>
               <p className="text-xs text-amber-800 mt-1">Antes de confirmar, olhe cada um na planilha. Se algum estiver errado, corrija lá e envie de novo.</p>
               <ul className="text-sm text-amber-900 mt-2 space-y-1 list-disc list-inside">

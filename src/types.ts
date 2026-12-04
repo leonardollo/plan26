@@ -40,6 +40,8 @@ export interface CustomLineItem extends FinancialSheetRow {
     id: string;
     name: string;
     hint?: string;
+    /** Chave da linha na planilha de levantamento ("mes/outros-custos-fixos/..."): reimportar com outro nome não duplica */
+    chaveLevantamento?: string;
 }
 
 export interface FinancialSheetData {

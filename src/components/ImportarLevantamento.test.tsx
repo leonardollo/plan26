@@ -120,13 +120,28 @@ describe('ImportarLevantamento', () => {
     expect(await screen.findByText(/maior que 5 MB/)).toBeTruthy();
   });
 
-  it('levantamento de outro ano: avisa e deixa confirmar', async () => {
+  it('levantamento de outro ano: não deixa confirmar e diz o que fazer', async () => {
     planoFalso.anoBase = 2027;
     planoFalso.anoPlano = 2028;
     const { container } = render(<ImportarLevantamento />);
     enviar(container, doFixture());
-    expect(await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByText(/Este levantamento é de 2026 e o plano aberto usa 2027/)).toBeTruthy();
+    expect(await screen.findByText(/Este levantamento é de 2026 e o plano aberto usa 2027 como ano base/, {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirmar e gravar' })).toBeNull();
+  });
+
+  it('com avisos de número, uma faixa logo abaixo dos cartões leva ao bloco "Confira estes valores"', async () => {
+    avisoExtra.ligado = true;
+    const { container } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 });
+    const faixa = screen.getByRole('link', { name: '1 valor para conferir antes de confirmar' });
+    const bloco = screen.getByRole('region', { name: 'Confira estes valores' });
+    expect(faixa.getAttribute('href')).toBe(`#${bloco.id}`);
+    const cartoes = screen.getAllByText(/campos preenchidos/);
+    const ultimoCartao = cartoes[cartoes.length - 1];
+    const resumo = screen.getByRole('region', { name: /Resumo do ano/ });
+    expect(ultimoCartao.compareDocumentPosition(faixa) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(faixa.compareDocumentPosition(resumo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('avisos de número ficam juntos em "Confira estes valores", antes do botão de confirmar', async () => {

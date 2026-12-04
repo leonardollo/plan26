@@ -28,7 +28,7 @@ import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
-import { juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
+import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
@@ -1778,7 +1778,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const importadoEm = new Date().toISOString();
         setPlanData(prev => ({
             ...juntarNoPlano(prev, resultado),
-            levantamento: { versao: bruto.versao, anoBase: bruto.anoBase, importadoEm, abas: bruto.abas },
+            levantamento: {
+                versao: bruto.versao,
+                anoBase: bruto.anoBase,
+                importadoEm,
+                // o guardado também junta: um arquivo só com a aba 5 não apaga as outras (de outro ano, recomeça)
+                abas: juntarAbasGuardadas(prev.levantamento?.anoBase === bruto.anoBase ? prev.levantamento.abas : undefined, bruto.abas),
+            },
         }));
         setGoals2026(prev => juntarMetas(prev, resultado));
         setTaxes(prev => juntarImpostos(prev, resultado));
