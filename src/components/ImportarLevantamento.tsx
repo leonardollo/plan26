@@ -1,0 +1,274 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { usePlan } from '../hooks/usePlanData';
+import type { View } from '../types';
+import { lerXlsx, ArquivoInvalido } from '../utils/levantamento/lerXlsx';
+import { interpretar, type Levantamento, type Problema } from '../utils/levantamento/interpretar';
+import { levantamentoParaOPlano, type ItemDaPrevia, type ResultadoDoLevantamento, type Situacao } from '../utils/levantamento/paraOPlano';
+import { CAMINHO_DO_MODELO, TAMANHO_MAXIMO_DO_ARQUIVO, nomeDaAba } from '../utils/levantamento/chaves';
+import { formatCurrency } from '../utils/formatters';
+
+/**
+ * Importar o levantamento: o aluno envia o arquivo .xlsx inteiro, sem colar nada.
+ *
+ * O arquivo é lido aqui mesmo, no navegador, e não vai para lugar nenhum. Nada é gravado antes do
+ * "Confirmar e gravar": a prévia mostra o que entra, o que troca (antes → depois), o que fica só guardado e
+ * os totais do ano para conferir com a aba "Conferência" da planilha.
+ */
+
+const GRUPOS: { situacao: Situacao; titulo: string; texto: string; cor: string }[] = [
+  { situacao: 'novo', titulo: 'Vai entrar', texto: 'Campos que estavam vazios no PLAN.', cor: 'border-green-200' },
+  { situacao: 'substitui', titulo: 'Vai substituir', texto: 'Já tinha valor no PLAN; o da planilha fica no lugar.', cor: 'border-amber-200' },
+  { situacao: 'igual', titulo: 'Já estava igual', texto: 'Nada muda nestes campos.', cor: 'border-gray-200' },
+  { situacao: 'guardado', titulo: 'Fica só guardado', texto: 'Ainda não tem tela no PLAN. Fica salvo junto do plano, para não se perder.', cor: 'border-blue-200' },
+];
+
+interface Previa {
+  bruto: Levantamento;
+  resultado: ResultadoDoLevantamento;
+  problemas: Problema[];
+}
+
+const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+  const { aplicarLevantamento, planData, goals2026, taxes, anoBase, anoPlano } = usePlan();
+  const [lendo, setLendo] = useState(false);
+  const [erro, setErro] = useState('');
+  const [impedimentos, setImpedimentos] = useState<Problema[]>([]);
+  const [previa, setPrevia] = useState<Previa | null>(null);
+  const [aplicado, setAplicado] = useState(false);
+  const [arrastando, setArrastando] = useState(false);
+  const entradaRef = useRef<HTMLInputElement>(null);
+  // Sobe a cada troca de ano: leitura começada antes dela usaria o ano base do plano anterior.
+  const geracao = useRef(0);
+
+  useEffect(() => {
+    geracao.current += 1;
+    setPrevia(null);
+    setAplicado(false);
+    setErro('');
+    setImpedimentos([]);
+  }, [anoBase]);
+
+  const limpar = () => {
+    setErro('');
+    setImpedimentos([]);
+    setPrevia(null);
+    setAplicado(false);
+  };
+
+  const ler = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    limpar();
+    if (!/\.xlsx$/i.test(arquivo.name)) {
+      setErro('Envie o arquivo da planilha no formato .xlsx (o mesmo que você baixou aqui).');
+      return;
+    }
+    if (arquivo.size > TAMANHO_MAXIMO_DO_ARQUIVO) {
+      setErro('O arquivo é maior que 5 MB. A planilha de levantamento tem bem menos que isso: confira se é o arquivo certo.');
+      return;
+    }
+    const minhaGeracao = geracao.current;
+    setLendo(true);
+    try {
+      const abas = await lerXlsx(await arquivo.arrayBuffer());
+      if (minhaGeracao !== geracao.current) return;
+      const lido = interpretar(abas, anoBase);
+      if (!lido.levantamento) {
+        setImpedimentos(lido.problemas.filter((p) => p.gravidade === 'impede'));
+        return;
+      }
+      const resultado = levantamentoParaOPlano(lido.levantamento, planData, goals2026, taxes);
+      setPrevia({ bruto: lido.levantamento, resultado, problemas: [...lido.problemas, ...resultado.problemas] });
+    } catch (e) {
+      if (minhaGeracao !== geracao.current) return;
+      setErro(e instanceof ArquivoInvalido ? e.message : 'Não consegui ler este arquivo. Abra no Excel, salve de novo como .xlsx e tente outra vez.');
+    } finally {
+      if (minhaGeracao === geracao.current) setLendo(false);
+    }
+  };
+
+  const confirmar = () => {
+    if (!previa) return;
+    aplicarLevantamento(previa.resultado, previa.bruto);
+    setAplicado(true);
+  };
+
+  const avisosDeNumero = previa?.problemas.filter((p) => p.tipo === 'numero') ?? [];
+  const outrosAvisos = previa?.problemas.filter((p) => p.tipo !== 'numero') ?? [];
+  const porSituacao = (s: Situacao): ItemDaPrevia[] => previa?.resultado.previa.filter((i) => i.situacao === s) ?? [];
+  const resumo = previa?.resultado.resumoDoAno;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold text-brand-dark">Importar o levantamento</h1>
+        <p className="text-gray-500 mt-1">
+          Envie a planilha de levantamento preenchida, o arquivo inteiro. O sistema lê as nove abas, mostra o que
+          entendeu e só grava no PLAN {anoPlano} depois que você confirmar.
+        </p>
+      </div>
+
+      {/* ---------- 1 e 2: baixar e enviar ---------- */}
+      {!previa && !aplicado && (
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-4">
+          <p className="text-sm text-gray-700">
+            Ainda não tem a planilha?{' '}
+            <a href={CAMINHO_DO_MODELO} download className="font-semibold text-brand-orange hover:underline">
+              Baixe o levantamento
+            </a>
+            , preencha no Excel ou no Google Planilhas e salve como .xlsx.
+          </p>
+          <div
+            onDragOver={(e) => { e.preventDefault(); setArrastando(true); }}
+            onDragLeave={() => setArrastando(false)}
+            onDrop={(e) => { e.preventDefault(); setArrastando(false); void ler(e.dataTransfer.files?.[0]); }}
+            className={`rounded-xl border-2 border-dashed p-8 text-center transition-colors ${arrastando ? 'border-brand-orange bg-orange-50' : 'border-gray-300'}`}
+          >
+            <p className="text-sm text-gray-600">Solte o arquivo aqui</p>
+            <p className="text-xs text-gray-400 my-2">ou</p>
+            <button
+              type="button"
+              onClick={() => entradaRef.current?.click()}
+              disabled={lendo}
+              className="px-6 py-3 bg-brand-orange text-white rounded-lg font-medium hover:bg-orange-600 disabled:bg-gray-300 transition-colors"
+            >
+              {lendo ? 'Lendo…' : 'Escolher arquivo'}
+            </button>
+            <input
+              ref={entradaRef}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="hidden"
+              onChange={(e) => { void ler(e.target.files?.[0]); e.target.value = ''; }}
+            />
+          </div>
+          <p className="text-xs text-gray-500">O arquivo é lido aqui no seu navegador. Ele não é enviado a lugar nenhum.</p>
+
+          {erro && <div className="p-3 bg-red-50 border-l-4 border-red-400 text-red-800 text-sm rounded">{erro}</div>}
+          {impedimentos.length > 0 && (
+            <div className="p-3 bg-red-50 border-l-4 border-red-400 text-red-800 text-sm rounded space-y-1">
+              <p className="font-semibold">Não deu para importar este arquivo:</p>
+              <ul className="list-disc list-inside">
+                {impedimentos.map((p, i) => <li key={i}>{p.mensagem}</li>)}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---------- 3: prévia ---------- */}
+      {previa && !aplicado && (
+        <>
+          {outrosAvisos.length > 0 && (
+            <div className="p-4 bg-amber-50 border-l-4 border-amber-400 text-amber-900 text-sm rounded space-y-1">
+              {outrosAvisos.map((p, i) => <p key={i}>{p.mensagem}</p>)}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {previa.resultado.resumoPorAba.map((a) => (
+              <div key={a.aba} className="bg-white p-3 rounded-lg border border-gray-200">
+                <p className="text-sm font-semibold text-brand-dark">{nomeDaAba(a.aba)}</p>
+                <p className="text-xs text-gray-500">{a.preenchidos} de {a.total} campos preenchidos</p>
+              </div>
+            ))}
+          </div>
+
+          {resumo && (
+            <section aria-label={`Resumo do ano de ${previa.bruto.anoBase}`} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+              <h2 className="text-lg font-bold text-brand-dark">Resumo do ano de {previa.bruto.anoBase}, calculado do arquivo</h2>
+              <dl className="mt-3 grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm">
+                {([
+                  ['Receita bruta', resumo.receita],
+                  ['Impostos sobre a venda', resumo.impostos],
+                  ['Custos variáveis', resumo.custosVariaveis],
+                  ['Custos fixos', resumo.custosFixos],
+                  ['Resultado', resumo.resultado],
+                ] as const).map(([rotulo, valor]) => (
+                  <div key={rotulo}>
+                    <dt className="text-gray-500">{rotulo}</dt>
+                    <dd className={`font-semibold ${rotulo === 'Resultado' && valor < 0 ? 'text-red-700' : 'text-gray-900'}`}>{formatCurrency(valor)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-xs text-gray-500 mt-3">Confira com a aba Conferência da sua planilha. Os números têm de ser os mesmos.</p>
+            </section>
+          )}
+
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+            {GRUPOS.map((g) => {
+              const itens = porSituacao(g.situacao);
+              if (!itens.length) return null;
+              return (
+                <div key={g.situacao} className={`mb-5 border ${g.cor} rounded-lg overflow-hidden`}>
+                  <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
+                    <span className="font-semibold text-brand-dark">{g.titulo}</span>
+                    <span className="ml-2 text-xs text-gray-500">({itens.length})</span>
+                    <p className="text-xs text-gray-500 mt-1">{g.texto}</p>
+                  </div>
+                  <ul className="divide-y divide-gray-100">
+                    {itens.map((i, n) => (
+                      <li key={n} className="px-4 py-3">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-medium text-gray-900 text-sm">{i.destino}</span>
+                          <span className="text-xs text-gray-400">← {i.origem}</span>
+                        </div>
+                        {i.situacao === 'substitui' && i.antes !== undefined ? (
+                          <p className="text-xs text-gray-700 mt-1">tinha {i.antes}, vai ficar {i.depois}</p>
+                        ) : i.depois !== undefined && i.situacao !== 'guardado' ? (
+                          <p className="text-xs text-gray-700 mt-1">{i.depois}</p>
+                        ) : null}
+                        {i.observacao && <p className="text-xs text-gray-500 mt-1 leading-relaxed">{i.observacao}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+
+          {avisosDeNumero.length > 0 && (
+            <section aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
+              <h2 className="font-semibold text-amber-900 text-sm">Confira estes valores</h2>
+              <p className="text-xs text-amber-800 mt-1">Antes de confirmar, olhe cada um na planilha. Se algum estiver errado, corrija lá e envie de novo.</p>
+              <ul className="text-sm text-amber-900 mt-2 space-y-1 list-disc list-inside">
+                {avisosDeNumero.map((p, i) => <li key={i}>{p.mensagem}</li>)}
+              </ul>
+            </section>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            <button type="button" onClick={confirmar} className="px-6 py-3 bg-brand-orange text-white rounded-lg font-medium hover:bg-orange-600 transition-colors">
+              Confirmar e gravar
+            </button>
+            <button type="button" onClick={limpar} className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors">
+              Cancelar
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* ---------- 4: gravado ---------- */}
+      {aplicado && (
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-green-200">
+          <h2 className="text-xl font-bold text-brand-dark">Levantamento importado</h2>
+          <p className="text-gray-600 mt-1 text-sm">
+            Os números estão no PLAN {anoPlano}. Comece conferindo a Coleta de Dados {anoBase}. Enviar o mesmo arquivo de novo
+            não duplica nada.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {onIrPara && (
+              <button type="button" onClick={() => onIrPara('data-collection')} className="px-5 py-2.5 bg-brand-orange text-white rounded-lg text-sm font-medium hover:bg-orange-600">
+                Ir para a Coleta de Dados
+              </button>
+            )}
+            <button type="button" onClick={limpar} className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50">
+              Enviar outro arquivo
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ImportarLevantamento;

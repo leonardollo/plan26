@@ -6,6 +6,12 @@
  * `public/modelos/`: se o gerador mudar um nome, o teste quebra antes do aluno.
  */
 
+// ano-real:início
+// O arquivo publicado é o do formato v1 (anoBase=2026); o nome não muda com o ano do plano aberto.
+export const CAMINHO_DO_MODELO = '/modelos/PLAN-levantamento-2026.xlsx';
+// ano-real:fim
+export const TAMANHO_MAXIMO_DO_ARQUIVO = 5 * 1024 * 1024;
+
 export const MARCA = 'PLAN-LEVANTAMENTO';
 export const VERSAO_ACEITA = 'v1';
 
