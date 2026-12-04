@@ -2,11 +2,13 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { Month, MONTHS, MONTH_LABELS } from '../types';
+import { Month, MONTHS, MONTH_LABELS, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import { resumoDoCenario } from '../utils/calculos/resumo';
+import { LinhaDoMes, gruposDetalhados, realizadoDoMes } from '../utils/calculos/forecast';
+import { chaveDaReceita, idsValidos, lancadoLinhaPorLinha } from '../utils/calculos/lancamentoDoMes';
 
 const ForecastCard: React.FC<{ title: string; subtitle: string; value: number; ebitda: number; margin: number; color: string }> = ({ title, subtitle, value, ebitda, margin, color }) => (
     <div className={`p-5 rounded-2xl border-2 ${color} text-center`}>
@@ -49,13 +51,37 @@ const BarComparison: React.FC<{ label: string; projected: number; actual: number
     );
 };
 
-const MonthlyTracking: React.FC = () => {
+const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { tracking2026, scenarios2026, baseScenario, updateTracking2026, generateMonthlyAnalysis, anoPlano } = usePlan();
     const [selectedMonth, setSelectedMonth] = useState<Month>(MONTHS[0]);
     const [isAnalysisLoading, setIsAnalysisLoading] = useState(false);
 
-    const actual = tracking2026[selectedMonth] || { receitaRealizada: null, custosRealizados: null, despesasRealizadas: null, analysisText: null };
-    const resumo = useMemo(() => resumoDoCenario(scenarios2026[baseScenario]?.projection), [scenarios2026, baseScenario]);
+    const trackDoMes = tracking2026[selectedMonth] || { receitaRealizada: null, custosRealizados: null, despesasRealizadas: null, analysisText: null };
+    const projecao = scenarios2026[baseScenario]?.projection;
+    // Os números de cada mês vêm da mesma leitura do Lançar o mês e do Forecast: quem lançou linha por linha vê o total.
+    const realizadoPorMes = useMemo(() => {
+        const idsVar = idsValidos(projecao?.customCustosVariaveis);
+        const idsFix = idsValidos(projecao?.customCustosFixos);
+        return MONTHS.reduce((acc, m) => ({ ...acc, [m]: realizadoDoMes(tracking2026[m], idsVar, idsFix) }), {} as Partial<Record<Month, LinhaDoMes | null>>);
+    }, [tracking2026, projecao]);
+    const real = realizadoPorMes[selectedMonth];
+    const detalhado = lancadoLinhaPorLinha(trackDoMes);
+    const grupos = gruposDetalhados(trackDoMes);
+    const actual = {
+        receitaRealizada: real ? real.receita : null,
+        custosRealizados: real ? real.custos : null,
+        despesasRealizadas: real ? real.despesas : null,
+        // Só texto vira análise na tela; outro tipo salvo (dado antigo ou estranho) é ignorado.
+        analysisText: typeof trackDoMes.analysisText === 'string' ? trackDoMes.analysisText : null,
+    };
+    // Campo editável mostra o que está gravado nele; a receita usa a chave que o mês já usa.
+    const chaveReceita = chaveDaReceita(trackDoMes, 'receitaRealizada');
+    const gravado = (chave: string): number | null => {
+        const v = trackDoMes[chave];
+        const n = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? parseFloat(v) : NaN;
+        return Number.isFinite(n) ? n : null;
+    };
+    const resumo = useMemo(() => resumoDoCenario(projecao), [projecao]);
     const hasScenarioData = MONTHS.reduce((s, m) => s + (resumo.receita[m] || 0), 0) > 0;
 
     const projected = {
@@ -127,22 +153,22 @@ const MonthlyTracking: React.FC = () => {
         }
 
         MONTHS.forEach((month, index) => {
-            const trackingMonthData = tracking2026[month];
+            const realDoMes = realizadoPorMes[month];
 
             proj.receita += resumo.receita[month] || 0;
             proj.custos += resumo.custos[month] || 0;
             proj.despesas += resumo.despesas[month] || 0;
 
-            if (trackingMonthData?.receitaRealizada != null) {
-                 actualYTD.receita += trackingMonthData.receitaRealizada || 0;
-                 actualYTD.custos += trackingMonthData.custosRealizados || 0;
-                 actualYTD.despesas += trackingMonthData.despesasRealizadas || 0;
+            if (realDoMes) {
+                 actualYTD.receita += realDoMes.receita;
+                 actualYTD.custos += realDoMes.custos;
+                 actualYTD.despesas += realDoMes.despesas;
             }
 
-            if (index <= selectedMonthIndex && trackingMonthData?.receitaRealizada != null) {
-                forecast.receita += trackingMonthData.receitaRealizada || 0;
-                forecast.custos += trackingMonthData.custosRealizados || 0;
-                forecast.despesas += trackingMonthData.despesasRealizadas || 0;
+            if (index <= selectedMonthIndex && realDoMes) {
+                forecast.receita += realDoMes.receita;
+                forecast.custos += realDoMes.custos;
+                forecast.despesas += realDoMes.despesas;
             } else {
                 forecast.receita += resumo.receita[month] || 0;
                 forecast.custos += resumo.custos[month] || 0;
@@ -162,7 +188,7 @@ const MonthlyTracking: React.FC = () => {
             forecast: { ...forecast, ...calcMetrics(forecast) }
         };
 
-    }, [selectedMonth, tracking2026, resumo, hasScenarioData]);
+    }, [selectedMonth, realizadoPorMes, resumo, hasScenarioData]);
 
     const handleGenerateAnalysis = async () => {
         setIsAnalysisLoading(true);
@@ -171,12 +197,12 @@ const MonthlyTracking: React.FC = () => {
     };
 
     // Conta quantos meses têm dados preenchidos
-    const monthsWithData = MONTHS.filter(m => tracking2026[m]?.receitaRealizada != null).length;
+    const monthsWithData = MONTHS.filter(m => realizadoPorMes[m]).length;
 
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">12. Acompanhamento & Forecast</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Acompanhamento mensal: gráficos e análise</h1>
                 <p className="text-gray-500 mt-2">
                     Acompanhe o realizado vs. projetado (cenário <span className="font-bold text-brand-orange">{baseScenario}</span>), analise desvios e crie uma previsão (Forecast) para o restante do ano.
                 </p>
@@ -201,7 +227,7 @@ const MonthlyTracking: React.FC = () => {
                 </div>
                 <div className="flex gap-1">
                     {MONTHS.map(m => {
-                        const hasData = tracking2026[m]?.receitaRealizada != null;
+                        const hasData = !!realizadoPorMes[m];
                         return (
                             <button 
                                 key={m} 
@@ -248,20 +274,37 @@ const MonthlyTracking: React.FC = () => {
                     <div className="space-y-4">
                         <h2 className="text-lg font-bold text-gray-900">Dados Realizados de {MONTH_LABELS[selectedMonth]}</h2>
                         <p className="text-xs text-gray-500">Preencha os valores reais do mês. Use o formato brasileiro (ex: 1.500,00).</p>
-                         <div>
-                            <label className="block text-sm font-medium text-gray-700">Receita Realizada</label>
-                            <CurrencyInput value={actual.receitaRealizada} onChange={v => updateTracking2026(selectedMonth, 'receitaRealizada', v)} className="mt-1 w-full p-2 border border-gray-300 rounded-md" placeholder="0" />
-                        </div>
-                         <div>
-                            <label className="block text-sm font-medium text-gray-700">Custos Variáveis Realizados</label>
-                            {/* O projetado soma os impostos sobre vendas aos custos; o realizado precisa da mesma base. */}
-                            <p className="text-xs text-gray-500">inclui impostos sobre vendas</p>
-                            <CurrencyInput value={actual.custosRealizados} onChange={v => updateTracking2026(selectedMonth, 'custosRealizados', v)} className="mt-1 w-full p-2 border border-gray-300 rounded-md" placeholder="0" />
-                        </div>
-                         <div>
-                            <label className="block text-sm font-medium text-gray-700">Despesas Fixas Realizadas</label>
-                            <CurrencyInput value={actual.despesasRealizadas} onChange={v => updateTracking2026(selectedMonth, 'despesasRealizadas', v)} className="mt-1 w-full p-2 border border-gray-300 rounded-md" placeholder="0" />
-                        </div>
+                        {detalhado && (
+                            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800 flex flex-wrap items-center gap-3">
+                                <span>lançado linha por linha; editar em Lançar o mês</span>
+                                {onIrPara && (
+                                    <button type="button" onClick={() => onIrPara('dre-comparison')} aria-label="Abrir Lançar o mês"
+                                        className="font-semibold text-brand-orange hover:underline no-print">
+                                        Lançar o mês
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {([
+                            { rotulo: 'Receita Realizada', chave: chaveReceita, total: actual.receitaRealizada, travado: false },
+                            { rotulo: 'Custos Variáveis Realizados', chave: 'custosRealizados', total: actual.custosRealizados, dica: 'inclui impostos sobre vendas', travado: grupos.custos },
+                            { rotulo: 'Despesas Fixas Realizadas', chave: 'despesasRealizadas', total: actual.despesasRealizadas, travado: grupos.despesas },
+                        ] as { rotulo: string; chave: string; total: number | null; dica?: string; travado: boolean }[]).map(c => (
+                            <div key={c.rotulo}>
+                                <label className="block text-sm font-medium text-gray-700">{c.rotulo}</label>
+                                {/* O projetado soma os impostos sobre vendas aos custos; o realizado precisa da mesma base. */}
+                                {c.dica && <p className="text-xs text-gray-500">{c.dica}</p>}
+                                {c.travado ? (
+                                    // Grupo lançado linha por linha: o total vem das linhas e só muda lá.
+                                    <p className="mt-1 w-full p-2 border border-gray-200 bg-gray-50 rounded-md text-gray-700">{formatCurrency(c.total ?? 0)}</p>
+                                ) : (
+                                    // Planilha: passar pelo campo sem digitar não grava nada.
+                                    <div className="relative mt-1 h-10 w-full border border-gray-300 rounded-md focus-within:ring-2 focus-within:ring-brand-orange">
+                                        <CurrencyInput modoPlanilha aria-label={c.rotulo} value={gravado(c.chave)} onChange={v => updateTracking2026(selectedMonth, c.chave, v)} className="h-full w-full px-2 text-right rounded-md border-none bg-transparent focus:outline-none" placeholder="0" />
+                                    </div>
+                                )}
+                            </div>
+                        ))}
 
                         {/* Gráfico visual de barras */}
                         <div className="mt-4 p-4 bg-gray-50 rounded-lg border">

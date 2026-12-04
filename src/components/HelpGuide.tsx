@@ -249,7 +249,9 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     icon: '📊',
     whatIs: `Comparativo detalhado do DRE (Demonstração do Resultado do Exercício) entre ${anoBase} (real) e ${anoPlano} (projetado). Permite entender as variações linha a linha.`,
     howTo: [
-      'Acesse a aba "Comparativo DRE" no menu lateral.',
+      'Acesse "Lançar o mês (DRE)" no menu lateral.',
+      'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: só o resumo (três números) ou linha por linha.',
+      'Na aba "Ver o ano", veja os 12 meses lado a lado.',
       `Visualize a tabela com: Conta, Valor ${anoBase}, Valor ${anoPlano} Projetado, Variação (R$) e Variação (%).`,
       'Use o filtro de trimestre para focar em períodos específicos.',
       'As linhas são organizadas: primeiro os sub-itens, depois os totais.',

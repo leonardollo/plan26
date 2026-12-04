@@ -74,9 +74,9 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'scenario-planning': return <ScenarioPlanning onIrPara={irPara} />;
       case 'financial-planning': return <FinancialPlanning2026 abaInicial={abaPedida} onIrPara={irPara} />;
       case 'plan-summary': return <PlanSummary />;
-      case 'monthly-tracking': return <MonthlyTracking />;
+      case 'monthly-tracking': return <MonthlyTracking onIrPara={irPara} />;
       case 'forecast': return <Forecast onIrPara={irPara} />;
-      case 'dre-comparison': return <DreComparison />;
+      case 'dre-comparison': return <DreComparison onIrPara={irPara} />;
       case 'taxes': return <Taxes />;
       case 'pricing-calculator': return <PricingCalculator />;
       case 'report-generator': return <ReportGenerator />;

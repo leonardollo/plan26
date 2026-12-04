@@ -241,7 +241,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 ]}
                 vaiPara={[
                     { texto: 'o plano financeiro', view: 'financial-planning', rotuloDoAtalho: 'Ver Planejamento Financeiro' },
-                    { texto: 'o acompanhamento do mês', view: 'monthly-tracking', rotuloDoAtalho: 'Ver Acompanhamento Mensal' },
+                    { texto: 'o lançamento de cada mês', view: 'dre-comparison', rotuloDoAtalho: 'Ver Lançar o mês (DRE)' },
                     { texto: 'a previsão', view: 'forecast', rotuloDoAtalho: 'Ver Forecast' },
                     { texto: 'o ritmo por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
                 ]}

@@ -140,9 +140,9 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
                 {semLancamento && (
                     <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-sm text-gray-600">Lance o que já aconteceu no Acompanhamento Mensal para ver o ritmo do ano.</span>
+                        <span className="text-sm text-gray-600">Lance o que já aconteceu em Lançar o mês (DRE) para ver o ritmo do ano.</span>
                         {onIrPara && (
-                            <button type="button" onClick={() => onIrPara('monthly-tracking')}
+                            <button type="button" onClick={() => onIrPara('dre-comparison')}
                                 className="px-3 py-2 bg-brand-orange text-white text-sm font-semibold rounded-xl hover:opacity-90 no-print">
                                 Lançar o realizado
                             </button>

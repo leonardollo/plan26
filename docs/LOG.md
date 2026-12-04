@@ -3,6 +3,68 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-04 — Cada tela diz de onde vêm e para onde vão os números (entrega 5 de "tudo conectado")
+
+- **O quê:** ramo `feat/conexoes-explicadas`, feito em paralelo num worktree sobre
+  `feat/calendario-economia-ritmo` e depois unido a `feat/lancar-o-mes` (um conflito em `AreaDoPlano.tsx`,
+  resolvido à mão). Nível Normal: nenhum arquivo sensível, nenhuma conta mudou. Plano
+  `docs/superpowers/plans/2026-12-03-conexoes-explicadas.md`.
+  - Faixa `ComoSeConecta` no topo de 9 telas (para que serve, de onde vem, para onde vai, com atalhos, inclusive
+    para uma aba específica). Efeito em reais da nota estratégica e do bônus de produtividade no cenário base
+    (`efeitosNoCenario.ts`), dizendo quando não vale (modo manual, modo meta).
+  - CAPEX do ano base (não lido por conta nenhuma) vai para "Detalhes", que abre sozinho quando há valor.
+  - "5. People Analytics" vira "5. Equipe: o que muda no resultado", com a conta do bônus por extenso.
+- **O que o código desmentiu (e a tela passou a dizer certo):** Demanda, Funil e Plano de Execução não leem a
+  meta, só os canais (a tela avisa quando os canais somam diferente da meta); no Comercial, o Funil regrava as
+  novas contratações e substitui o digitado; o bônus não usa absenteísmo; a nota não é "de 0 a 100"; a folha
+  das contratações conta só as novas; o Plano de Execução usa os dias úteis do Funil, não os do Calendário.
+- **Verificação:** `tsc` limpo, 101 arquivos / 1366 testes, `vite build` ok (Node 24), depois da união.
+  **Não conferido:** nenhuma faixa foi vista no navegador; celular.
+- **Revisão:** uma, em processo separado: 7 importantes (afirmações falsas nas faixas, várias vindas do plano),
+  1 antigo, 2 detalhes; corrigidos em `d9b2889`, que não foi relido. O revisor confirmou que o bônus
+  refatorado dá o mesmo resultado e que o efeito em reais bate com o cenário.
+- **Em aberto, para o Leonardo decidir:** (1) meta de turnover em branco vale 0% e soma até 3 pontos de
+  crescimento (turnover 10% → +3 pontos, +R$ 36.000 sobre R$ 1,2 mi) sem ninguém ter definido meta: a conta
+  ficou como está, a tela avisa; (2) ligar o Plano de Execução aos dias úteis do Calendário muda números.
+
+## 2026-12-04 — Lançar o mês em um lugar só, com revisão do resto do ano (entrega 3 de "tudo conectado")
+
+- **O quê:** ramo `feat/lancar-o-mes`, sobre `feat/calendario-economia-ritmo`. Nível Estrutural + Sensível
+  (`usePlanData.tsx`: `updateTracking2026` e `generateMonthlyAnalysis`). Plano
+  `docs/superpowers/plans/2026-12-03-lancar-o-mes.md`.
+  - O Comparativo DRE abre na aba **"Lançar o mês"**: um mês por vez, orçado ao lado do realizado, pelo resumo
+    (3 números) ou linha por linha, com Tab descendo. A tabela do ano continua inteira na aba "Ver o ano".
+  - **Uma leitura só do realizado** (`realizadoDoMes`) no DRE, no Acompanhamento, no Forecast e no que vai para
+    a IA. Campo vazio grava `null`; zero sozinho não é lançamento; sem total simples, vale a soma das linhas.
+  - Cartão **"Rever o resto do ano"**: com a receita lançada mais de 10% fora do orçado, sugere os meses
+    restantes pelo ritmo (fator limitado a 0,5–1,5). Só grava por clique, e só a receita (o Forecast já faz os
+    custos acompanharem). É uma conta, não previsão da IA; a IA entra com a análise em texto.
+- **Números que mudam na aba "Ver o ano"** (EBITDA de janeiro, antes → depois; todos viraram testes). Decisão do
+  agente orquestrador, avisada ao Leonardo, que não respondeu:
+
+  | Caso | Antes | Depois |
+  |---|---|---|
+  | Misto (bruta + impostos + custo total, sem CMV) | 22.000 (imposto em dobro) | 30.000 |
+  | Bruta + detalhe, sem impostos | "-" | 50.000 |
+  | Bruta diferente da informada | 20.000 | 30.000 |
+  | Informada + impostos + CMV | 40.000 | 32.000 |
+  | Sem despesas lançadas | "-" | 62.000 |
+  | Mês com receita 0 | entrava no acumulado | sai do acumulado |
+
+- **Verificação:** `tsc` limpo, 96 arquivos / 1295 testes, `vite build` ok (Node 24), em `b44e679`. As fotos da
+  tabela do ano em 3 planos (Real, Presumido, Simples) não mudaram.
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `bd8dbc4`: janeiro pelo
+    resumo (80.000 − 34.000 − 30.000 = 16.000), fevereiro linha por linha (custos 31.900; resultado 25.600),
+    sugestão de março a dezembro (100.000 → 82.000), "Aplicar" só em março, e os mesmos 164 mil / 42 mil no
+    "Ver o ano" e no Acompanhamento. Nenhuma gravação ao abrir, trocar de mês ou de aba.
+  - **Não conferido:** `b44e679` no navegador; largura de celular (a janela não estreitou); logado; a análise
+    da IA de verdade.
+- **Revisão:** base e segurança em processos separados. Base: 6 importantes, 1 antigo, 3 detalhes; segurança:
+  4 médios e 4 baixos, nenhum crítico. Corrigidos em `b44e679`, que não foi relido. Rejeitado: sugerir com
+  exatamente 10% (a spec diz "mais de 10%"; o plano foi ajustado).
+- **Em aberto:** valor lançado em item personalizado removido do orçamento não entra no total (a tela avisa).
+  Limite de chamadas à IA por usuário continua sem existir (dívida anterior).
+
 ## 2026-12-03 — Calendário, economia e ritmo diário (entrega 4 de "tudo conectado")
 
 - **O quê:** ramo `feat/calendario-economia-ritmo`, sobre `feat/metas-okrs-acoes` (feito num worktree em

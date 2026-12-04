@@ -83,7 +83,7 @@ describe('ScenarioPlanning — de onde vem e para onde vai', () => {
             ['Abrir os canais', ['commercial-planning', 'demand']],
             ['Abrir as contratações', ['commercial-planning', 'hiring']],
             ['Ver Planejamento Financeiro', ['financial-planning']],
-            ['Ver Acompanhamento Mensal', ['monthly-tracking']],
+            ['Ver Lançar o mês (DRE)', ['dre-comparison']],
             ['Ver Forecast', ['forecast']],
             ['Ver Ritmo diário', ['ritmo-diario']],
         ];
