@@ -20,25 +20,28 @@ const ReverORestoDoAno: React.FC<{
 }> = ({ sugestao, orcamento, revisado, mesDaAnalise, onIrPara }) => {
     const { updateOrcamentoRevisado, generateMonthlyAnalysis, tracking2026 } = usePlan();
     const [analisando, setAnalisando] = useState(false);
+    const [erroDaAnalise, setErroDaAnalise] = useState(false);
 
-    const jaRevisado = (m: Month): number | undefined =>
-        revisado?.receita?.[m] ?? revisado?.custos?.[m] ?? revisado?.despesas?.[m];
-    // Despesas fixas não mudam com a venda: a sugestão só grava receita e custos.
-    const aplicar = (s: SugestaoDeRevisao['meses'][number]) => {
-        updateOrcamentoRevisado(s.mes, 'receita', String(s.receita));
-        updateOrcamentoRevisado(s.mes, 'custos', String(s.custos));
-    };
+    // A sugestão revisa a receita: é ela que decide se o mês já foi revisado.
+    const jaRevisado = (m: Month): number | undefined => revisado?.receita?.[m];
+    // Grava só a receita: no Forecast os custos não revisados acompanham a receita revisada (linhaRevisada) e as
+    // despesas fixas não mudam com a venda.
+    const aplicar = (s: SugestaoDeRevisao['meses'][number]) => updateOrcamentoRevisado(s.mes, 'receita', String(s.receita));
     const aplicarEmTodos = () => sugestao.meses.filter(s => jaRevisado(s.mes) === undefined).forEach(aplicar);
 
     const pedirAnalise = async () => {
         setAnalisando(true);
+        setErroDaAnalise(false);
         try {
             await generateMonthlyAnalysis(mesDaAnalise);
+        } catch {
+            setErroDaAnalise(true);
         } finally {
             setAnalisando(false);
         }
     };
-    const analise = tracking2026?.[mesDaAnalise]?.analysisText;
+    const textoSalvo = tracking2026?.[mesDaAnalise]?.analysisText;
+    const analise = typeof textoSalvo === 'string' && textoSalvo !== '' ? textoSalvo : null;
 
     return (
         <section className="bg-white p-4 sm:p-5 rounded-2xl border-2 border-amber-300 space-y-3" aria-label="Rever o resto do ano">
@@ -78,7 +81,7 @@ const ReverORestoDoAno: React.FC<{
                                     <td className="py-2 pl-2 text-right whitespace-nowrap">
                                         {revisao !== undefined ? (
                                             <span className="flex flex-col items-end gap-0.5">
-                                                <span className="text-xs text-gray-500">{`já revisado: ${formatCurrency(revisao)}`}</span>
+                                                <span className="text-xs text-gray-500">{`receita já revisada: ${formatCurrency(revisao)}`}</span>
                                                 <button type="button" onClick={() => aplicar(s)} aria-label={`Trocar pela sugestão em ${nomeDoMes(s.mes)}`}
                                                     className="text-xs font-semibold text-brand-orange hover:underline no-print">
                                                     Trocar pela sugestão
@@ -111,9 +114,15 @@ const ReverORestoDoAno: React.FC<{
                     {analisando ? 'Analisando...' : 'Pedir análise à IA'}
                 </button>
             </div>
+            {erroDaAnalise && (
+                <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                    Não foi possível gerar a análise agora. Confira a chave da IA em Perfil e tente de novo.
+                </p>
+            )}
             {analise && (
-                <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md font-sans leading-relaxed">
-                    {analise}
+                <div className="bg-gray-50 p-4 rounded-md space-y-2">
+                    <h4 className="text-sm font-bold text-gray-800">{`Análise de ${nomeDoMes(mesDaAnalise)}`}</h4>
+                    <div className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed">{analise}</div>
                 </div>
             )}
         </section>

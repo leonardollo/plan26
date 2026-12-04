@@ -64,7 +64,8 @@ export function sugerirRevisao(orcamento: PorMes<LinhaDoMes>, realizado: PorMes<
 - `sugerirRevisao`: fator = receita realizada acumulada ÷ receita orçada dos mesmos meses lançados, limitado a
   0,5..1,5. Para cada mês ainda não lançado: receita = orçado × fator; custos = orçado × fator (acompanham a
   venda, mesma regra do Forecast); despesas = orçado (fixas não mudam sozinhas). null quando não há mês lançado,
-  não há mês restante, ou |fator − 1| < 0,10.
+  não há mês restante, ou |fator − 1| ≤ 0,10 (só sugere com a receita MAIS de 10% fora, como diz a spec; exatamente
+  10% não sugere).
 - Exemplos: orçado 100.000/mês, custos 40.000, despesas 30.000; jan e fev realizados 80.000 e 84.000 → fator
   0,82; mar..dez: receita 82.000, custos 32.800, despesas 30.000; motivo "A receita lançada está 18% abaixo do
   orçado em 2 meses." Realizado 95.000 e 97.000 → null. Realizado 300.000 e 300.000 → fator 1,5 (limitado), e o

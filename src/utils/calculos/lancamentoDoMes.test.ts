@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, Month, MonthlyData, MonthlyTrackingData, ScenarioProjectionData } from '../../types';
 import type { LinhaDoMes, PorMes } from './forecast';
 import {
-    chaveDaReceita, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado, resultadoRealizado, sugerirRevisao,
+    chaveDaReceita, lancadoEmItensRemovidos, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado, resultadoRealizado, sugerirRevisao,
+    valorDoLancamento,
 } from './lancamentoDoMes';
 
 const track = (campos: Record<string, number | string | null>): MonthlyTrackingData =>
@@ -80,7 +81,9 @@ describe('chaveDaReceita e lancadoLinhaPorLinha', () => {
     });
 
     it('linha por linha só quando algum item principal foi lançado (mesmo critério do total)', () => {
-        expect(lancadoLinhaPorLinha(track({ receitaBruta: 1, cmv: 0 }))).toBe(true);
+        // Zero sozinho não é lançamento (o campo antigo gravava 0 ao perder o foco).
+        expect(lancadoLinhaPorLinha(track({ receitaBruta: 1, cmv: 0 }))).toBe(false);
+        expect(lancadoLinhaPorLinha(track({ receitaBruta: 1, cmv: 5 }))).toBe(true);
         expect(lancadoLinhaPorLinha(track({ receitaBruta: 1, folha: 10 }))).toBe(true);
         expect(lancadoLinhaPorLinha(track({ receitaBruta: 1, impostos: 10, custosRealizados: 40 }))).toBe(false);
         expect(lancadoLinhaPorLinha(track({ receitaRealizada: 1, custom_v1: 5 }))).toBe(false);
@@ -178,5 +181,42 @@ describe('sugerirRevisao', () => {
         const s = sugerirRevisao(orcamentoIgual(30000, 10000, 5000), lancado({ jan: 20000, mar: 20000 }))!;
         expect(s.meses.map(m => m.mes)).toEqual(['fev', ...MONTHS.slice(3)]);
         expect(s.meses[0]).toEqual({ mes: 'fev', receita: 20000, custos: 6666.67, despesas: 5000 });
+    });
+});
+
+describe('achados das revisões', () => {
+    it('chaveDaReceita: receitaBruta 0 com receitaRealizada lançada edita a do Acompanhamento', () => {
+        expect(chaveDaReceita(track({ receitaBruta: 0, receitaRealizada: 100000 }), 'receitaBruta')).toBe('receitaRealizada');
+        expect(chaveDaReceita(track({ receitaBruta: 0 }), 'receitaRealizada')).toBe('receitaBruta');
+    });
+
+    it('linhasDoMes: mês sem orçamento (tudo zero) mostra orçado null e diferença null', () => {
+        const zerada = { ...projecao(), receitaBruta: igual(0), impostosSobreFaturamento: igual(0), folhaPagamento: igual(0),
+            aluguel: igual(0), despesasOperacionais: igual(0), marketingFixo: igual(0), administrativo: igual(0),
+            cmv: igual(0), comissoes: igual(0), fretes: igual(0), customCustosFixos: [], customCustosVariaveis: [] };
+        const linhas = linhasDoMes(zerada, track({ cmv: 100 }), 'jan');
+        expect(linhas.every(l => l.orcado === null && l.diferenca === null && l.diferencaPct === null)).toBe(true);
+    });
+
+    it('lançado em item que não existe mais no orçamento: soma à parte, só o diferente de zero', () => {
+        const t = track({ receitaBruta: 1, custom_v1: 10, custom_velho: 300, custom_outro: 0, custom_f1: 5, custom_antigo: 200 });
+        expect(lancadoEmItensRemovidos(t, ['v1'], ['f1'])).toBe(500);
+        expect(lancadoEmItensRemovidos(undefined, [], [])).toBe(0);
+    });
+
+    it('valorDoLancamento: vazio vira null, só número finito no limite, só chave conhecida', () => {
+        expect(valorDoLancamento('cmv', '')).toEqual({ valor: null });
+        expect(valorDoLancamento('cmv', '1500.5')).toEqual({ valor: 1500.5 });
+        expect(valorDoLancamento('cmv', '1e20')).toEqual({ valor: 1e12 });
+        expect(valorDoLancamento('cmv', '-1e20')).toEqual({ valor: -1e12 });
+        expect(valorDoLancamento('cmv', 'abc')).toBeNull();
+        expect(valorDoLancamento('cmv', 'Infinity')).toBeNull();
+        expect(valorDoLancamento('custom_abc', '10')).toEqual({ valor: 10 });
+        expect(valorDoLancamento('custom_', '10')).toBeNull();
+        expect(valorDoLancamento('__proto__', '10')).toBeNull();
+        expect(valorDoLancamento('qualquer', '10')).toBeNull();
+        expect(valorDoLancamento('analysisText', '**texto**')).toEqual({ valor: '**texto**' });
+        ['receitaBruta', 'impostos', 'comissoes', 'fretes', 'folha', 'aluguel', 'marketing', 'administrativo', 'operacional',
+            'receitaRealizada', 'custosRealizados', 'despesasRealizadas'].forEach(c => expect(valorDoLancamento(c, '1')).toEqual({ valor: 1 }));
     });
 });

@@ -164,3 +164,29 @@ describe('DreComparison — a tabela do ano lê o realizado como o Forecast e o 
         expect(ebitdaJan()).toBe('-');
     });
 });
+
+describe('DreComparison — achados das revisões', () => {
+    it('passar pela célula sem digitar não grava', () => {
+        comTracking({});
+        abrirOAno();
+        const campo = campoJan('CMV / Custo do Serviço');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(planoFalso.updateTracking2026).not.toHaveBeenCalled();
+    });
+
+    it('mês sem receita: totais dos grupos pela soma dos sub-itens, margem e EBITDA vazios; texto não conta', () => {
+        comTracking({ cmv: 30000, comissoes: 'abc' as unknown as number, folha: 20000 });
+        abrirOAno();
+        expect(realizadoJan('(=) Total Custos Variáveis')).toBe(formatCurrency(30000, true));
+        expect(realizadoJan('(=) Total Despesas Fixas')).toBe(formatCurrency(20000, true));
+        expect(realizadoJan('(=) MARGEM DE CONTRIBUIÇÃO')).toBe('-');
+        expect(realizadoJan('(=) EBITDA')).toBe('-');
+    });
+
+    it('custos do resumo menores que os impostos: o total de custos variáveis não fica negativo', () => {
+        comTracking({ receitaRealizada: 100000, custosRealizados: 5000, impostos: 8000, despesasRealizadas: 1000 });
+        abrirOAno();
+        expect(realizadoJan('(=) Total Custos Variáveis')).toBe(formatCurrency(0, true));
+    });
+});

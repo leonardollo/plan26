@@ -1,6 +1,7 @@
 import { MONTHS, Month, MonthlyTrackingData, ScenarioProjectionData } from '../../types';
 import { LinhaDoMes, PorMes, lancadoLinhaPorLinha, realizadoDoMes } from './forecast';
 import { resumoDoCenario } from './resumo';
+import { LIMITE_MENSAL } from './orcamentoPelaMeta';
 
 export { lancadoLinhaPorLinha };
 
@@ -34,16 +35,51 @@ export const idsValidos = (lista: unknown): string[] => itensValidos(lista).map(
  * o mês já usa; mês sem receita usa o padrão da tela.
  */
 export function chaveDaReceita(track: MonthlyTrackingData | undefined, padrao: 'receitaBruta' | 'receitaRealizada'): string {
-    if (track && lido(track.receitaBruta) !== null) return 'receitaBruta';
-    if (track && lido(track.receitaRealizada) !== null) return 'receitaRealizada';
+    if (!track || typeof track !== 'object') return padrao;
+    const bruta = lido(track.receitaBruta);
+    const informada = lido(track.receitaRealizada);
+    // A mesma regra da leitura (receitaLida): bruta zero com a do Acompanhamento lançada vale a do Acompanhamento.
+    if (bruta !== null && (bruta !== 0 || informada === null)) return 'receitaBruta';
+    if (informada !== null) return 'receitaRealizada';
     return padrao;
+}
+
+/**
+ * Soma do que foi lançado (diferente de zero) em item personalizado que não existe mais no orçamento. Não entra em
+ * total nenhum (não dá para saber se era custo ou despesa); a tela só avisa, nada é apagado.
+ */
+export function lancadoEmItensRemovidos(track: MonthlyTrackingData | undefined, idsVar: string[], idsFixos: string[]): number {
+    if (!track || typeof track !== 'object') return 0;
+    const atuais = new Set([...idsVar, ...idsFixos].map(id => `custom_${id}`));
+    return Object.keys(track)
+        .filter(k => k.startsWith('custom_') && !atuais.has(k))
+        .reduce((s, k) => { const v = lido(track[k]); return v ? s + v : s; }, 0);
+}
+
+const CHAVES_DO_LANCAMENTO = new Set([
+    'receitaBruta', 'impostos', 'cmv', 'comissoes', 'fretes', 'folha', 'aluguel', 'marketing', 'administrativo', 'operacional',
+    'receitaRealizada', 'custosRealizados', 'despesasRealizadas',
+]);
+/**
+ * O que gravar no realizado do mês a partir do texto do campo. Vazio apaga (null, não 0: zero sozinho não é
+ * lançamento); só número finito, dentro do limite; só chave conhecida ou `custom_<id>`. null = não gravar nada.
+ */
+export function valorDoLancamento(campo: string, texto: string): { valor: number | string | null } | null {
+    if (campo === 'analysisText') return { valor: texto };
+    if (!CHAVES_DO_LANCAMENTO.has(campo) && !/^custom_.+$/.test(campo)) return null;
+    if (texto.trim() === '') return { valor: null };
+    const n = Number(texto);
+    if (!Number.isFinite(n)) return null;
+    return { valor: Math.min(LIMITE_MENSAL, Math.max(-LIMITE_MENSAL, n)) };
 }
 
 /** As linhas da Coleta, na mesma ordem e com os mesmos nomes, mais os itens personalizados do cenário. */
 export function linhasDoMes(projecao: ScenarioProjectionData | undefined, track: MonthlyTrackingData | undefined, mes: Month): LinhaDoLancamento[] {
     const p = projecao && typeof projecao === 'object' ? projecao : undefined;
+    // Mês sem orçamento (sem cenário ou tudo zero): "sem orçamento" e "—" em todas as linhas.
+    const semOrcamento = !p || resultadoOrcado(p, mes) === null;
     const orcadoDe = (serie: unknown): number | null => {
-        if (!p) return null;
+        if (semOrcamento) return null;
         return lido((serie as Record<string, unknown> | undefined)?.[mes]) ?? 0;
     };
     const fixos = itensValidos(p?.customCustosFixos);

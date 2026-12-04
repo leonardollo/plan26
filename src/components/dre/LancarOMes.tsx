@@ -3,9 +3,10 @@ import clsx from 'clsx';
 import { usePlan } from '../../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, View } from '../../types';
 import { formatCurrency, formatPercentage } from '../../utils/formatters';
-import { LinhaDoMes, PorMes, realizadoDoMes, revisaoSegura } from '../../utils/calculos/forecast';
+import { LinhaDoMes, PorMes, gruposDetalhados, origemDosTotais, realizadoDoMes, revisaoSegura } from '../../utils/calculos/forecast';
 import {
-    chaveDaReceita, diferencaDe, idsValidos, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado, resultadoRealizado, sugerirRevisao,
+    chaveDaReceita, diferencaDe, idsValidos, lancadoEmItensRemovidos, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado,
+    resultadoRealizado, sugerirRevisao,
 } from '../../utils/calculos/lancamentoDoMes';
 import { resumoDoCenario } from '../../utils/calculos/resumo';
 import CurrencyInput from '../shared/CurrencyInput';
@@ -99,22 +100,28 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
     }, [projecao]);
     const sugestao = sugerirRevisao(orcamentoDoAno, realizado);
 
+    const ultimoLancado = lancados[lancados.length - 1];
+    // O jeito de lançar segue o que já foi lançado; mês vazio segue o jeito do último mês lançado.
+    const padraoDe = (m: Month): Modo => lancadoLinhaPorLinha(tracking2026?.[m]) ? 'linhas'
+        : realizado[m] ? 'resumo'
+            : ultimoLancado && lancadoLinhaPorLinha(tracking2026?.[ultimoLancado]) ? 'linhas' : 'resumo';
+
     // Abre no primeiro mês ainda não lançado; com o ano todo lançado, em dezembro. Só na abertura.
     const [mes, setMes] = useState<Month>(() => MONTHS.find(m => !realizado[m]) ?? 'dez');
+    // O padrão é fixado ao abrir o mês: digitar não pode trocar o jeito no meio do lançamento.
+    const [modoFixado, setModoFixado] = useState<Modo>(() => padraoDe(mes));
     const [modoEscolhido, setModoEscolhido] = useState<PorMes<Modo>>({});
+    const irPara = (m: Month) => { setMes(m); setModoFixado(padraoDe(m)); };
 
     const hoje = new Date();
     const mesDeHoje: Month | null = hoje.getFullYear() === anoPlano ? MONTHS[hoje.getMonth()] : null;
     const ehFuturo = hoje.getFullYear() < anoPlano || (mesDeHoje !== null && MONTHS.indexOf(mes) > MONTHS.indexOf(mesDeHoje));
 
     const track = tracking2026?.[mes];
-    const detalhado = lancadoLinhaPorLinha(track);
-    // A escolha fica lembrada pelo que já foi lançado; mês vazio segue o jeito do último mês lançado.
-    const ultimoLancado = lancados[lancados.length - 1];
-    const modoPadrao: Modo = detalhado ? 'linhas'
-        : realizado[mes] ? 'resumo'
-            : ultimoLancado && lancadoLinhaPorLinha(tracking2026?.[ultimoLancado]) ? 'linhas' : 'resumo';
-    const modo = modoEscolhido[mes] ?? modoPadrao;
+    const grupos = gruposDetalhados(track);
+    const origem = origemDosTotais(track, idsVariaveis, idsFixos);
+    const modo = modoEscolhido[mes] ?? modoFixado;
+    const removidos = lancadoEmItensRemovidos(track, idsVariaveis, idsFixos);
 
     const gravar = (chave: string, v: string) => updateTracking2026(mes, chave, v);
     const orcado = resultadoOrcado(projecao, mes);
@@ -126,20 +133,30 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
             const n = typeof v === 'number' ? v : v === null || v === undefined || v === '' ? NaN : parseFloat(String(v));
             return Number.isFinite(n) ? n : null;
         };
-        // Mês lançado linha por linha: o resumo mostra o total dele, só de leitura.
-        const valores = detalhado
-            ? { receita: real?.receita ?? null, custos: real?.custos ?? null, despesas: real?.despesas ?? null }
-            : { receita: campo(chaveDaReceita(track, 'receitaBruta')), custos: campo('custosRealizados'), despesas: campo('despesasRealizadas') };
-        const linha = (chave: string, rotulo: string, o: number | null, r: number | null, maiorEhMelhor: boolean): LinhaDaTela =>
-            ({ chave, rotulo, orcado: o, realizado: r, ...diferencaDe(o, r), maiorEhMelhor, editavel: !detalhado });
+        // Trava por grupo: grupo lançado linha por linha mostra o total dele, só de leitura; o resto continua editável.
+        const linha = (chave: string, rotulo: string, o: number | null, r: number | null, maiorEhMelhor: boolean, travado: boolean): LinhaDaTela =>
+            ({ chave, rotulo, orcado: o, realizado: r, ...diferencaDe(o, r), maiorEhMelhor, editavel: !travado });
+        const chaveReceita = chaveDaReceita(track, 'receitaBruta');
         return [
-            linha(chaveDaReceita(track, 'receitaBruta'), 'Receita bruta', orcado?.receita ?? null, valores.receita, true),
-            linha('custosRealizados', 'Custos variáveis e impostos', orcado?.custos ?? null, valores.custos, false),
-            linha('despesasRealizadas', 'Despesas fixas', orcado?.despesas ?? null, valores.despesas, false),
+            linha(chaveReceita, 'Receita bruta', orcado?.receita ?? null, campo(chaveReceita), true, false),
+            linha('custosRealizados', 'Custos variáveis e impostos', orcado?.custos ?? null,
+                grupos.custos ? real?.custos ?? null : campo('custosRealizados'), false, grupos.custos),
+            linha('despesasRealizadas', 'Despesas fixas', orcado?.despesas ?? null,
+                grupos.despesas ? real?.despesas ?? null : campo('despesasRealizadas'), false, grupos.despesas),
         ];
     };
 
     const linhas = linhasDoMes(projecao, track, mes);
+    // Em "Linha por linha", grupo cujo total ainda vem do resumo diz isso, para as linhas não parecerem somadas.
+    const avisoDoGrupo = (g: typeof GRUPOS[number]['id']): string | null => {
+        if (g === 'variaveis' && origem.custos === 'resumo') {
+            return `O total deste grupo (${formatCurrency(real?.custos ?? 0)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`;
+        }
+        if (g === 'fixas' && origem.despesas === 'resumo') {
+            return `O total deste grupo (${formatCurrency(real?.despesas ?? 0)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar folha, aluguel, marketing, administrativo ou despesas operacionais.`;
+        }
+        return null;
+    };
     const iMes = MONTHS.indexOf(mes);
 
     const resultadoLinhas: { rotulo: string; campo: 'receita' | 'custos' | 'despesas' | 'resultado'; maiorEhMelhor: boolean }[] = [
@@ -153,10 +170,10 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
         <div className="space-y-6">
             <section className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 space-y-4" aria-label="Escolha do mês">
                 <div className="flex items-center justify-between gap-3">
-                    <button type="button" aria-label="Mês anterior" disabled={iMes === 0} onClick={() => setMes(MONTHS[iMes - 1])}
+                    <button type="button" aria-label="Mês anterior" disabled={iMes === 0} onClick={() => irPara(MONTHS[iMes - 1])}
                         className="h-10 w-10 rounded-full border border-gray-300 text-xl text-gray-700 hover:bg-gray-50 disabled:opacity-30">‹</button>
                     <h2 className="text-xl font-bold text-gray-900">{`${MONTH_LABELS[mes]} de ${anoPlano}`}</h2>
-                    <button type="button" aria-label="Próximo mês" disabled={iMes === 11} onClick={() => setMes(MONTHS[iMes + 1])}
+                    <button type="button" aria-label="Próximo mês" disabled={iMes === 11} onClick={() => irPara(MONTHS[iMes + 1])}
                         className="h-10 w-10 rounded-full border border-gray-300 text-xl text-gray-700 hover:bg-gray-50 disabled:opacity-30">›</button>
                 </div>
                 <div className="flex justify-between gap-1">
@@ -164,7 +181,7 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                         <button
                             key={m}
                             type="button"
-                            onClick={() => setMes(m)}
+                            onClick={() => irPara(m)}
                             aria-label={`${MONTH_LABELS[m]}: ${realizado[m] ? 'lançado' : 'não lançado'}${m === mesDeHoje ? ', mês atual' : ''}`}
                             aria-current={m === mes ? 'true' : undefined}
                             title={MONTH_LABELS[m]}
@@ -223,7 +240,12 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                         ? 'Três números: a receita bruta, os custos variáveis (com os impostos sobre vendas) e as despesas fixas do mês.'
                         : 'As mesmas linhas da Coleta. Tab ou Enter passa para a linha de baixo; passar pelo campo sem digitar não grava nada.'}
                 </p>
-                {modo === 'resumo' && detalhado && (
+                {removidos !== 0 && (
+                    <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                        {`Há ${formatCurrency(removidos)} lançados neste mês em itens que não existem mais no orçamento. Eles não entram no total.`}
+                    </p>
+                )}
+                {modo === 'resumo' && (grupos.custos || grupos.despesas) && (
                     <p className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-lg p-3">
                         Este mês já tem lançamento linha por linha. O resumo mostra o total dele; para mudar, edite as linhas.
                     </p>
@@ -248,7 +270,12 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                                 return (
                                     <React.Fragment key={g.id}>
                                         <tr className="bg-gray-50">
-                                            <th colSpan={5} scope="colgroup" className="py-1.5 px-2 text-left text-xs font-bold uppercase tracking-wide text-brand-blue">{g.titulo}</th>
+                                            <th colSpan={5} scope="colgroup" className="py-1.5 px-2 text-left text-xs font-bold uppercase tracking-wide text-brand-blue">
+                                                {g.titulo}
+                                                {avisoDoGrupo(g.id) && (
+                                                    <span className="block mt-0.5 text-xs font-normal normal-case tracking-normal text-amber-800">{avisoDoGrupo(g.id)}</span>
+                                                )}
+                                            </th>
                                         </tr>
                                         {doGrupo.map(l => (
                                             <LinhaDeLancamento key={l.chave} linha={{ ...l, editavel: true }} mes={mes} onChange={gravar} />

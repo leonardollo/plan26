@@ -2129,3 +2129,26 @@ describe('usePlanData — análise do mês pela IA', () => {
     }));
   });
 });
+
+describe('usePlanData — gravação do realizado do mês', () => {
+  it('vazio grava null (não 0), texto e chave desconhecida são ignorados, valor absurdo fica no limite', async () => {
+    const { result } = await montar();
+    act(() => {
+      result.current.updateTracking2026('jan', 'cmv', '30000');
+      result.current.updateTracking2026('jan', 'folha', '');
+      result.current.updateTracking2026('jan', 'aluguel', 'abc');
+      result.current.updateTracking2026('jan', 'qualquerCoisa', '10');
+      result.current.updateTracking2026('jan', 'custom_', '10');
+      result.current.updateTracking2026('jan', 'marketing', '1e20');
+      result.current.updateTracking2026('jan', 'analysisText', 'texto da IA');
+    });
+    const jan = result.current.tracking2026.jan as Record<string, unknown>;
+    expect(jan.cmv).toBe(30000);
+    expect(jan.folha).toBeNull();
+    expect('aluguel' in jan).toBe(false);
+    expect('qualquerCoisa' in jan).toBe(false);
+    expect('custom_' in jan).toBe(false);
+    expect(jan.marketing).toBe(1e12);
+    expect(jan.analysisText).toBe('texto da IA');
+  });
+});

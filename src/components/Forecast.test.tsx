@@ -74,8 +74,9 @@ describe('Forecast — resumo', () => {
         expect(r.getByText('Orçamento do ano')).toBeTruthy();
         expect(r.queryByText(/No ritmo atual/)).toBeNull();
         expect(r.queryByText(/Realizado até/)).toBeNull();
+        expect(screen.getByText('Lance o que já aconteceu em Lançar o mês (DRE) para ver o ritmo do ano.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Lançar o realizado' }));
-        expect(onIrPara).toHaveBeenCalledWith('monthly-tracking');
+        expect(onIrPara).toHaveBeenCalledWith('dre-comparison');
     });
 
     it('meses pulados: avisa quais faltam', () => {

@@ -20,7 +20,7 @@ import {
 import { projetarCenario } from '../utils/calculos/cenario';
 import { LIMITE_MENSAL, metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
-import { idsValidos } from '../utils/calculos/lancamentoDoMes';
+import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
@@ -1673,11 +1673,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const updateTracking2026 = (month: Month, field: string, value: string) => {
+        // Vazio grava null (zero sozinho não é lançamento); texto, chave desconhecida ou mês inválido não gravam.
+        const lancamento = MONTHS.includes(month) ? valorDoLancamento(field, value) : null;
+        if (!lancamento) return;
         setTracking2026(prev => ({
             ...prev,
             [month]: {
                 ...prev[month],
-                [field]: field === 'analysisText' ? value : (parseFloat(value) || 0)
+                [field]: lancamento.valor
             }
         }));
     };

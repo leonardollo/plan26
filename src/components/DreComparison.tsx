@@ -4,7 +4,7 @@ import { usePlan } from '../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, MonthlyData, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
-import { realizadoDoMes } from '../utils/calculos/forecast';
+import { ITENS_FIXOS, ITENS_VARIAVEIS, origemDosTotais, realizadoDoMes } from '../utils/calculos/forecast';
 import { itensValidos } from '../utils/calculos/lancamentoDoMes';
 import CurrencyInput from './shared/CurrencyInput';
 import LancarOMes from './dre/LancarOMes';
@@ -100,9 +100,11 @@ const DreRow: React.FC<{
                         <td className="p-2 text-right text-xs text-gray-500 w-24 border-r border-gray-100 bg-gray-50/30">
                             {formatCurrency(planned, true)}
                         </td>
-                        <td className="p-0 w-24 border-r border-gray-100 text-right align-middle">
+                        <td className="relative h-9 p-0 w-24 border-r border-gray-100 text-right align-middle">
                             {isEditable && onUpdate && fieldKey ? (
+                                // Planilha: passar pela célula sem digitar não grava nada.
                                 <CurrencyInput
+                                    modoPlanilha
                                     value={actual as number | null}
                                     // Valor herdado é só dica: sair do campo sem digitar não pode gravá-lo (nem 0) neste campo.
                                     onChange={(v) => { if (temHerdado && v === '') return; onUpdate(m, fieldKey, v); }}
@@ -230,10 +232,12 @@ const DreComparison: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara })
 
             const pEbitda = pMc - pDespFixTotal;
 
+            // Leitura segura: texto, vazio, NaN ou Infinity contam como não lançado.
             const getVal = (key: string): number | null => {
                 if (!track) return null;
                 const v = track[key];
-                return (v !== undefined && v !== null && v !== '') ? Number(v) : null;
+                const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+                return Number.isFinite(n) ? n : null;
             }
 
             const aRb = getVal('receitaBruta');
@@ -257,10 +261,20 @@ const DreComparison: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara })
             // uma vez só (o total simples de custos já os inclui) e o mês sem nada lançado não entra no acumulado.
             const real = realizadoDoMes(track, idsVariaveis, idsFixos);
             const aResultado = real ? real.receita - real.custos - real.despesas : null;
-            // Custos variáveis mostrados = custos sem os impostos, para líquida − custos variáveis = margem.
-            const aCustVarTotal = real ? real.custos - (aImp ?? 0) : null;
+            // Mês sem receita: os totais dos grupos continuam aparecendo pelo que foi lançado (soma dos sub-itens ou
+            // o resumo), pela mesma regra de origem; margem e EBITDA ficam vazios.
+            const origem = origemDosTotais(track, idsVariaveis, idsFixos);
+            const somaDe = (chaves: string[]) => chaves.reduce((s, k) => s + (getVal(k) ?? 0), 0);
+            const custosSemReceita = origem.custos === 'linhas'
+                ? somaDe(['impostos', ...ITENS_VARIAVEIS, ...idsVariaveis.map(id => `custom_${id}`)])
+                : origem.custos === 'resumo' ? getVal('custosRealizados') : null;
+            const custosDoMes = real ? real.custos : custosSemReceita;
+            // Custos variáveis mostrados = custos sem os impostos (líquida − custos variáveis = margem), nunca negativos.
+            const aCustVarTotal = custosDoMes !== null ? Math.max(0, custosDoMes - (aImp ?? 0)) : null;
             const aMc = real ? real.receita - real.custos : null;
-            const aDespFixTotal = real ? real.despesas : null;
+            const aDespFixTotal = real ? real.despesas
+                : origem.despesas === 'linhas' ? somaDe([...ITENS_FIXOS, ...idsFixos.map(id => `custom_${id}`)])
+                    : origem.despesas === 'resumo' ? getVal('despesasRealizadas') : null;
             const aEbitda = aResultado;
 
             receitaPlanejada[m] = pRb;

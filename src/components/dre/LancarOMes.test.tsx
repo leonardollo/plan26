@@ -116,7 +116,7 @@ describe('Lançar o mês', () => {
         expect(linha('Fretes')).toContain('—');
     });
 
-    it('mês com detalhe visto pelo resumo: aviso e os três números só de leitura, com o total', () => {
+    it('mês com detalhe visto pelo resumo: aviso e os grupos lançados por linha só de leitura, com o total', () => {
         montar({ mar: { receitaBruta: 100000, impostos: 8000, cmv: 30000, folha: 20000 } });
         fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Só o resumo' }));
@@ -146,5 +146,42 @@ describe('Lançar o mês', () => {
         montar({});
         fireEvent.click(screen.getByRole('button', { name: /^Agosto/ }));
         expect(screen.getByText(/Este mês ainda não chegou/)).toBeTruthy();
+    });
+});
+
+describe('Lançar o mês — achados das revisões', () => {
+    // A moeda tem espaço não separável; o texto do elemento é comparado sem normalizar.
+    const exato = (texto: string) => (_: string, el: Element | null) => el?.textContent === texto && ![...(el?.children ?? [])].some(c => c.textContent === texto);
+
+    it('o jeito de lançar não troca sozinho enquanto se digita', () => {
+        const { rerender } = montar({ jan: { receitaBruta: 100000, cmv: 30000 } });
+        // fev vazio abre em "Linha por linha" (como o último mês lançado).
+        expect(screen.getByRole('button', { name: 'Linha por linha' }).getAttribute('aria-pressed')).toBe('true');
+        digitar(campo('Receita Bruta Total', 'fevereiro'), '90000');
+        planoFalso.tracking2026 = { ...planoFalso.tracking2026, fev: { ...vazio, receitaBruta: 90000 } };
+        rerender(<LancarOMes />);
+        expect(screen.getByRole('button', { name: 'Linha por linha' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('trava por grupo no resumo: folha lançada trava só as despesas', () => {
+        montar({ mar: { receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, folha: 25000 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Só o resumo' }));
+        expect(campo('Receita bruta').tagName).toBe('INPUT');
+        expect(campo('Custos variáveis e impostos').tagName).toBe('INPUT');
+        expect(screen.getByLabelText('Despesas fixas realizado em março').tagName).not.toBe('INPUT');
+    });
+
+    it('linha por linha: grupo cujo total ainda vem do resumo avisa no cabeçalho', () => {
+        montar({ mar: { receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, folha: 25000 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
+        expect(screen.getByText(exato(`O total deste grupo (${formatCurrency(40000)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`))).toBeTruthy();
+        expect(screen.queryByText(/quando você lançar folha/)).toBeNull();
+    });
+
+    it('lançado em item removido do orçamento: aviso, sem somar', () => {
+        montar({ mar: { receitaBruta: 100000, custom_velho: 300 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
+        expect(screen.getByText(exato(`Há ${formatCurrency(300)} lançados neste mês em itens que não existem mais no orçamento. Eles não entram no total.`))).toBeTruthy();
     });
 });

@@ -37,18 +37,45 @@ describe('Rever o resto do ano', () => {
         expect(planoFalso.updateOrcamentoRevisado).not.toHaveBeenCalled();
     });
 
-    it('Aplicar num mês grava receita e custos sugeridos daquele mês', () => {
+    it('Aplicar num mês grava só a receita (no Forecast os custos acompanham a receita revisada)', () => {
         montar();
         render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={undefined} mesDaAnalise="fev" />);
         fireEvent.click(screen.getByRole('button', { name: 'Aplicar em março' }));
-        expect(planoFalso.updateOrcamentoRevisado.mock.calls).toEqual([['mar', 'receita', '82000'], ['mar', 'custos', '32800']]);
+        expect(planoFalso.updateOrcamentoRevisado.mock.calls).toEqual([['mar', 'receita', '82000']]);
+    });
+
+    it('mês com só custos ou despesas revisados não é pulado; o rótulo diz que é a receita', () => {
+        montar();
+        render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={{ custos: { mai: 1 }, despesas: { jun: 2 } }} mesDaAnalise="fev" />);
+        expect(screen.queryByText(/já revisad/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar em todos' }));
+        const meses = planoFalso.updateOrcamentoRevisado.mock.calls.map((c: unknown[]) => c[0]);
+        expect(meses).toContain('mai');
+        expect(meses).toContain('jun');
+    });
+
+    it('falha da IA vira mensagem na tela', async () => {
+        montar({ generateMonthlyAnalysis: vi.fn().mockRejectedValue(new Error('sem chave')) });
+        render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={undefined} mesDaAnalise="fev" />);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pedir análise à IA' })); });
+        expect(screen.getByText('Não foi possível gerar a análise agora. Confira a chave da IA em Perfil e tente de novo.')).toBeTruthy();
+    });
+
+    it('análise que não é texto não aparece; a que é tem título com o mês', () => {
+        montar({ tracking2026: { fev: { analysisText: 42 } } });
+        const { unmount } = render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={undefined} mesDaAnalise="fev" />);
+        expect(screen.queryByText('Análise de fevereiro')).toBeNull();
+        unmount();
+        montar({ tracking2026: { fev: { analysisText: 'ok' } } });
+        render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={undefined} mesDaAnalise="fev" />);
+        expect(screen.getByText('Análise de fevereiro')).toBeTruthy();
     });
 
     it('Aplicar em todos pula o mês já revisado, que só troca por clique nele', () => {
         montar();
         const revisado = { receita: { abr: 90000 } };
         render(<ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={revisado} mesDaAnalise="fev" />);
-        expect(screen.getByText(/^já revisado:/).textContent).toBe(`já revisado: ${formatCurrency(90000)}`);
+        expect(screen.getByText(/^receita já revisada:/).textContent).toBe(`receita já revisada: ${formatCurrency(90000)}`);
         fireEvent.click(screen.getByRole('button', { name: 'Aplicar em todos' }));
         const meses = planoFalso.updateOrcamentoRevisado.mock.calls.map((c: unknown[]) => c[0]);
         expect(meses).not.toContain('abr');

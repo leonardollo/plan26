@@ -7,7 +7,7 @@ import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import { resumoDoCenario } from '../utils/calculos/resumo';
-import { LinhaDoMes, realizadoDoMes } from '../utils/calculos/forecast';
+import { LinhaDoMes, gruposDetalhados, realizadoDoMes } from '../utils/calculos/forecast';
 import { chaveDaReceita, idsValidos, lancadoLinhaPorLinha } from '../utils/calculos/lancamentoDoMes';
 
 const ForecastCard: React.FC<{ title: string; subtitle: string; value: number; ebitda: number; margin: number; color: string }> = ({ title, subtitle, value, ebitda, margin, color }) => (
@@ -66,11 +66,13 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
     }, [tracking2026, projecao]);
     const real = realizadoPorMes[selectedMonth];
     const detalhado = lancadoLinhaPorLinha(trackDoMes);
+    const grupos = gruposDetalhados(trackDoMes);
     const actual = {
         receitaRealizada: real ? real.receita : null,
         custosRealizados: real ? real.custos : null,
         despesasRealizadas: real ? real.despesas : null,
-        analysisText: trackDoMes.analysisText,
+        // Só texto vira análise na tela; outro tipo salvo (dado antigo ou estranho) é ignorado.
+        analysisText: typeof trackDoMes.analysisText === 'string' ? trackDoMes.analysisText : null,
     };
     // Campo editável mostra o que está gravado nele; a receita usa a chave que o mês já usa.
     const chaveReceita = chaveDaReceita(trackDoMes, 'receitaRealizada');
@@ -284,19 +286,22 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
                             </div>
                         )}
                         {([
-                            { rotulo: 'Receita Realizada', chave: chaveReceita, total: actual.receitaRealizada },
-                            { rotulo: 'Custos Variáveis Realizados', chave: 'custosRealizados', total: actual.custosRealizados, dica: 'inclui impostos sobre vendas' },
-                            { rotulo: 'Despesas Fixas Realizadas', chave: 'despesasRealizadas', total: actual.despesasRealizadas },
-                        ] as { rotulo: string; chave: string; total: number | null; dica?: string }[]).map(c => (
+                            { rotulo: 'Receita Realizada', chave: chaveReceita, total: actual.receitaRealizada, travado: false },
+                            { rotulo: 'Custos Variáveis Realizados', chave: 'custosRealizados', total: actual.custosRealizados, dica: 'inclui impostos sobre vendas', travado: grupos.custos },
+                            { rotulo: 'Despesas Fixas Realizadas', chave: 'despesasRealizadas', total: actual.despesasRealizadas, travado: grupos.despesas },
+                        ] as { rotulo: string; chave: string; total: number | null; dica?: string; travado: boolean }[]).map(c => (
                             <div key={c.rotulo}>
                                 <label className="block text-sm font-medium text-gray-700">{c.rotulo}</label>
                                 {/* O projetado soma os impostos sobre vendas aos custos; o realizado precisa da mesma base. */}
                                 {c.dica && <p className="text-xs text-gray-500">{c.dica}</p>}
-                                {detalhado ? (
-                                    // Mês lançado linha por linha: o total vem das linhas e só muda lá.
+                                {c.travado ? (
+                                    // Grupo lançado linha por linha: o total vem das linhas e só muda lá.
                                     <p className="mt-1 w-full p-2 border border-gray-200 bg-gray-50 rounded-md text-gray-700">{formatCurrency(c.total ?? 0)}</p>
                                 ) : (
-                                    <CurrencyInput aria-label={c.rotulo} value={gravado(c.chave)} onChange={v => updateTracking2026(selectedMonth, c.chave, v)} className="mt-1 w-full p-2 border border-gray-300 rounded-md" placeholder="0" />
+                                    // Planilha: passar pelo campo sem digitar não grava nada.
+                                    <div className="relative mt-1 h-10 w-full border border-gray-300 rounded-md focus-within:ring-2 focus-within:ring-brand-orange">
+                                        <CurrencyInput modoPlanilha aria-label={c.rotulo} value={gravado(c.chave)} onChange={v => updateTracking2026(selectedMonth, c.chave, v)} className="h-full w-full px-2 text-right rounded-md border-none bg-transparent focus:outline-none" placeholder="0" />
+                                    </div>
                                 )}
                             </div>
                         ))}
