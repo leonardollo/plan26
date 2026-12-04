@@ -402,6 +402,8 @@ export interface PlanData {
     orcamentoPelaMeta?: { reajusteMedioPct: number | null };
     /** Revisão do resto do ano feita no Forecast; o orçamento original fica intacto. Ausente: sem revisão. */
     orcamentoRevisado?: OrcamentoRevisado;
+    /** Tudo o que veio da planilha de levantamento, inclusive o que ainda não tem tela. Ausente: nunca importou. */
+    levantamento?: LevantamentoGuardado;
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -417,6 +419,14 @@ export interface PlanData {
             projectedRevenue: number;
         };
     };
+}
+
+export interface LevantamentoGuardado {
+    versao: string;
+    anoBase: number;
+    /** ISO 8601 */
+    importadoEm: string;
+    abas: import('./utils/levantamento/interpretar').Levantamento['abas'];
 }
 
 export interface FinancialGoals {
@@ -725,6 +735,11 @@ export interface PlanContextType {
     confirmarDadosReais: () => void;
     /** Traz para o PLAN o que o cliente respondeu no diagnóstico (DPE-GI). */
     aplicarImportacaoDpe: (patch: import('./services/dpeImport').PatchPlano, metas: Partial<Goals2026>) => void;
+    /** Grava o levantamento (.xlsx) já conferido na prévia: plano, metas e impostos de uma vez. */
+    aplicarLevantamento: (
+        resultado: import('./utils/levantamento/paraOPlano').ResultadoDoLevantamento,
+        bruto: import('./utils/levantamento/interpretar').Levantamento,
+    ) => void;
     planData: PlanData;
     goals2026: Goals2026;
     scenarios2026: Scenarios2026;

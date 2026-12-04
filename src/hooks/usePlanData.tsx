@@ -28,6 +28,8 @@ import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
+import { juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
+import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -1767,6 +1769,21 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }
     };
 
+    /**
+     * Grava o levantamento (.xlsx) que a pessoa conferiu na prévia. As três atualizações saem do mesmo clique
+     * (o React junta numa renderização) e usam as mesmas funções da prévia: o que a tela mostrou é o que grava.
+     * Em branco não apaga e listas somam pelo nome; ver utils/levantamento/paraOPlano.ts.
+     */
+    const aplicarLevantamento = (resultado: ResultadoDoLevantamento, bruto: Levantamento) => {
+        const importadoEm = new Date().toISOString();
+        setPlanData(prev => ({
+            ...juntarNoPlano(prev, resultado),
+            levantamento: { versao: bruto.versao, anoBase: bruto.anoBase, importadoEm, abas: bruto.abas },
+        }));
+        setGoals2026(prev => juntarMetas(prev, resultado));
+        setTaxes(prev => juntarImpostos(prev, resultado));
+    };
+
     // ... (value object definition) ...
     const anosDisponiveis = [...new Set([...anosSalvosState, anoPlano])].sort((a, b) => a - b);
 
@@ -1778,7 +1795,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         planoDeCliente: planoDeCliente ?? null, atualizadoEmNoBanco,
         souAdmin, statusAcesso, motivoDoErroAoSalvar,
         estadoDaCarga, tentarCarregarDeNovo,
-        aplicarImportacaoDpe, confirmarDadosReais,
+        aplicarImportacaoDpe, aplicarLevantamento, confirmarDadosReais,
         planData, goals2026, scenarios2026, tracking2026, taxes, baseScenario, summary2025, subscriptionStatus,
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,
