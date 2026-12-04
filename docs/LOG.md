@@ -3,6 +3,44 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-04 — Lançar o mês em um lugar só, com revisão do resto do ano (entrega 3 de "tudo conectado")
+
+- **O quê:** ramo `feat/lancar-o-mes`, sobre `feat/calendario-economia-ritmo`. Nível Estrutural + Sensível
+  (`usePlanData.tsx`: `updateTracking2026` e `generateMonthlyAnalysis`). Plano
+  `docs/superpowers/plans/2026-12-03-lancar-o-mes.md`.
+  - O Comparativo DRE abre na aba **"Lançar o mês"**: um mês por vez, orçado ao lado do realizado, pelo resumo
+    (3 números) ou linha por linha, com Tab descendo. A tabela do ano continua inteira na aba "Ver o ano".
+  - **Uma leitura só do realizado** (`realizadoDoMes`) no DRE, no Acompanhamento, no Forecast e no que vai para
+    a IA. Campo vazio grava `null`; zero sozinho não é lançamento; sem total simples, vale a soma das linhas.
+  - Cartão **"Rever o resto do ano"**: com a receita lançada mais de 10% fora do orçado, sugere os meses
+    restantes pelo ritmo (fator limitado a 0,5–1,5). Só grava por clique, e só a receita (o Forecast já faz os
+    custos acompanharem). É uma conta, não previsão da IA; a IA entra com a análise em texto.
+- **Números que mudam na aba "Ver o ano"** (EBITDA de janeiro, antes → depois; todos viraram testes). Decisão do
+  agente orquestrador, avisada ao Leonardo, que não respondeu:
+
+  | Caso | Antes | Depois |
+  |---|---|---|
+  | Misto (bruta + impostos + custo total, sem CMV) | 22.000 (imposto em dobro) | 30.000 |
+  | Bruta + detalhe, sem impostos | "-" | 50.000 |
+  | Bruta diferente da informada | 20.000 | 30.000 |
+  | Informada + impostos + CMV | 40.000 | 32.000 |
+  | Sem despesas lançadas | "-" | 62.000 |
+  | Mês com receita 0 | entrava no acumulado | sai do acumulado |
+
+- **Verificação:** `tsc` limpo, 96 arquivos / 1295 testes, `vite build` ok (Node 24), em `b44e679`. As fotos da
+  tabela do ano em 3 planos (Real, Presumido, Simples) não mudaram.
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `bd8dbc4`: janeiro pelo
+    resumo (80.000 − 34.000 − 30.000 = 16.000), fevereiro linha por linha (custos 31.900; resultado 25.600),
+    sugestão de março a dezembro (100.000 → 82.000), "Aplicar" só em março, e os mesmos 164 mil / 42 mil no
+    "Ver o ano" e no Acompanhamento. Nenhuma gravação ao abrir, trocar de mês ou de aba.
+  - **Não conferido:** `b44e679` no navegador; largura de celular (a janela não estreitou); logado; a análise
+    da IA de verdade.
+- **Revisão:** base e segurança em processos separados. Base: 6 importantes, 1 antigo, 3 detalhes; segurança:
+  4 médios e 4 baixos, nenhum crítico. Corrigidos em `b44e679`, que não foi relido. Rejeitado: sugerir com
+  exatamente 10% (a spec diz "mais de 10%"; o plano foi ajustado).
+- **Em aberto:** valor lançado em item personalizado removido do orçamento não entra no total (a tela avisa).
+  Limite de chamadas à IA por usuário continua sem existir (dívida anterior).
+
 ## 2026-12-03 — Calendário, economia e ritmo diário (entrega 4 de "tudo conectado")
 
 - **O quê:** ramo `feat/calendario-economia-ritmo`, sobre `feat/metas-okrs-acoes` (feito num worktree em

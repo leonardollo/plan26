@@ -279,7 +279,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
         <SectionTitle title="Execução" />
         <NavButton id="monthly-tracking" label="Acompanhamento Mensal" icon={icons.calendar} currentView={currentView} onClick={() => irPara('monthly-tracking')} />
         <NavButton id="forecast" label="Forecast" icon={icons.trending} currentView={currentView} onClick={() => irPara('forecast')} />
-        <NavButton id="dre-comparison" label="Comparativo DRE" icon={icons.bars} currentView={currentView} onClick={() => irPara('dre-comparison')} />
+        <NavButton id="dre-comparison" label="Lançar o mês (DRE)"icon={icons.bars} currentView={currentView} onClick={() => irPara('dre-comparison')} />
 
         <SectionTitle title="Gestão Financeira" />
         <NavButton id="liquidity-dashboard" label="Caixa e Liquidez" icon={icons.droplet} currentView={currentView} onClick={() => irPara('liquidity-dashboard')} />

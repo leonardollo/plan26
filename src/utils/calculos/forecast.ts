@@ -17,30 +17,72 @@ const lido = (v: unknown): number | null => {
 /** Valor em reais que entra na conta: nunca NaN nem Infinity, sempre dentro do limite. */
 const seguro = (v: unknown): number => lido(v) ?? 0;
 
-const algumLancado = (track: MonthlyTrackingData, campos: string[]) => campos.some(c => lido(track[c]) !== null);
+// Zero sozinho não é lançamento: o campo antigo gravava 0 só de entrar e sair dele.
+const algumLancado = (track: MonthlyTrackingData, campos: string[]) => campos.some(c => { const v = lido(track[c]); return v !== null && v !== 0; });
 const soma = (track: MonthlyTrackingData, campos: string[]) => campos.reduce((s, c) => s + seguro(track[c]), 0);
 
+/** Os itens principais do detalhe: lançar um deles troca o total simples pela soma das linhas. */
+export const ITENS_VARIAVEIS = ['cmv', 'comissoes', 'fretes'];
+export const ITENS_FIXOS = ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional'];
+
+/** O mês foi lançado linha por linha (algum item principal, variável ou fixo, diferente de zero). */
+export const lancadoLinhaPorLinha = (track: MonthlyTrackingData | undefined): boolean =>
+    !!track && typeof track === 'object' && algumLancado(track, [...ITENS_VARIAVEIS, ...ITENS_FIXOS]);
+
+/** Grupos lançados linha por linha (algum item principal ≠ 0): o total deles só muda pelas linhas. */
+export const gruposDetalhados = (track: MonthlyTrackingData | undefined): { custos: boolean; despesas: boolean } => {
+    const ok = !!track && typeof track === 'object';
+    return { custos: ok && algumLancado(track, ITENS_VARIAVEIS), despesas: ok && algumLancado(track, ITENS_FIXOS) };
+};
+
+/** A receita do mês: a bruta, salvo quando é zero e a do Acompanhamento foi lançada. */
+export const receitaLida = (track: MonthlyTrackingData | undefined): number | null => {
+    if (!track || typeof track !== 'object') return null;
+    const bruta = lido(track.receitaBruta);
+    const informada = lido(track.receitaRealizada);
+    return bruta !== null && (bruta !== 0 || informada === null) ? bruta : informada;
+};
+
+const customDe = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
+const linhasDeCustos = (ids: string[]) => ['impostos', ...ITENS_VARIAVEIS, ...customDe(ids)];
+const linhasDeDespesas = (ids: string[]) => [...ITENS_FIXOS, ...customDe(ids)];
+
+export type OrigemDoTotal = 'linhas' | 'resumo' | 'nada';
 /**
- * O realizado de um mês, pelo mesmo critério do Comparativo DRE: receita sempre BRUTA; o detalhe só vale quando
- * algum dos itens principais (CMV, comissões, fretes; folha, aluguel, marketing, administrativo, operacional) foi
- * lançado. Só impostos ou só item personalizado não trocam o total simples, que já os inclui.
- * Sem receita lançada, ou tudo zero (o campo grava 0 ao perder o foco), o mês não foi lançado: null.
+ * De onde sai o total de cada grupo: das linhas, quando algum item principal foi lançado, ou quando o total simples
+ * não foi lançado (ou é zero) e alguma linha foi (empresa de serviço lança impostos sem CMV); do resumo, quando o
+ * total simples foi lançado; senão, de nada (zero).
+ */
+export function origemDosTotais(track: MonthlyTrackingData | undefined, idsCustomVariaveis: string[], idsCustomFixos: string[]):
+    { custos: OrigemDoTotal; despesas: OrigemDoTotal } {
+    const origem = (principais: string[], linhas: string[], total: string): OrigemDoTotal => {
+        if (!track || typeof track !== 'object') return 'nada';
+        if (algumLancado(track, principais)) return 'linhas';
+        const t = lido(track[total]);
+        if ((t === null || t === 0) && algumLancado(track, linhas)) return 'linhas';
+        return t !== null ? 'resumo' : 'nada';
+    };
+    return {
+        custos: origem(ITENS_VARIAVEIS, linhasDeCustos(idsCustomVariaveis), 'custosRealizados'),
+        despesas: origem(ITENS_FIXOS, linhasDeDespesas(idsCustomFixos), 'despesasRealizadas'),
+    };
+}
+
+/**
+ * O realizado de um mês: receita sempre BRUTA; cada total (custos, despesas) sai das linhas ou do resumo conforme
+ * `origemDosTotais`. Só impostos ou só item personalizado não trocam um total simples lançado, que já os inclui.
+ * Sem receita lançada, ou tudo zero, o mês não foi lançado: null.
  */
 export function realizadoDoMes(
     track: MonthlyTrackingData | undefined, idsCustomVariaveis: string[], idsCustomFixos: string[],
 ): LinhaDoMes | null {
     if (!track || typeof track !== 'object') return null;
-    const receita = lido(track.receitaBruta) ?? lido(track.receitaRealizada);
+    const receita = receitaLida(track);
     if (receita === null) return null;
-    const custom = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
-    const variaveis = ['cmv', 'comissoes', 'fretes'];
-    const fixos = ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional'];
-    const custos = algumLancado(track, variaveis)
-        ? soma(track, ['impostos', ...variaveis, ...custom(idsCustomVariaveis)])
-        : seguro(track.custosRealizados);
-    const despesas = algumLancado(track, fixos)
-        ? soma(track, [...fixos, ...custom(idsCustomFixos)])
-        : seguro(track.despesasRealizadas);
+    const origem = origemDosTotais(track, idsCustomVariaveis, idsCustomFixos);
+    const total = (o: OrigemDoTotal, linhas: string[], campo: string) => (o === 'linhas' ? soma(track, linhas) : seguro(track[campo]));
+    const custos = total(origem.custos, linhasDeCustos(idsCustomVariaveis), 'custosRealizados');
+    const despesas = total(origem.despesas, linhasDeDespesas(idsCustomFixos), 'despesasRealizadas');
     if (receita === 0 && custos === 0 && despesas === 0) return null;
     return { receita, custos, despesas };
 }
