@@ -9,7 +9,7 @@
  */
 import type { AbaLida, ValorDeCelula } from './lerXlsx';
 import { LIMITE_MENSAL } from '../calculos/orcamentoPelaMeta';
-import { MARCA, VERSAO_ACEITA, OBJETIVOS, ABA, SECOES_DO_FINANCEIRO, abasDeDados, nomeDaAba } from './chaves';
+import { MARCA, VERSAO_ACEITA, OBJETIVOS, ABA, EMPRESA, SECOES_DO_FINANCEIRO, abasDeDados, nomeDaAba } from './chaves';
 import { lerNumeroDeTexto } from './lerNumeroDeTexto';
 import { MONTHS, MONTH_LABELS, type Month } from '../../types';
 
@@ -116,8 +116,19 @@ const humanizar = (slug: string) => (slug.charAt(0).toUpperCase() + slug.slice(1
 function rotuloDaLinhaMensal(chave: string, a: ValorDeCelula | undefined): string {
   const [, secao = '', linha = ''] = chave.split('/');
   const nome = typeof a === 'string' && a.trim() ? a.trim().slice(0, 60) : humanizar(linha);
-  return `${ROTULO_DA_SECAO[secao] ?? humanizar(secao)} › ${nome}`;
+  // só chave própria: "constructor" vem do arquivo e não pode achar o Object do protótipo
+  // (Object.hasOwn pede lib es2022, que o tsconfig não tem)
+  const proprio = Object.prototype.hasOwnProperty.call(ROTULO_DA_SECAO, secao);
+  return `${proprio ? ROTULO_DA_SECAO[secao] : humanizar(secao)} › ${nome}`;
 }
+
+/** Formato das chaves que o gerador escreve; o resto (inclusive "__proto__") é ignorado. */
+const CHAVE_VALIDA = /^(mes|campo|lista)\/[a-z0-9-]+(\/[a-z0-9-]+)?$/;
+const TAMANHO_MAXIMO_DA_CHAVE = 120;
+const MAXIMO_DE_LINHAS_POR_ABA = 500;
+const MAXIMO_DE_ITENS_POR_LISTA = 200;
+/** CNPJ digitado como número tem 14 dígitos: passa do limite geral de números. */
+const LIMITE_DO_CNPJ = 99_999_999_999_999;
 
 const mediana = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -242,11 +253,22 @@ export function interpretar(
     const aba = porSlug.get(slug)!;
     const nomeAba = nomeDaAba(slug);
     const linhas = new Map<number, LinhaLida>();
+    const comChave: [number, string][] = [];
     for (const [ref, valor] of aba.celulas) {
       const p = separar(ref);
-      if (!p || p.col !== 'Z' || p.lin < 2 || typeof valor !== 'string' || !valor.trim()) continue;
-      linhas.set(p.lin, { chave: valor.trim(), nome: null, colunas: {} });
+      if (!p || p.col !== 'Z' || p.lin < 2 || typeof valor !== 'string') continue;
+      const chave = valor.trim();
+      if (chave.length > TAMANHO_MAXIMO_DA_CHAVE || !CHAVE_VALIDA.test(chave)) continue;
+      comChave.push([p.lin, chave]);
     }
+    comChave.sort((a, b) => a[0] - b[0]);
+    if (comChave.length > MAXIMO_DE_LINHAS_POR_ABA) {
+      problemas.push({
+        gravidade: 'aviso', aba: slug,
+        mensagem: `Aba ${nomeAba}: tem mais de ${MAXIMO_DE_LINHAS_POR_ABA} linhas preenchidas; as que passaram disso ficaram de fora.`,
+      });
+    }
+    for (const [lin, chave] of comChave.slice(0, MAXIMO_DE_LINHAS_POR_ABA)) linhas.set(lin, { chave, nome: null, colunas: {} });
     // Fórmula numa célula de digitação é do aluno (=1500*2): vale o valor que o Excel calculou. Nas listas e nas
     // colunas de total, a fórmula é da planilha e fica de fora. Sem valor calculado, avisa.
     const celulas: [string, ValorDeCelula][] = [...aba.celulas];
@@ -273,6 +295,16 @@ export function interpretar(
         valor = valor.trim().slice(0, LIMITE_DE_TEXTO);
         if (!valor) continue;
       } else if (typeof valor === 'number') {
+        const limite = linha.chave === EMPRESA.cnpj ? LIMITE_DO_CNPJ : LIMITE_MENSAL;
+        if (!Number.isFinite(valor) || Math.abs(valor) > limite) {
+          const a = linha.colunas.A ?? aba.celulas.get(`A${p.lin}`);
+          const onde = `${typeof a === 'string' && a.trim() ? a.trim().slice(0, 60) : humanizar(linha.chave.split('/').pop() ?? '')}, coluna ${p.col}`;
+          problemas.push({
+            gravidade: 'aviso', tipo: 'numero', aba: slug, onde,
+            mensagem: `Aba ${nomeAba}, ${onde}: o número é grande demais para ser real. Esse valor não entra.`,
+          });
+          continue;
+        }
         valor = duasCasas(valor);
       }
       linha.colunas[p.col] = valor;
@@ -301,8 +333,10 @@ export function interpretar(
       });
     }
 
-    const campos: Record<string, LinhaLida> = {};
-    const listas: Record<string, LinhaLida[]> = {};
+    // sem protótipo: a chave vem do arquivo e nunca pode alcançar Object.prototype
+    const campos: Record<string, LinhaLida> = Object.create(null);
+    const listas: Record<string, LinhaLida[]> = Object.create(null);
+    const sobra: Record<string, number> = Object.create(null);
     for (const lin of [...linhas.keys()].sort((a, b) => a - b)) {
       const linha = linhas.get(lin)!;
       const a = linha.colunas.A;
@@ -310,10 +344,18 @@ export function interpretar(
       if (linha.chave.startsWith('lista/')) {
         const preenchidas = Object.keys(linha.colunas).filter((c) => !(c === 'A' && ROTULO_FIXO_NA_A.has(linha.chave)));
         if (!preenchidas.length) continue; // linha de lista em branco: descartada em silêncio
-        (listas[linha.chave] ??= []).push(linha);
+        const lista = (listas[linha.chave] ??= []);
+        if (lista.length < MAXIMO_DE_ITENS_POR_LISTA) lista.push(linha);
+        else sobra[linha.chave] = (sobra[linha.chave] ?? 0) + 1;
       } else {
         campos[linha.chave] = linha;
       }
+    }
+    for (const [chave, n] of Object.entries(sobra)) {
+      problemas.push({
+        gravidade: 'aviso', aba: slug,
+        mensagem: `Aba ${nomeAba}, lista de ${chave.slice('lista/'.length).replace(/-/g, ' ')}: só os ${MAXIMO_DE_ITENS_POR_LISTA} primeiros itens entram; os outros ${n} ficaram de fora.`,
+      });
     }
     levantamento.abas[slug] = { campos, listas };
   }

@@ -18,6 +18,17 @@ export interface AbaLida {
 export class ArquivoInvalido extends Error {}
 
 const NAO_E_PLANILHA = 'Este arquivo não é uma planilha do Excel (.xlsx) que dê para ler.';
+const GRANDE_DEMAIS = 'O arquivo é grande demais para ser a planilha de levantamento. Use a planilha original.';
+
+/*
+ * Tetos: um .xlsx de 5 MB pode descomprimir para gigabytes (bomba de ZIP) e o navegador do aluno trava. A planilha
+ * de verdade tem 12 abas, cada XML com menos de 1 MB e poucos milhares de células.
+ */
+const TETO_POR_ENTRADA = 20 * 1024 * 1024;
+const TETO_TOTAL = 60 * 1024 * 1024;
+const MAXIMO_DE_ABAS = 30;
+const MAXIMO_DE_CELULAS_POR_ABA = 200_000;
+
 const NAVEGADOR_ANTIGO = 'Seu navegador é antigo e não consegue abrir a planilha. Atualize o navegador ou use o Chrome.';
 
 /** Safari antes do 16.4 e navegadores velhos não têm `DecompressionStream('deflate-raw')`. */
@@ -72,7 +83,7 @@ function lerDiretorio(bytes: Uint8Array): Map<string, EntradaZip> {
   return entradas;
 }
 
-async function descomprimir(dados: Uint8Array): Promise<Uint8Array> {
+async function descomprimir(dados: Uint8Array, teto: number): Promise<Uint8Array> {
   // Escreve e lê o stream direto (sem Blob/Response), para funcionar igual no navegador e nos testes.
   const ds = new DecompressionStream('deflate-raw');
   const escritor = ds.writable.getWriter();
@@ -84,8 +95,13 @@ async function descomprimir(dados: Uint8Array): Promise<Uint8Array> {
   for (;;) {
     const { done, value } = await leitor.read();
     if (done) break;
-    pedacos.push(value);
     total += value.length;
+    if (total > teto) {
+      // para de descomprimir na hora: não espera o resto da bomba
+      await leitor.cancel().catch(() => undefined);
+      throw new ArquivoInvalido(GRANDE_DEMAIS);
+    }
+    pedacos.push(value);
   }
   await escrita;
   const saida = new Uint8Array(total);
@@ -97,7 +113,7 @@ async function descomprimir(dados: Uint8Array): Promise<Uint8Array> {
   return saida;
 }
 
-async function extrair(bytes: Uint8Array, e: EntradaZip): Promise<string> {
+async function extrair(bytes: Uint8Array, e: EntradaZip, teto: number): Promise<Uint8Array> {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const p = e.inicioLocal;
   if (p + 30 > bytes.length || dv.getUint32(p, true) !== 0x04034b50) throw new ArquivoInvalido(NAO_E_PLANILHA);
@@ -105,16 +121,17 @@ async function extrair(bytes: Uint8Array, e: EntradaZip): Promise<string> {
   const fim = inicio + e.tamanhoComprimido;
   if (fim > bytes.length) throw new ArquivoInvalido(NAO_E_PLANILHA);
   const dados = bytes.subarray(inicio, fim);
-  let saida: Uint8Array;
-  if (e.metodo === 0) saida = dados;
-  else if (e.metodo === 8) {
-    try {
-      saida = await descomprimir(dados);
-    } catch {
-      throw new ArquivoInvalido('O arquivo está danificado. Abra no Excel, salve de novo e tente outra vez.');
-    }
-  } else throw new ArquivoInvalido(NAO_E_PLANILHA);
-  return new TextDecoder().decode(saida);
+  if (e.metodo === 0) {
+    if (dados.length > teto) throw new ArquivoInvalido(GRANDE_DEMAIS);
+    return dados;
+  }
+  if (e.metodo !== 8) throw new ArquivoInvalido(NAO_E_PLANILHA);
+  try {
+    return await descomprimir(dados, teto);
+  } catch (erro) {
+    if (erro instanceof ArquivoInvalido) throw erro;
+    throw new ArquivoInvalido('O arquivo está danificado. Abra no Excel, salve de novo e tente outra vez.');
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -122,6 +139,8 @@ async function extrair(bytes: Uint8Array, e: EntradaZip): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 function xml(texto: string): Document {
+  // DTD não existe num .xlsx de verdade; com ela vêm as entidades que se expandem sem fim ("billion laughs")
+  if (/<!DOCTYPE|<!ENTITY/i.test(texto)) throw new ArquivoInvalido(NAO_E_PLANILHA);
   const doc = new DOMParser().parseFromString(texto, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new ArquivoInvalido(NAO_E_PLANILHA);
   return doc;
@@ -174,9 +193,20 @@ export async function lerXlsx(arquivo: ArrayBuffer): Promise<AbaLida[]> {
   if (!navegadorAbreZip()) throw new ArquivoInvalido(NAVEGADOR_ANTIGO);
   const bytes = new Uint8Array(arquivo);
   const entradas = lerDiretorio(bytes);
-  const ler = async (nome: string) => {
+  // cada caminho é descomprimido uma vez só, e tudo junto não passa de TETO_TOTAL
+  const cache = new Map<string, string | null>();
+  let orcamento = TETO_TOTAL;
+  const ler = async (nome: string): Promise<string | null> => {
+    if (cache.has(nome)) return cache.get(nome)!;
     const e = entradas.get(nome);
-    return e ? extrair(bytes, e) : null;
+    let texto: string | null = null;
+    if (e) {
+      const dados = await extrair(bytes, e, Math.min(TETO_POR_ENTRADA, orcamento));
+      orcamento -= dados.length;
+      texto = new TextDecoder().decode(dados);
+    }
+    cache.set(nome, texto);
+    return texto;
   };
 
   const workbook = await ler('xl/workbook.xml');
@@ -196,6 +226,7 @@ export async function lerXlsx(arquivo: ArrayBuffer): Promise<AbaLida[]> {
     : [];
 
   const folhas = Array.from(xml(workbook).getElementsByTagName('*')).filter((e) => e.localName === 'sheet');
+  if (folhas.length > MAXIMO_DE_ABAS) throw new ArquivoInvalido(GRANDE_DEMAIS);
   const abas: AbaLida[] = [];
   for (const folha of folhas) {
     const rid = Array.from(folha.attributes).find((a) => a.localName === 'id')?.value ?? '';
@@ -204,7 +235,9 @@ export async function lerXlsx(arquivo: ArrayBuffer): Promise<AbaLida[]> {
     if (!conteudo) throw new ArquivoInvalido(NAO_E_PLANILHA);
     const celulas = new Map<string, ValorDeCelula>();
     const formulas = new Map<string, ValorDeCelula>();
-    for (const c of Array.from(xml(conteudo).getElementsByTagName('*')).filter((e) => e.localName === 'c')) {
+    const cs = Array.from(xml(conteudo).getElementsByTagName('*')).filter((e) => e.localName === 'c');
+    if (cs.length > MAXIMO_DE_CELULAS_POR_ABA) throw new ArquivoInvalido(GRANDE_DEMAIS);
+    for (const c of cs) {
       const ref = c.getAttribute('r');
       if (!ref) continue;
       const valor = valorDaCelula(c, compartilhados);

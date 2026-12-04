@@ -12,15 +12,21 @@ const abrir = (nome: string): ArrayBuffer => {
 /** ZIP mínimo (método 0, sem compressão) para os casos de arquivo errado. */
 function zipSemCompressao(arquivos: Record<string, string>): ArrayBuffer {
   const enc = new TextEncoder();
+  return zipComEntradas(Object.entries(arquivos).map(([nome, conteudo]) => ({ nome, dados: enc.encode(conteudo), metodo: 0 })));
+}
+
+/** ZIP com o método de cada entrada (0 = guardado, 8 = deflate; `dados` já comprimidos). */
+function zipComEntradas(entradas: { nome: string; dados: Uint8Array; metodo: number }[]): ArrayBuffer {
+  const enc = new TextEncoder();
   const partes: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let pos = 0;
-  for (const [nome, conteudo] of Object.entries(arquivos)) {
+  for (const { nome, dados: d, metodo } of entradas) {
     const n = enc.encode(nome);
-    const d = enc.encode(conteudo);
     const local = new Uint8Array(30 + n.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(8, metodo, true);
     lv.setUint32(18, d.length, true);
     lv.setUint32(22, d.length, true);
     lv.setUint16(26, n.length, true);
@@ -28,6 +34,7 @@ function zipSemCompressao(arquivos: Record<string, string>): ArrayBuffer {
     const c = new Uint8Array(46 + n.length);
     const cv = new DataView(c.buffer);
     cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(10, metodo, true);
     cv.setUint32(20, d.length, true);
     cv.setUint32(24, d.length, true);
     cv.setUint16(28, n.length, true);
@@ -172,6 +179,45 @@ describe('lerXlsx', () => {
     const b = new Uint8Array(abrir('levantamento-preenchido.xlsx')).slice();
     for (let i = 200; i < 4000; i++) b[i] = 0x55;
     await expect(lerXlsx(b.buffer)).rejects.toBeInstanceOf(ArquivoInvalido);
+  });
+
+  it('entrada que descomprime para mais de 20 MB é recusada, sem ler o resto', async () => {
+    // 21 MB de espaços viram poucos KB comprimidos: o tamanho do .xlsx não denuncia
+    const cs = new CompressionStream('deflate-raw');
+    const w = cs.writable.getWriter();
+    void w.write(new Uint8Array(21 * 1024 * 1024).fill(0x20)).then(() => w.close());
+    const comprimido = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+    expect(comprimido.length).toBeLessThan(200 * 1024);
+    const zip = zipComEntradas([
+      { nome: 'xl/workbook.xml', dados: new TextEncoder().encode(`<workbook ${NS}/>`), metodo: 0 },
+      { nome: 'xl/_rels/workbook.xml.rels', dados: comprimido, metodo: 8 },
+    ]);
+    await expect(lerXlsx(zip)).rejects.toThrow('O arquivo é grande demais para ser a planilha de levantamento. Use a planilha original.');
+  });
+
+  it('1.000 abas apontando para o mesmo conteúdo são recusadas', async () => {
+    const folhas = Array.from({ length: 1000 }, (_, i) => `<sheet name="A${i}" sheetId="${i + 1}" r:id="rId1"/>`).join('');
+    const zip = zipSemCompressao({
+      'xl/workbook.xml': `<workbook ${NS} ${RELNS}><sheets>${folhas}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels':
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml': `<worksheet ${NS}><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>`,
+    });
+    await expect(lerXlsx(zip)).rejects.toThrow(/grande demais/);
+  });
+
+  it('XML com DOCTYPE ou ENTITY é recusado', async () => {
+    for (const cabeca of ['<!DOCTYPE x [<!ENTITY a "aaaa">]>', '<!ENTITY a "b">']) {
+      const zip = xlsxDeUmaAba('<row r="1"><c r="A1"><v>1</v></c></row>').slice(0);
+      const comDoctype = zipSemCompressao({
+        'xl/workbook.xml': `${cabeca}<workbook ${NS} ${RELNS}><sheets><sheet name="Aba" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        'xl/_rels/workbook.xml.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
+        'xl/worksheets/sheet1.xml': `<worksheet ${NS}><sheetData/></worksheet>`,
+      });
+      await expect(lerXlsx(zip)).resolves.toHaveLength(1);
+      await expect(lerXlsx(comDoctype)).rejects.toBeInstanceOf(ArquivoInvalido);
+    }
   });
 
   it('documento do Word (.docx) renomeado é recusado', async () => {

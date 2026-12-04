@@ -13,6 +13,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import {
   MONTHS,
+  MONTH_LABELS,
   type Month,
   type MonthlyData,
   type PlanData,
@@ -37,7 +38,7 @@ import type { ItemRelatorio } from '../../services/dpeImport';
 import type { Levantamento, LinhaLida, Problema } from './interpretar';
 import { lerNumeroDaCelula, LIMITE_DE_TEXTO } from './interpretar';
 import type { ValorDeCelula } from './lerXlsx';
-import { distribuirMeta } from '../calculos/orcamentoPelaMeta';
+import { distribuirMeta, LIMITE_MENSAL } from '../calculos/orcamentoPelaMeta';
 import { semOsCampos, camposEstimados } from '../estimativaInicial';
 import { formatCurrency, formatNumber } from '../formatters';
 import * as K from './chaves';
@@ -123,6 +124,8 @@ export interface ResultadoDoLevantamento {
 /* ------------------------------------------------------------------ */
 
 const COLUNAS_DOS_MESES = 'BCDEFGHIJKLM'.split('');
+/** Nome e ramo da empresa aparecem em títulos e relatórios: 120 caracteres bastam. */
+const LIMITE_DE_NOME = 120;
 
 /** Nome para comparar itens de lista: sem acento, sem maiúscula, sem espaço sobrando. */
 export const normalizarNome = (s: string) =>
@@ -195,6 +198,26 @@ export function levantamentoParaOPlano(
     const n = lerNumeroDaCelula(l.colunas[col], { aba: slug, onde: onde ?? rotuloDe(l), problemas, aceitaNegativo });
     return n === null ? undefined : n;
   };
+  /**
+   * Número com faixa: percentual de -100 a 1000, prazo de 0 a 3650 dias, contagem inteira ≥ 0. Fora dela é erro de
+   * digitação (ou arquivo montado) e estragaria as contas do plano: avisa e não grava.
+   */
+  const FAIXAS = {
+    pct: { min: -100, max: 1000, inteiro: false, texto: 'de -100% a 1000%' },
+    dias: { min: 0, max: 3650, inteiro: false, texto: 'de 0 a 3650 dias' },
+    contagem: { min: 0, max: Number.MAX_SAFE_INTEGER, inteiro: true, texto: 'um número inteiro, de 0 para cima' },
+  } as const;
+  const numNaFaixa = (slug: string, l: LinhaLida | undefined, faixa: keyof typeof FAIXAS, col = 'B', onde?: string): number | undefined => {
+    const n = num(slug, l, col, true, onde);
+    if (n === undefined) return undefined;
+    const f = FAIXAS[faixa];
+    if (n >= f.min && n <= f.max && (!f.inteiro || Number.isInteger(n))) return n;
+    problemas.push({
+      gravidade: 'aviso', tipo: 'numero', aba: slug, onde: onde ?? rotuloDe(l!),
+      mensagem: `Aba ${K.nomeDaAba(slug)}, ${onde ?? rotuloDe(l!)}: ${formatNumber(n)} está fora do que cabe aqui (${f.texto}). Esse valor não entra.`,
+    });
+    return undefined;
+  };
   const txt = (l: LinhaLida | undefined, col = 'B') => (l ? texto(l.colunas[col]) ?? undefined : undefined);
   const nomeDaLinhaDeLista = (titulo: string, l: LinhaLida, i: number) => `${titulo} › ${texto(l.colunas.A) ?? `linha ${i + 1}`}`;
 
@@ -211,14 +234,17 @@ export function levantamentoParaOPlano(
   const E = K.ABA.empresa;
   const perfil: PatchDoLevantamento['companyProfile'] = {};
   const nome = txt(campo(E, K.EMPRESA.nome));
-  if (nome) perfil.name = nome;
+  if (nome) perfil.name = nome.slice(0, LIMITE_DE_NOME);
   const cnpjBruto = campo(E, K.EMPRESA.cnpj)?.colunas.B;
-  if (typeof cnpjBruto === 'number' && Number.isFinite(cnpjBruto)) {
-    // CNPJ digitado como número perde o zero da frente
-    perfil.cnpj = String(Math.round(cnpjBruto)).padStart(14, '0');
+  if (typeof cnpjBruto === 'number') {
+    // CNPJ digitado como número perde o zero da frente; só serve inteiro de até 14 dígitos
+    if (Number.isInteger(cnpjBruto) && cnpjBruto >= 0 && cnpjBruto <= 99_999_999_999_999) perfil.cnpj = String(cnpjBruto).padStart(14, '0');
+    else {
+      problemas.push({ gravidade: 'aviso', tipo: 'numero', aba: E, onde: 'CNPJ', mensagem: `Aba ${K.nomeDaAba(E)}, CNPJ: ${cnpjBruto} não é um CNPJ. Esse valor não entra.` });
+    }
   } else if (texto(cnpjBruto)) perfil.cnpj = texto(cnpjBruto)!;
   const ramo = txt(campo(E, K.EMPRESA.ramo));
-  if (ramo) perfil.industry = ramo;
+  if (ramo) perfil.industry = ramo.slice(0, LIMITE_DE_NOME);
   if (Object.keys(perfil).length) patch.companyProfile = perfil;
 
   const regime = txt(campo(E, K.EMPRESA.regime));
@@ -235,7 +261,7 @@ export function levantamentoParaOPlano(
   }
   const anexo = txt(campo(E, K.EMPRESA.anexo));
   if (anexo && anexo !== 'Não se aplica') taxas.anexoSimples = anexo;
-  const aliquota = num(E, campo(E, K.EMPRESA.aliquota));
+  const aliquota = numNaFaixa(E, campo(E, K.EMPRESA.aliquota), 'pct');
   if (aliquota !== undefined) {
     // No Presumido a alíquota efetiva no lugar dos campos de PIS/COFINS/IRPJ/CSLL zeraria o IRPJ e a CSLL: fica guardada
     if ((taxas.regimeTributario ?? impostos.regimeTributario) === 'Lucro Presumido') observacoes.aliquotaPresumido = 'sim';
@@ -247,6 +273,7 @@ export function levantamentoParaOPlano(
   /* ---------- 2. Financeiro ---------- */
   const F = K.ABA.financeiro;
   const camposFin = Object.values(aba(F).campos);
+  const somasAvisadas = new Set<string>();
   const somaDaSecao = (prefixo: string): MonthlyData => {
     const m: MonthlyData = {};
     for (const l of camposFin.filter((c) => c.chave.startsWith(prefixo))) {
@@ -254,6 +281,19 @@ export function levantamentoParaOPlano(
         const v = l.colunas[col];
         if (typeof v === 'number') m[MONTHS[i]] = Math.round(((m[MONTHS[i]] ?? 0) + v) * 100) / 100;
       });
+    }
+    // cada linha passou pelo limite mensal; a soma de várias pode passar dele
+    for (const mes of MONTHS) {
+      if (Math.abs(m[mes] ?? 0) > LIMITE_MENSAL) {
+        delete m[mes];
+        if (!somasAvisadas.has(`${prefixo}|${mes}`)) {
+          somasAvisadas.add(`${prefixo}|${mes}`);
+          problemas.push({
+            gravidade: 'aviso', tipo: 'numero', aba: F, onde: prefixo,
+            mensagem: `Aba ${K.nomeDaAba(F)}, ${MONTH_LABELS[mes].toLowerCase()}: a soma da seção é grande demais para ser real. Esse mês não entra.`,
+          });
+        }
+      }
     }
     return m;
   };
@@ -339,7 +379,7 @@ export function levantamentoParaOPlano(
     const department = txt(l, 'A');
     if (!department) return [];
     const onde = (col: string) => `${nomeDaLinhaDeLista('Setores', l, i)}, coluna ${col}`;
-    const pessoas = num(PS, l, 'B', false, onde('B'));
+    const pessoas = numNaFaixa(PS, l, 'contagem', 'B', onde('B'));
     const custoMes = num(PS, l, 'C', false, onde('C'));
     return [{
       department,
@@ -352,9 +392,9 @@ export function levantamentoParaOPlano(
   /* ---------- 7. Caixa e dívidas ---------- */
   const CX = K.ABA.caixa;
   const wc: Partial<InvestmentData2025['workingCapital']> = {};
-  const pmr = num(CX, campo(CX, K.CAIXA.prazoRecebimento));
-  const pme = num(CX, campo(CX, K.CAIXA.prazoEstoque));
-  const pmp = num(CX, campo(CX, K.CAIXA.prazoPagamento));
+  const pmr = numNaFaixa(CX, campo(CX, K.CAIXA.prazoRecebimento), 'dias');
+  const pme = numNaFaixa(CX, campo(CX, K.CAIXA.prazoEstoque), 'dias');
+  const pmp = numNaFaixa(CX, campo(CX, K.CAIXA.prazoPagamento), 'dias');
   if (pmr !== undefined) wc.prazoMedioRecebimento = pmr;
   if (pme !== undefined) wc.prazoMedioEstocagem = pme;
   if (pmp !== undefined) wc.prazoMedioPagamento = pmp;
@@ -364,7 +404,7 @@ export function levantamentoParaOPlano(
 
   const dividas = lista(CX, K.EMPRESTIMOS).map((l, i) => {
     const onde = (col: string) => `${nomeDaLinhaDeLista('Empréstimos', l, i)}, coluna ${col}`;
-    return { saldo: num(CX, l, 'B', false, onde('B')), juros: num(CX, l, 'D', false, onde('D')), parcelas: num(CX, l, 'E', false, onde('E')) };
+    return { saldo: num(CX, l, 'B', false, onde('B')), juros: numNaFaixa(CX, l, 'pct', 'D', onde('D')), parcelas: numNaFaixa(CX, l, 'contagem', 'E', onde('E')) };
   });
   const comSaldo = dividas.filter((d) => d.saldo !== undefined);
   if (comSaldo.length) {
@@ -399,11 +439,14 @@ export function levantamentoParaOPlano(
   const mc: Partial<MarketCompetitionData> = {};
   const tamanho = num(M, campo(M, K.MERCADO.tamanho));
   if (tamanho !== undefined) mc.tamanhoMercado = tamanho;
-  const crescimento = num(M, campo(M, K.MERCADO.crescimento), 'B', true);
+  const crescimento = numNaFaixa(M, campo(M, K.MERCADO.crescimento), 'pct');
   if (crescimento !== undefined) mc.taxaCrescimentoMercado = crescimento;
-  const fatia = num(M, campo(M, K.MERCADO.fatia));
-  if (fatia !== undefined) mc.suaParticipacao = fatia;
-  const nConc = num(M, campo(M, K.MERCADO.concorrentes));
+  const fatia = numNaFaixa(M, campo(M, K.MERCADO.fatia), 'pct');
+  if (fatia !== undefined && fatia < 0) {
+    // participação negativa não existe; a faixa geral de percentual aceita negativo
+    problemas.push({ gravidade: 'aviso', tipo: 'numero', aba: M, onde: 'Sua fatia do mercado', mensagem: `Aba ${K.nomeDaAba(M)}, Sua fatia do mercado: ${formatNumber(fatia)} é negativo. Esse valor não entra.` });
+  } else if (fatia !== undefined) mc.suaParticipacao = fatia;
+  const nConc = numNaFaixa(M, campo(M, K.MERCADO.concorrentes), 'contagem');
   if (nConc !== undefined) mc.numConcorrentesDiretos = nConc;
   const diferencial = txt(campo(M, K.MERCADO.diferencial));
   if (diferencial) mc.seuDiferencial = diferencial;
@@ -432,15 +475,15 @@ export function levantamentoParaOPlano(
   if (Object.keys(fin).length) goals.financeiras = fin;
   const ticket = num(MT, campo(MT, K.METAS.ticket));
   if (ticket !== undefined) goals.comerciais = { metaTicketMedio: ticket };
-  const inflacao = num(MT, campo(MT, K.METAS.inflacao), 'B', true);
+  const inflacao = numNaFaixa(MT, campo(MT, K.METAS.inflacao), 'pct');
   if (inflacao !== undefined) goals.inflacaoPrevista = inflacao;
   const pes: Partial<PeopleGoals> = {};
-  const rot = num(MT, campo(MT, K.METAS.rotatividade));
+  const rot = numNaFaixa(MT, campo(MT, K.METAS.rotatividade), 'pct');
   if (rot !== undefined) pes.metaTurnover = rot;
   const td = num(MT, campo(MT, K.METAS.treinamento));
   if (td !== undefined) pes.metaInvestimentoTD = td;
   if (Object.keys(pes).length) goals.pessoas = pes;
-  const reajuste = num(MT, campo(MT, K.METAS.reajuste), 'B', true);
+  const reajuste = numNaFaixa(MT, campo(MT, K.METAS.reajuste), 'pct');
   if (reajuste !== undefined) extras.reajusteMedioPct = reajuste;
 
   const obj: Partial<StrategicObjectives> = {};
@@ -456,7 +499,7 @@ export function levantamentoParaOPlano(
     const department = txt(l, 'B') ?? txt(l, 'A');
     if (!department) return;
     const onde = (col: string) => `${nomeDaLinhaDeLista('Contratações', l, i)}, coluna ${col}`;
-    const qtd = num(MT, l, 'C', false, onde('C'));
+    const qtd = numNaFaixa(MT, l, 'contagem', 'C', onde('C'));
     const custo = num(MT, l, 'E', false, onde('E'));
     const k = normalizarNome(department);
     const g = porDepto.get(k) ?? { department, newHires: undefined, custo: 0, peso: 0, mes: null };
@@ -669,6 +712,13 @@ export function juntarImpostos(impostos: TaxesData, r: ResultadoDoLevantamento):
 }
 
 type AbasGuardadas = Levantamento['abas'];
+
+/**
+ * Teto do levantamento guardado no plano. O preenchido de exemplo dá uns 40 KB; o plano inteiro só pode ter 1 MB
+ * no banco, e o que passasse daqui seria arquivo montado ou colado de outro lugar.
+ */
+export const LIMITE_DO_GUARDADO = 200 * 1024;
+export const tamanhoDoGuardado = (abas: AbasGuardadas) => new TextEncoder().encode(JSON.stringify(abas)).length;
 const juntarLinha = (antes: LinhaLida, novo: LinhaLida): LinhaLida => ({
   chave: novo.chave,
   nome: novo.nome ?? antes.nome,

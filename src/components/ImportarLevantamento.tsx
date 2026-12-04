@@ -3,7 +3,10 @@ import { usePlan } from '../hooks/usePlanData';
 import type { View } from '../types';
 import { lerXlsx, ArquivoInvalido } from '../utils/levantamento/lerXlsx';
 import { interpretar, type Levantamento, type Problema } from '../utils/levantamento/interpretar';
-import { levantamentoParaOPlano, type ItemDaPrevia, type ResultadoDoLevantamento, type Situacao } from '../utils/levantamento/paraOPlano';
+import {
+  levantamentoParaOPlano, juntarAbasGuardadas, tamanhoDoGuardado, LIMITE_DO_GUARDADO,
+  type ItemDaPrevia, type ResultadoDoLevantamento, type Situacao,
+} from '../utils/levantamento/paraOPlano';
 import { CAMINHO_DO_MODELO, TAMANHO_MAXIMO_DO_ARQUIVO, nomeDaAba } from '../utils/levantamento/chaves';
 import { formatCurrency } from '../utils/formatters';
 
@@ -28,13 +31,44 @@ interface Previa {
   problemas: Problema[];
 }
 
+/** Uma lista de 1.000 avisos trava a tela e ninguém lê: mostra os primeiros e conta o resto. */
+const AVISOS_NA_TELA = 100;
+const ListaDeAvisos: React.FC<{ avisos: Problema[]; comoLista?: boolean }> = ({ avisos, comoLista }) => {
+  const resto = avisos.length - AVISOS_NA_TELA;
+  return (
+    <>
+      {comoLista ? (
+        <ul className="text-sm text-amber-900 mt-2 space-y-1 list-disc list-inside">
+          {avisos.slice(0, AVISOS_NA_TELA).map((p, i) => <li key={i}>{p.mensagem}</li>)}
+        </ul>
+      ) : (
+        avisos.slice(0, AVISOS_NA_TELA).map((p, i) => <p key={i}>{p.mensagem}</p>)
+      )}
+      {resto > 0 && <p className="text-sm font-semibold mt-1">e mais {resto}</p>}
+    </>
+  );
+};
+
+/** Depois do "Confirmar": 'gravando' até o salvamento automático confirmar; só então 'gravado'. */
+type Gravacao = 'gravando' | 'gravado' | 'falhou';
+
 const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-  const { aplicarLevantamento, planData, goals2026, taxes, anoBase, anoPlano } = usePlan();
+  const { aplicarLevantamento, planData, goals2026, taxes, anoBase, anoPlano, saveStatus, motivoDoErroAoSalvar } = usePlan();
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState('');
   const [impedimentos, setImpedimentos] = useState<Problema[]>([]);
   const [previa, setPrevia] = useState<Previa | null>(null);
-  const [aplicado, setAplicado] = useState(false);
+  const [gravacao, setGravacao] = useState<Gravacao | null>(null);
+  const aplicado = gravacao !== null;
+  // o status antes do clique pode ser "saved"/"idle" de uma gravação antiga: só vale depois de ver esta começar
+  const viuGravarComecar = useRef(false);
+
+  useEffect(() => {
+    if (gravacao !== 'gravando') return;
+    if (saveStatus === 'unsaved' || saveStatus === 'saving') viuGravarComecar.current = true;
+    else if (saveStatus === 'error') setGravacao('falhou');
+    else if (saveStatus === 'saved' && viuGravarComecar.current) setGravacao('gravado');
+  }, [saveStatus, gravacao]);
   const [arrastando, setArrastando] = useState(false);
   const entradaRef = useRef<HTMLInputElement>(null);
   // Sobe a cada troca de ano: leitura começada antes dela usaria o ano base do plano anterior.
@@ -43,7 +77,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
   useEffect(() => {
     geracao.current += 1;
     setPrevia(null);
-    setAplicado(false);
+    setGravacao(null);
     setErro('');
     setImpedimentos([]);
   }, [anoBase]);
@@ -52,7 +86,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
     setErro('');
     setImpedimentos([]);
     setPrevia(null);
-    setAplicado(false);
+    setGravacao(null);
   };
 
   const ler = async (arquivo: File | undefined) => {
@@ -76,6 +110,12 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
         setImpedimentos(lido.problemas.filter((p) => p.gravidade === 'impede'));
         return;
       }
+      // mede o que vai ficar guardado no plano (o de antes junto com este), antes de liberar o "Confirmar"
+      const guardadoAntes = planData.levantamento?.anoBase === lido.levantamento.anoBase ? planData.levantamento.abas : undefined;
+      if (tamanhoDoGuardado(juntarAbasGuardadas(guardadoAntes, lido.levantamento.abas)) > LIMITE_DO_GUARDADO) {
+        setImpedimentos([{ gravidade: 'impede', mensagem: 'O arquivo tem conteúdo demais para um levantamento. Use a planilha original.' }]);
+        return;
+      }
       const resultado = levantamentoParaOPlano(lido.levantamento, planData, goals2026, taxes);
       setPrevia({ bruto: lido.levantamento, resultado, problemas: [...lido.problemas, ...resultado.problemas] });
     } catch (e) {
@@ -88,8 +128,9 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
 
   const confirmar = () => {
     if (!previa) return;
+    viuGravarComecar.current = false;
     aplicarLevantamento(previa.resultado, previa.bruto);
-    setAplicado(true);
+    setGravacao('gravando');
   };
 
   const avisosDeNumero = previa?.problemas.filter((p) => p.tipo === 'numero') ?? [];
@@ -160,7 +201,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
         <>
           {outrosAvisos.length > 0 && (
             <div className="p-4 bg-amber-50 border-l-4 border-amber-400 text-amber-900 text-sm rounded space-y-1">
-              {outrosAvisos.map((p, i) => <p key={i}>{p.mensagem}</p>)}
+              <ListaDeAvisos avisos={outrosAvisos} />
             </div>
           )}
 
@@ -240,9 +281,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
             <section id="confira-estes-valores" aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
               <h2 className="font-semibold text-amber-900 text-sm">Confira estes valores</h2>
               <p className="text-xs text-amber-800 mt-1">Antes de confirmar, olhe cada um na planilha. Se algum estiver errado, corrija lá e envie de novo.</p>
-              <ul className="text-sm text-amber-900 mt-2 space-y-1 list-disc list-inside">
-                {avisosDeNumero.map((p, i) => <li key={i}>{p.mensagem}</li>)}
-              </ul>
+              <ListaDeAvisos avisos={avisosDeNumero} comoLista />
             </section>
           )}
 
@@ -257,8 +296,24 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
         </>
       )}
 
-      {/* ---------- 4: gravado ---------- */}
-      {aplicado && (
+      {/* ---------- 4: gravando, gravado ou falhou ---------- */}
+      {gravacao === 'gravando' && (
+        <div role="status" className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+          <h2 className="text-xl font-bold text-brand-dark">Gravando…</h2>
+          <p className="text-gray-600 mt-1 text-sm">Não feche esta página até aparecer “Levantamento importado”.</p>
+        </div>
+      )}
+      {gravacao === 'falhou' && (
+        <div role="alert" className="bg-white p-6 rounded-xl shadow-sm border border-red-300">
+          <h2 className="text-xl font-bold text-red-800">O levantamento não foi gravado</h2>
+          {motivoDoErroAoSalvar && <p className="text-red-800 mt-1 text-sm">{motivoDoErroAoSalvar}</p>}
+          <p className="text-gray-600 mt-1 text-sm">Os números entraram no plano aberto nesta tela, mas o banco não os guardou. Se fechar a página agora, eles se perdem.</p>
+          <button type="button" onClick={limpar} className="mt-4 px-5 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50">
+            Enviar o arquivo de novo
+          </button>
+        </div>
+      )}
+      {gravacao === 'gravado' && (
         <div className="bg-white p-6 rounded-xl shadow-sm border border-green-200">
           <h2 className="text-xl font-bold text-brand-dark">Levantamento importado</h2>
           <p className="text-gray-600 mt-1 text-sm">

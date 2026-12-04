@@ -140,6 +140,60 @@ describe('interpretar: arquivo errado', () => {
   });
 });
 
+describe('interpretar: defesas contra arquivo montado', () => {
+  it('chave "__proto__" ou fora do formato na coluna Z é ignorada e não mexe no protótipo', () => {
+    const r = interpretar(
+      arquivo({ '1-empresa': { Z5: '__proto__', A5: 'x', B5: 'y', Z6: 'campo/Maiuscula', B6: 1, Z7: `campo/${'a'.repeat(120)}`, B7: 2, Z8: 'campo/nome-da-empresa', B8: 'Ok' } }),
+      ANO
+    );
+    const campos = r.levantamento!.abas['1-empresa'].campos;
+    expect(Object.keys(campos)).toEqual(['campo/nome-da-empresa']);
+    expect((campos as Record<string, unknown>).colunas).toBeUndefined();
+    expect(Object.getPrototypeOf(campos)).toBeNull();
+    expect(({} as Record<string, unknown>).colunas).toBeUndefined();
+  });
+
+  it('"constructor" como seção ou lista: o rótulo não vira código e a lista é própria', () => {
+    const r = interpretar(
+      arquivo({ '2-financeiro': { Z6: 'mes/constructor/linha', A6: 'Linha', B6: 'abc' }, '8-mercado': { Z9: 'lista/constructor', A9: 'item' } }),
+      ANO
+    );
+    expect(r.problemas[0].mensagem).toBe('Aba 2. Financeiro, Constructor › Linha, janeiro: "abc" não é número. Esse valor não entra.');
+    expect(r.levantamento!.abas['8-mercado'].listas['lista/constructor']).toHaveLength(1);
+    expect(Object.getPrototypeOf(r.levantamento!.abas['8-mercado'].listas)).toBeNull();
+  });
+
+  it('mais de 500 linhas com chave numa aba e mais de 200 itens numa lista: o excedente vira um aviso só', () => {
+    const muitas: Record<string, string | number> = {};
+    for (let i = 0; i < 520; i++) {
+      muitas[`Z${i + 2}`] = i < 250 ? 'lista/produtos' : `campo/linha-${i}`;
+      muitas[`A${i + 2}`] = `Item ${i}`;
+    }
+    const r = interpretar(arquivo({ '3-produtos-e-clientes': muitas }), ANO);
+    const aba = r.levantamento!.abas['3-produtos-e-clientes'];
+    expect(aba.listas['lista/produtos']).toHaveLength(200);
+    expect(Object.keys(aba.campos)).toHaveLength(500 - 250);
+    const avisos = r.problemas.filter((p) => p.aba === '3-produtos-e-clientes');
+    expect(avisos).toHaveLength(2);
+    expect(avisos.map((p) => p.mensagem)).toEqual([
+      'Aba 3. Produtos e clientes: tem mais de 500 linhas preenchidas; as que passaram disso ficaram de fora.',
+      'Aba 3. Produtos e clientes, lista de produtos: só os 200 primeiros itens entram; os outros 50 ficaram de fora.',
+    ]);
+  });
+
+  it('número absurdo fora dos meses (campo ou lista) avisa e não entra', () => {
+    const r = interpretar(
+      arquivo({ '7-caixa-e-dividas': { Z5: 'campo/dinheiro-em-caixa-e-bancos-r', A5: 'Caixa', B5: 5e15, Z9: 'lista/emprestimos', A9: 'Banco', B9: 2e13 } }),
+      ANO
+    );
+    const aba = r.levantamento!.abas['7-caixa-e-dividas'];
+    expect(aba.campos['campo/dinheiro-em-caixa-e-bancos-r'].colunas.B).toBeUndefined();
+    expect(aba.listas['lista/emprestimos'][0].colunas).toEqual({ A: 'Banco' });
+    expect(r.problemas).toHaveLength(2);
+    expect(r.problemas[0].mensagem).toMatch(/grande demais/);
+  });
+});
+
 describe('interpretar: fórmula digitada pelo aluno', () => {
   const comFormulas = (celulas: Record<string, string | number>, formulas: Record<string, string | number | null>): AbaLida[] =>
     arquivo({ '2-financeiro': celulas }).map((a) =>

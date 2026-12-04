@@ -275,7 +275,9 @@ describe('o arquivo de exemplo inteiro', () => {
     const fixos = somaSecoes('mes/folha-de-pagamento/', 'mes/aluguel/', 'mes/despesas-operacionais/', 'mes/marketing/', 'mes/administrativo/', 'mes/outros-custos-fixos/');
 
     const r = converter(levantamento!);
-    expect(r.problemas).toEqual([]);
+    // o gerador põe números sintéticos (13.776) na coluna de juros ao mês: fora da faixa de percentual, não entram
+    expect(r.problemas).toHaveLength(6);
+    expect(r.problemas.every((p) => /Empréstimos › .*coluna D: .* está fora do que cabe aqui/.test(p.mensagem))).toBe(true);
     expect(r.resumoDoAno!.receita).toBeCloseTo(receita, 2);
     expect(r.resumoDoAno!.impostos).toBeCloseTo(impostos, 2);
     expect(r.resumoDoAno!.custosVariaveis).toBeCloseTo(variaveis, 2);
@@ -297,6 +299,57 @@ describe('o arquivo de exemplo inteiro', () => {
     expect(r.previa).toEqual([]);
     expect(r.resumoDoAno).toBeNull();
     expect(r.resumoPorAba.every((a) => a.preenchidos === 0)).toBe(true);
+  });
+});
+
+describe('revisão de segurança: faixas de cada número', () => {
+  it('percentual fora de -100 a 1000, prazo fora de 0 a 3650 dias e contagem quebrada ou negativa: avisa e não grava', () => {
+    const { r, impostos, plano, metas } = aplicar(lev({
+      '1-empresa': { campos: { 'campo/aliquota-media-sobre-a-venda-em-ano-base': { B: 5000 } } },
+      '7-caixa-e-dividas': { campos: { 'campo/prazo-medio-de-recebimento-dias': { B: 4000 }, 'campo/prazo-medio-de-pagamento-dias': { B: 30 } } },
+      '8-mercado': { campos: { 'campo/o-mercado-deve-crescer-ou-cair-em-ano-plano': { B: -150 }, 'campo/no-de-concorrentes-diretos': { B: 2.5 } } },
+      [METAS_ABA]: { campos: { 'campo/inflacao-que-voce-espera-para-ano-plano': { B: 4.5 } } },
+    }));
+    expect(impostos.aliquotaEfetiva).toBeNull();
+    expect(plano.investment.workingCapital.prazoMedioRecebimento).toBeNull();
+    expect(plano.investment.workingCapital.prazoMedioPagamento).toBe(30);
+    expect(plano.marketAnalysis.marketCompetition.taxaCrescimentoMercado).not.toBe(-150);
+    expect(plano.marketAnalysis.marketCompetition.numConcorrentesDiretos).not.toBe(2.5);
+    expect(metas.inflacaoPrevista).toBe(4.5);
+    expect(r.problemas).toHaveLength(4);
+    expect(r.problemas.every((p) => p.gravidade === 'aviso' && /Esse valor não entra/.test(p.mensagem))).toBe(true);
+  });
+
+  it('contratações: quantidade negativa ou quebrada não entra', () => {
+    const antes = planoVazio();
+    antes.hiringProjection = [{ id: 'h1', department: 'Comercial', currentHeadcount: 1, newHires: 2, avgAnnualCost: 30000, mesEntrada: 'mar' }];
+    const { plano, r } = aplicar(lev({ [METAS_ABA]: { listas: { 'lista/contratacoes': [{ A: 'Vendedor', B: 'Comercial', C: 1.5 }] } } }), antes);
+    expect(plano.hiringProjection[0].newHires).toBe(2);
+    expect(r.problemas).toHaveLength(1);
+  });
+
+  it('soma de seção acima do limite mensal: o mês não entra', () => {
+    const { plano, r } = aplicar(lev({ '2-financeiro': { campos: {
+      'mes/receita-bruta/produto-ou-servico-1': { B: 9e11, C: 10 },
+      'mes/receita-bruta/produto-ou-servico-2': { B: 9e11 },
+    } } }));
+    expect(plano.financialSheet.receitaBruta.values2025).toEqual({ fev: 10 });
+    expect(r.problemas).toHaveLength(1);
+  });
+
+  it('CNPJ numérico só inteiro de até 14 dígitos; nome e ramo cortados em 120 caracteres', () => {
+    const longo = 'N'.repeat(300);
+    const { plano, r } = aplicar(lev({ '1-empresa': { campos: {
+      'campo/nome-da-empresa': { B: longo }, 'campo/ramo-de-atividade': { B: longo }, 'campo/cnpj': { B: 1234.5 },
+    } } }));
+    expect(plano.companyProfile.name).toHaveLength(120);
+    expect(plano.companyProfile.industry).toHaveLength(120);
+    expect(plano.companyProfile.cnpj).toBe(planoVazio().companyProfile.cnpj);
+    expect(r.problemas).toHaveLength(1);
+    const grande = aplicar(lev({ '1-empresa': { campos: { 'campo/cnpj': { B: 1e15 } } } }));
+    expect(grande.plano.companyProfile.cnpj).toBe(planoVazio().companyProfile.cnpj);
+    const certo = aplicar(lev({ '1-empresa': { campos: { 'campo/cnpj': { B: 99999999999999 } } } }));
+    expect(certo.plano.companyProfile.cnpj).toBe('99999999999999');
   });
 });
 

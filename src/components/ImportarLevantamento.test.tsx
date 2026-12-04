@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const { planoFalso, avisoExtra } = vi.hoisted(() => ({ planoFalso: {} as any, avisoExtra: { ligado: false } }));
+const { planoFalso, avisoExtra } = vi.hoisted(() => ({ planoFalso: {} as any, avisoExtra: { ligado: false, muitos: 0, inchar: false } }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 // Um aviso de número a mais, quando o teste pede: o arquivo de exemplo não tem nenhum.
@@ -19,6 +19,15 @@ vi.mock('../utils/levantamento/interpretar', async (importOriginal) => {
           gravidade: 'aviso', tipo: 'numero', aba: '2-financeiro', onde: 'Aluguel › Aluguel, março',
           mensagem: 'Aba 2. Financeiro, Aluguel › Aluguel, março: estava como texto "1.000,00" e foi lido como 1.000,00. Confira.',
         });
+      }
+      for (let i = 0; i < avisoExtra.muitos; i++) {
+        r.problemas.push({ gravidade: 'aviso', tipo: 'numero', aba: '2-financeiro', mensagem: `Aviso de número ${i + 1}` });
+      }
+      if (avisoExtra.inchar && r.levantamento) {
+        // 600 linhas de 500 caracteres: ~300 KB para guardar
+        r.levantamento.abas['8-mercado'].listas['lista/swot'] = Array.from({ length: 600 }, (_, i) => ({
+          chave: 'lista/swot', nome: `${i}`, colunas: { A: `${i} ${'x'.repeat(495)}` },
+        }));
       }
       return r;
     },
@@ -40,7 +49,11 @@ const dinheiro = (n: number) => formatCurrency(n).replace(/\s/g, ' ');
 
 beforeEach(() => {
   avisoExtra.ligado = false;
+  avisoExtra.muitos = 0;
+  avisoExtra.inchar = false;
   Object.assign(planoFalso, {
+    saveStatus: 'idle',
+    motivoDoErroAoSalvar: null,
     anoPlano: 2027,
     anoBase: 2026,
     planData: planoVazio(),
@@ -79,7 +92,8 @@ describe('ImportarLevantamento', () => {
     expect(screen.getByText(/Confira com a aba Conferência da sua planilha/)).toBeTruthy();
     expect(screen.getAllByText(/campos preenchidos/).length).toBe(9);
     expect(screen.getByText(/Fica só guardado/)).toBeTruthy();
-    expect(screen.queryByText('Confira estes valores')).toBeNull();
+    // os únicos avisos do exemplo: juros ao mês sintéticos (13.776%), fora da faixa de percentual
+    expect(screen.getByRole('region', { name: 'Confira estes valores' }).querySelectorAll('li')).toHaveLength(6);
   });
 
   it('o arquivo salvo pelo Excel também abre a prévia', async () => {
@@ -96,7 +110,52 @@ describe('ImportarLevantamento', () => {
     const [resultado, bruto] = planoFalso.aplicarLevantamento.mock.calls[0];
     expect(resultado.previa.length).toBeGreaterThan(0);
     expect(bruto.anoBase).toBe(2026);
+  });
+
+  it('depois de confirmar: "Gravando…" até o salvamento confirmar, e só então "Levantamento importado"', async () => {
+    const { container, rerender } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 }));
+    expect(screen.getByText('Gravando…')).toBeTruthy();
+    expect(screen.queryByText('Levantamento importado')).toBeNull();
+    planoFalso.saveStatus = 'saving';
+    rerender(<ImportarLevantamento />);
+    expect(screen.queryByText('Levantamento importado')).toBeNull();
+    planoFalso.saveStatus = 'saved';
+    rerender(<ImportarLevantamento />);
     expect(screen.getByText('Levantamento importado')).toBeTruthy();
+  });
+
+  it('se a gravação falha, diz que não gravou e por quê', async () => {
+    const { container, rerender } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 }));
+    planoFalso.saveStatus = 'saving';
+    rerender(<ImportarLevantamento />);
+    planoFalso.saveStatus = 'error';
+    planoFalso.motivoDoErroAoSalvar = 'O plano ficou grande demais para gravar.';
+    rerender(<ImportarLevantamento />);
+    expect(screen.queryByText('Levantamento importado')).toBeNull();
+    expect(screen.getByText(/O levantamento não foi gravado/)).toBeTruthy();
+    expect(screen.getByText(/O plano ficou grande demais para gravar\./)).toBeTruthy();
+  });
+
+  it('levantamento grande demais para guardar (mais de 200 KB): não deixa confirmar', async () => {
+    avisoExtra.inchar = true;
+    const { container } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    expect(await screen.findByText('O arquivo tem conteúdo demais para um levantamento. Use a planilha original.', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirmar e gravar' })).toBeNull();
+  });
+
+  it('mais de 100 avisos: mostra 100 e "e mais N"', async () => {
+    avisoExtra.muitos = 130;
+    const { container } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 });
+    const bloco = screen.getByRole('region', { name: 'Confira estes valores' });
+    expect(bloco.querySelectorAll('li')).toHaveLength(100);
+    expect(bloco.textContent).toContain('e mais 36'); // 130 + os 6 do exemplo
   });
 
   it('cancelar não grava nada', async () => {
@@ -134,7 +193,7 @@ describe('ImportarLevantamento', () => {
     const { container } = render(<ImportarLevantamento />);
     enviar(container, doFixture());
     await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 });
-    const faixa = screen.getByRole('link', { name: '1 valor para conferir antes de confirmar' });
+    const faixa = screen.getByRole('link', { name: '7 valores para conferir antes de confirmar' }); // 1 + os 6 do exemplo
     const bloco = screen.getByRole('region', { name: 'Confira estes valores' });
     expect(faixa.getAttribute('href')).toBe(`#${bloco.id}`);
     const cartoes = screen.getAllByText(/campos preenchidos/);

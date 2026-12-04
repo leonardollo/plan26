@@ -361,6 +361,8 @@ const traduzirErroDeGravacao = (error: unknown): string => {
     // O erro do Supabase nem sempre é um Error: vem como objeto com `message` e `code`.
     const e = error as { message?: unknown; code?: unknown } | null;
     const bruto = typeof e?.message === 'string' ? e.message : String(error);
+    // 23514: o check de planos.dados (até 1 MB) recusou o plano
+    if (e?.code === '23514') return 'O plano ficou grande demais para gravar.';
     return e?.code === '42501' || /permission|insufficient|row-level security/i.test(bruto)
         ? 'O banco recusou a gravação: seu acesso não está liberado. Fale com a Gestão de Impacto.'
         : /offline|network|unavailable|failed to fetch|load failed/i.test(bruto)

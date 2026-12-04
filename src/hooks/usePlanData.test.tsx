@@ -1744,6 +1744,16 @@ describe('usePlanData — levantamento (.xlsx)', () => {
     for (const s of ['1-empresa', '2-financeiro', '5-pessoas', '7-caixa-e-dividas']) expect(abas[s]).toEqual(completo.abas[s]);
   });
 
+  it('banco recusando por tamanho (23514): o motivo diz que o plano ficou grande demais', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    gravarMock.mockRejectedValue({ code: '23514', message: 'new row for relation "planos" violates check constraint "planos_tamanho"' });
+    act(() => result.current.updateCompanyProfile('name', 'Outro nome'));
+    await avancar(3500);
+    expect(result.current.saveStatus).toBe('error');
+    expect(result.current.motivoDoErroAoSalvar).toBe('O plano ficou grande demais para gravar.');
+  });
+
   it('zerar o plano apaga o levantamento', async () => {
     lerMock.mockResolvedValue(documento());
     const { result } = await montar();
