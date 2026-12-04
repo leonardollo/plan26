@@ -1,5 +1,6 @@
 import { Goals2026, PlanData, ScenarioInputMode, ScenarioName } from '../../types';
 import { metaAtiva, totalDoAno } from './orcamentoPelaMeta';
+import type { DetalheDoBonus } from './analise';
 
 export interface EfeitoNoCenario {
     /** Pontos percentuais que a nota (ou o bônus) soma ao crescimento do cenário. */
@@ -36,3 +37,24 @@ export const efeitoDaNotaEstrategica = (plano: Entrada, cenarioBase: ScenarioNam
 /** Quanto o bônus de produtividade da equipe soma ao crescimento do cenário base, em % e em R$. */
 export const efeitoDaProdutividade = (plano: Entrada, cenarioBase: ScenarioName, modos: Modos, goals: Goals2026 | undefined): EfeitoNoCenario =>
     efeito(plano?.analysis?.peopleAnalytics?.productivityGainFactor || 0, plano, cenarioBase, modos, goals);
+
+const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const pontos = (v: number) => `${n(v)} ${Math.abs(v) > 1 ? 'pontos' : 'ponto'}`;
+
+/** A conta do bônus de produtividade em frases, com os números do plano: uma linha por parcela e o total. */
+export function linhasDaContaDoBonus(d: DetalheDoBonus, total: number): string[] {
+    const turnover = d.turnoverBonus > 0
+        ? `Turnover: de ${n(d.turnoverAtual)}% para a meta de ${n(d.metaTurnover)}%: soma ${pontos(d.turnoverBonus)} (cada ponto a menos vale 0,5, até 3).`
+        : d.turnoverAtual > 0
+            ? `Turnover: não soma (a meta de ${n(d.metaTurnover)}% não é menor que os ${n(d.turnoverAtual)}% de hoje).`
+            : 'Turnover: não soma (não há desligamentos lançados na Coleta de Dados).';
+    const roi = d.metaRoi > d.roiAtual
+        ? `ROI de treinamento: de ${n(d.roiAtual)}x para a meta de ${n(d.metaRoi)}x: soma ${pontos(d.treinamentoBonus)} (cada 1x a mais vale 1,5, até 3).`
+        : d.roiAtual > 0
+            ? `ROI de treinamento: ${n(d.roiAtual)}x já está na meta; mantê-lo soma ${pontos(d.treinamentoBonus)} (metade do ROI, até 2).`
+            : 'ROI de treinamento: não soma (não há dados de treinamento lançados).';
+    const td = d.tdPercentFolha !== null
+        ? `Investimento em treinamento: ${n(d.tdPercentFolha)}% da folha: soma ${pontos(d.investTDBonus)} (1% soma 0,5; 3% soma 1,5; 5% ou mais soma 2).`
+        : 'Investimento em treinamento: não soma (falta a folha ou o valor investido em treinamento).';
+    return [turnover, roi, td, `Total: ${pontos(total)} no crescimento de cada cenário.`];
+}

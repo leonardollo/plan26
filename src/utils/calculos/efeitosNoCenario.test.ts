@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, MonthlyData, FinancialSheetData, ScenarioName, ScenarioInputMode } from '../../types';
 import { projetarCenario } from './cenario';
 import { totalDoAno } from './orcamentoPelaMeta';
-import { efeitoDaNotaEstrategica, efeitoDaProdutividade } from './efeitosNoCenario';
+import { efeitoDaNotaEstrategica, efeitoDaProdutividade, linhasDaContaDoBonus } from './efeitosNoCenario';
+import type { DetalheDoBonus } from './analise';
 
 const meses = (v: number): MonthlyData => MONTHS.reduce((a, m) => ({ ...a, [m]: v }), {} as MonthlyData);
 const folha = (receitaMensal: number) => ({
@@ -77,5 +78,35 @@ describe('efeitoDaProdutividade', () => {
 
     it('sem receita: sem reais', () => {
         expect(efeitoDaProdutividade(plano(0, 0, 2.5), 'Conservador', modos('percentage'), goals()).reaisNoAno).toBeNull();
+    });
+});
+
+describe('linhasDaContaDoBonus', () => {
+    const d = (x: Partial<DetalheDoBonus> = {}): DetalheDoBonus => ({
+        turnoverAtual: 24, metaTurnover: 15, turnoverBonus: 3, roiAtual: 1, metaRoi: 2, treinamentoBonus: 1.5,
+        tdPercentFolha: 2, investTDBonus: 0.5, ...x,
+    });
+
+    it('exemplo: com os números do plano, uma linha por parcela e o total', () => {
+        expect(linhasDaContaDoBonus(d(), 5)).toEqual([
+            'Turnover: de 24% para a meta de 15%: soma 3 pontos (cada ponto a menos vale 0,5, até 3).',
+            'ROI de treinamento: de 1x para a meta de 2x: soma 1,5 pontos (cada 1x a mais vale 1,5, até 3).',
+            'Investimento em treinamento: 2% da folha: soma 0,5 ponto (1% soma 0,5; 3% soma 1,5; 5% ou mais soma 2).',
+            'Total: 5 pontos no crescimento de cada cenário.',
+        ]);
+    });
+
+    it('parcela sem dado diz por que não soma, sem inventar número', () => {
+        const linhas = linhasDaContaDoBonus(d({ turnoverAtual: 0, turnoverBonus: 0, roiAtual: 0, metaRoi: 0, treinamentoBonus: 0, tdPercentFolha: null, investTDBonus: 0 }), 0);
+        expect(linhas[0]).toBe('Turnover: não soma (não há desligamentos lançados na Coleta de Dados).');
+        expect(linhas[1]).toBe('ROI de treinamento: não soma (não há dados de treinamento lançados).');
+        expect(linhas[2]).toBe('Investimento em treinamento: não soma (falta a folha ou o valor investido em treinamento).');
+        expect(linhas[3]).toBe('Total: 0 ponto no crescimento de cada cenário.');
+    });
+
+    it('meta de turnover que não é menor que a de hoje não soma; ROI já acima da meta mantém', () => {
+        const linhas = linhasDaContaDoBonus(d({ turnoverAtual: 10, metaTurnover: 12, turnoverBonus: 0, roiAtual: 3, metaRoi: 2, treinamentoBonus: 1.5 }), 2);
+        expect(linhas[0]).toBe('Turnover: não soma (a meta de 12% não é menor que os 10% de hoje).');
+        expect(linhas[1]).toBe('ROI de treinamento: 3x já está na meta; mantê-lo soma 1,5 pontos (metade do ROI, até 2).');
     });
 });

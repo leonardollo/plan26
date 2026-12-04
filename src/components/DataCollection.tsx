@@ -9,6 +9,7 @@ import MarketingDataSheet from './shared/MarketingDataSheet';
 import InvestmentDataSheet from './shared/InvestmentDataSheet';
 import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import ExplicacaoDosDados from './shared/ExplicacaoDosDados';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { DICAS } from './shared/dicasFinanceiras';
 import PasteDataModal from './shared/PasteDataModal';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
@@ -17,8 +18,11 @@ import { camposEstimados } from '../utils/estimativaInicial';
 type DataCategory = 'financialSheet' | 'commercial' | 'people' | 'marketing' | 'investment';
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (val || 0), 0) : 0;
 
-const DataCollection: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const [activeTab, setActiveTab] = useState<DataCategory>('financialSheet');
+const ABAS_DA_COLETA: DataCategory[] = ['financialSheet', 'commercial', 'people', 'marketing', 'investment'];
+
+const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
+    // Atalho de outra tela pode pedir uma aba; nome desconhecido abre nos dados financeiros.
+    const [activeTab, setActiveTab] = useState<DataCategory>(ABAS_DA_COLETA.find(a => a === abaInicial) ?? 'financialSheet');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const tabelaRef = useRef<HTMLDivElement>(null);
     const pedirFocoNaLinhaNova = useFocoNaLinhaNova(tabelaRef);
@@ -237,6 +241,22 @@ const DataCollection: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }
                 </div>
             </header>
 
+            <ComoSeConecta
+                paraQueServe={`É o retrato de ${anoBase}. Tudo o que o plano projeta parte daqui.`}
+                vemDe={[
+                    { texto: 'o que você digita nas abas abaixo' },
+                    { texto: 'o levantamento enviado', view: 'importar-levantamento', rotuloDoAtalho: 'Importar levantamento' },
+                    { texto: 'o Diagnóstico', view: 'import-dpe', rotuloDoAtalho: 'Importar do Diagnóstico' },
+                ]}
+                vaiPara={[
+                    { texto: 'os cenários do orçamento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'a alíquota de imposto sugerida' },
+                    { texto: 'a comparação com as metas' },
+                    { texto: 'a sazonalidade do Calendário' },
+                ]}
+                onIrPara={onIrPara}
+            />
+
             <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div className="border-b border-gray-200 overflow-x-auto">
                     <nav className="-mb-px flex space-x-4 sm:space-x-8" aria-label="Tabs">
@@ -283,6 +303,7 @@ const DataCollection: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }
                          <InvestmentDataSheet
                             data={planData.investment}
                             onUpdate={updateInvestmentData}
+                            onIrPara={onIrPara}
                         />
                     )}
                 </div>

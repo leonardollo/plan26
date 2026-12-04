@@ -67,3 +67,29 @@ describe('ScenarioPlanning — modo de projeção', () => {
         expect(screen.getByText("pela meta")).toBeTruthy();
     });
 });
+
+describe('ScenarioPlanning — de onde vem e para onde vai', () => {
+    it('diz o que é o cenário base, de onde vêm os números e quem usa o orçamento, com atalhos para a tela e a aba certas', () => {
+        usar(todosEmPercentual);
+        const irPara = vi.fn();
+        render(<ScenarioPlanning onIrPara={irPara} />);
+        expect(screen.getByText('Três versões do ano. O cenário base é o orçamento que o resto do plano usa.')).toBeTruthy();
+        expect(screen.getByText(/o cenário base é o que você escolhe em Planejamento Financeiro/i)).toBeTruthy();
+        const casos: [string, unknown[]][] = [
+            ['Abrir Coleta de Dados', ['data-collection']],
+            ['Abrir Metas', ['goal-setting']],
+            ['Abrir Análise Estratégica', ['strategic-analysis']],
+            ['Abrir a aba Equipe', ['commercial-planning', 'people-analytics']],
+            ['Abrir os canais', ['commercial-planning', 'demand']],
+            ['Abrir as contratações', ['commercial-planning', 'hiring']],
+            ['Ver Planejamento Financeiro', ['financial-planning']],
+            ['Ver Acompanhamento Mensal', ['monthly-tracking']],
+            ['Ver Forecast', ['forecast']],
+            ['Ver Ritmo diário', ['ritmo-diario']],
+        ];
+        for (const [nome, args] of casos) {
+            fireEvent.click(screen.getByRole('button', { name: nome }));
+            expect(irPara).toHaveBeenLastCalledWith(...args);
+        }
+    });
+});

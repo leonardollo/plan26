@@ -1,6 +1,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
+import type { View } from '../types';
+import ComoSeConecta from './shared/ComoSeConecta';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
@@ -53,7 +55,7 @@ const MonthlyGoalInput: React.FC<{
 };
 
 
-const GoalSetting: React.FC = () => {
+const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -239,7 +241,22 @@ const GoalSetting: React.FC = () => {
                      </button>
                 </div>
             </header>
-            
+
+            <ComoSeConecta
+                paraQueServe="Aqui você diz o que quer do ano. O orçamento e os OKRs partem daqui."
+                vemDe={[
+                    { texto: 'a sua decisão' },
+                    { texto: 'a inflação que o Calendário e economia sugere, se você aceitar', view: 'calendario-economia', rotuloDoAtalho: 'Abrir Calendário e economia' },
+                ]}
+                vaiPara={[
+                    { texto: 'o cenário em modo meta, que projeta a receita a partir da meta de faturamento (e a inflação entra em todos os cenários)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'os OKRs montados a partir das metas', view: 'okrs-kpis', rotuloDoAtalho: 'Ver OKRs' },
+                    { texto: 'o ritmo por semana e por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                    { texto: 'as metas de pessoas entram na conta do bônus de produtividade, que soma ao crescimento dos cenários' },
+                ]}
+                onIrPara={onIrPara}
+            />
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                     <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Diagnóstico Rápido {anoBase}</h2>
