@@ -9,7 +9,9 @@
  */
 import type { AbaLida, ValorDeCelula } from './lerXlsx';
 import { LIMITE_MENSAL } from '../calculos/orcamentoPelaMeta';
-import { MARCA, VERSAO_ACEITA, OBJETIVOS, abasDeDados, nomeDaAba } from './chaves';
+import { MARCA, VERSAO_ACEITA, OBJETIVOS, ABA, SECOES_DO_FINANCEIRO, abasDeDados, nomeDaAba } from './chaves';
+import { lerNumeroDeTexto } from './lerNumeroDeTexto';
+import { MONTHS, MONTH_LABELS, type Month } from '../../types';
 
 export interface LinhaLida {
   chave: string;
@@ -25,9 +27,125 @@ export interface Levantamento {
 }
 export interface Problema {
   gravidade: 'impede' | 'aviso';
+  /** 'numero': aviso sobre um valor lido (texto, ambíguo, negativo, fora da curva); a prévia junta esses em "Confira estes valores" */
+  tipo?: 'numero';
   aba?: string;
+  /** linha e mês, em palavras: "Folha de pagamento › Salários, março" */
   onde?: string;
   mensagem: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Números                                                             */
+/* ------------------------------------------------------------------ */
+
+/** O valor cru da célula, nunca o formato de exibição; 2 casas tiram o ruído de ponto flutuante (3093.0000000000005). */
+export const duasCasas = (n: number) => Math.round(n * 100) / 100;
+
+const NOME_DO_MES: Record<string, string> = Object.fromEntries(
+  'BCDEFGHIJKLM'.split('').map((c, i) => [c, MONTHS[i]]).map(([c, m]) => [c, MONTH_LABELS[m as Month].toLowerCase()])
+);
+
+export const formatarBr = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Lê uma célula que deveria ser número. Texto que dá para ler vira número com aviso; texto que não dá,
+ * número absurdo ou negativo onde não cabe viram aviso e null. Os avisos vão para `problemas`.
+ */
+export function lerNumeroDaCelula(
+  valor: ValorDeCelula | undefined,
+  ctx: { aba: string; onde: string; problemas: Problema[]; aceitaNegativo?: boolean }
+): number | null {
+  if (valor === undefined || valor === null || valor === '') return null;
+  const avisar = (mensagem: string) =>
+    ctx.problemas.push({ gravidade: 'aviso', tipo: 'numero', aba: ctx.aba, onde: ctx.onde, mensagem: `Aba ${nomeDaAba(ctx.aba)}, ${ctx.onde}: ${mensagem}` });
+  let n: number;
+  if (typeof valor === 'number') {
+    n = valor;
+  } else {
+    const texto = valor.trim().slice(0, 40);
+    if (!texto) return null;
+    const lido = lerNumeroDeTexto(texto);
+    if (!lido) {
+      avisar(`"${texto}" não é número. Esse valor não entra.`);
+      return null;
+    }
+    n = lido.valor;
+    if (Number.isFinite(n) && Math.abs(n) <= LIMITE_MENSAL && (n >= 0 || ctx.aceitaNegativo)) {
+      const outro = lido.ambiguo ? (texto.includes('.') ? n / 1000 : n * 1000) : null;
+      avisar(
+        `estava como texto "${texto}" e foi lido como ${formatarBr(duasCasas(n))}.` +
+          (outro === null ? ' Confira.' : ` Confira: pode ser ${formatarBr(duasCasas(outro))}.`)
+      );
+    }
+  }
+  if (!Number.isFinite(n) || Math.abs(n) > LIMITE_MENSAL) {
+    avisar('o número é grande demais para ser real. Esse valor não entra.');
+    return null;
+  }
+  if (n < 0 && !ctx.aceitaNegativo) {
+    avisar(`${formatarBr(duasCasas(n))} é negativo, e aqui só cabe valor positivo. Esse valor não entra.`);
+    return null;
+  }
+  return duasCasas(n);
+}
+
+/** eNPS vai de -100 a 100; nas outras linhas mensais o gerador não aceita negativo. */
+const NEGATIVO_PERMITIDO = new Set(['mes/clima/enps']);
+
+/** Linhas mensais em reais: toda a aba 2 e as das outras abas com "(R$)" no nome (a chave termina em "-r"). */
+const EM_REAIS = (aba: string, chave: string) => aba === ABA.financeiro || chave.endsWith('-r');
+
+const ROTULO_DA_SECAO: Record<string, string> = {
+  ...Object.fromEntries(SECOES_DO_FINANCEIRO.map((s) => [s.secao.split('/')[1], s.rotulo])),
+  'outros-custos-fixos': 'Outros custos fixos',
+  'fora-da-operacao': 'Fora da operação',
+  clientes: 'Clientes',
+  'funil-comercial': 'Funil comercial',
+  pipeline: 'Pipeline',
+  equipe: 'Equipe',
+  custos: 'Custos',
+  treinamento: 'Treinamento',
+  clima: 'Clima',
+  investimentos: 'Investimentos',
+  'anuncios-na-internet': 'Anúncios na internet',
+  presenca: 'Presença',
+};
+const humanizar = (slug: string) => (slug.charAt(0).toUpperCase() + slug.slice(1)).replace(/-/g, ' ');
+
+function rotuloDaLinhaMensal(chave: string, a: ValorDeCelula | undefined): string {
+  const [, secao = '', linha = ''] = chave.split('/');
+  const nome = typeof a === 'string' && a.trim() ? a.trim().slice(0, 60) : humanizar(linha);
+  return `${ROTULO_DA_SECAO[secao] ?? humanizar(secao)} › ${nome}`;
+}
+
+const mediana = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Excel em outro idioma pode transformar "11.800" em 11,8 sem deixar rastro no arquivo. O que sobra é o
+ * desenho: um mês 500 vezes menor (ou maior) que a mediana dos outros. Avisa e grava assim mesmo.
+ * Zero não entra na conta (mês sem o gasto é real), e são precisos 3 meses preenchidos e mediana ≥ 100.
+ */
+function avisarForaDaCurva(linha: LinhaLida, aba: string, rotulo: string, problemas: Problema[]) {
+  const meses = COLUNAS_DOS_MESES.filter((c) => typeof linha.colunas[c] === 'number' && (linha.colunas[c] as number) > 0);
+  if (meses.length < 3) return;
+  for (const col of meses) {
+    const v = linha.colunas[col] as number;
+    const med = mediana(meses.filter((c) => c !== col).map((c) => linha.colunas[c] as number));
+    if (med < 100 || (v * 500 > med && v < med * 500)) continue;
+    const onde = `${rotulo}, ${NOME_DO_MES[col]}`;
+    problemas.push({
+      gravidade: 'aviso',
+      tipo: 'numero',
+      aba,
+      onde,
+      mensagem: `Aba ${nomeDaAba(aba)}, ${onde}: ${formatarBr(v)} parece muito diferente dos outros meses (mediana ${formatarBr(med)}). Confira se o valor está certo.`,
+    });
+  }
 }
 
 export const LIMITE_DE_TEXTO = 500;
@@ -109,39 +227,36 @@ export function interpretar(
       if (!p || p.col !== 'Z' || p.lin < 2 || typeof valor !== 'string' || !valor.trim()) continue;
       linhas.set(p.lin, { chave: valor.trim(), nome: null, colunas: {} });
     }
+    // Primeiro o texto e os números crus; os meses passam depois pela leitura de número (precisam do nome da linha).
+    const mesesCrus = new Map<number, Record<string, ValorDeCelula>>();
     for (const [ref, bruto] of aba.celulas) {
       const p = separar(ref);
       const linha = p ? linhas.get(p.lin) : undefined;
       if (!p || !linha || !colunaInteressa(linha.chave, p.col)) continue;
+      if (linha.chave.startsWith('mes/') && p.col !== 'A') {
+        (mesesCrus.get(p.lin) ?? mesesCrus.set(p.lin, {}).get(p.lin)!)[p.col] = bruto;
+        continue;
+      }
       let valor: ValorDeCelula = bruto;
       if (typeof valor === 'string') {
         valor = valor.trim().slice(0, LIMITE_DE_TEXTO);
         if (!valor) continue;
-        if (linha.chave.startsWith('mes/') && p.col !== 'A') {
-          problemas.push({
-            gravidade: 'aviso',
-            aba: slug,
-            onde: ref,
-            mensagem: `Na aba "${nomeAba}", a célula ${ref} tem texto ("${valor.slice(0, 40)}") onde vai número. Esse valor não entra.`,
-          });
-          continue;
-        }
-      } else if (
-        // Só os meses: CNPJ digitado como número passa de 1e12 e precisa chegar inteiro; os campos
-        // numéricos são conferidos em paraOPlano, que sabe quais são.
-        linha.chave.startsWith('mes/') &&
-        typeof valor === 'number' &&
-        (!Number.isFinite(valor) || Math.abs(valor) > LIMITE_MENSAL)
-      ) {
-        problemas.push({
-          gravidade: 'aviso',
-          aba: slug,
-          onde: ref,
-          mensagem: `Na aba "${nomeAba}", a célula ${ref} tem um número grande demais para ser real. Esse valor não entra.`,
-        });
-        continue;
+      } else if (typeof valor === 'number') {
+        valor = duasCasas(valor);
       }
       linha.colunas[p.col] = valor;
+    }
+    for (const [lin, crus] of mesesCrus) {
+      const linha = linhas.get(lin)!;
+      const rotulo = rotuloDaLinhaMensal(linha.chave, linha.colunas.A);
+      const aceitaNegativo = NEGATIVO_PERMITIDO.has(linha.chave);
+      for (const col of COLUNAS_DOS_MESES) {
+        if (!(col in crus)) continue;
+        const onde = `${rotulo}, ${NOME_DO_MES[col]}`;
+        const n = lerNumeroDaCelula(crus[col], { aba: slug, onde, problemas, aceitaNegativo });
+        if (n !== null) linha.colunas[col] = n;
+      }
+      if (EM_REAIS(slug, linha.chave)) avisarForaDaCurva(linha, slug, rotulo, problemas);
     }
 
     const campos: Record<string, LinhaLida> = {};

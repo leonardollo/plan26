@@ -144,16 +144,88 @@ describe('interpretar: o que o aluno fez', () => {
     expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel', B: 3000, C: 3000 });
   });
 
-  it('texto em célula de mês avisa e não entra', () => {
-    const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', B6: 'três mil', C6: 3000 } }), ANO);
-    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ C: 3000 });
-    expect(r.problemas).toEqual([expect.objectContaining({ gravidade: 'aviso', aba: '2-financeiro', onde: 'B6' })]);
+  it('texto que não é número em célula de mês avisa e não entra', () => {
+    const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', A6: 'Aluguel', B6: 'três mil', C6: 3000 } }), ANO);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel', C: 3000 });
+    expect(r.problemas).toEqual([
+      {
+        gravidade: 'aviso', tipo: 'numero', aba: '2-financeiro', onde: 'Aluguel › Aluguel, janeiro',
+        mensagem: 'Aba 2. Financeiro, Aluguel › Aluguel, janeiro: "três mil" não é número. Esse valor não entra.',
+      },
+    ]);
+  });
+
+  it('número guardado como texto é lido e avisado: "1.000,00" vira 1000', () => {
+    const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', A6: 'Aluguel', D6: '1.000,00' } }), ANO);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ A: 'Aluguel', D: 1000 });
+    expect(r.problemas).toEqual([
+      expect.objectContaining({
+        gravidade: 'aviso', tipo: 'numero',
+        mensagem: 'Aba 2. Financeiro, Aluguel › Aluguel, março: estava como texto "1.000,00" e foi lido como 1.000,00. Confira.',
+      }),
+    ]);
+  });
+
+  it('"1.000" como texto: lido como mil, com aviso de que pode ser outra coisa', () => {
+    const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', B6: '1.000' } }), ANO);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas.B).toBe(1000);
+    expect(r.problemas[0].mensagem).toMatch(/foi lido como 1\.000,00.*pode ser 1,00/);
+  });
+
+  it('número cru do Excel é arredondado a 2 casas: 3093.0000000000005 vira 3093', () => {
+    const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', B6: 3093.0000000000005, C6: 10.006 } }), ANO);
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({ B: 3093, C: 10.01 });
+    expect(r.problemas).toEqual([]);
+  });
+
+  it('valor negativo em linha de reais avisa e não entra; no eNPS pode', () => {
+    const r = interpretar(
+      arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', B6: '-1.000,00' }, '5-pessoas': { Z20: 'mes/clima/enps', B20: -30 } }),
+      ANO
+    );
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({});
+    expect(r.levantamento!.abas['5-pessoas'].campos['mes/clima/enps'].colunas).toEqual({ B: -30 });
+    expect(r.problemas).toEqual([expect.objectContaining({ tipo: 'numero', mensagem: expect.stringMatching(/negativo/) })]);
+  });
+
+  it('mês 500 vezes menor que os outros (Excel que leu "11.800" como 11,8): avisa e grava assim mesmo', () => {
+    const r = interpretar(
+      arquivo({ '2-financeiro': { Z6: 'mes/folha-de-pagamento/salarios', A6: 'Salários', B6: 11800, C6: 11800, D6: 12, E6: 11900 } }),
+      ANO
+    );
+    expect(r.levantamento!.abas['2-financeiro'].campos['mes/folha-de-pagamento/salarios'].colunas.D).toBe(12);
+    expect(r.problemas).toEqual([
+      expect.objectContaining({
+        gravidade: 'aviso', tipo: 'numero', onde: 'Folha de pagamento › Salários, março',
+        mensagem: 'Aba 2. Financeiro, Folha de pagamento › Salários, março: 12,00 parece muito diferente dos outros meses (mediana 11.800,00). Confira se o valor está certo.',
+      }),
+    ]);
+  });
+
+  it('valor fora da curva: não avisa com só 2 meses, com mediana abaixo de 100, com zero, nem em linha que não é de reais', () => {
+    const r = interpretar(
+      arquivo({
+        '2-financeiro': {
+          Z6: 'mes/aluguel/aluguel', B6: 11800, C6: 12,
+          Z7: 'mes/aluguel/condominio-e-iptu', B7: 50, C7: 60, D7: 0.05, E7: 55,
+          Z8: 'mes/administrativo/seguros', B8: 1000, C8: 1000, D8: 0, E8: 1000,
+        },
+        '4-comercial': { Z6: 'mes/clientes/no-total-clientes-ativos', B6: 1000, C6: 1000, D6: 1, E6: 1000 },
+      }),
+      ANO
+    );
+    expect(r.problemas).toEqual([]);
+  });
+
+  it('valor 500 vezes MAIOR também avisa (um zero a mais várias vezes)', () => {
+    const r = interpretar(arquivo({ '6-marketing': { Z6: 'mes/investimentos/midia-paga-r', B6: 200, C6: 200, D6: 100000, E6: 210 } }), ANO);
+    expect(r.problemas).toEqual([expect.objectContaining({ tipo: 'numero', onde: expect.stringMatching(/março$/) })]);
   });
 
   it('número absurdo avisa e não entra', () => {
     const r = interpretar(arquivo({ '2-financeiro': { Z6: 'mes/aluguel/aluguel', B6: 5e12 } }), ANO);
     expect(r.levantamento!.abas['2-financeiro'].campos['mes/aluguel/aluguel'].colunas).toEqual({});
-    expect(r.problemas[0]).toMatchObject({ gravidade: 'aviso', onde: 'B6' });
+    expect(r.problemas[0]).toMatchObject({ gravidade: 'aviso', tipo: 'numero', onde: 'Aluguel › Aluguel, janeiro' });
   });
 
   it('texto é aparado e cortado em 500 caracteres', () => {

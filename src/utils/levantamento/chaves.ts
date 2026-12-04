@@ -156,6 +156,20 @@ export const METAS = {
 export const OBJETIVOS = 'lista/objetivos';
 export const CONTRATACOES = 'lista/contratacoes';
 
+/** O gerador não deu nome à grade "Investimentos feitos no ano base": a chave dela saiu como `lista/none`. */
+export const INVESTIMENTOS_FEITOS = 'lista/none';
+export const RISCOS = 'lista/riscos';
+
+/** Todas as listas de cada aba, para contar "N de M preenchidos" mesmo quando a lista veio vazia. */
+export const listasDaAba = (anoBase: number): Record<string, string[]> => ({
+  [ABA.produtos]: [PRODUTOS],
+  [ABA.comercial]: [CANAIS],
+  [ABA.pessoas]: [SETORES],
+  [ABA.caixa]: [EMPRESTIMOS, INVESTIMENTOS_FEITOS, INVESTIMENTOS_PLANEJADOS],
+  [ABA.mercado]: [CONCORRENTES, SWOT],
+  [abaDeMetas(anoBase)]: [OBJETIVOS, CONTRATACOES, RISCOS],
+});
+
 const folhas = (o: object): string[] =>
   Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : folhas(v)));
 
@@ -169,6 +183,7 @@ export const chavesConsumidas = (anoBase: number): { aba: string; chave: string 
   ...[...folhas(CAIXA), EMPRESTIMOS, INVESTIMENTOS_PLANEJADOS].map((chave) => ({ aba: ABA.caixa, chave })),
   ...[...folhas(MERCADO), CONCORRENTES, SWOT].map((chave) => ({ aba: ABA.mercado, chave })),
   ...[...folhas(METAS), OBJETIVOS, CONTRATACOES].map((chave) => ({ aba: abaDeMetas(anoBase), chave })),
+  ...Object.entries(listasDaAba(anoBase)).flatMap(([aba, listas]) => listas.map((chave) => ({ aba, chave }))),
 ];
 
 export const PREFIXOS_CONSUMIDOS: { aba: string; prefixo: string }[] = [
