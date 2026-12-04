@@ -4,6 +4,7 @@ import { usePlan } from '../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, MonthlyData } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
+import { realizadoDoMes } from '../utils/calculos/forecast';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 
@@ -182,6 +183,9 @@ const DreComparison: React.FC = () => {
         });
 
 
+        const idsCustomVariaveis = (projection.customCustosVariaveis || []).map(i => i.id);
+        const idsCustomFixos = (projection.customCustosFixos || []).map(i => i.id);
+        const contaNoAcumulado: Partial<Record<Month, boolean>> = {};
         const receitaPlanejada: MonthlyData = {};
         const ebitdaPlanejado: MonthlyData = {};
         const receitaRealizada: MonthlyData = {};
@@ -218,10 +222,13 @@ const DreComparison: React.FC = () => {
                 return (v !== undefined && v !== null && v !== '') ? Number(v) : null;
             }
 
-            const aRb = getVal('receitaBruta'); 
+            const aRb = getVal('receitaBruta');
             const aImp = getVal('impostos');
             const aRl_Detailed = (aRb !== null && aImp !== null) ? aRb - aImp : null;
-            const aRl = aRl_Detailed !== null ? aRl_Detailed : getVal('receitaRealizada'); 
+            // A receita informada no Acompanhamento é bruta (os custos informados já têm os impostos): aparece na
+            // linha da bruta, e a líquida só existe com os impostos lançados. A margem não muda: bruta − custos com impostos.
+            const aRbExibida = realizadoDoMes(track, idsCustomVariaveis, idsCustomFixos)?.receita ?? null;
+            const aRl = aRl_Detailed !== null ? aRl_Detailed : getVal('receitaRealizada');
 
             const aCmv = getVal('cmv');
             const aCom = getVal('comissoes');
@@ -266,9 +273,11 @@ const DreComparison: React.FC = () => {
             // Mês sem EBITDA realizado conta 0 no acumulado do IR, mas continua aparecendo vazio.
             ebitdaRealizado[m] = aEbitda ?? 0;
 
-            data.receitaBruta[m] = { planned: pRb, actual: aRb };
+            data.receitaBruta[m] = { planned: pRb, actual: aRbExibida };
             data.impostos[m] = { planned: pImp, actual: aImp };
-            data.receitaLiquida[m] = { planned: pRl, actual: aRl };
+            data.receitaLiquida[m] = { planned: pRl, actual: aRl_Detailed };
+            // O acumulado do ano conta os mesmos meses de antes: os que têm receita para a margem.
+            contaNoAcumulado[m] = aRl !== null;
             
             data.custosVariaveisTotal[m] = { planned: pCustVarTotal, actual: aCustVarTotal };
             subItems.cmv[m] = { planned: pCmv, actual: aCmv };
@@ -297,17 +306,17 @@ const DreComparison: React.FC = () => {
             };
         });
 
-        return { main: data, subs: subItems, customVariaveis, customFixos };
+        return { main: data, subs: subItems, customVariaveis, customFixos, contaNoAcumulado };
     }, [scenarios2026, tracking2026, baseScenario, taxes]);
 
     // --- YTD Calculation ---
     const ytd = useMemo(() => {
-        const sum = { pRl: 0, aRl: 0, pEbitda: 0, aEbitda: 0, pLucro: 0, aLucro: 0 };
+        const sum = { pRb: 0, aRb: 0, pEbitda: 0, aEbitda: 0, pLucro: 0, aLucro: 0 };
         MONTHS.forEach(m => {
             const d = preparedData.main;
-            if (d.receitaLiquida[m].actual !== null) {
-                sum.pRl += d.receitaLiquida[m].planned;
-                sum.aRl += d.receitaLiquida[m].actual!;
+            if (preparedData.contaNoAcumulado[m]) {
+                sum.pRb += d.receitaBruta[m].planned;
+                sum.aRb += d.receitaBruta[m].actual ?? 0;
                 sum.pEbitda += d.ebitda[m].planned;
                 sum.aEbitda += d.ebitda[m].actual!;
                 sum.pLucro += d.lucroLiquido[m].planned;
@@ -348,7 +357,7 @@ const DreComparison: React.FC = () => {
 
             {/* YTD Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <SummaryCard title="Receita Líquida Acumulada" planned={ytd.pRl} actual={ytd.aRl} higherIsBetter={true} />
+                <SummaryCard title="Receita Bruta Acumulada" planned={ytd.pRb} actual={ytd.aRb} higherIsBetter={true} />
                 <SummaryCard title="EBITDA Acumulado" planned={ytd.pEbitda} actual={ytd.aEbitda} higherIsBetter={true} />
                 <SummaryCard title="Lucro Líquido (Est.)" planned={ytd.pLucro} actual={ytd.aLucro} higherIsBetter={true} />
             </div>
