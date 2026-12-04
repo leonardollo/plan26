@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MONTHS, Month, MonthlyData, MonthlyTrackingData } from '../../types';
-import { calcularForecast, realizadoDoMes, EntradaDoForecast, LinhaDoMes, PorMes } from './forecast';
+import { calcularForecast, mesmaRevisao, realizadoDoMes, EntradaDoForecast, LinhaDoMes, PorMes } from './forecast';
 
 const mesesIguais = (valor: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: valor }), {} as MonthlyData);
 const track = (campos: Record<string, number | string | null>): MonthlyTrackingData =>
@@ -41,6 +41,27 @@ describe('realizadoDoMes', () => {
             folha: 20, aluguel: 5, marketing: 1, administrativo: 1, operacional: 1, custom_f1: 2,
         });
         expect(realizadoDoMes(t, ['v1'], ['f1'])).toEqual({ receita: 100, custos: 48, despesas: 30 });
+    });
+
+    it('mesmo critério do Comparativo DRE: só impostos ou só personalizado não trocam o total simples', () => {
+        expect(realizadoDoMes(track({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30, impostos: 10 }), [], []))
+            .toEqual({ receita: 100, custos: 40, despesas: 30 });
+        expect(realizadoDoMes(track({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30, custom_v1: 5, custom_f1: 7 }), ['v1'], ['f1']))
+            .toEqual({ receita: 100, custos: 40, despesas: 30 });
+    });
+
+    it('receita, custos e despesas todos zero ou ausentes: mês não lançado (o campo grava 0 ao sair)', () => {
+        expect(realizadoDoMes(track({ receitaRealizada: 0 }), [], [])).toBeNull();
+        expect(realizadoDoMes(track({ receitaRealizada: 0, custosRealizados: 0, despesasRealizadas: 0 }), [], [])).toBeNull();
+        expect(realizadoDoMes(track({ receitaRealizada: 0, despesasRealizadas: 30 }), [], [])).toEqual({ receita: 0, custos: 0, despesas: 30 });
+    });
+
+    it('mês zerado entra como pulado no forecast', () => {
+        const tracking: Record<string, MonthlyTrackingData> = {
+            jan: track({ receitaRealizada: 100 }), fev: track({ receitaRealizada: 0 }), mar: track({ receitaRealizada: 100 }),
+        };
+        const realizado = MONTHS.reduce((acc, m) => ({ ...acc, [m]: realizadoDoMes(tracking[m], [], []) }), {} as PorMes<LinhaDoMes | null>);
+        expect(calcularForecast(entrada({ realizado })).mesesPulados).toEqual(['fev']);
     });
 
     it('item personalizado de outra lista não entra', () => {
@@ -149,8 +170,9 @@ describe('calcularForecast', () => {
         expect(f.mesesRestantes).toHaveLength(10);
         expect(f.ultimoMes).toBe('mar');
         expect(f.peloOrcamento.receita).toBe(1200);
-        // Meta até março conta os três meses, fev inclusive.
-        expect(f.alvoAteOMes).toBe(300);
+        // A meta comparada é só a dos meses lançados (jan e mar): 100% no ritmo da meta.
+        expect(f.alvoAteOMes).toBe(200);
+        expect(f.pctDoAlvoAteOMes).toBe(100);
         expect(f.faltaPorMes).toBeCloseTo(1000 / 10, 6);
     });
 
@@ -216,10 +238,36 @@ describe('calcularForecast', () => {
                 revisado: { receita: { fev: 200 }, despesas: { mar: 0 } },
             }));
             expect(f.peloRevisado?.receita).toBe(80 + 200 + 10 * 100);
-            expect(f.peloRevisado?.custos).toBe(30 + 11 * 40);
+            // Fev: receita dobrou, custos não revisados acompanham (40 → 80).
+            expect(f.peloRevisado?.custos).toBe(30 + 10 * 40 + 80);
             expect(f.peloRevisado?.despesas).toBe(20 + 10 * 30);
             // O original não muda.
             expect(f.peloOrcamento.receita).toBe(80 + 11 * 100);
+        });
+
+        it('receita revisada sem custos revisados: os custos acompanham a receita; despesas não', () => {
+            const orcamento = orcamentoIgual(131250, 52500, 30);
+            const f = calcularForecast(entrada({ orcamento, revisado: { receita: { mai: 200000 } } }));
+            expect(f.peloRevisado?.custos).toBeCloseTo(11 * 52500 + 80000, 6);
+            expect(f.peloRevisado?.despesas).toBe(12 * 30);
+            const zero = calcularForecast(entrada({ orcamento, revisado: { receita: { mai: 0 } } }));
+            expect(zero.peloRevisado?.custos).toBe(11 * 52500);
+            // Custos revisados à mão mandam.
+            const mao = calcularForecast(entrada({ orcamento, revisado: { receita: { mai: 200000 }, custos: { mai: 1000 } } }));
+            expect(mao.peloRevisado?.custos).toBe(11 * 52500 + 1000);
+        });
+
+        it('receita original zero: custos originais', () => {
+            const orcamento = orcamentoIgual(100, 40, 30);
+            orcamento.mai = { receita: 0, custos: 40, despesas: 30 };
+            const f = calcularForecast(entrada({ orcamento, revisado: { receita: { mai: 500 } } }));
+            expect(f.peloRevisado?.custos).toBe(12 * 40);
+        });
+
+        it('mesmaRevisao: compara valor a valor, sem ligar para a ordem', () => {
+            expect(mesmaRevisao({ receita: { mai: 1, jan: 2 } }, { receita: { jan: 2, mai: 1 } })).toBe(true);
+            expect(mesmaRevisao(undefined, {})).toBe(true);
+            expect(mesmaRevisao({ receita: { mai: 1 } }, { receita: { mai: 2 } })).toBe(false);
         });
 
         it('revisão em mês já lançado é ignorada', () => {

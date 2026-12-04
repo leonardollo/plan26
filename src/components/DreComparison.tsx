@@ -4,7 +4,6 @@ import { usePlan } from '../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, MonthlyData } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
-import { realizadoDoMes } from '../utils/calculos/forecast';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 
@@ -35,7 +34,8 @@ const SummaryCard: React.FC<{ title: string; planned: number; actual: number; hi
 
 const DreRow: React.FC<{
     label: string;
-    monthData: { [key in Month]: { planned: number; actual: number | null } };
+    /** `herdado`: valor que vem de outro campo (a receita informada no Acompanhamento); só aparece como dica. */
+    monthData: { [key in Month]: { planned: number; actual: number | null; herdado?: number | null } };
     isBold?: boolean;
     isHeader?: boolean;
     isSubItem?: boolean;
@@ -77,14 +77,17 @@ const DreRow: React.FC<{
             {visibleMonths.map(m => {
                 const planned = monthData?.[m]?.planned || 0;
                 const actual = monthData?.[m]?.actual;
-                const hasActual = actual !== null && actual !== undefined;
-                
+                const herdado = monthData?.[m]?.herdado;
+                const temHerdado = (actual === null || actual === undefined) && herdado !== null && herdado !== undefined;
+                const exibido = temHerdado ? herdado : actual;
+                const hasActual = exibido !== null && exibido !== undefined;
+
                 let variance = 0;
                 let variancePercent = 0;
                 let isGood = true;
 
                 if (hasActual) {
-                    variance = (actual as number) - planned;
+                    variance = (exibido as number) - planned;
                     variancePercent = planned !== 0 ? (variance / planned) * 100 : 0;
                     isGood = higherIsBetter ? variance >= 0 : variance <= 0;
                 }
@@ -96,15 +99,16 @@ const DreRow: React.FC<{
                         </td>
                         <td className="p-0 w-24 border-r border-gray-100 text-right align-middle">
                             {isEditable && onUpdate && fieldKey ? (
-                                <CurrencyInput 
-                                    value={actual as number | null} 
-                                    onChange={(v) => onUpdate(m, fieldKey, v)}
-                                    className="w-full h-full p-2 text-right text-xs font-medium text-gray-900 border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:bg-white"
-                                    placeholder="-"
+                                <CurrencyInput
+                                    value={actual as number | null}
+                                    // Valor herdado é só dica: sair do campo sem digitar não pode gravá-lo (nem 0) neste campo.
+                                    onChange={(v) => { if (temHerdado && v === '') return; onUpdate(m, fieldKey, v); }}
+                                    className="w-full h-full p-2 text-right text-xs font-medium text-gray-900 border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:bg-white placeholder:text-gray-700"
+                                    placeholder={temHerdado ? new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(herdado as number) : '-'}
                                 />
                             ) : (
                                 <div className={clsx("p-2 text-xs font-medium", isBold ? "text-gray-900" : "text-gray-700")}>
-                                    {hasActual ? formatCurrency(actual, true) : <span className="text-gray-300">-</span>}
+                                    {hasActual ? formatCurrency(exibido, true) : <span className="text-gray-300">-</span>}
                                 </div>
                             )}
                         </td>
@@ -183,9 +187,8 @@ const DreComparison: React.FC = () => {
         });
 
 
-        const idsCustomVariaveis = (projection.customCustosVariaveis || []).map(i => i.id);
-        const idsCustomFixos = (projection.customCustosFixos || []).map(i => i.id);
         const contaNoAcumulado: Partial<Record<Month, boolean>> = {};
+        const brutaExibida: Partial<Record<Month, number | null>> = {};
         const receitaPlanejada: MonthlyData = {};
         const ebitdaPlanejado: MonthlyData = {};
         const receitaRealizada: MonthlyData = {};
@@ -227,7 +230,10 @@ const DreComparison: React.FC = () => {
             const aRl_Detailed = (aRb !== null && aImp !== null) ? aRb - aImp : null;
             // A receita informada no Acompanhamento é bruta (os custos informados já têm os impostos): aparece na
             // linha da bruta, e a líquida só existe com os impostos lançados. A margem não muda: bruta − custos com impostos.
-            const aRbExibida = realizadoDoMes(track, idsCustomVariaveis, idsCustomFixos)?.receita ?? null;
+            const aRbHerdada = aRb === null ? getVal('receitaRealizada') : null;
+            const aRbExibida = aRb ?? aRbHerdada;
+            // Só para a linha da líquida: a margem continua saindo de aRl, como antes.
+            const aRlExibida = aRbExibida !== null && aImp !== null ? aRbExibida - aImp : null;
             const aRl = aRl_Detailed !== null ? aRl_Detailed : getVal('receitaRealizada');
 
             const aCmv = getVal('cmv');
@@ -273,11 +279,13 @@ const DreComparison: React.FC = () => {
             // Mês sem EBITDA realizado conta 0 no acumulado do IR, mas continua aparecendo vazio.
             ebitdaRealizado[m] = aEbitda ?? 0;
 
-            data.receitaBruta[m] = { planned: pRb, actual: aRbExibida };
+            data.receitaBruta[m] = { planned: pRb, actual: aRb, herdado: aRbHerdada };
             data.impostos[m] = { planned: pImp, actual: aImp };
-            data.receitaLiquida[m] = { planned: pRl, actual: aRl_Detailed };
-            // O acumulado do ano conta os mesmos meses de antes: os que têm receita para a margem.
+            data.receitaLiquida[m] = { planned: pRl, actual: aRlExibida };
+            // EBITDA e lucro acumulados contam os mesmos meses de antes (os que têm receita para a margem);
+            // a receita bruta acumulada conta todo mês com bruta exibida.
             contaNoAcumulado[m] = aRl !== null;
+            brutaExibida[m] = aRbExibida;
             
             data.custosVariaveisTotal[m] = { planned: pCustVarTotal, actual: aCustVarTotal };
             subItems.cmv[m] = { planned: pCmv, actual: aCmv };
@@ -306,7 +314,7 @@ const DreComparison: React.FC = () => {
             };
         });
 
-        return { main: data, subs: subItems, customVariaveis, customFixos, contaNoAcumulado };
+        return { main: data, subs: subItems, customVariaveis, customFixos, contaNoAcumulado, brutaExibida };
     }, [scenarios2026, tracking2026, baseScenario, taxes]);
 
     // --- YTD Calculation ---
@@ -314,9 +322,12 @@ const DreComparison: React.FC = () => {
         const sum = { pRb: 0, aRb: 0, pEbitda: 0, aEbitda: 0, pLucro: 0, aLucro: 0 };
         MONTHS.forEach(m => {
             const d = preparedData.main;
-            if (preparedData.contaNoAcumulado[m]) {
+            const bruta = preparedData.brutaExibida[m];
+            if (bruta !== null && bruta !== undefined) {
                 sum.pRb += d.receitaBruta[m].planned;
-                sum.aRb += d.receitaBruta[m].actual ?? 0;
+                sum.aRb += bruta;
+            }
+            if (preparedData.contaNoAcumulado[m]) {
                 sum.pEbitda += d.ebitda[m].planned;
                 sum.aEbitda += d.ebitda[m].actual!;
                 sum.pLucro += d.lucroLiquido[m].planned;

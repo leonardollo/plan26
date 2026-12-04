@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { formatCurrency } from '../utils/formatters';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -33,7 +33,9 @@ const realizadoJan = (rotulo: string) => {
     return campo ? campo.value : celula.textContent;
 };
 
-const comTracking = (jan: Record<string, number>) => Object.assign(planoFalso, {
+const campoJan = (rotulo: string) => screen.getByText(rotulo).closest('tr')!.querySelectorAll('td')[2].querySelector('input')!;
+
+const comTracking =(jan: Record<string, number>) => Object.assign(planoFalso, {
     scenarios2026: { Conservador: { growthPercentage: 10, projection: projecao() } },
     tracking2026: { jan: { receitaRealizada: null, custosRealizados: null, despesasRealizadas: null, analysisText: null, ...jan } },
     updateTracking2026: vi.fn(),
@@ -45,7 +47,9 @@ describe('DreComparison — receita realizada é bruta', () => {
     it('caminho simples: a receita informada aparece como bruta, a líquida fica vazia e a margem não muda', () => {
         comTracking({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30 });
         render(<DreComparison />);
-        expect(realizadoJan('Receita Bruta')).toBe('100');
+        // A receita informada aparece como dica do campo, não como valor: sair do campo não grava receitaBruta.
+        expect(realizadoJan('Receita Bruta')).toBe('');
+        expect(campoJan('Receita Bruta').placeholder).toBe('100');
         expect(realizadoJan('(=) Receita Líquida')).toBe('-');
         expect(realizadoJan('(=) MARGEM DE CONTRIBUIÇÃO')).toBe(formatCurrency(60, true));
         expect(realizadoJan('(=) EBITDA')).toBe(formatCurrency(30, true));
@@ -58,6 +62,29 @@ describe('DreComparison — receita realizada é bruta', () => {
         expect(realizadoJan('Receita Bruta')).toBe('100');
         expect(realizadoJan('(=) Receita Líquida')).toBe(formatCurrency(90, true));
         expect(realizadoJan('(=) MARGEM DE CONTRIBUIÇÃO')).toBe(formatCurrency(60, true));
+    });
+
+    it('foco e saída na receita bruta herdada não gravam receitaBruta', () => {
+        comTracking({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30 });
+        render(<DreComparison />);
+        const campo = campoJan('Receita Bruta');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(planoFalso.updateTracking2026).not.toHaveBeenCalledWith('jan', 'receitaBruta', expect.anything());
+    });
+
+    it('com impostos lançados, a líquida sai da bruta exibida; a margem não muda', () => {
+        comTracking({ receitaRealizada: 100, custosRealizados: 40, impostos: 10 });
+        render(<DreComparison />);
+        expect(realizadoJan('(=) Receita Líquida')).toBe(formatCurrency(90, true));
+        expect(realizadoJan('(=) MARGEM DE CONTRIBUIÇÃO')).toBe(formatCurrency(60, true));
+    });
+
+    it('cartão da receita bruta conta todo mês com bruta exibida', () => {
+        comTracking({ receitaBruta: 100 });
+        render(<DreComparison />);
+        const cartao = screen.getByText('Receita Bruta Acumulada (YTD)').parentElement!.textContent;
+        expect(cartao).toContain(formatCurrency(100, true));
     });
 
     it('acumulado do ano: o mês simples continua contando no resultado e no lucro', () => {

@@ -85,6 +85,26 @@ describe('Forecast — resumo', () => {
         expect(resumo().getByText('Para bater a meta, nos 10 meses que faltam:')).toBeTruthy();
     });
 
+    it('meses pulados: o percentual compara só com a meta dos meses lançados', () => {
+        const meta = porMes(() => 100);
+        usar({ meta, tracking: { jan: lancado(100), mar: lancado(100) } });
+        render(<Forecast />);
+        expect(resumo().getByText(`(meta dos meses lançados: ${formatCurrency(200)} · 100%)`)).toBeTruthy();
+    });
+
+    it('um só mês restante: "em dezembro"', () => {
+        usar({ tracking: Object.fromEntries(MESES.slice(0, 11).map(m => [m, lancado(100000)])) });
+        render(<Forecast />);
+        expect(resumo().getByText('Para bater a meta, em dezembro:')).toBeTruthy();
+    });
+
+    it('meta já batida: diz isso, sem valor por mês', () => {
+        usar({ tracking: { jan: lancado(2000000) } });
+        render(<Forecast />);
+        expect(resumo().getByText('Meta do ano já batida.')).toBeTruthy();
+        expect(resumo().queryByText(/por mês/)).toBeNull();
+    });
+
     it('ano completo: o fechamento contra a meta, sem "quanto falta por mês"', () => {
         usar({ tracking: Object.fromEntries(MESES.map(m => [m, lancado(130000)])) });
         render(<Forecast />);
@@ -146,6 +166,23 @@ describe('Forecast — rever o resto do ano', () => {
         expect(planoFalso.updateOrcamentoRevisado).toHaveBeenCalledWith('mai', 'custos', '');
         expect(planoFalso.updateOrcamentoRevisado).toHaveBeenCalledWith('mai', 'despesas', '');
         expect(screen.queryByRole('button', { name: 'Voltar ao original em junho' })).toBeNull();
+    });
+
+    it('receita revisada sem custos revisados: o campo de custos mostra os custos que acompanham', () => {
+        usar({ revisado: { receita: { mai: 262500 } } });
+        planoFalso.scenarios2026.Conservador.projection.cmv = porMes(() => 52500);
+        render(<Forecast />);
+        // Maio: receita 131.250 → 262.500 (o dobro); custos 52.500 → 105.000.
+        expect((screen.getByLabelText('Custos revisados de maio') as HTMLInputElement).placeholder).toBe('105.000');
+        expect((screen.getByLabelText('Custos revisados de junho') as HTMLInputElement).placeholder).toBe('original');
+    });
+
+    it('item personalizado nulo ou sem id não derruba a tela', () => {
+        usar();
+        planoFalso.scenarios2026.Conservador.projection.customCustosVariaveis = [null, { name: 'sem id' }];
+        planoFalso.scenarios2026.Conservador.projection.customCustosFixos = [null];
+        render(<Forecast />);
+        expect(screen.getByRole('region', { name: 'Resumo do forecast' })).toBeTruthy();
     });
 
     it('plano antigo, sem orçamento revisado nem metas: abre sem erro', () => {

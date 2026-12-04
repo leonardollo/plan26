@@ -19,7 +19,7 @@ import {
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
-import { revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -1502,7 +1502,11 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const updateOrcamentoRevisado = (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => {
-        setPlanData(prev => ({ ...prev, orcamentoRevisado: revisarMes(prev.orcamentoRevisado, mes, campo, valor) }));
+        setPlanData(prev => {
+            const novo = revisarMes(prev.orcamentoRevisado, mes, campo, valor);
+            // O campo grava ao perder o foco: sem mudança real, o plano fica o mesmo e nada é salvo.
+            return mesmaRevisao(novo, prev.orcamentoRevisado) ? prev : { ...prev, orcamentoRevisado: novo };
+        });
     };
 
     const updateScenarioManualValue = (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => {

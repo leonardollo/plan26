@@ -1540,6 +1540,23 @@ describe('usePlanData — orçamento pela meta, revisão', () => {
     expect(result.current.planData.orcamentoRevisado).toEqual({ receita: { mar: 5 } });
   });
 
+  it('orçamento revisado: blur sem edição não grava', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    const antes = result.current.planData;
+    // Campo vazio que perde o foco e campo vazio de outro mês: nada muda.
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', ''));
+    act(() => result.current.updateOrcamentoRevisado('jun', 'custos', 'abc'));
+    expect(result.current.planData).toBe(antes);
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    const revisado = result.current.planData;
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    expect(result.current.planData).toBe(revisado);
+  });
+
   it('apagar todos os dados apaga o orçamento revisado', async () => {
     lerMock.mockResolvedValue(docSemBase('percentage'));
     const { result } = await montar();

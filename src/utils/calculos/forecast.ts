@@ -17,15 +17,14 @@ const lido = (v: unknown): number | null => {
 /** Valor em reais que entra na conta: nunca NaN nem Infinity, sempre dentro do limite. */
 const seguro = (v: unknown): number => lido(v) ?? 0;
 
-/** Soma dos campos lançados; null quando nenhum foi lançado (então vale o campo simples). */
-const somaDoDetalhe = (track: MonthlyTrackingData, campos: string[]): number | null => {
-    const lancados = campos.map(c => lido(track[c])).filter((v): v is number => v !== null);
-    return lancados.length > 0 ? lancados.reduce((s, v) => s + v, 0) : null;
-};
+const algumLancado = (track: MonthlyTrackingData, campos: string[]) => campos.some(c => lido(track[c]) !== null);
+const soma = (track: MonthlyTrackingData, campos: string[]) => campos.reduce((s, c) => s + seguro(track[c]), 0);
 
 /**
- * O realizado de um mês, como o Acompanhamento Mensal lê: receita sempre BRUTA, e o detalhe do DRE ganha do
- * campo simples. Sem receita lançada, o mês não foi lançado: null.
+ * O realizado de um mês, pelo mesmo critério do Comparativo DRE: receita sempre BRUTA; o detalhe só vale quando
+ * algum dos itens principais (CMV, comissões, fretes; folha, aluguel, marketing, administrativo, operacional) foi
+ * lançado. Só impostos ou só item personalizado não trocam o total simples, que já os inclui.
+ * Sem receita lançada, ou tudo zero (o campo grava 0 ao perder o foco), o mês não foi lançado: null.
  */
 export function realizadoDoMes(
     track: MonthlyTrackingData | undefined, idsCustomVariaveis: string[], idsCustomFixos: string[],
@@ -34,10 +33,15 @@ export function realizadoDoMes(
     const receita = lido(track.receitaBruta) ?? lido(track.receitaRealizada);
     if (receita === null) return null;
     const custom = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
-    const custos = somaDoDetalhe(track, ['impostos', 'cmv', 'comissoes', 'fretes', ...custom(idsCustomVariaveis)])
-        ?? seguro(track.custosRealizados);
-    const despesas = somaDoDetalhe(track, ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional', ...custom(idsCustomFixos)])
-        ?? seguro(track.despesasRealizadas);
+    const variaveis = ['cmv', 'comissoes', 'fretes'];
+    const fixos = ['folha', 'aluguel', 'marketing', 'administrativo', 'operacional'];
+    const custos = algumLancado(track, variaveis)
+        ? soma(track, ['impostos', ...variaveis, ...custom(idsCustomVariaveis)])
+        : seguro(track.custosRealizados);
+    const despesas = algumLancado(track, fixos)
+        ? soma(track, [...fixos, ...custom(idsCustomFixos)])
+        : seguro(track.despesasRealizadas);
+    if (receita === 0 && custos === 0 && despesas === 0) return null;
     return { receita, custos, despesas };
 }
 
@@ -115,6 +119,28 @@ export function revisarMes(revisado: unknown, mes: Month, campo: Campo, valor: s
     return { ...atual, [campo]: { ...atual?.[campo], [mes]: Math.min(n, LIMITE_MENSAL) } };
 }
 
+/** Duas revisões valem o mesmo, mês a mês, sem ligar para a ordem das chaves. */
+export const mesmaRevisao = (a: unknown, b: unknown): boolean =>
+    CAMPOS.every(c => MONTHS.every(m => revisaoDoMes(a, c, m) === revisaoDoMes(b, c, m)));
+
+/**
+ * Custos que acompanham a receita revisada quando os custos do mês não foram revisados: custos são variáveis
+ * (custo da venda e impostos), então crescem na mesma proporção. Receita original zero: custos originais.
+ */
+export const custosQueAcompanham = (original: LinhaDoMes, receitaRevisada: number): number =>
+    original.receita !== 0 ? seguro(original.custos * receitaRevisada / original.receita) : original.custos;
+
+/** O mês pelo orçamento revisado; o que não foi revisado vem do original (despesas fixas não escalam). */
+export function linhaRevisada(original: LinhaDoMes, revisado: unknown, m: Month): LinhaDoMes {
+    const receita = revisaoDoMes(revisado, 'receita', m);
+    const custos = revisaoDoMes(revisado, 'custos', m);
+    return {
+        receita: receita ?? original.receita,
+        custos: custos ?? (receita !== null ? custosQueAcompanham(original, receita) : original.custos),
+        despesas: revisaoDoMes(revisado, 'despesas', m) ?? original.despesas,
+    };
+}
+
 export function calcularForecast(e: EntradaDoForecast): Forecast {
     const orcamento = (m: Month) => linhaSegura(e.orcamento?.[m]);
     const realizadoPorMes = MONTHS.reduce((acc, m) => {
@@ -153,14 +179,7 @@ export function calcularForecast(e: EntradaDoForecast): Forecast {
 
     const temRevisao = mesesRestantes.some(m => CAMPOS.some(c => revisaoDoMes(e.revisado, c, m) !== null));
     const peloRevisado = temRevisao
-        ? leitura(realOu(m => {
-            const o = orcamento(m);
-            return {
-                receita: revisaoDoMes(e.revisado, 'receita', m) ?? o.receita,
-                custos: revisaoDoMes(e.revisado, 'custos', m) ?? o.custos,
-                despesas: revisaoDoMes(e.revisado, 'despesas', m) ?? o.despesas,
-            };
-        }))
+        ? leitura(realOu(m => linhaRevisada(orcamento(m), e.revisado, m)))
         : null;
 
     let peloRitmo: Leitura | null = null;
@@ -189,7 +208,8 @@ export function calcularForecast(e: EntradaDoForecast): Forecast {
     // Sem meta, o alvo é o orçamento: o sistema não inventa meta.
     const alvoDoMes = (m: Month) => (temMeta ? meta[m] ?? 0 : orcamento(m).receita);
     const alvoDoAno = MONTHS.reduce((s, m) => s + alvoDoMes(m), 0);
-    const alvoAteOMes = MONTHS.slice(0, iUltimo + 1).reduce((s, m) => s + alvoDoMes(m), 0);
+    // Só os meses lançados: mês pulado não tem realizado para comparar com a meta dele.
+    const alvoAteOMes = mesesLancados.reduce((s, m) => s + alvoDoMes(m), 0);
     const pctDoAlvoAteOMes = ultimoMes && alvoAteOMes > 0 ? realizado.receita / alvoAteOMes * 100 : null;
 
     const nRestantes = mesesRestantes.length;

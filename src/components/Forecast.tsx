@@ -5,7 +5,7 @@ import { MONTHS, MONTH_LABELS, Month, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { resumoDoCenario } from '../utils/calculos/resumo';
-import { calcularForecast, Leitura, LinhaDoMes, PorMes, realizadoDoMes, revisaoSegura } from '../utils/calculos/forecast';
+import { calcularForecast, custosQueAcompanham, Leitura, LinhaDoMes, PorMes, realizadoDoMes, revisaoSegura } from '../utils/calculos/forecast';
 import CurrencyInput from './shared/CurrencyInput';
 
 type Campo = 'receita' | 'custos' | 'despesas';
@@ -41,8 +41,12 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const orcamento = MONTHS.reduce((acc, m) => ({
         ...acc, [m]: { receita: resumo.receita[m] ?? 0, custos: resumo.custos[m] ?? 0, despesas: resumo.despesas[m] ?? 0 },
     }), {} as PorMes<LinhaDoMes>);
-    const idsVariaveis = (Array.isArray(projecao?.customCustosVariaveis) ? projecao.customCustosVariaveis : []).map(i => i.id);
-    const idsFixos = (Array.isArray(projecao?.customCustosFixos) ? projecao.customCustosFixos : []).map(i => i.id);
+    // Lista salva pode ter item nulo ou sem id (dado antigo ou importado): fica de fora, sem derrubar a tela.
+    const idsDe = (lista: unknown) => (Array.isArray(lista) ? lista : [])
+        .map(i => (i as { id?: unknown } | null)?.id)
+        .filter((id): id is string => typeof id === 'string' && id !== '');
+    const idsVariaveis = idsDe(projecao?.customCustosVariaveis);
+    const idsFixos = idsDe(projecao?.customCustosFixos);
     const realizado = MONTHS.reduce((acc, m) => ({ ...acc, [m]: realizadoDoMes(tracking2026?.[m], idsVariaveis, idsFixos) }), {} as PorMes<LinhaDoMes | null>);
     const revisado = revisaoSegura(planData?.orcamentoRevisado);
 
@@ -61,9 +65,22 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         return `${formatCurrency(Math.abs(d))} ${d >= 0 ? 'acima' : 'abaixo'} ${f.temMeta ? 'da meta' : 'do orçamento'}`;
     };
     // Com mês pulado, "de maio a dezembro" mentiria: os meses que faltam não são seguidos.
-    const periodoQueFalta = f.mesesPulados.length === 0 && f.mesesRestantes.length > 0
-        ? `de ${nomeDoMes(f.mesesRestantes[0])} a dezembro`
-        : `nos ${f.mesesRestantes.length} meses que faltam`;
+    const periodoQueFalta = f.mesesRestantes.length === 1
+        ? `em ${nomeDoMes(f.mesesRestantes[0])}`
+        : f.mesesPulados.length === 0 && f.mesesRestantes.length > 0
+            ? `de ${nomeDoMes(f.mesesRestantes[0])} a dezembro`
+            : `nos ${f.mesesRestantes.length} meses que faltam`;
+    // Com mês pulado, a comparação é só com a meta dos meses lançados (a do mês pulado não tem realizado).
+    const alvoComparado = f.mesesPulados.length > 0
+        ? `${alvo} dos meses lançados`
+        : `${alvo} até ${f.ultimoMes ? nomeDoMes(f.ultimoMes) : ''}`;
+
+    // Custos não revisados num mês com receita revisada acompanham a receita: o campo vazio mostra esse valor.
+    const dicaDoCampo = (campo: Campo, m: Month, original: LinhaDoMes) => {
+        const receitaRevisada = revisado?.receita?.[m];
+        if (campo !== 'custos' || receitaRevisada === undefined || revisado?.custos?.[m] !== undefined) return 'original';
+        return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(custosQueAcompanham(original, receitaRevisada));
+    };
 
     const colunas: { titulo: string; leitura: Leitura }[] = [
         { titulo: 'Pelo orçamento', leitura: f.peloOrcamento },
@@ -99,13 +116,18 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         <LinhaDoResumo
                             rotulo={`Realizado até ${nomeDoMes(f.ultimoMes as Month)}`}
                             valor={f.realizado.receita}
-                            detalhe={`(${alvo} até ${nomeDoMes(f.ultimoMes as Month)}: ${formatCurrency(f.alvoAteOMes)}${f.pctDoAlvoAteOMes === null ? '' : ` · ${formatPercentage(f.pctDoAlvoAteOMes, 0)}`})`}
+                            detalhe={`(${alvoComparado}: ${formatCurrency(f.alvoAteOMes)}${f.pctDoAlvoAteOMes === null ? '' : ` · ${formatPercentage(f.pctDoAlvoAteOMes, 0)}`})`}
                         />
                     )}
                     {!semLancamento && !anoCompleto && f.peloRitmo && (
                         <LinhaDoResumo rotulo="No ritmo atual, o ano fecha em" valor={f.peloRitmo.receita} detalhe={diferenca(f.peloRitmo.receita)} destaque />
                     )}
-                    {!semLancamento && !anoCompleto && f.faltaPorMes !== null && (
+                    {!semLancamento && !anoCompleto && f.faltaPorMes === 0 && (
+                        <p className="py-2 text-sm font-semibold text-emerald-700">
+                            {f.temMeta ? 'Meta do ano já batida.' : 'Orçamento do ano já alcançado.'}
+                        </p>
+                    )}
+                    {!semLancamento && !anoCompleto && f.faltaPorMes !== null && f.faltaPorMes > 0 && (
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
                             <span className="text-sm text-gray-700 sm:w-72">{`${f.temMeta ? 'Para bater a meta' : 'Para chegar ao orçamento'}, ${periodoQueFalta}:`}</span>
                             <span className="text-base font-bold text-gray-900">{`${formatCurrency(f.faltaPorMes)} por mês`}</span>
@@ -215,7 +237,7 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                                             aria-label={`${c.revisado} de ${nomeDoMes(m)}`}
                                                             value={revisado?.[c.id]?.[m] ?? null}
                                                             onChange={v => updateOrcamentoRevisado(m, c.id, v)}
-                                                            placeholder="original"
+                                                            placeholder={dicaDoCampo(c.id, m, o)}
                                                             className="w-28 p-1.5 text-right border border-gray-300 rounded-lg bg-white text-gray-900"
                                                         />
                                                     )}
