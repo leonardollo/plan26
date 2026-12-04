@@ -3,6 +3,36 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Orçamento pela meta, entrega 3: Forecast
+
+- **O quê:** ramo `feat/forecast`, empilhado sobre `feat/orcamento-pela-meta-2`. Plano
+  `docs/superpowers/plans/2026-12-03-orcamento-pela-meta-entrega-3.md`; construído por subagente implementador.
+  - **Tela "Forecast"** no menu (Execução, depois de "Acompanhamento Mensal"): resumo contra a meta, três
+    leituras lado a lado (pelo orçamento, pelo revisado, no ritmo atual) e "rever o resto do ano".
+  - **Conta** em `src/utils/calculos/forecast.ts`. Ritmo = orçamento dos meses que faltam × (realizado ÷ orçado
+    nos meses lançados). Mês pulado entra pelo orçamento e a tela avisa. Mês com receita, custos e despesas
+    zerados conta como não lançado (o blur do campo grava 0).
+  - **Orçamento revisado** em `planData.orcamentoRevisado` (campo novo, opcional), com `updateOrcamentoRevisado`.
+    Rever só a receita faz os custos variáveis acompanharem na proporção. Não é copiado para o plano do ano seguinte.
+  - **Comparativo DRE:** a receita informada no Acompanhamento passa a aparecer como bruta (era lida como
+    líquida). O primeiro cartão virou "Receita Bruta Acumulada". Margem, resultado e lucro não mudam.
+- **Verificação (em `3fa02b4`):** `tsc --noEmit` limpo · 74 arquivos / 903 testes · `vite build` ok (Node 24).
+  `npm run test:db` não rodado (sem Docker; o diff não toca `supabase/`). **Nenhuma tela vista no navegador.**
+- **Revisão:** geral (`/code-review high`) e de segurança contra `docs/SECURITY.md`, em processos novos.
+  Geral: 7 importantes + 2 menores; segurança: 1 médio + 2 baixos, nenhum bloqueio. Corrigidos em `3fa02b4`
+  (10 itens). **Esse commit não foi relido por um revisor.**
+- **Rejeitado:** validar o campo novo também no servidor: é a arquitetura do plano inteiro em jsonb, fora deste
+  diff; o valor é saneado na carga e na leitura.
+- **Em aberto:**
+  - `receitaBruta` diferente de `receitaRealizada` sem impostos lançados: a margem do DRE segue saindo da
+    `receitaRealizada`, que não aparece mais em linha nenhuma. Raro; mantido para não mudar a margem.
+  - Lançamento misto (bruta + impostos + `custosRealizados`, sem CMV): o DRE conta os impostos duas vezes na
+    margem (já era assim); o Forecast não. Os dois podem divergir nesse caso.
+  - O Acompanhamento Mensal continua lendo só os três campos simples; quem lança pelo detalhe do DRE vê o
+    detalhe no Forecast e no DRE, não no Acompanhamento.
+  - Decisões do agente, a confirmar com o Leonardo: regra do ritmo; mês pulado pelo orçamento; cartão do DRE
+    em receita bruta; custos acompanham a receita revisada.
+
 ## 2026-12-03 — Orçamento pela meta, entrega 2: marketing no custo, a descida e as novas boas-vindas
 
 - **O quê:** ramo `feat/orcamento-pela-meta-2`, empilhado sobre `feat/orcamento-pela-meta`. Plano
