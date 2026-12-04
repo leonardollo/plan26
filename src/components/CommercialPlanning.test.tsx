@@ -101,7 +101,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         montarPlano();
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
-        expect(screen.getByText('Como a meta vira leads, vendas e verba.')).toBeTruthy();
+        expect(screen.getByText('Quanto cada canal traz de leads e de receita.')).toBeTruthy();
         expect(screen.getByText(/a verba dos canais vira o marketing do orçamento, no cenário em modo meta/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Ver Cenários' }));
         expect(irPara).toHaveBeenCalledWith('scenario-planning');
@@ -113,9 +113,10 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
         fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
-        expect(screen.getByText('A meta dividida por semana e por dia.')).toBeTruthy();
+        expect(screen.getByText('O que os canais e o funil planejam, dividido por mês, semana e dia.')).toBeTruthy();
         expect(screen.getByText(/usa 220 dias úteis no ano/)).toBeTruthy();
         expect(screen.getByText(/não muda o orçamento/)).toBeTruthy();
+        expect(screen.getByText(/O Calendário não muda este número sozinho\. Lá você pode aplicar os dias úteis do calendário ao funil\./)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Abrir Calendário e economia' }));
         expect(irPara).toHaveBeenCalledWith('calendario-economia');
         // O atalho para mudar os dias troca de aba aqui mesmo.
@@ -128,6 +129,50 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         render(<CommercialPlanning />);
         fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
         expect(screen.getByText(/usa 252 dias úteis no ano/)).toBeTruthy();
+    });
+
+    const mes12 = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+
+    it('canais x meta: mostra a diferença nas abas Demanda, Funil e Plano de Execução, com atalho para Metas; sem diferença ou sem meta, nada', () => {
+        montarPlano();
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 0, expectedRevenue: 500000 }];
+        planoFalso.goals2026 = { financeiras: { metaReceita: mes12(100000) }, pessoas: {} };
+        const irPara = vi.fn();
+        const { container } = render(<CommercialPlanning onIrPara={irPara} />);
+        for (const aba of [null, '2. Funil de Vendas', '3. Plano de Execução']) {
+            if (aba) fireEvent.click(screen.getByRole('button', { name: aba }));
+            expect(container.textContent).toMatch(/Os canais somam R\$\s?500\.000,00; a sua meta é R\$\s?1\.200\.000,00\./);
+        }
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Metas' }));
+        expect(irPara).toHaveBeenLastCalledWith('goal-setting');
+        cleanup();
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} }, pessoas: {} };
+        const sem = render(<CommercialPlanning />);
+        expect(sem.container.textContent).not.toMatch(/Os canais somam/);
+        cleanup();
+        planoFalso.goals2026 = { financeiras: { metaReceita: mes12(500000 / 12) }, pessoas: {} };
+        const igual = render(<CommercialPlanning />);
+        expect(igual.container.textContent).not.toMatch(/Os canais somam/);
+    });
+
+    it('Demanda e Funil não dizem que leem a meta: os canais e as taxas é que mandam', () => {
+        montarPlano();
+        const { container } = render(<CommercialPlanning />);
+        expect(container.textContent).toMatch(/o que você digita nos canais/);
+        expect(container.textContent).not.toMatch(/De onde vêm os números:\s*a meta de faturamento/);
+        fireEvent.click(screen.getByRole('button', { name: '2. Funil de Vendas' }));
+        expect(screen.getByText('Quantas vendas, leads e vendedores os canais pedem.')).toBeTruthy();
+        expect(container.textContent).toMatch(/os canais da aba Demanda e as taxas que você digita aqui/);
+    });
+
+    it('Contratações: no Comercial vale o cálculo do Funil; nos outros, o digitado; e a coluna Budget Total tem legenda', () => {
+        montarPlano();
+        render(<CommercialPlanning />);
+        fireEvent.click(screen.getByRole('button', { name: '4. Contratacoes' }));
+        expect(document.body.textContent).toMatch(/No departamento Comercial, as novas contratações vêm do Funil/);
+        expect(document.body.textContent).toMatch(/substitui o que você digitar\. Nos outros departamentos vale o que você digita/);
+        expect(screen.getByText('Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.')).toBeTruthy();
+        expect(screen.getByRole('columnheader', { name: 'Budget Total R$' })).toBeTruthy();
     });
 
     it('Contratações: entra na folha a partir do mês de entrada, e só as novas contratações', () => {
@@ -193,6 +238,18 @@ describe('CommercialPlanning — aba da equipe', () => {
         montarEquipe('manual');
         abrir();
         expect(document.body.textContent).toMatch(/Neste cenário o bônus não muda a receita: o cenário está em modo manual/);
+    });
+
+    it('meta de turnover e de ROI vazias: diz a verdade, com atalho para Metas; a conta continua a mesma', () => {
+        montarEquipe();
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} }, pessoas: { metaTurnover: 0, metaRoiTreinamento: 0, metaHeadcount: 0 } };
+        const irPara = vi.fn();
+        render(<CommercialPlanning onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
+        expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de turnover\. A conta trata como meta 0% e soma 3 pontos\./);
+        expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de ROI\. A conta trata como meta 0x: o ROI de hoje \(1x\) soma 0,5 ponto/);
+        fireEvent.click(screen.getByRole('button', { name: 'Definir as metas de pessoas' }));
+        expect(irPara).toHaveBeenLastCalledWith('goal-setting');
     });
 
     it('abaInicial abre a aba pedida pelo atalho de outra tela', () => {

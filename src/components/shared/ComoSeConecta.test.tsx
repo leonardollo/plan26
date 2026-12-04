@@ -46,10 +46,10 @@ describe('ComoSeConecta', () => {
 describe('LinhaDoEfeito', () => {
     it('com efeito: diz pontos e reais, no sentido certo', () => {
         const { container, rerender } = render(<LinhaDoEfeito oQue="A nota" efeito={{ pontosPct: 5, reaisNoAno: 60000, vale: true }} />);
-        expect(container.textContent).toMatch(/A nota soma 5,0 pontos ao crescimento/);
+        expect(container.textContent).toMatch(/A nota soma 5 pontos ao crescimento/);
         expect(container.textContent).toMatch(/60\.000/);
         rerender(<LinhaDoEfeito oQue="A nota" efeito={{ pontosPct: -2, reaisNoAno: -24000, vale: true }} />);
-        expect(container.textContent).toMatch(/A nota tira 2,0 pontos do crescimento/);
+        expect(container.textContent).toMatch(/A nota tira 2 pontos do crescimento/);
         expect(container.textContent).toMatch(/24\.000/);
     });
 
@@ -67,5 +67,14 @@ describe('LinhaDoEfeito', () => {
     it('nota zero: diz que não muda nada', () => {
         const { container } = render(<LinhaDoEfeito oQue="O bônus" efeito={{ pontosPct: 0, reaisNoAno: 0, vale: true }} />);
         expect(container.textContent).toMatch(/O bônus não muda o crescimento/);
+    });
+});
+
+describe('LinhaDoEfeito — arredondamento', () => {
+    it('menos de 0,05 ponto é zero: não muda; duas casas quando uma esconderia a diferença', () => {
+        const { container, rerender } = render(<LinhaDoEfeito oQue="A nota" efeito={{ pontosPct: 0.04, reaisNoAno: 48, vale: true }} />);
+        expect(container.textContent).toMatch(/A nota não muda o crescimento/);
+        rerender(<LinhaDoEfeito oQue="A nota" efeito={{ pontosPct: 1.25, reaisNoAno: 15000, vale: true }} />);
+        expect(container.textContent).toMatch(/soma 1,25 pontos/);
     });
 });

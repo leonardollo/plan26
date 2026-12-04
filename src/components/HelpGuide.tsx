@@ -78,7 +78,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'SWOT: Preencha pelo menos 3 itens em cada quadrante (Forças, Fraquezas, Oportunidades, Ameaças). A IA pode gerar sugestões.',
       'OCEANO AZUL: Avalie de 1 a 10 os atributos de valor da sua empresa e dos concorrentes. Identifique onde você pode criar um "oceano azul" (mercado sem concorrência).',
       'BOWMAN: Posicione sua empresa no gráfico de Preço vs. Valor Percebido. O sistema identifica automaticamente sua posição estratégica (Diferenciação, Liderança em Custo, etc.).',
-      'Com as análises preenchidas, o sistema gera a Nota Estratégica: pontos que somam ou tiram do crescimento dos cenários. A tela mostra o efeito em reais.',
+      'Com as análises preenchidas, o sistema gera a Nota Estratégica: pontos que somam ou tiram do crescimento dos cenários em modo % de crescimento. A tela mostra o efeito em reais.',
     ],
     connection: 'O Score Estratégico gerado aqui é usado na aba Orçamento e Cenários como "Fator Estratégico". Quanto maior o score, maior o potencial de crescimento projetado nos cenários. Também alimenta as sugestões de metas da IA.',
     tips: [

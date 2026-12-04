@@ -531,13 +531,13 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
             </p>
         </header>
 
-        {/* Cada afirmação confere com o código: a nota soma ao crescimento de cada cenário (usePlanData) e o
+        {/* Cada afirmação confere com o código: a nota soma ao crescimento dos cenários em modo % (usePlanData) e o
             crescimento do mercado entra na ponte da meta (orcamentoPelaMeta). */}
         <ComoSeConecta
-            paraQueServe="Esta tela dá uma nota à sua posição no mercado. A nota aumenta ou diminui o crescimento dos cenários."
+            paraQueServe="Esta tela dá uma nota à sua posição no mercado. A nota aumenta ou diminui o crescimento dos cenários em modo % de crescimento."
             vemDe={[{ texto: 'portfólio de produtos, concorrência (Oceano Azul e Bowman), SWOT e o crescimento do mercado' }]}
             vaiPara={[
-                { texto: 'o crescimento de cada cenário do orçamento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                 { texto: 'a ponte da meta, que usa o crescimento do mercado', view: 'scenario-planning' },
             ]}
             onIrPara={onIrPara}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
-import type { EfeitoNoCenario } from '../../utils/calculos/efeitosNoCenario';
+import { pontosEscritos, type EfeitoNoCenario } from '../../utils/calculos/efeitosNoCenario';
 
 /** Atalho entre telas; `aba` (opcional) abre a tela já numa aba. */
 export type IrPara = (v: View, aba?: string) => void;
@@ -53,9 +53,10 @@ export const LinhaDoEfeito: React.FC<{ oQue: string; efeito: EfeitoNoCenario }> 
     if (!efeito.vale) {
         return <p>Neste cenário {minusculo} não muda a receita: {efeito.porQueNaoVale}.</p>;
     }
-    if (efeito.pontosPct === 0) return <p>{oQue} não muda o crescimento do cenário base.</p>;
-    const abs = Math.abs(efeito.pontosPct).toFixed(1).replace('.', ',');
-    const verbo = efeito.pontosPct > 0 ? `soma ${abs} pontos ao crescimento` : `tira ${abs} pontos do crescimento`;
+    // Menos de 0,05 ponto não aparece na tela: some como zero.
+    if (Math.abs(efeito.pontosPct) < 0.05) return <p>{oQue} não muda o crescimento do cenário base.</p>;
+    const abs = pontosEscritos(Math.abs(efeito.pontosPct));
+    const verbo = efeito.pontosPct > 0 ? `soma ${abs} ao crescimento` : `tira ${abs} do crescimento`;
     if (efeito.reaisNoAno === null) {
         return <p>{oQue} {verbo} do cenário base. Para ver quanto isso vale em reais, preencha a receita do ano base na Coleta de Dados.</p>;
     }

@@ -249,10 +249,10 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     { texto: 'a inflação que o Calendário e economia sugere, se você aceitar', view: 'calendario-economia', rotuloDoAtalho: 'Abrir Calendário e economia' },
                 ]}
                 vaiPara={[
-                    { texto: 'o cenário em modo meta, que projeta a receita a partir da meta de faturamento (e a inflação entra em todos os cenários)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'o cenário em modo meta, que projeta a receita a partir da meta de faturamento (e a inflação entra nos cenários que não estão em modo manual)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                     { texto: 'os OKRs montados a partir das metas', view: 'okrs-kpis', rotuloDoAtalho: 'Ver OKRs' },
                     { texto: 'o ritmo por semana e por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
-                    { texto: 'as metas de pessoas entram na conta do bônus de produtividade, que soma ao crescimento dos cenários' },
+                    { texto: 'as metas de pessoas entram na conta do bônus de produtividade, que soma ao crescimento dos cenários em modo % de crescimento' },
                 ]}
                 onIrPara={onIrPara}
             />

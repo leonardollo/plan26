@@ -533,13 +533,13 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
     return (
         <div className="space-y-6 mt-6">
             <ComoSeConecta
-                paraQueServe="Mostra o que a sua equipe muda no resultado. As metas de turnover e de treinamento viram um bônus que soma ao crescimento dos cenários."
+                paraQueServe="Mostra o que a sua equipe muda no resultado. As metas de turnover e de treinamento viram um bônus que soma ao crescimento dos cenários em modo % de crescimento."
                 vemDe={[
                     { texto: 'a aba Pessoas da Coleta de Dados', view: 'data-collection', aba: 'people', rotuloDoAtalho: 'Abrir Coleta de Dados' },
                     { texto: 'as metas de pessoas', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' },
                 ]}
                 vaiPara={[
-                    { texto: 'o crescimento de cada cenário do orçamento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                     { texto: 'a projeção pela equipe (mais abaixo) é só para comparar com a meta e não muda o orçamento' },
                 ]}
                 onIrPara={onIrPara}
@@ -549,6 +549,9 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                     <ul className="list-disc pl-5">
                         {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
                     </ul>
+                    {((conta.turnoverBonus > 0 && !conta.metaTurnover) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
+                        <button type="button" onClick={() => onIrPara('goal-setting')} className="mt-1 text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
+                    )}
                 </div>
                 <LinhaDoEfeito oQue="O bônus" efeito={efeitoDoBonus} />
             </ComoSeConecta>
@@ -1178,6 +1181,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 </table>
             </div>
             <p className="mt-2 text-xs text-gray-500">O custo das novas contratações entra na folha a partir deste mês</p>
+            <p className="mt-1 text-xs text-gray-500">Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.</p>
              <div className="mt-4"><button onClick={addHiringProjectionItem} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Departamento</button></div>
         </div>
     );
@@ -1330,42 +1334,53 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
     // Uma faixa por aba: cada afirmação foi conferida no código (orcamentoPelaMeta, contratacoes, cenario).
     // A aba da equipe tem a sua dentro do próprio painel, porque a conta do bônus usa dados que só ele lê.
+    // Só leitura: a receita que os canais somam contra a meta de faturamento, quando as duas existem e diferem.
+    const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
+    const linhaCanaisXMeta = metaDeReceita > 0 && Math.abs(demandTotals.totalRevenue - metaDeReceita) >= 1 ? (
+        <p>
+            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}.{' '}
+            {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ver Metas</button>}
+        </p>
+    ) : null;
+
     const faixaDaAba = () => {
         switch (activeTab) {
             case 'demand':
                 return (
                     <ComoSeConecta
-                        paraQueServe="Como a meta vira leads, vendas e verba."
-                        vemDe={[{ texto: 'a meta de faturamento', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' }]}
+                        paraQueServe="Quanto cada canal traz de leads e de receita."
+                        vemDe={[{ texto: 'o que você digita nos canais' }]}
                         vaiPara={[
                             { texto: 'a verba dos canais vira o marketing do orçamento, no cenário em modo meta', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                             { texto: 'a receita esperada dos canais entra na ponte da meta' },
                         ]}
                         onIrPara={onIrPara}
-                    />
+                    >{linhaCanaisXMeta}</ComoSeConecta>
                 );
             case 'funnel':
                 return (
                     <ComoSeConecta
-                        paraQueServe="Quantas vendas, leads e vendedores a meta pede."
-                        vemDe={[{ texto: 'a meta de faturamento e os canais da aba Demanda', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' }]}
+                        paraQueServe="Quantas vendas, leads e vendedores os canais pedem."
+                        vemDe={[{ texto: 'os canais da aba Demanda e as taxas que você digita aqui' }]}
                         vaiPara={[
                             { texto: 'a descida da meta em Orçamento e Cenários (no cenário em modo meta)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                             { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                            { texto: 'as novas contratações do departamento Comercial (aba Contratações)' },
                         ]}
                         onIrPara={onIrPara}
-                    />
+                    >{linhaCanaisXMeta}</ComoSeConecta>
                 );
             case 'execution':
                 return (
                     <ComoSeConecta
-                        paraQueServe="A meta dividida por semana e por dia."
+                        paraQueServe="O que os canais e o funil planejam, dividido por mês, semana e dia."
                         vemDe={[{ texto: 'o funil de vendas e os canais' }]}
                         vaiPara={[{ texto: 'a rotina do time: esta aba só mostra a conta e não muda o orçamento' }]}
                         onIrPara={onIrPara}
                     >
+                        {linhaCanaisXMeta}
                         <p>
-                            A conta usa {salesFunnel?.workingDays || 252} dias úteis no ano, o número que está no Funil de Vendas. O Calendário e economia calcula os dias úteis de cada mês por conta própria e alimenta o Ritmo diário, não esta aba.{' '}
+                            A conta usa {salesFunnel?.workingDays || 252} dias úteis no ano, o número que está no Funil de Vendas. O Calendário não muda este número sozinho. Lá você pode aplicar os dias úteis do calendário ao funil.{' '}
                             <button type="button" onClick={() => setActiveTab('funnel')} className="text-brand-orange font-semibold hover:underline">Mudar os dias úteis no Funil de Vendas</button>
                             {onIrPara && (
                                 <>
@@ -1380,13 +1395,16 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 return (
                     <ComoSeConecta
                         paraQueServe="Cada contratação entra na folha a partir do mês de entrada."
-                        vemDe={[{ texto: 'o que você digita aqui: quantas pessoas entram, quanto cada uma custa e quando entram' }, { texto: 'o Funil de Vendas mostra quantos vendedores a meta pede' }]}
+                        vemDe={[{ texto: 'o que você digita aqui: quantas pessoas entram, quanto cada uma custa e quando entram' }]}
                         vaiPara={[
                             { texto: 'a folha do orçamento de cada cenário que não esteja em modo manual', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                             { texto: 'os vendedores planejados da descida da meta, do Ritmo diário e do Plano de Execução (departamento Comercial)' },
                         ]}
                         onIrPara={onIrPara}
-                    />
+                    >
+                        {/* O useEffect do Funil regrava newHires do Comercial (vendedores necessários − atuais) quando há leads nos canais. */}
+                        <p>No departamento Comercial, as novas contratações vêm do Funil: quando os canais têm leads, o sistema calcula os vendedores necessários (leads ÷ atividades por vendedor) menos os atuais, e esse número substitui o que você digitar. Nos outros departamentos vale o que você digita.</p>
+                    </ComoSeConecta>
                 );
             case 'driver-based':
                 return (

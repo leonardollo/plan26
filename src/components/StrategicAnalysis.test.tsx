@@ -37,10 +37,10 @@ describe('StrategicAnalysis — para que serve', () => {
     it('diz o que a nota faz e mostra o efeito em reais, o mesmo que o cenário soma', () => {
         montar('percentage');
         const { container } = render(<StrategicAnalysis />);
-        expect(container.textContent).toMatch(/dá uma nota à sua posição no mercado\. A nota aumenta ou diminui o crescimento dos cenários\./i);
+        expect(container.textContent).toMatch(/dá uma nota à sua posição no mercado\. A nota aumenta ou diminui o crescimento dos cenários em modo % de crescimento\./i);
         expect(container.textContent).toMatch(/crescimento do mercado/);
         // 5 pontos sobre 1.200.000 de receita no ano base = R$ 60.000.
-        expect(container.textContent).toMatch(/A nota soma 5,0 pontos ao crescimento do cenário base: \+R\$\s?60\.000,00/);
+        expect(container.textContent).toMatch(/A nota soma 5 pontos ao crescimento do cenário base: \+R\$\s?60\.000,00/);
     });
 
     it('cenário base manual: não promete efeito que não existe', () => {

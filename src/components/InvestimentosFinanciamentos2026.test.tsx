@@ -150,6 +150,7 @@ describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () =
         fireEvent.click(screen.getByRole('button', { name: 'Ver Plano de Ação' }));
         expect(irPara).toHaveBeenLastCalledWith('action-plan');
         fireEvent.click(screen.getByRole('button', { name: 'Ver Coleta de Dados' }));
-        expect(irPara).toHaveBeenLastCalledWith('data-collection');
+        // Abre a Coleta já na aba Investimentos, onde está o CAPEX do ano base.
+        expect(irPara).toHaveBeenLastCalledWith('data-collection', 'investment');
     });
 });

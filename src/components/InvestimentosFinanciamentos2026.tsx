@@ -67,7 +67,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 vemDe={[
                     { texto: 'as ações do Plano de Ação que têm custo e foram levadas para cá', view: 'action-plan', rotuloDoAtalho: 'Ver Plano de Ação' },
                     { texto: 'o levantamento, quando você o envia' },
-                    { texto: `o que foi investido em ${anoBase} fica na Coleta de Dados, só como referência`, view: 'data-collection', rotuloDoAtalho: 'Ver Coleta de Dados' },
+                    { texto: `o que foi investido em ${anoBase} fica na Coleta de Dados, só como referência`, view: 'data-collection', aba: 'investment', rotuloDoAtalho: 'Ver Coleta de Dados' },
                 ]}
                 vaiPara={[
                     { texto: 'o resultado (cada investimento vira depreciação) e o caixa (compras, empréstimos e aportes) do Planejamento Financeiro' },

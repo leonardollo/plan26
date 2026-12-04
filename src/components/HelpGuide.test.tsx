@@ -32,7 +32,7 @@ describe('HelpGuide — o que a Coleta e a Equipe alimentam', () => {
         const { container } = render(<HelpGuide />);
         fireEvent.click(screen.getByRole('button', { name: /3\. Análise Estratégica/ }));
         expect(container.textContent).not.toMatch(/de 0 a 100/);
-        expect(container.textContent).toMatch(/pontos que somam ou tiram do crescimento dos cenários/);
+        expect(container.textContent).toMatch(/pontos que somam ou tiram do crescimento dos cenários em modo % de crescimento/);
     });
 
     it('a aba de pessoas aparece com o nome novo, sem o termo em inglês', () => {
