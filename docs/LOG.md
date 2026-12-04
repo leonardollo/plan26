@@ -3,6 +3,45 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Importar o levantamento: o arquivo .xlsx inteiro, sem colar nada
+
+- **O quê:** ramo `feat/importar-levantamento`, sobre `docs/roteiro-conexoes` (que está sobre
+  `feat/coleta-ano-inteiro-na-tela`). Nível Estrutural + Sensível (`usePlanData.tsx`). Pedido do Leonardo: "o
+  arquivo de importação tem que poder ser ele inteiro, não colar nada. E preciso garantir que isso vai tá
+  certo." Plano `docs/superpowers/plans/2026-12-03-importar-levantamento.md`.
+  - A planilha enviada aos alunos em 2026-12-04 é `public/modelos/PLAN-levantamento-2026.xlsx`, gerada por
+    `scripts/levantamento/gerar_modelo.py`. **O formato está congelado**: cada linha de dado tem uma chave fixa
+    na coluna Z (oculta), as abas são protegidas, e `Z1` traz `PLAN-LEVANTAMENTO v1;anoBase=2026`. Mudar o
+    gerador exige versão nova (`v2`) e manter a leitura da `v1`.
+  - `src/utils/levantamento/`: leitor de .xlsx sem biblioteca (`lerXlsx`), leitura por chave (`interpretar`),
+    números que vieram como texto (`lerNumeroDeTexto`), e o que vai para o plano (`paraOPlano`). Tela
+    `ImportarLevantamento` (menu, Coleta e trilha) com prévia; nada grava antes do "Confirmar".
+  - Regras: em branco não apaga; preenchido substitui e a prévia mostra antes → depois; listas somam por nome;
+    tudo o que foi lido fica em `planData.levantamento`, inclusive o que ainda não tem tela.
+  - Decisões tomadas sem o Leonardo (avisado): os canais da aba 4 ficam só guardados (são histórico; como
+    plano, dobravam a receita na ponte da meta); no Lucro Presumido a alíquota do arquivo não é gravada (zeraria
+    IRPJ/CSLL); empréstimos em aberto viram dívida, não empréstimo novo; planilha de outro ano base é recusada.
+- **Verificação:** `tsc` limpo, 83 arquivos / 1058 testes, `vite build` ok (Node 24), em `c9e07ca`.
+  - **Gabarito:** o gerador, em modo `--exemplo`, preenche todas as células e escreve um JSON com o que pôs em
+    cada chave; os testes exigem que a leitura bata com ele, coluna a coluna, no arquivo gerado e no mesmo
+    arquivo regravado pelo Excel (textos em `sharedStrings`).
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `13a88c5`, com uma planilha
+    preenchida como um aluno faria: totais conferidos à mão (receita 1.300.140,00; impostos 103.452,00), aviso
+    de valor fora da curva (21,50 entre meses de 24 mil) e de número em texto ("4.500,00"), e o "Confirmar"
+    entregando o aluguel certo mês a mês.
+  - No Excel (por AppleScript): o teste de números da aba "Como preencher" responde certo nos três casos.
+  - **Não conferido:** os commits de correção no navegador; celular; logado, com gravação real (a tela de
+    sucesso agora espera o salvamento: se o salvamento automático não disparar, ela fica em "Gravando…");
+    Google Planilhas, Numbers e LibreOffice; a proteção das abas contra digitação manual nos totais.
+- **Revisão:** base e segurança em processos separados (`claude -p`, somente leitura). Base: 10 importantes + 2
+  fora do limite; segurança: 2 médios (descompressão e tamanho sem teto) e 6 baixos. Corrigidos em `9a2ab1a` e
+  `c9e07ca`, que não foram relidos. Não feito: produtos e investimentos renomeados casam só por nome (as linhas
+  de lista compartilham a chave); texto do arquivo continua indo aos prompts da IA como o digitado iria.
+- **Em aberto:** plano antigo sem registro de estimativa e com 12 meses iguais numa linha é tratado como
+  estimativa (regra antiga de `camposEstimados`): importar só parte do ano esvazia os outros meses dessa linha.
+  A grade "Investimentos feitos no ano" saiu com a chave `lista/none` (funciona; não mudar na `v1`). No aviso de
+  número lido errado da planilha, o valor aparece como "001".
+
 ## 2026-12-03 — Coleta e Cenários: ano inteiro na tela, Tab entre os meses e explicação das linhas
 
 - **O quê:** ramo `feat/coleta-ano-inteiro-na-tela`, sobre `feat/forecast`. Nível Normal (só tela; não toca
