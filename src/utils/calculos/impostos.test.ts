@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types';
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
+    aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -154,5 +155,74 @@ describe('aliquotaDoAnoDoPlano', () => {
     it('cbsSugerida: 6,78 com 40% de custo variável; 11,3 sem receita', () => {
         expect(cbsSugerida(baseCom(1e6, 4e5))).toBeCloseTo(6.78);
         expect(cbsSugerida(baseCom(0, 0))).toBe(11.3);
+    });
+});
+
+describe('alíquota pelos números do ano base', () => {
+    const base = (receita: number, impostos: number): Partial<FinancialSheetData> => ({
+        receitaBruta: { values2025: mesesIguais(receita / 12) },
+        impostosSobreFaturamento: { values2025: mesesIguais(impostos / 12) },
+    } as Partial<FinancialSheetData>);
+
+    it('receita 1.200.000 e impostos 96.000: 8,0%', () => {
+        expect(aliquotaPelosNumerosDoAnoBase(base(1200000, 96000))).toBeCloseTo(8, 5);
+    });
+    it('receita zero: null', () => expect(aliquotaPelosNumerosDoAnoBase(base(0, 96000))).toBeNull());
+    it('impostos zero: null', () => expect(aliquotaPelosNumerosDoAnoBase(base(1200000, 0))).toBeNull());
+    it('base vazia: null', () => expect(aliquotaPelosNumerosDoAnoBase({})).toBeNull());
+    it('só os meses com receita E imposto entram: receita jan+fev 200.000, imposto só de jan 10.000 dá 10%', () => {
+        const parcial = {
+            receitaBruta: { values2025: { jan: 100000, fev: 100000 } },
+            impostosSobreFaturamento: { values2025: { jan: 10000 } },
+        } as unknown as Partial<FinancialSheetData>;
+        expect(aliquotaPelosNumerosDoAnoBase(parcial)).toBeCloseTo(10, 5);
+        expect(numerosDoAnoBase(parcial)).toEqual({ receita: 100000, impostos: 10000, meses: 1, mesesComReceita: 2 });
+    });
+    it('ano completo conta 12 meses', () => expect(numerosDoAnoBase(base(1200000, 96000)).meses).toBe(12));
+});
+
+describe('linha de impostos preenchida pelo próprio app', () => {
+    const base = (receita: number, imposto: number | ((m: number) => number)) => ({
+        receitaBruta: { values2025: mesesIguais(receita) },
+        impostosSobreFaturamento: { values2025: MONTHS.reduce((a, m, i) => ({ ...a, [m]: typeof imposto === 'function' ? imposto(i) : imposto }), {}) },
+    } as Partial<FinancialSheetData>);
+    it('imposto = receita × alíquota em todos os meses: sim', () => expect(linhaPreenchidaPeloApp(base(100000, 6000), 6)).toBe(true));
+    it('diferença de 1 centavo por mês ainda é do app', () => expect(linhaPreenchidaPeloApp(base(100000, 6000.01), 6)).toBe(true));
+    it('um mês digitado à mão: não', () => expect(linhaPreenchidaPeloApp(base(100000, i => (i === 3 ? 7000 : 6000)), 6)).toBe(false));
+    it('sem receita ou sem imposto: não', () => {
+        expect(linhaPreenchidaPeloApp({}, 6)).toBe(false);
+        expect(linhaPreenchidaPeloApp(base(100000, 0), 0)).toBe(false);
+    });
+});
+
+describe('anexo do Simples escrito de vários jeitos', () => {
+    it.each(['Anexo III', 'anexo 3', ' iii ', '3'])('"%s" vira III', (t) => expect(lerAnexoDoSimples(t)).toBe('III'));
+    it('Anexo IV não vira I nem V', () => expect(lerAnexoDoSimples('Anexo IV')).toBe('IV'));
+    it.each(['', 'VI', 'abc'])('"%s" não é reconhecido', (t) => expect(lerAnexoDoSimples(t)).toBeNull());
+    it('null e undefined não são reconhecidos', () => {
+        expect(lerAnexoDoSimples(null)).toBeNull();
+        expect(lerAnexoDoSimples(undefined)).toBeNull();
+    });
+});
+
+describe('alíquota efetiva do Simples pela tabela', () => {
+    const casos: Array<[AnexoDoSimples, number, number]> = [
+        ['III', 1200000, 13.0333],
+        ['I', 1200000, 8.825],
+        ['I', 180000, 4],
+        ['I', 180000.01, 4],
+        ['V', 100000, 15.5],
+        ['II', 4800000, 15],
+    ];
+    it.each(casos)('anexo %s, faturamento %d: %d%%', (anexo, fat, esperado) => {
+        expect(Math.abs((aliquotaEfetivaDoSimples(anexo, fat) as number) - esperado)).toBeLessThan(0.005);
+    });
+    it('acima de 4,8 milhões: null em qualquer anexo', () => {
+        (['I', 'II', 'III', 'IV', 'V'] as AnexoDoSimples[]).forEach(a =>
+            expect(aliquotaEfetivaDoSimples(a, 4800000.01)).toBeNull());
+    });
+    it('zero e negativo: null', () => {
+        expect(aliquotaEfetivaDoSimples('III', 0)).toBeNull();
+        expect(aliquotaEfetivaDoSimples('III', -5)).toBeNull();
     });
 });
