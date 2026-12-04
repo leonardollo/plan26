@@ -128,7 +128,7 @@ const DataCollection: React.FC = () => {
         <>
         <ExplicacaoDosDados />
         {/* Em tela larga (xl) o ano inteiro cabe sem rolar; em tela estreita rola de lado com o rótulo fixo. */}
-        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto border-y border-gray-100 bg-white">
+        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
             <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                  <thead className="bg-gray-50 text-gray-500">
                     <tr>

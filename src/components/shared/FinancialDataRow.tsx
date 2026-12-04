@@ -154,11 +154,11 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
                             data-mes={month}
                             value={values?.[month] ?? null}
                             onChange={(v) => onUpdate(month, v)}
-                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-32 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-1/2 focus:-translate-y-1/2 focus:z-20 focus:h-8 focus:w-28 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     ) : (
-                         <span className="block px-0.5 py-2 text-right text-xs text-gray-700">
+                         <span className="block px-0.5 py-2 text-right text-[11px] tracking-tight text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
                             {isPercentage
                                 ? (values?.[month] !== undefined && values?.[month] !== null ? formatPercentage(values[month]!) : '-')
                                 : <ValorDaPlanilha valor={values?.[month]} />}

@@ -135,7 +135,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         <>
             {campo}
             {temValor && (
-                <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-end px-0.5 text-xs text-gray-800 peer-focus:hidden">
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-end px-0.5 text-[11px] tracking-tight text-gray-800 peer-focus:hidden @[1150px]:text-xs @[1150px]:tracking-normal">
                     <ValorDaPlanilha valor={value} />
                 </span>
             )}

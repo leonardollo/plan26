@@ -32,7 +32,7 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                             modoPlanilha
                             value={metricData?.[month] ?? null}
                             onChange={(v) => onUpdate(section, metric, month, v)}
-                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-32 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-1/2 focus:-translate-y-1/2 focus:z-20 focus:h-8 focus:w-28 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     </td>
@@ -51,7 +51,7 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                 </td>
                 <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(totalValue))}</td>
                 {monthlyValues.map((value, index) => (
-                    <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-xs tabular-nums text-gray-700">
+                    <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
                         {value !== undefined ? semRS(formatFn(value)) : '-'}
                     </td>
                 ))}
@@ -80,7 +80,7 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
 
 
     return (
-        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto border-y border-gray-100 bg-white">
+        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
             <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                 <thead className="bg-gray-100 text-gray-600">
                     <tr>
