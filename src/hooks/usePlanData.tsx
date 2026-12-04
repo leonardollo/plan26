@@ -15,11 +15,12 @@ import {
     ActionPlanItem, ScenarioData, DriverBasedPlanningData, MonthlyData, DRE2026, DFC2026, BP2026,
     LiquidityMetrics, FinancialKPIs, SensitivityMatrix, SaveStatus, EstadoDaCarga, PricingItem, FinancialSheetRow, CustomLineItem,
     BlueOceanFactor, BlueOceanFourActions, ScenarioProjectionData, StrategicObjectives, CustomProjectionLineItem,
-    ListaInvestimento2026, ScenarioInputMode, Investimento2026
+    ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -536,6 +537,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 analysis: { ...(p.analysis ?? initialPlanData.analysis), strategicScore, peopleAnalytics },
                 // Revisão salva malformada (dado antigo ou importado) abre como "sem revisão", nunca crua.
                 orcamentoRevisado: revisaoSegura(p.orcamentoRevisado),
+                // Calendário salvo malformado abre limpo; plano sem calendário continua sem (undefined).
+                calendario: calendarioComEconomia(p.calendario),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
                 investment2026: recalculado.investment2026,
                 financialPlan2026: recalculado.financialPlan2026
@@ -1514,6 +1517,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
+    // Grava só o que o aluno mexeu no calendário (ou a economia buscada); sem mudança real, nada é salvo.
+    const updateCalendario = (mudanca: Partial<CalendarioDoPlano>) => {
+        setPlanData(prev => {
+            const novo = calendarioComEconomia({ ...calendarioComEconomia(prev.calendario), ...mudanca });
+            return JSON.stringify(novo) === JSON.stringify(prev.calendario) ? prev : { ...prev, calendario: novo };
+        });
+    };
+
     const updateScenarioManualValue = (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => {
         // Implementation for manual value update if needed
     };
@@ -1885,7 +1896,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             };
         }),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,

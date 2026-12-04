@@ -6,7 +6,7 @@ export const MONTH_LABELS: { [key in Month]: string } = {
     jul: 'Julho', ago: 'Agosto', set: 'Setembro', out: 'Outubro', nov: 'Novembro', dez: 'Dezembro'
 };
 
-export type View = 'dashboard' | 'settings' | 'administracao' | 'importar-levantamento' | 'import-dpe' | 'data-collection' | 'strategic-analysis' | 'goal-setting' | 'okrs-kpis' | 'commercial-planning' | 'marketing-funnel' | 'action-plan' | 'scenario-planning' | 'financial-planning' | 'plan-summary' | 'monthly-tracking' | 'forecast' | 'dre-comparison' | 'taxes' | 'pricing-calculator' | 'report-generator' | 'liquidity-dashboard' | 'financial-ratios' | 'sensitivity-analysis' | 'help-guide';
+export type View = 'dashboard' | 'settings' | 'administracao' | 'importar-levantamento' | 'import-dpe' | 'data-collection' | 'strategic-analysis' | 'goal-setting' | 'okrs-kpis' | 'commercial-planning' | 'marketing-funnel' | 'action-plan' | 'scenario-planning' | 'financial-planning' | 'plan-summary' | 'monthly-tracking' | 'forecast' | 'calendario-economia' | 'ritmo-diario' | 'dre-comparison' | 'taxes' | 'pricing-calculator' | 'report-generator' | 'liquidity-dashboard' | 'financial-ratios' | 'sensitivity-analysis' | 'help-guide';
 
 // 'verificar_email': admin cujo e-mail ainda não foi verificado; a regra do banco não o reconhece como admin.
 export type SubscriptionStatus = 'loading' | 'active' | 'inactive' | 'expired' | 'not_found' | 'verificar_email';
@@ -879,6 +879,8 @@ export interface PlanContextType {
     updateScenarioInputMode: (scenario: ScenarioName, mode: ScenarioInputMode) => void;
     updateReajusteMedio: (valor: string) => void;
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
+    /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
+    updateCalendario: (mudanca: Partial<CalendarioDoPlano>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;

@@ -101,7 +101,7 @@ export function dataMarcadaSegura(v: unknown): DataMarcada | null {
 /**
  * O calendário salvo só com o que vale. Número fora da faixa volta ao padrão; datas inválidas saem; até 60.
  * Nada que pareça um calendário: undefined, como num plano que nunca abriu a tela.
- * A economia guardada é validada à parte (services/bancoCentral), por quem a lê.
+ * A economia guardada fica de fora: quem a valida é calendarioComEconomia (services/bancoCentral).
  */
 export function calendarioSeguro(v: unknown): CalendarioDoPlano | undefined {
     if (!ehObjeto(v)) return undefined;
@@ -115,7 +115,6 @@ export function calendarioSeguro(v: unknown): CalendarioDoPlano | undefined {
             ? v.horasPorDia : HORAS_POR_DIA_PADRAO,
         contarPontosFacultativos: v.contarPontosFacultativos === true,
         datas,
-        ...(v.economia !== undefined ? { economia: v.economia as CalendarioDoPlano['economia'] } : {}),
     };
 }
 

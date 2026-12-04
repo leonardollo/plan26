@@ -3,8 +3,8 @@
  * Regras: só GET, sem credenciais, nenhum dado do aluno na URL, só api.bcb.gov.br e olinda.bcb.gov.br,
  * 10 s no máximo por pedido, e todo valor validado antes de entrar no plano.
  */
-import type { EconomiaGuardada, Indicador } from '../types';
-import { dataValida } from '../utils/calculos/calendario';
+import type { CalendarioDoPlano, EconomiaGuardada, Indicador } from '../types';
+import { calendarioSeguro, dataValida } from '../utils/calculos/calendario';
 
 export type { EconomiaGuardada, Indicador };
 
@@ -133,6 +133,14 @@ export function economiaSegura(v: unknown): EconomiaGuardada | undefined {
         if (Object.keys(focus).length > 1) e.focus = focus;
     }
     return e;
+}
+
+/** O calendário do plano só com o que vale, economia incluída. Nada que pareça um calendário: undefined. */
+export function calendarioComEconomia(v: unknown): CalendarioDoPlano | undefined {
+    const cal = calendarioSeguro(v);
+    if (!cal) return undefined;
+    const economia = economiaSegura((v as Record<string, unknown>).economia);
+    return economia ? { ...cal, economia } : cal;
 }
 
 /** No máximo uma busca automática por dia: sem consulta guardada, ou guardada em outro dia. */
