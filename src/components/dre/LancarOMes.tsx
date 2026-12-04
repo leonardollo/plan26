@@ -3,11 +3,13 @@ import clsx from 'clsx';
 import { usePlan } from '../../hooks/usePlanData';
 import { MONTHS, MONTH_LABELS, Month, View } from '../../types';
 import { formatCurrency, formatPercentage } from '../../utils/formatters';
-import { LinhaDoMes, PorMes, realizadoDoMes } from '../../utils/calculos/forecast';
+import { LinhaDoMes, PorMes, realizadoDoMes, revisaoSegura } from '../../utils/calculos/forecast';
 import {
-    chaveDaReceita, diferencaDe, idsValidos, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado, resultadoRealizado,
+    chaveDaReceita, diferencaDe, idsValidos, lancadoLinhaPorLinha, linhasDoMes, resultadoOrcado, resultadoRealizado, sugerirRevisao,
 } from '../../utils/calculos/lancamentoDoMes';
+import { resumoDoCenario } from '../../utils/calculos/resumo';
 import CurrencyInput from '../shared/CurrencyInput';
+import ReverORestoDoAno from './ReverORestoDoAno';
 
 type Modo = 'resumo' | 'linhas';
 
@@ -79,8 +81,8 @@ const LinhaDeLancamento: React.FC<{ linha: LinhaDaTela; mes: Month; onChange: (c
 );
 
 /** "Lançar o mês": um mês por vez, orçado ao lado do realizado, pelo resumo ou linha por linha. */
-const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = () => {
-    const { scenarios2026, baseScenario, tracking2026, updateTracking2026, anoPlano } = usePlan();
+const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+    const { scenarios2026, baseScenario, tracking2026, updateTracking2026, anoPlano, planData } = usePlan();
     const projecao = scenarios2026?.[baseScenario]?.projection;
     const idsVariaveis = idsValidos(projecao?.customCustosVariaveis);
     const idsFixos = idsValidos(projecao?.customCustosFixos);
@@ -91,6 +93,11 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = () => {
         [tracking2026, projecao],
     );
     const lancados = MONTHS.filter(m => realizado[m]);
+    const orcamentoDoAno = useMemo(() => {
+        const r = resumoDoCenario(projecao);
+        return MONTHS.reduce((acc, m) => ({ ...acc, [m]: { receita: r.receita[m] ?? 0, custos: r.custos[m] ?? 0, despesas: r.despesas[m] ?? 0 } }), {} as PorMes<LinhaDoMes>);
+    }, [projecao]);
+    const sugestao = sugerirRevisao(orcamentoDoAno, realizado);
 
     // Abre no primeiro mês ainda não lançado; com o ano todo lançado, em dezembro. Só na abertura.
     const [mes, setMes] = useState<Month>(() => MONTHS.find(m => !realizado[m]) ?? 'dez');
@@ -282,6 +289,17 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = () => {
                 </table>
                 {!real && <p className="text-xs text-gray-500">{`${MONTH_LABELS[mes]} ainda não foi lançado.`}</p>}
             </section>
+
+            {sugestao && (
+                <ReverORestoDoAno
+                    sugestao={sugestao}
+                    orcamento={orcamentoDoAno}
+                    revisado={revisaoSegura(planData?.orcamentoRevisado)}
+                    // A análise é do mês aberto, se já lançado; senão, do último lançado.
+                    mesDaAnalise={realizado[mes] ? mes : (ultimoLancado as Month)}
+                    onIrPara={onIrPara}
+                />
+            )}
         </div>
     );
 };
