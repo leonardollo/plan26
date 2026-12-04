@@ -51,5 +51,7 @@ describe('DataCollection — explicação e dicas', () => {
         expect(container.textContent).toMatch(/taxa de cartão e marketplace/i);
         expect(container.textContent).toMatch(/entrega paga pela empresa/i);
         expect(container.textContent).not.toMatch(/Instruções/);
+        // Meses com 3 letras na tela; nome inteiro no title.
+        expect(container.querySelector('th[title="Setembro"]')?.textContent).toBe('Set');
     });
 });

@@ -95,13 +95,13 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
         };
 
         return (
-             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
+             <div className="@container -mx-6 overflow-x-auto border-y border-gray-100 bg-white">
                 <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                     <thead className="bg-gray-50 text-gray-500">
                         <tr>
-                            <th className="sticky left-0 bg-gray-50 z-10 w-44 xl:w-52 px-2 py-3 text-left font-semibold">Indicador</th>
-                            <th className="w-24 px-1 py-3 text-right text-xs font-semibold">Total {anoPlano}</th>
-                            {MONTHS.map(m => <th key={m} className="px-1 py-3 text-center text-xs font-medium">{MONTH_LABELS[m]}</th>)}
+                            <th className="sticky left-0 bg-gray-50 z-10 w-44 px-2 py-3 text-left font-semibold">Indicador</th>
+                            <th className="w-[84px] px-1 py-3 text-right text-xs font-semibold">Total {anoPlano}</th>
+                            {MONTHS.map(m => <th key={m} title={MONTH_LABELS[m]} aria-label={MONTH_LABELS[m]} className="px-0 py-3 text-center text-xs font-medium">{MONTH_LABELS[m].slice(0, 3)}</th>)}
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">

@@ -103,6 +103,7 @@ describe('FinancialDataRow — dica e valores grandes', () => {
         );
         const jan = container.querySelector<HTMLInputElement>('input[data-mes="jan"]')!;
         expect(jan.value).toBe('1.234.568');
+        expect(jan.parentElement!.textContent).toContain('1,23 mi');
         fireEvent.focus(jan);
         expect(jan.value).toBe('1.234.567,89');
     });

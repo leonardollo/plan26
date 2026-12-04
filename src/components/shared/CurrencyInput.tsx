@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { descerUmaLinha } from './navegacaoDaPlanilha';
+import { ValorDaPlanilha, valorExato } from './ValorDaPlanilha';
 
 interface CurrencyInputProps {
     value: number | null | undefined;
@@ -46,7 +47,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         }).format(num);
     };
     // Só arredonda o que se vê; o valor guardado continua exato (o title mostra o exato).
-    const exato = modoPlanilha && value != null && !isNaN(value) && Math.abs(value) >= 1000 && !Number.isInteger(value);
+    const temValor = value != null && !isNaN(value);
+    const exato = modoPlanilha && temValor && (Math.abs(value) >= 1_000_000 || (Math.abs(value) >= 1000 && !Number.isInteger(value)));
 
     // Converte string brasileira para número
     const parseFromBrazilian = (str: string): string => {
@@ -108,7 +110,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         }
     };
 
-    return (
+    const campo = (
         <input
             ref={inputRef}
             type="text"
@@ -118,13 +120,26 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
             onFocus={handleFocus}
             onBlur={handleBlur}
             onKeyDown={handleKeyDown}
-            className={className}
+            // Em planilha o texto visível fora do foco é o da sobreposição (inteiro ou compacto, conforme a largura).
+            className={modoPlanilha ? `${className} peer text-transparent focus:text-gray-900` : className}
             placeholder={placeholder}
             disabled={disabled}
             aria-label={ariaLabel}
             data-mes={dataMes}
-            title={exato ? formatForDisplay(value) : undefined}
+            title={exato ? valorExato(value as number) : undefined}
         />
+    );
+
+    if (!modoPlanilha) return campo;
+    return (
+        <>
+            {campo}
+            {temValor && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-end px-0.5 text-xs text-gray-800 peer-focus:hidden">
+                    <ValorDaPlanilha valor={value} />
+                </span>
+            )}
+        </>
     );
 };
 

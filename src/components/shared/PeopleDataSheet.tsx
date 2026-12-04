@@ -3,6 +3,7 @@ import React from 'react';
 import { PeopleData2025, Month, MONTHS, MONTH_LABELS } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
+import { TotalDaPlanilha, semRS } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 interface PeopleDataSheetProps {
@@ -49,7 +50,7 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                 </td>
                 <td className="px-1 py-1.5 align-top text-right text-xs font-semibold text-brand-dark bg-gray-50">
                     <div className="flex flex-col items-end">
-                        <span>{formatFn(total)}</span>
+                        <TotalDaPlanilha valor={total} />
                         {isStockMetric && <span className="text-[10px] text-gray-400 font-normal">(Fechamento)</span>}
                     </div>
                 </td>
@@ -59,7 +60,7 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                             modoPlanilha
                             value={metricData?.[month] ?? null}
                             onChange={(v) => onUpdate(section, metric, month, v)}
-                            className="h-full w-full px-1 text-right text-xs border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-36 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-32 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     </td>
@@ -75,10 +76,10 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{formatFn(totalValue)}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{semRS(formatFn(totalValue))}</td>
                 {monthlyValues.map((value, index) => (
-                    <td key={MONTHS[index]} className="px-1 py-2 text-right text-xs text-gray-700">
-                        {value !== undefined ? formatFn(value) : '-'}
+                    <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-xs tabular-nums text-gray-700">
+                        {value !== undefined ? semRS(formatFn(value)) : '-'}
                     </td>
                 ))}
             </tr>
@@ -121,13 +122,13 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
 
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
+        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto border-y border-gray-100 bg-white">
             <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                 <thead className="bg-gray-100 text-gray-600">
                     <tr>
-                        <th className="sticky left-0 bg-gray-100 z-10 w-44 xl:w-52 px-2 py-3 text-left font-semibold">Indicador</th>
-                        <th className="w-24 px-1 py-3 text-right text-xs font-semibold">Total {anoBase}</th>
-                        {MONTHS.map(m => <th key={`25-${m}`} className="px-1 py-3 text-center text-xs font-medium">{MONTH_LABELS[m]}</th>)}
+                        <th className="sticky left-0 bg-gray-100 z-10 w-44 px-2 py-3 text-left font-semibold">Indicador</th>
+                        <th className="w-[84px] px-1 py-3 text-right text-xs font-semibold">Total {anoBase}</th>
+                        {MONTHS.map(m => <th key={`25-${m}`} title={MONTH_LABELS[m]} aria-label={MONTH_LABELS[m]} className="px-0 py-3 text-center text-xs font-medium">{MONTH_LABELS[m].slice(0, 3)}</th>)}
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">

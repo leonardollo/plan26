@@ -1,8 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { MONTHS, Month, MonthlyData } from '../../types';
-import { formatCurrency, formatPercentage } from '../../utils/formatters';
+import { formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
+import { ValorDaPlanilha, TotalDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 const DistributeButton: React.FC<{
@@ -94,7 +95,6 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
     }, [rowData, isTotal, total, label, values]);
 
 
-    const formatValue = (value: number) => isPercentage ? formatPercentage(value) : formatCurrency(value);
 
     return (
         <>
@@ -131,9 +131,9 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
             </td>
 
              {/* Total */}
-            <td className={`px-1 py-1.5 align-top text-right text-xs ${isTotal ? 'text-brand-dark font-bold' : 'text-gray-600'}`}>
+            <td className={`px-0.5 py-1.5 align-top text-right text-xs ${isTotal ? 'text-brand-dark font-bold' : 'text-gray-600'}`}>
                 <div className="flex flex-col items-end">
-                    <span>{formatValue(total)}</span>
+                    {isPercentage ? <span>{formatPercentage(total)}</span> : <TotalDaPlanilha valor={total} />}
                     {!isTotal && onUpdateAll && (
                         <DistributeButton 
                             total={total}
@@ -154,12 +154,14 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
                             data-mes={month}
                             value={values?.[month] ?? null}
                             onChange={(v) => onUpdate(month, v)}
-                            className="h-full w-full px-1 text-right text-xs border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-36 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-0 focus:z-20 focus:w-32 focus:bg-white focus:shadow-lg focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     ) : (
-                         <span className="block px-1 py-2 text-right text-xs text-gray-700">
-                            {values?.[month] !== undefined && values?.[month] !== null ? formatValue(values[month]!) : '-'}
+                         <span className="block px-0.5 py-2 text-right text-xs text-gray-700">
+                            {isPercentage
+                                ? (values?.[month] !== undefined && values?.[month] !== null ? formatPercentage(values[month]!) : '-')
+                                : <ValorDaPlanilha valor={values?.[month]} />}
                         </span>
                     ) }
                 </td>
