@@ -55,6 +55,16 @@ describe('realizadoDoMes', () => {
         expect(realizadoDoMes(t, [], [])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
     });
 
+    it('linha por linha sem item principal e sem total simples: soma as linhas (impostos, personalizados)', () => {
+        const servico = track({ receitaBruta: 100000, impostos: 8000, custom_v1: 500, custom_f1: 1200 });
+        expect(realizadoDoMes(servico, ['v1'], ['f1'])).toEqual({ receita: 100000, custos: 8500, despesas: 1200 });
+    });
+
+    it('total simples lançado e sem item principal: vale o total simples, mesmo com impostos ou personalizados', () => {
+        const t = track({ receitaBruta: 100000, impostos: 8000, custom_v1: 500, custosRealizados: 40000, custom_f1: 1200, despesasRealizadas: 30000 });
+        expect(realizadoDoMes(t, ['v1'], ['f1'])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
+    });
+
     it('receita, custos e despesas todos zero ou ausentes: mês não lançado (o campo grava 0 ao sair)', () => {
         expect(realizadoDoMes(track({ receitaRealizada: 0 }), [], [])).toBeNull();
         expect(realizadoDoMes(track({ receitaRealizada: 0, custosRealizados: 0, despesasRealizadas: 0 }), [], [])).toBeNull();

@@ -19,7 +19,8 @@ import {
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { LIMITE_MENSAL, metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
-import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { idsValidos } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
@@ -1932,12 +1933,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
         generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         generateStrategicSummaryAndActions: async () => { const result = await api.generateComprehensiveStrategicAnalysis(planData, summary2025, goals2026, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result.analysisText}, actionPlan: [...p.actionPlan, ...result.actionPlanItems.map(i => ({...i, id: uuidv4(), status: 'Não Iniciado' as const, category: i.category || 'Estratégico' as const, priority: i.priority || 'Alta' as const, expectedResult: i.expectedResult || ''}))]})); },
-        generateMonthlyAnalysis: async (m) => { const actual = tracking2026[m]; const resumo = resumoDoCenario(scenarios2026[baseScenario]?.projection); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] }; 
+        generateMonthlyAnalysis: async (m) => { const projecaoBase = scenarios2026[baseScenario]?.projection; const resumo = resumoDoCenario(projecaoBase); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] };
+            // O realizado pela mesma leitura das telas: mês lançado linha por linha manda os totais, não zeros.
+            const real = realizadoDoMes(tracking2026[m], idsValidos(projecaoBase?.customCustosVariaveis), idsValidos(projecaoBase?.customCustosFixos)) ?? { receita: 0, custos: 0, despesas: 0 };
             const pMC = (projected.receita||0) - (projected.custos||0);
             const pPE = pMC > 0 ? (projected.despesas||0) / (pMC / (projected.receita||1)) : 0;
-            const aMC = (actual?.receitaRealizada||0) - (actual?.custosRealizados||0);
-            const aPE = aMC > 0 ? (actual?.despesasRealizadas||0) / (aMC / (actual?.receitaRealizada||1)) : 0;
-            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: actual?.receitaRealizada || 0, custosVariaveis: actual?.custosRealizados||0, despesasFixas: actual?.despesasRealizadas||0, margemContribuicao: aMC, pontoEquilibrio: aPE});
+            const aMC = real.receita - real.custos;
+            const aPE = aMC > 0 ? real.despesas / (aMC / (real.receita||1)) : 0;
+            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE});
             updateTracking2026(m, 'analysisText', result);
         },
         generateDiagnosisReport: async () => { const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },

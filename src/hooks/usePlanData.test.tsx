@@ -2112,3 +2112,20 @@ describe('usePlanData — calendário', () => {
     expect(result.current.planData.calendario?.economia).toEqual(guardada);
   });
 });
+
+describe('usePlanData — análise do mês pela IA', () => {
+  it('mês lançado linha por linha manda à IA os totais da mesma leitura das telas, não zeros', async () => {
+    vi.mocked(api.getMonthlyVarianceAnalysis).mockResolvedValue('ok');
+    const { result } = await montar();
+    act(() => {
+      result.current.updateTracking2026('jan', 'receitaBruta', '100000');
+      result.current.updateTracking2026('jan', 'impostos', '8000');
+      result.current.updateTracking2026('jan', 'cmv', '30000');
+      result.current.updateTracking2026('jan', 'folha', '20000');
+    });
+    await act(async () => { await result.current.generateMonthlyAnalysis('jan'); });
+    expect(api.getMonthlyVarianceAnalysis).toHaveBeenCalledWith('jan', expect.anything(), expect.objectContaining({
+      receita: 100000, custosVariaveis: 38000, despesasFixas: 20000, margemContribuicao: 62000,
+    }));
+  });
+});

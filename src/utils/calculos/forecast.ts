@@ -43,12 +43,14 @@ export function realizadoDoMes(
     const custom = (ids: string[]) => (Array.isArray(ids) ? ids : []).map(id => `custom_${id}`);
     const variaveis = ITENS_VARIAVEIS;
     const fixos = ITENS_FIXOS;
-    const custos = algumLancado(track, variaveis)
-        ? soma(track, ['impostos', ...variaveis, ...custom(idsCustomVariaveis)])
-        : seguro(track.custosRealizados);
-    const despesas = algumLancado(track, fixos)
-        ? soma(track, [...fixos, ...custom(idsCustomFixos)])
-        : seguro(track.despesasRealizadas);
+    // Sem item principal, vale o total simples se foi lançado; se não foi, a soma das linhas lançadas
+    // (empresa de serviço lança impostos sem CMV, e os impostos não podem sumir).
+    const linhasOuTotal = (principais: string[], linhas: string[], total: string) =>
+        algumLancado(track, principais) || lido(track[total]) === null
+            ? soma(track, linhas)
+            : seguro(track[total]);
+    const custos = linhasOuTotal(variaveis, ['impostos', ...variaveis, ...custom(idsCustomVariaveis)], 'custosRealizados');
+    const despesas = linhasOuTotal(fixos, [...fixos, ...custom(idsCustomFixos)], 'despesasRealizadas');
     if (receita === 0 && custos === 0 && despesas === 0) return null;
     return { receita, custos, despesas };
 }
