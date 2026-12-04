@@ -2,10 +2,12 @@
 
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import type { OKR, KeyResult, KPI, OkrsAndKpis } from '../types';
+import type { OKR, KeyResult, KPI, OkrsAndKpis, View } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
 
@@ -22,12 +24,17 @@ const KeyResultRow: React.FC<{
     kr: KeyResult;
     onUpdate: (okrId: string, krId: string, field: keyof Omit<KeyResult, 'id'>, value: string) => void;
     onRemove: (okrId: string, krId: string) => void;
-}> = ({ okrId, kr, onUpdate, onRemove }) => {
+    onIrPara?: (v: View) => void;
+    onNovaAcao: (okrId: string, krId: string) => void;
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao }) => {
     const start = kr.startValue ?? 0;
     const target = kr.targetValue ?? 0;
     const current = kr.currentValue ?? 0;
     let progress = 0;
-    if (target > start) {
+    // Sem o "atual" preenchido não há progresso: num resultado de "quanto menos, melhor" o vazio viraria 100%.
+    if (kr.currentValue == null) {
+        progress = 0;
+    } else if (target > start) {
         progress = ((current - start) / (target - start)) * 100;
     } else if (target < start) { // for metrics where lower is better, e.g., reduce churn
         progress = ((start - current) / (start - target)) * 100;
@@ -42,18 +49,33 @@ const KeyResultRow: React.FC<{
                 <input
                     type="text"
                     value={kr.name}
+                    title={kr.name}
                     onChange={(e) => onUpdate(okrId, kr.id, 'name', e.target.value)}
                     className="w-full text-sm font-medium text-gray-700 bg-transparent border-0 focus:ring-1 focus:ring-brand-orange rounded-md"
                 />
                  <button onClick={() => onRemove(okrId, kr.id)} className="text-red-400 hover:text-red-600 text-lg">&times;</button>
             </div>
-            <div className="flex items-center space-x-2">
-                <div className="w-full bg-gray-200 rounded-full h-2.5">
-                    <div className="bg-brand-orange h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
+            {kr.origemDaMeta && (
+                <div className="flex items-center gap-2 text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-brand-blue font-semibold">vem da meta</span>
+                    {onIrPara && (
+                        <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">ver em Metas</button>
+                    )}
                 </div>
-                <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
-            </div>
-            <div className="grid grid-cols-4 gap-2 text-xs">
+            )}
+            {/* Rotatividade é "quanto menos, melhor": sem início, a barra partiria de zero e mentiria o progresso. */}
+            {kr.origemDaMeta === 'turnover' && kr.startValue == null ? (
+                <p className="text-xs text-gray-500">informe o início para ver o progresso</p>
+            ) : (
+                <div className="flex items-center space-x-2">
+                    <div className="w-full bg-gray-200 rounded-full h-2.5">
+                        <div className="bg-brand-orange h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
+                    </div>
+                    <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
+                </div>
+            )}
+            {/* Duas colunas: em quatro, o cartão estreito cortava "1.572.000" e o nome da unidade. */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
                     <label className="font-semibold text-gray-500">Unidade</label>
                     <select value={kr.unit} onChange={(e) => onUpdate(okrId, kr.id, 'unit', e.target.value)} className="w-full p-1 border-gray-300 rounded-md">
@@ -75,6 +97,7 @@ const KeyResultRow: React.FC<{
                      <CurrencyInput value={kr.targetValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'targetValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
             </div>
+            <button type="button" onClick={() => onNovaAcao(okrId, kr.id)} className="text-xs text-brand-orange font-semibold hover:text-orange-700">+ Ação para este resultado</button>
         </div>
     );
 };
@@ -135,9 +158,15 @@ const KpiDashboard: React.FC = () => {
     );
 }
 
-const OkrsAndKpis: React.FC = () => {
-    const { planData, generateOkrKpiSuggestions, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
+type FiltroDeSetor = 'todos' | 'sem-setor' | NonNullable<OKR['setor']>;
+
+const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+    const { planData, goals2026, generateOkrKpiSuggestions, mesclarOkrsDasMetas, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
+    const [filtro, setFiltro] = useState<FiltroDeSetor>('todos');
+    const temMeta = totalDoAno(metaSegura(goals2026?.financeiras?.metaReceita)) > 0;
+    const okrsVisiveis = planData.okrsAndKpis.okrs.filter(o =>
+        filtro === 'todos' ? true : filtro === 'sem-setor' ? !o.setor : o.setor === filtro);
 
     const handleGenerate = async () => {
         setIsLoading(true);
@@ -155,25 +184,68 @@ const OkrsAndKpis: React.FC = () => {
             </header>
             
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                 <div className="flex justify-between items-center border-b pb-2">
+                 <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
                     <h2 className="text-lg font-bold text-gray-900">OKRs Estratégicos {anoPlano}</h2>
-                     <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
-                        {isLoading ? 'Gerando...' : 'Gerar Sugestões com IA'}
-                     </button>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
+                            Montar a partir das metas
+                        </button>
+                        <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
+                            {isLoading ? 'Gerando...' : 'Gerar Sugestões com IA'}
+                        </button>
+                    </div>
+                </div>
+                {!temMeta && (
+                    <p className="mt-2 text-sm text-gray-600">
+                        Para montar os objetivos pelas metas, defina a meta de faturamento primeiro.{' '}
+                        {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ir para Metas</button>}
+                    </p>
+                )}
+                <div className="mt-3 flex items-center gap-2 text-sm">
+                    <label htmlFor="filtro-setor-okr" className="text-gray-600">Filtrar por setor</label>
+                    <select id="filtro-setor-okr" value={filtro} onChange={e => setFiltro(e.target.value as FiltroDeSetor)} className="p-1 border border-gray-300 rounded-md bg-white">
+                        <option value="todos">Todos</option>
+                        {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                        <option value="sem-setor">Sem setor</option>
+                    </select>
                 </div>
                 <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                    {planData.okrsAndKpis.okrs.map(okr => (
+                    {okrsVisiveis.map(okr => (
                         <div key={okr.id} className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-2">
                             <div className="flex justify-between items-start">
                                 <textarea value={okr.objective} onChange={e => updateOkr(okr.id, e.target.value)} rows={2} className="w-full font-bold text-brand-blue bg-transparent border-0 focus:ring-1 focus:ring-brand-orange rounded-md resize-none" />
                                 <button onClick={() => removeOkr(okr.id)} className="text-red-400 hover:text-red-600 text-2xl font-bold">&times;</button>
                             </div>
-                            {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult}/>)}
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                <label className="font-semibold text-gray-500">
+                                    <span>Setor</span>
+                                    <select aria-label="Setor do objetivo" value={okr.setor ?? ''} onChange={e => {
+                                        updateOkrDetalhe(okr.id, 'setor', e.target.value);
+                                        // Com filtro ligado, o cartão sumiria da tela ao mudar de setor.
+                                        if (filtro !== 'todos') setFiltro('todos');
+                                    }} className="mt-0.5 w-full p-1 border border-gray-300 rounded-md bg-white font-normal">
+                                        <option value="">Sem setor</option>
+                                        {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                                    </select>
+                                </label>
+                                <label className="font-semibold text-gray-500">
+                                    <span>Quem cuida</span>
+                                    <input type="text" aria-label="Responsável" maxLength={200} value={okr.responsavel ?? ''} placeholder="Nome"
+                                        onChange={e => updateOkrDetalhe(okr.id, 'responsavel', e.target.value)}
+                                        onBlur={e => { const limpo = e.target.value.trim(); if (limpo !== (okr.responsavel ?? '')) updateOkrDetalhe(okr.id, 'responsavel', limpo); }}
+                                        className="mt-0.5 w-full p-1 border border-gray-300 rounded-md bg-white font-normal" />
+                                </label>
+                            </div>
+                            {okr.origem === 'metas' && okr.keyResults.length === 0 && (
+                                <p className="text-xs text-gray-500">Acrescente um resultado para este setor.</p>
+                            )}
+                            {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
+                                onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}
                 </div>
-                 <button onClick={addOkr} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
+                 <button onClick={() => addOkr(filtro === 'todos' || filtro === 'sem-setor' ? undefined : filtro)} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
             </div>
 
              <div>

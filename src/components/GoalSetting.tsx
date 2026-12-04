@@ -4,6 +4,9 @@ import { usePlan } from '../hooks/usePlanData';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import { clientesAtivosNoFimDoAnoBase, conferirMetas } from '../utils/calculos/metas';
+import { lucroLiquidoMensal } from '../utils/calculos/impostos';
+import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
 
@@ -51,8 +54,21 @@ const MonthlyGoalInput: React.FC<{
 
 
 const GoalSetting: React.FC = () => {
-    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase } = usePlan();
+    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
+
+    const conferencia = useMemo(() => {
+        // Lucro do ano base pela mesma conta da Coleta: sem depreciação nem juros, o LAIR é o EBITDA.
+        const mensal = summary2025?.monthlySummary;
+        let lucroLiquido: number | undefined;
+        if (Array.isArray(mensal) && mensal.length > 0) {
+            const lair: MonthlyData = {};
+            mensal.forEach(m => { lair[m.month as Month] = m.ebitda; });
+            lucroLiquido = totalDoAno(lucroLiquidoMensal(taxes || {}, planData?.financialSheet?.receitaBruta?.values2025 || {}, lair));
+        }
+        return conferirMetas(goals2026, { receitaBrutaTotal: summary2025?.receitaBrutaTotal ?? 0, lucroLiquido },
+            clientesAtivosNoFimDoAnoBase(planData));
+    }, [goals2026, summary2025, planData, taxes]);
 
     const handleGenerateSuggestions = async () => {
         setIsLoading(true);
@@ -71,15 +87,6 @@ const GoalSetting: React.FC = () => {
                 isCurrency={true}
             />
             <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Margem EBITDA (%)</label>
-                <CurrencyInput
-                    value={goals.metaMargemEbitda ?? null}
-                    onChange={(v) => updateGoal('financeiras', 'metaMargemEbitda', v)}
-                    className={inputClass}
-                    placeholder="Ex: 25"
-                />
-            </div>
-            <div>
                 <label className="block text-sm font-medium text-gray-700">Meta de Lucro Liquido (R$)</label>
                 <CurrencyInput
                     value={goals.metaLucroLiquido ?? null}
@@ -88,13 +95,44 @@ const GoalSetting: React.FC = () => {
                     placeholder="Ex: 500.000"
                 />
             </div>
+            <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
+                {conferencia.margemPct !== null
+                    ? <>Margem que essa meta dá: <strong>{formatPercentage(conferencia.margemPct)}</strong>
+                        {conferencia.margemBasePct !== null && <> (em {anoBase} foi {formatPercentage(conferencia.margemBasePct)})</>}</>
+                    : 'Preencha a meta de receita e a de lucro para ver a margem que elas dão.'}
+            </p>
+            {/* A margem passou a ser conta (lucro ÷ receita); o campo digitado fica guardado aqui, sem perder o valor. */}
+            <details open={Number(goals.metaMargemEbitda) > 0} className="text-sm">
+                <summary className="cursor-pointer text-gray-500">Detalhes</summary>
+                <div className="mt-2">
+                    <label className="block text-sm font-medium text-gray-700">Meta de Margem EBITDA (%)</label>
+                    <CurrencyInput
+                        value={goals.metaMargemEbitda ?? null}
+                        onChange={(v) => updateGoal('financeiras', 'metaMargemEbitda', v)}
+                        className={inputClass}
+                        placeholder="Ex: 25"
+                    />
+                </div>
+            </details>
         </div>
     );
+
+    const textoDaConferencia = () => {
+        const { receitaMeta, receitaPelasMetasComerciais: comerciais, diferenca, clientesAtivosBase, ticket } = conferencia;
+        if (!(receitaMeta > 0)) return 'Defina a meta de faturamento para conferir.';
+        if (ticket === null) return 'Preencha clientes e ticket para conferir com a meta.';
+        if (clientesAtivosBase === null) return `Informe os clientes ativos de ${anoBase} na Coleta de Dados para conferir.`;
+        if (comerciais === null || diferenca === null) return 'Preencha clientes e ticket para conferir com a meta.';
+        const inicio = `Com os ${formatNumber(clientesAtivosBase)} clientes de hoje, mais os novos de cada mês, pagando ${formatCurrency(ticket)} por mês cada (sem contar clientes perdidos): ${formatCurrency(comerciais)}. A meta de faturamento é ${formatCurrency(receitaMeta)}`;
+        if (Math.abs(diferenca) < receitaMeta * 0.01) return `${inicio}; as metas batem.`;
+        const fim = diferenca > 0 ? `faltam ${formatCurrency(diferenca)}` : `sobram ${formatCurrency(-diferenca)}`;
+        return `${inicio}; ${fim}.`;
+    };
 
     const renderCommercialGoals = (goals: CommercialGoals) => (
          <div className="space-y-4">
             <MonthlyGoalInput
-                label="Meta de Numero de Clientes"
+                label="Meta de Clientes novos por mês"
                 monthlyData={goals.metaNumClientes}
                 onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
             />
@@ -106,6 +144,7 @@ const GoalSetting: React.FC = () => {
                     className={inputClass}
                     placeholder="Ex: 3.000"
                 />
+                <p className="text-xs text-gray-500 mt-1">Quanto cada cliente paga por mês, em média.</p>
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Meta de Taxa de Conversao (%)</label>
@@ -116,6 +155,7 @@ const GoalSetting: React.FC = () => {
                     placeholder="Ex: 5"
                 />
             </div>
+            <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">{textoDaConferencia()}</p>
         </div>
     );
     

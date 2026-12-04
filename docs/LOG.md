@@ -3,6 +3,36 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Metas → OKRs por setor → plano de ação (entrega 2 de "tudo conectado")
+
+- **O quê:** ramo `feat/metas-okrs-acoes`, sobre `feat/importar-levantamento`. Nível Estrutural + Sensível
+  (`usePlanData.tsx`, `types.ts`). Spec `docs/superpowers/specs/2026-12-03-tudo-conectado-design.md` (aprovada
+  pelo Leonardo), plano `docs/superpowers/plans/2026-12-03-metas-okrs-plano-de-acao.md`.
+  - **Metas:** a margem é mostrada (lucro ÷ receita, com a do ano base ao lado) em vez de perguntada; o campo
+    antigo fica em "Detalhes". A conferência das metas comerciais diz a conta por extenso: clientes ativos do
+    fim do ano base + clientes novos acumulados, × ticket mensal, contra a meta de faturamento.
+  - **OKRs:** "Montar a partir das metas" cria um objetivo por setor (Comercial, Marketing, Pessoas, Financeiro,
+    Operação) com resultados puxados das metas e da descida da meta. OKR ganha setor e responsável. Mesclar
+    nunca remove nem duplica. **A geração por IA passou a acrescentar** OKRs e KPIs (antes trocava tudo).
+  - **Plano de ação:** ação nasce de um resultado-chave e aponta para ele; ação com custo pode ser levada para
+    `investment2026.investimentos` por clique. Campos novos, todos opcionais: `OKR.setor/responsavel/origem`,
+    `KeyResult.origemDaMeta`, `ActionPlanItem.okrId/keyResultId/investimentoId`.
+  - Na carga, OKR e resultado-chave sem `id` (os da IA antiga) ganham um.
+- **Decisões sem confirmação do Leonardo (perguntadas):** `metaTicketMedio` lido como valor por cliente por mês;
+  `metaNumClientes` lido como clientes novos por mês (é a leitura do resto do app); o custo da ação entra como
+  compra de bem (amortizada), o que é errado para campanha ou treinamento: falta a opção "gasto do ano".
+- **Verificação:** `tsc` limpo, 87 arquivos / 1128 testes, `vite build` ok (Node 24), em `0825aba`.
+  - Vistas no navegador depois (página de conferência, plano falso, sem login, 1280px), em `0825aba`: Metas
+    (margem 240.000 ÷ 1.572.000 = 15,3%; conferência 91 clientes + 3 por mês × R$ 1.100 = R$ 1.458.600,
+    conferida à mão), "Montar a partir das metas" criando os objetivos por setor, e a ação nascida do
+    resultado aparecendo no Plano de Ação com o objetivo. Dois defeitos achados e corrigidos em seguida:
+    rotatividade com o "atual" vazio marcava 100%, e o cartão estreito cortava os valores (4 colunas → 2).
+  **Não conferido:** a correção visual no navegador; celular; logado; `npm run test:db` (sem Docker).
+- **Revisão:** base e segurança em processos separados (`claude -p`, somente leitura). Base: 6 importantes, 1
+  antigo, 3 detalhes; segurança: 6 baixos e 2 observações. Todos corrigidos em `0825aba`, que não foi relido.
+- **Em aberto:** a importação do diagnóstico (DPE) ainda substitui o plano de ação inteiro e solta as ligações
+  com OKRs e investimentos. A conferência das metas comerciais não desconta clientes perdidos.
+
 ## 2026-12-03 — Importar o levantamento: o arquivo .xlsx inteiro, sem colar nada
 
 - **O quê:** ramo `feat/importar-levantamento`, sobre `docs/roteiro-conexoes` (que está sobre
