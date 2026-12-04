@@ -12,12 +12,19 @@ export const MENSAGEM_SEM_ECONOMIA = 'Não foi possível buscar os números do B
 const TEMPO_MAXIMO_MS = 10_000;
 
 const SGS = (codigo: number) => `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${codigo}/dados/ultimos/1?formato=json`;
+// O Focus publica duas linhas por data (baseCalculo 0 e 1) com medianas diferentes: fica a base 0.
 const FOCUS = (indicador: string, ano: number) => {
-    const filtro = encodeURIComponent(`Indicador eq '${indicador}' and DataReferencia eq '${ano}'`);
+    const filtro = encodeURIComponent(`Indicador eq '${indicador}' and DataReferencia eq '${ano}' and baseCalculo eq 0`);
     return 'https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais'
         + `?$top=1&$filter=${filtro}&$orderby=${encodeURIComponent('Data desc')}&$format=json`
-        + `&$select=${encodeURIComponent('Indicador,Data,DataReferencia,Mediana')}`;
+        + `&$select=${encodeURIComponent('Indicador,Data,DataReferencia,baseCalculo,Mediana')}`;
 };
+
+/** Chaves dos indicadores, na ordem da busca; as que falharam na última consulta ficam em `faltaram`. */
+export const INDICADORES = ['selic', 'ipca12m', 'dolar', 'focus.ipca', 'focus.selic', 'focus.pib', 'focus.cambio'] as const;
+export type ChaveDoIndicador = typeof INDICADORES[number];
+/** A inflação esperada só vira sugestão para as Metas dentro desta faixa. */
+export const FAIXA_DA_INFLACAO_SUGERIDA: [number, number] = [0, 30];
 
 type Faixa = [number, number];
 const PERCENTUAL: Faixa = [-50, 200];
@@ -44,7 +51,10 @@ async function pedir(url: string, buscar: typeof fetch): Promise<unknown> {
     });
     try {
         const resposta = await Promise.race([
-            buscar(url, { method: 'GET', credentials: 'omit', signal: controle.signal, headers: { Accept: 'application/json' } }),
+            buscar(url, {
+                method: 'GET', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+                signal: controle.signal, headers: { Accept: 'application/json' },
+            }),
             tempoEsgotado,
         ]);
         if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
@@ -67,11 +77,13 @@ async function serie(codigo: number, faixa: Faixa, buscar: typeof fetch): Promis
     return ok;
 }
 
-/** Mediana do Focus para o ano: {"value":[{"Data":"2026-11-27","Mediana":5.1885}]}. */
+/** Mediana do Focus para o ano: {"value":[{"Indicador":"IPCA","Data":"2026-11-27","DataReferencia":"2027","baseCalculo":0,"Mediana":5.1885}]}. */
 async function expectativa(indicador: string, ano: number, faixa: Faixa, buscar: typeof fetch): Promise<Indicador> {
     const corpo = await pedir(FOCUS(indicador, ano), buscar);
     const linha = ehObjeto(corpo) && Array.isArray(corpo.value) ? corpo.value[0] : undefined;
-    const ok = ehObjeto(linha) ? indicadorSeguro({ valor: linha.Mediana, data: linha.Data }, faixa) : undefined;
+    // A resposta tem de ser a linha pedida: outro indicador, outro ano ou outra base não entram.
+    const confere = ehObjeto(linha) && linha.Indicador === indicador && String(linha.DataReferencia) === String(ano) && linha.baseCalculo === 0;
+    const ok = confere ? indicadorSeguro({ valor: linha.Mediana, data: linha.Data }, faixa) : undefined;
     if (!ok) throw new Error('valor inválido');
     return ok;
 }
@@ -106,10 +118,12 @@ export async function buscarEconomia(anoPlano: number, buscar: typeof fetch = fe
     if (valor(5)) focus.pib = valor(5);
     if (valor(6)) focus.cambio = valor(6);
     if (Object.keys(focus).length > 1) economia.focus = focus;
+    const faltaram = INDICADORES.filter((_, i) => r[i].status === 'rejected');
+    if (faltaram.length > 0) economia.faltaram = faltaram;
     return economia;
 }
 
-/** A economia guardada no plano, só com o que vale. Sem data de consulta válida: undefined. */
+/** A economia guardada (navegador ou plano antigo), só com o que vale. Sem data de consulta válida: undefined. */
 export function economiaSegura(v: unknown): EconomiaGuardada | undefined {
     if (!ehObjeto(v) || !dataValida(v.consultadoEm)) return undefined;
     const e: EconomiaGuardada = { consultadoEm: v.consultadoEm };
@@ -132,7 +146,34 @@ export function economiaSegura(v: unknown): EconomiaGuardada | undefined {
         if (cambio) focus.cambio = cambio;
         if (Object.keys(focus).length > 1) e.focus = focus;
     }
+    const faltaram = Array.isArray(v.faltaram)
+        ? INDICADORES.filter(k => (v.faltaram as unknown[]).includes(k))
+        : [];
+    if (faltaram.length > 0) e.faltaram = faltaram;
     return e;
+}
+
+/**
+ * Os números do Banco Central ficam no navegador, por ano do plano, e nunca no plano: abrir a tela não pode
+ * gravar o documento (o salvamento automático regravaria o plano inteiro por cima de outra aba ou do cliente).
+ */
+const chaveNoNavegador = (anoPlano: number) => `plan:economia:${anoPlano}`;
+
+export function lerEconomiaGuardada(anoPlano: number): EconomiaGuardada | undefined {
+    try {
+        const texto = localStorage.getItem(chaveNoNavegador(anoPlano));
+        return texto ? economiaSegura(JSON.parse(texto)) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function guardarEconomia(anoPlano: number, economia: EconomiaGuardada): void {
+    try {
+        localStorage.setItem(chaveNoNavegador(anoPlano), JSON.stringify(economia));
+    } catch {
+        // Navegador sem espaço ou sem localStorage: a tela mostra o número mesmo assim, só não guarda.
+    }
 }
 
 /** O calendário do plano só com o que vale, economia incluída. Nada que pareça um calendário: undefined. */
@@ -143,6 +184,9 @@ export function calendarioComEconomia(v: unknown): CalendarioDoPlano | undefined
     return economia ? { ...cal, economia } : cal;
 }
 
-/** No máximo uma busca automática por dia: sem consulta guardada, ou guardada em outro dia. */
-export const precisaBuscar = (economia: Pick<EconomiaGuardada, 'consultadoEm'> | undefined, hoje: Date): boolean =>
-    economia?.consultadoEm !== hojeLocal(hoje);
+/**
+ * Busca automática ao abrir a tela: sem consulta guardada, consulta de outro dia, ou consulta de hoje em que
+ * algum indicador faltou (esse é tentado de novo na próxima abertura).
+ */
+export const precisaBuscar = (economia: Pick<EconomiaGuardada, 'consultadoEm' | 'faltaram'> | undefined, hoje: Date): boolean =>
+    economia?.consultadoEm !== hojeLocal(hoje) || (economia.faltaram?.length ?? 0) > 0;

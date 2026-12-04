@@ -7,10 +7,9 @@ import { resumoDoCenario } from '../utils/calculos/resumo';
 import { realizadoDoMes } from '../utils/calculos/forecast';
 import { entradaDaDescida } from '../utils/calculos/orcamentoPelaMeta';
 import { DIAS_POR_SEMANA_PADRAO, HORAS_POR_DIA_PADRAO, calendarioSeguro, diasUteisPorMes, diasUteisRestantes } from '../utils/calculos/calendario';
-import { RitmoDoMes, ritmoDoAno, ritmoDoQueFalta } from '../utils/calculos/ritmo';
+import { RitmoDoMes, dividir, ritmoDoAno, ritmoDoQueFalta } from '../utils/calculos/ritmo';
 
 const positivo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-const dividir = (a: number | null, b: number | null) => (a === null || b === null || b <= 0 ? null : a / b);
 const nomeDoMes = (m: keyof typeof MONTH_LABELS) => MONTH_LABELS[m].toLowerCase();
 const dias = (n: number) => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
 const dinheiro = (v: number | null) => (v === null ? '—' : formatCurrency(v));
@@ -34,10 +33,11 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
 
     const projecao = scenarios2026?.[baseScenario]?.projection;
     const orcamento = resumoDoCenario(projecao).receita;
-    // Metas comerciais primeiro (o número que o dono definiu); sem elas, o que o funil de Comercial e RH dá.
+    // Só o ticket POR VENDA e a conversão lead→venda do funil (Comercial e RH). O ticket das Metas é quanto cada
+    // cliente paga por mês, não o valor de uma venda; e a "taxa de conversão" das Metas não diz de quê para quê.
     const descida = entradaDaDescida({ planData, goals2026 });
-    const ticket = positivo(goals2026?.comerciais?.metaTicketMedio) ?? descida.ticketMedio;
-    const conversao = positivo(goals2026?.comerciais?.metaTaxaConversao) ?? descida.conversaoLeadEmVendaPct;
+    const ticket = positivo(descida.ticketMedio);
+    const conversao = positivo(descida.conversaoLeadEmVendaPct);
     const vendedores = positivo(descida.vendedoresPlanejados);
 
     const ritmo = ritmoDoAno({
@@ -46,7 +46,9 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
     });
 
     const alvoDoAno = ritmo.reduce((s, r) => s + r.alvo, 0);
-    const diasDoAno = MONTHS.reduce((s, m) => s + diasUteis[m], 0);
+    // O "por dia" do ano divide só pelos dias úteis dos meses que têm alvo: mês sem alvo não dilui a média.
+    const comAlvo = ritmo.filter(r => r.origem !== 'nenhuma');
+    const diasDoAno = comAlvo.reduce((s, r) => s + r.diasUteis, 0);
     const porDiaDoAno = alvoDoAno > 0 ? dividir(alvoDoAno, diasDoAno) : null;
     const vendasDoAno = dividir(porDiaDoAno, ticket);
     const total: Omit<RitmoDoMes, 'mes' | 'origem'> = {
@@ -103,13 +105,14 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
     };
 
     const celula = 'py-2 px-2 text-right whitespace-nowrap';
-    const linhaDaTabela = (rotulo: string, r: Omit<RitmoDoMes, 'mes' | 'origem'> & { origem?: RitmoDoMes['origem'] }, chave: string, destaque = false) => (
+    const linhaDaTabela = (rotulo: string, r: Omit<RitmoDoMes, 'mes' | 'origem'> & { origem?: RitmoDoMes['origem'] }, chave: string, destaque = false, nota?: string) => (
         <tr key={chave} className={clsx(destaque && 'bg-gray-50 font-semibold')}>
             <th scope="row" className="py-2 pr-2 text-left font-medium text-gray-800 whitespace-nowrap">{rotulo}</th>
             <td className={celula}>{r.origem === 'nenhuma' ? '—' : formatCurrency(r.alvo)}</td>
             <td className="py-2 px-2 whitespace-nowrap text-gray-600">
                 {r.origem && <span>{ORIGEM[r.origem]}</span>}
                 {r.origem === 'nenhuma' && <span className="ml-2">{linkDaMeta}</span>}
+                {nota && <span className="font-normal text-xs">{nota}</span>}
             </td>
             <td className={celula}>{r.diasUteis}</td>
             <td className={clsx(celula, 'text-brand-blue font-semibold')}>{dinheiro(r.porDia)}</td>
@@ -145,10 +148,10 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                 <p className="text-sm text-gray-500">Mês sem meta usa o orçamento do cenário base, e a coluna "de onde vem" diz isso.</p>
                 {(ticket === null || conversao === null) && (
                     <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-wrap items-center gap-3">
-                        <span>Para ver vendas e leads por dia, informe o ticket médio e a taxa de conversão.</span>
+                        <span>Para ver vendas e leads por dia, informe o ticket por venda e a conversão no planejamento comercial.</span>
                         {onIrPara && (
-                            <button type="button" onClick={() => onIrPara('goal-setting')} className="font-semibold text-brand-orange hover:underline no-print">
-                                Informar em Metas
+                            <button type="button" onClick={() => onIrPara('commercial-planning')} className="font-semibold text-brand-orange hover:underline no-print">
+                                Informar ticket e conversão
                             </button>
                         )}
                     </div>
@@ -158,7 +161,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                         <span>Para ver quanto cada vendedor precisa vender por dia, informe o time comercial.</span>
                         {onIrPara && (
                             <button type="button" onClick={() => onIrPara('commercial-planning')} className="font-semibold text-brand-orange hover:underline no-print">
-                                Informar em Comercial e RH
+                                Informar o time comercial
                             </button>
                         )}
                     </div>
@@ -180,7 +183,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                             {ritmo.map(r => linhaDaTabela(MONTH_LABELS[r.mes], r, r.mes))}
-                            {linhaDaTabela('Ano', total, 'ano', true)}
+                            {linhaDaTabela('Ano', total, 'ano', true, comAlvo.length < 12 ? `${comAlvo.length} de 12 meses com alvo` : undefined)}
                         </tbody>
                     </table>
                 </div>

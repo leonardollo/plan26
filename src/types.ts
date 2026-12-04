@@ -454,6 +454,8 @@ export interface EconomiaGuardada {
     consultadoEm: string;
     selic?: Indicador; ipca12m?: Indicador; dolar?: Indicador;
     focus?: { ano: number; ipca?: Indicador; selic?: Indicador; pib?: Indicador; cambio?: Indicador };
+    /** Indicadores que não vieram na última consulta ('selic', 'focus.ipca'...): tentados de novo na próxima. */
+    faltaram?: string[];
 }
 export interface CalendarioDoPlano {
     /** 1..7, padrão 5 (segunda a sexta) */
@@ -463,6 +465,7 @@ export interface CalendarioDoPlano {
     /** Carnaval e Corpus Christi contam como folga. */
     contarPontosFacultativos: boolean;
     datas: DataMarcada[];
+    /** Só de planos antigos: a economia hoje fica no navegador. Lida e preservada, nunca escrita. */
     economia?: EconomiaGuardada;
 }
 
@@ -880,7 +883,7 @@ export interface PlanContextType {
     updateReajusteMedio: (valor: string) => void;
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
-    updateCalendario: (mudanca: Partial<CalendarioDoPlano>) => void;
+    updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;

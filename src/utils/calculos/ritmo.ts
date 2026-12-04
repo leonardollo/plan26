@@ -28,10 +28,12 @@ export interface EntradaDoRitmo {
 /** Valor em reais que vale como alvo: número finito e positivo, até o limite mensal. */
 const positivo = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(v, LIMITE_MENSAL) : null;
-/** Divisão que nunca devolve Infinity nem NaN: divisor ausente, zero ou negativo dá null. */
-const dividir = (a: number | null, b: unknown): number | null => {
+/** Divisão que nunca devolve Infinity nem NaN: divisor ausente, zero ou negativo, ou resultado não finito, dá null. */
+export const dividir = (a: number | null, b: unknown): number | null => {
     const d = positivo(b);
-    return a === null || d === null ? null : a / d;
+    if (a === null || !Number.isFinite(a) || d === null) return null;
+    const r = a / d;
+    return Number.isFinite(r) ? r : null;
 };
 
 export function ritmoDoAno(e: EntradaDoRitmo): RitmoDoMes[] {

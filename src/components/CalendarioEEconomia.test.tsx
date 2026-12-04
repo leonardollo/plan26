@@ -18,17 +18,21 @@ const economiaDeHoje = {
     focus: { ano: 2027, ipca: { valor: 4.2, data: '2026-11-27' } },
 };
 
-function usar(o: { calendario?: any; levantamento?: any; workingDays?: number; receitaBase?: Record<string, number> } = {}) {
+/** `economia`: o que está guardado no navegador (padrão: a consulta de hoje, completa); null = nada guardado. */
+function usar(o: { calendario?: any; levantamento?: any; workingDays?: number; receitaBase?: Record<string, number>; economia?: any; inflacao?: number | null; planoDeCliente?: any } = {}) {
     Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
+    localStorage.clear();
+    if (o.economia !== null) localStorage.setItem('plan:economia:2027', JSON.stringify(o.economia ?? economiaDeHoje));
     Object.assign(planoFalso, {
         anoPlano: 2027,
+        planoDeCliente: o.planoDeCliente ?? null,
         planData: {
             calendario: o.calendario,
             levantamento: o.levantamento,
             commercialPlanning: { salesFunnel: { workingDays: o.workingDays ?? 252 } },
             financialSheet: { receitaBruta: { values2025: o.receitaBase ?? {} } },
         },
-        goals2026: { inflacaoPrevista: 4.5 },
+        goals2026: { inflacaoPrevista: o.inflacao === undefined ? 4.5 : o.inflacao },
         updateCalendario: vi.fn(),
         updateCommercialPlanning: vi.fn(),
         updateInflation: vi.fn(),
@@ -44,15 +48,16 @@ function fetchFalso(regras: [string, Resposta][]) {
     }) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
 }
 const sgs = (data: string, valor: string) => ({ corpo: [{ data, valor }] });
-const focus = (data: string, mediana: number) => ({ corpo: { value: [{ Data: data, Mediana: mediana }] } });
+const focus = (indicador: string, data: string, mediana: number) =>
+    ({ corpo: { value: [{ Indicador: indicador, Data: data, DataReferencia: '2027', baseCalculo: 0, Mediana: mediana }] } });
 const TUDO_CERTO: [string, Resposta][] = [
     ['bcdata.sgs.432/', sgs('02/12/2026', '13.75')],
     ['bcdata.sgs.13522/', sgs('01/11/2026', '4.68')],
     ['bcdata.sgs.1/', sgs('02/12/2026', '5.4321')],
-    ["'IPCA'", focus('2026-11-27', 5.1885)],
-    ["'Selic'", focus('2026-11-27', 12.5)],
-    ["'PIB%20Total'", focus('2026-11-27', 1.9)],
-    ["'C%C3%A2mbio'", focus('2026-11-27', 5.6)],
+    ["'IPCA'", focus('IPCA', '2026-11-27', 5.1885)],
+    ["'Selic'", focus('Selic', '2026-11-27', 12.5)],
+    ["'PIB%20Total'", focus('PIB Total', '2026-11-27', 1.9)],
+    ["'C%C3%A2mbio'", focus('Câmbio', '2026-11-27', 5.6)],
 ];
 
 const montar = async (buscar: typeof fetch = fetchFalso([])) => {
@@ -151,9 +156,11 @@ describe('CalendarioEEconomia — o ano', () => {
     });
 });
 
-describe('CalendarioEEconomia — economia', () => {
-    it('sem consulta de hoje: busca ao abrir, mostra e guarda; "Usar" leva a inflação para as Metas', async () => {
-        usar();
+describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () => {
+    const guardada = () => JSON.parse(localStorage.getItem('plan:economia:2027') ?? 'null');
+
+    it('sem consulta de hoje: busca ao abrir e guarda no navegador, sem gravar no plano', async () => {
+        usar({ economia: null });
         const buscar = fetchFalso(TUDO_CERTO);
         await montar(buscar);
         expect(buscar).toHaveBeenCalledTimes(7);
@@ -161,52 +168,155 @@ describe('CalendarioEEconomia — economia', () => {
         expect(economia.getByText('13,75% ao ano')).toBeTruthy();
         expect(economia.getByText('R$ 5,43')).toBeTruthy();
         expect(economia.getByText('5,19%')).toBeTruthy();
-        expect(planoFalso.updateCalendario).toHaveBeenCalledTimes(1);
-        expect(planoFalso.updateCalendario.mock.calls[0][0].economia.selic).toEqual({ valor: 13.75, data: '2026-12-02' });
+        expect(gravacoes()).toBe(0);
+        expect(guardada().selic).toEqual({ valor: 13.75, data: '2026-12-02' });
         fireEvent.click(screen.getByRole('button', { name: 'Usar 5,19% como inflação prevista nas Metas' }));
         expect(planoFalso.updateInflation).toHaveBeenCalledTimes(1);
         expect(planoFalso.updateInflation).toHaveBeenCalledWith('5.19');
     });
 
+    it('admin no plano do cliente: abrir e buscar não grava no plano', async () => {
+        usar({ economia: null, planoDeCliente: { uid: 'c1', email: 'c@x.com' } });
+        await montar(fetchFalso(TUDO_CERTO));
+        expect(gravacoes()).toBe(0);
+    });
+
+    it('economia que está no plano é ignorada (vale a do navegador)', async () => {
+        usar({ calendario: { economia: { ...economiaDeHoje, selic: { valor: 99, data: '2026-12-02' } } } });
+        await montar();
+        expect(screen.queryByText('99,00% ao ano')).toBeNull();
+        expect(screen.getByText('15,00% ao ano')).toBeTruthy();
+    });
+
     it('falha total sem nada guardado: avisa e a tela segue usável', async () => {
-        usar();
+        usar({ economia: null });
         await montar(fetchFalso([]));
         expect(screen.getByText(/Não foi possível buscar os números do Banco Central agora/)).toBeTruthy();
-        expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
+        expect(gravacoes()).toBe(0);
         expect(screen.getByText('254 dias úteis no ano')).toBeTruthy();
     });
 
     it('falha total com consulta antiga: mostra o último valor e a data', async () => {
-        usar({ calendario: { economia: { ...economiaDeHoje, consultadoEm: '2026-11-20' } } });
+        usar({ economia: { ...economiaDeHoje, consultadoEm: '2026-11-20' } });
         await montar(fetchFalso([]));
         expect(screen.getByText('15,00% ao ano')).toBeTruthy();
         expect(screen.getByText(/Números de 20\/11\/2026/)).toBeTruthy();
-        expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
     });
 
-    it('falha parcial: o que veio aparece, o que falhou fica sem número', async () => {
-        usar();
+    it('falha parcial: o que veio aparece, avisa, e a próxima abertura tenta de novo', async () => {
+        usar({ economia: null });
         await montar(fetchFalso([TUDO_CERTO[0]]));
         const economia = within(screen.getByRole('region', { name: 'Economia' }));
         expect(economia.getByText('13,75% ao ano')).toBeTruthy();
         expect(economia.getAllByText('sem dado').length).toBeGreaterThan(0);
+        expect(economia.getByText('Parte dos números não veio. Clique em Atualizar.')).toBeTruthy();
         expect(screen.queryByRole('button', { name: /como inflação prevista/ })).toBeNull();
+        cleanup();
+        const buscar = fetchFalso(TUDO_CERTO);
+        await montar(buscar);
+        expect(buscar).toHaveBeenCalledTimes(7);
+        expect(screen.queryByText('Parte dos números não veio. Clique em Atualizar.')).toBeNull();
     });
 
     it('"Atualizar" busca de novo mesmo com a consulta de hoje', async () => {
-        usar({ calendario: { economia: economiaDeHoje } });
+        usar();
         const buscar = fetchFalso(TUDO_CERTO);
         await montar(buscar);
         expect(buscar).not.toHaveBeenCalled();
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })); });
         expect(buscar).toHaveBeenCalledTimes(7);
+        expect(gravacoes()).toBe(0);
+    });
+
+    it('IPCA esperado fora de 0 a 30: sem botão de inflação', async () => {
+        usar({ economia: { ...economiaDeHoje, focus: { ano: 2027, ipca: { valor: 45, data: '2026-11-27' } } } });
+        await montar();
+        expect(screen.queryByRole('button', { name: /como inflação prevista/ })).toBeNull();
+    });
+
+    it('Metas já com a inflação sugerida: sem botão; Metas sem inflação: diz isso', async () => {
+        usar({ inflacao: 4.2 });
+        await montar();
+        expect(screen.queryByRole('button', { name: /como inflação prevista/ })).toBeNull();
+        cleanup();
+        usar({ inflacao: null });
+        await montar();
+        expect(screen.getByText('As Metas ainda não têm inflação prevista.')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Usar 4,20% como inflação prevista nas Metas' })).toBeTruthy();
+    });
+});
+
+describe('CalendarioEEconomia — correções', () => {
+    it('horas: digitar não grava; grava no Enter ou ao sair do campo; inválido volta com aviso', async () => {
+        usar();
+        await montar();
+        const horas = screen.getByLabelText('Horas de funcionamento por dia') as HTMLInputElement;
+        fireEvent.change(horas, { target: { value: '30' } });
+        expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
+        fireEvent.blur(horas);
+        expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
+        expect(horas.value).toBe('8');
+        expect(screen.getByText('Use um número de 1 a 24.')).toBeTruthy();
+        fireEvent.change(horas, { target: { value: '10' } });
+        fireEvent.keyDown(horas, { key: 'Enter' });
+        expect(planoFalso.updateCalendario).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateCalendario).toHaveBeenCalledWith({ horasPorDia: 10 });
+    });
+
+    it('data: campo limitado ao ano do plano, começa em janeiro e recusa outro ano', async () => {
+        usar();
+        await montar();
+        const data = screen.getByLabelText('Data') as HTMLInputElement;
+        expect(data.min).toBe('2027-01-01');
+        expect(data.max).toBe('2027-12-31');
+        expect(data.value).toBe('2027-01-01');
+        fireEvent.change(data, { target: { value: '2028-06-24' } });
+        fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'São João' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Acrescentar' }));
+        expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
+        expect(screen.getByText('A data precisa ser de 2027.')).toBeTruthy();
+    });
+
+    it('"Tirar" remove só o item clicado, mesmo com id repetido', async () => {
+        usar({ calendario: { datas: [
+            { id: 'x', data: '2027-01-20', nome: 'São Sebastião', tipo: 'feriado' },
+            { id: 'x', data: '2027-06-24', nome: 'São João', tipo: 'feriado' },
+        ] } });
+        await montar();
+        fireEvent.click(screen.getByRole('button', { name: 'Tirar São João' }));
+        expect(planoFalso.updateCalendario).toHaveBeenCalledWith({ datas: [{ id: 'x', data: '2027-01-20', nome: 'São Sebastião', tipo: 'feriado' }] });
+    });
+
+    it('Natal aparece uma vez em dezembro; 12/10 mantém os dois nomes', async () => {
+        usar();
+        await montar();
+        expect(within(screen.getByRole('region', { name: 'Dezembro' })).getAllByText(/Natal/)).toHaveLength(1);
+        const outubro = within(screen.getByRole('region', { name: 'Outubro' }));
+        expect(outubro.getByText(/Nossa Senhora Aparecida/)).toBeTruthy();
+        expect(outubro.getByText(/Dia das Crianças/)).toBeTruthy();
+    });
+
+    it('cartão do mês: espaço entre o nome e os dias úteis', async () => {
+        usar();
+        await montar();
+        const titulo = within(screen.getByRole('region', { name: 'Novembro' })).getByRole('heading', { name: 'Novembro' });
+        expect(titulo.parentElement?.className).toMatch(/\bgap-/);
+    });
+
+    it('texto do levantamento cortado em 200 caracteres', async () => {
+        usar({ levantamento: { abas: { '1-empresa': { campos: {
+            'campo/meses-mais-fortes-do-ano': { colunas: { B: 'a'.repeat(300) } },
+        }, listas: {} } } } });
+        await montar();
+        expect(screen.getByText('a'.repeat(200))).toBeTruthy();
     });
 });
 
 describe('CalendarioEEconomia — clima e sazonalidade', () => {
+    const comReceita = (valores: Record<string, number>) => usar({ receitaBase: valores });
+
     it('diz que não há previsão do tempo confiável e mostra meses fortes e fracos', async () => {
         usar({
-            calendario: { economia: economiaDeHoje },
             receitaBase: Object.fromEntries(MESES.map((m, i) => [m, (i + 1) * 1000])),
             levantamento: { abas: { '1-empresa': { campos: {
                 'campo/meses-mais-fortes-do-ano': { colunas: { B: 'Dezembro e janeiro' } },
@@ -220,5 +330,17 @@ describe('CalendarioEEconomia — clima e sazonalidade', () => {
         expect(clima.getByText('Junho e julho')).toBeTruthy();
         expect(clima.getByText('Meses mais fracos no ano base: janeiro, fevereiro e março.')).toBeTruthy();
         expect(clima.getByText('Meses mais fortes no ano base: dezembro, novembro e outubro.')).toBeTruthy();
+    });
+
+    it('poucos meses com receita: listas sem sobreposição; menos de 2, sem as frases', async () => {
+        comReceita({ jan: 100, fev: 200, mar: 300 });
+        await montar();
+        expect(screen.getByText('Meses mais fortes no ano base: março.')).toBeTruthy();
+        expect(screen.getByText('Meses mais fracos no ano base: janeiro.')).toBeTruthy();
+        cleanup();
+        comReceita({ jan: 100 });
+        await montar();
+        expect(screen.queryByText(/Meses mais fortes no ano base/)).toBeNull();
+        expect(screen.queryByText(/Meses mais fracos no ano base/)).toBeNull();
     });
 });

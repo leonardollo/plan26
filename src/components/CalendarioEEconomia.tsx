@@ -4,9 +4,12 @@ import { DataMarcada, EconomiaGuardada, Indicador, MONTHS, MONTH_LABELS, Month, 
 import { formatCurrency } from '../utils/formatters';
 import {
     DIAS_POR_SEMANA_PADRAO, HORAS_POR_DIA_PADRAO, MAX_DATAS, MAX_NOME_DA_DATA,
-    dataMarcadaSegura, datasDoComercio, diasUteisPorMes, feriadosNacionais,
+    calendarioSeguro, dataMarcadaSegura, datasDoComercio, diasUteisPorMes, feriadosNacionais,
 } from '../utils/calculos/calendario';
-import { MENSAGEM_SEM_ECONOMIA, buscarEconomia, calendarioComEconomia, precisaBuscar } from '../services/bancoCentral';
+import {
+    FAIXA_DA_INFLACAO_SUGERIDA, MENSAGEM_SEM_ECONOMIA, buscarEconomia, guardarEconomia,
+    lerEconomiaGuardada, precisaBuscar,
+} from '../services/bancoCentral';
 
 const ROTULO_DOS_DIAS: Record<number, string> = {
     1: '1 (só segunda)', 2: '2 (segunda e terça)', 3: '3 (segunda a quarta)', 4: '4 (segunda a quinta)',
@@ -64,7 +67,7 @@ interface Props {
 const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTeste }) => {
     const { planData, anoPlano, goals2026, updateCalendario, updateCommercialPlanning, updateInflation } = usePlan();
     const [hoje] = useState(() => hojeDoTeste ?? new Date());
-    const cal = calendarioComEconomia(planData?.calendario);
+    const cal = calendarioSeguro(planData?.calendario);
     const diasPorSemana = cal?.diasPorSemana ?? DIAS_POR_SEMANA_PADRAO;
     const horasPorDia = cal?.horasPorDia ?? HORAS_POR_DIA_PADRAO;
     const datas = cal?.datas ?? [];
@@ -79,10 +82,22 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
     const sugestaoHoras = horasValidas(campoDoLevantamento(planData, 'campo/horas-de-funcionamento-por-dia'));
     const sugestaoDiferente = (sugestaoDias !== null && sugestaoDias !== diasPorSemana) || (sugestaoHoras !== null && sugestaoHoras !== horasPorDia);
 
-    // Economia: busca ao abrir a tela, no máximo uma vez por dia; o resultado fica guardado no plano com a data.
-    const [buscada, setBuscada] = useState<EconomiaGuardada | null>(null);
+    // Horas: o texto fica na tela enquanto a pessoa digita e só grava no Enter ou ao sair do campo.
+    const [horasDigitadas, setHorasDigitadas] = useState<string | null>(null);
+    const [avisoDasHoras, setAvisoDasHoras] = useState('');
+    const confirmarHoras = () => {
+        if (horasDigitadas === null) return;
+        const h = horasValidas(Number(horasDigitadas.replace(',', '.')));
+        setHorasDigitadas(null);
+        if (h === null) { setAvisoDasHoras('Use um número de 1 a 24.'); return; }
+        setAvisoDasHoras('');
+        if (h !== horasPorDia) updateCalendario({ horasPorDia: h });
+    };
+
+    // Economia: fica no navegador, nunca no plano (abrir a tela não grava nada). Busca ao abrir, no máximo uma
+    // vez por dia, salvo indicador que faltou na última consulta. A do plano (versão antiga) é ignorada.
+    const [economia, setEconomia] = useState<EconomiaGuardada | undefined>(() => lerEconomiaGuardada(anoPlano));
     const [estado, setEstado] = useState<'parado' | 'buscando' | 'falhou'>('parado');
-    const economia = buscada ?? cal?.economia;
     const montado = useRef(true);
     const jaBuscouAoAbrir = useRef(false);
 
@@ -91,9 +106,9 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
         try {
             const nova = await buscarEconomia(anoPlano, buscar);
             if (!montado.current) return;
-            const junta = juntarEconomia(economia, nova, anoPlano);
-            setBuscada(junta);
-            updateCalendario({ economia: junta });
+            const junta = juntarEconomia(lerEconomiaGuardada(anoPlano), nova, anoPlano);
+            guardarEconomia(anoPlano, junta);
+            setEconomia(junta);
             setEstado('parado');
         } catch {
             if (montado.current) setEstado('falhou');
@@ -102,7 +117,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
 
     useEffect(() => {
         montado.current = true;
-        if (!jaBuscouAoAbrir.current && precisaBuscar(cal?.economia, hoje)) {
+        if (!jaBuscouAoAbrir.current && precisaBuscar(economia, hoje)) {
             jaBuscouAoAbrir.current = true;
             void atualizar();
         }
@@ -111,24 +126,32 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
     }, []);
 
     const focus = economia?.focus?.ano === anoPlano ? economia.focus : undefined;
-    const inflacaoSugerida = focus?.ipca ? Math.round(focus.ipca.valor * 100) / 100 : null;
+    const [infMin, infMax] = FAIXA_DA_INFLACAO_SUGERIDA;
+    const inflacaoSugerida = focus?.ipca && focus.ipca.valor >= infMin && focus.ipca.valor <= infMax
+        ? Math.round(focus.ipca.valor * 100) / 100 : null;
+    const inflacaoDasMetas = typeof goals2026?.inflacaoPrevista === 'number' && Number.isFinite(goals2026.inflacaoPrevista)
+        ? goals2026.inflacaoPrevista : null;
+    const metasJaUsam = inflacaoSugerida !== null && inflacaoDasMetas !== null && Math.round(inflacaoDasMetas * 100) / 100 === inflacaoSugerida;
 
-    // Datas do aluno
-    const [novaData, setNovaData] = useState('');
+    // Datas do aluno: só do ano do plano.
+    const [novaData, setNovaData] = useState(`${anoPlano}-01-01`);
     const [novoNome, setNovoNome] = useState('');
     const [novoTipo, setNovoTipo] = useState<'feriado' | 'data'>('feriado');
     const [erroDaData, setErroDaData] = useState('');
     const acrescentar = () => {
         const nova = dataMarcadaSegura({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, data: novaData, nome: novoNome, tipo: novoTipo });
         if (!nova) { setErroDaData('Escolha a data e escreva o nome.'); return; }
+        if (!nova.data.startsWith(`${anoPlano}-`)) { setErroDaData(`A data precisa ser de ${anoPlano}.`); return; }
         if (datas.length >= MAX_DATAS) { setErroDaData(`Cabem até ${MAX_DATAS} datas.`); return; }
         updateCalendario({ datas: [...datas, nova] });
-        setNovaData(''); setNovoNome(''); setErroDaData('');
+        setNovaData(`${anoPlano}-01-01`); setNovoNome(''); setErroDaData('');
     };
-    const tirar = (id: string) => updateCalendario({ datas: datas.filter(d => d.id !== id) });
+    // Pela posição na lista: id repetido (dado antigo) não pode levar outra data junto.
+    const tirar = (indice: number) => updateCalendario({ datas: datas.filter((_, j) => j !== indice) });
 
     const feriados = feriadosNacionais(anoPlano);
-    const comercio = datasDoComercio(anoPlano);
+    // Data do comércio igual a um feriado (mesmo dia, mesmo nome, como o Natal) aparece uma vez, como feriado.
+    const comercio = datasDoComercio(anoPlano).filter(c => !feriados.some(f => f.data === c.data && f.nome === c.nome));
     const doMes = <T extends { data: string }>(lista: T[], i: number) => lista.filter(x => x.data.startsWith(`${anoPlano}-${String(i + 1).padStart(2, '0')}-`));
     const dia = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 
@@ -139,10 +162,17 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
         .filter(x => x.v > 0);
     const maior = comReceita.reduce((s, x) => Math.max(s, x.v), 0);
     const ordenados = [...comReceita].sort((a, b) => b.v - a.v);
+    // Até metade dos meses com receita em cada lista (teto 3): fortes e fracos nunca repetem mês.
+    const quantos = Math.min(3, Math.floor(comReceita.length / 2));
+    const fortes = ordenados.slice(0, quantos);
+    const fracos = quantos > 0 ? ordenados.slice(-quantos).reverse() : [];
     const nomes = (xs: { m: Month }[]) => juntarComE(xs.map(x => MONTH_LABELS[x.m].toLowerCase()));
     const fortesDoLevantamento = campoDoLevantamento(planData, 'campo/meses-mais-fortes-do-ano');
     const fracosDoLevantamento = campoDoLevantamento(planData, 'campo/meses-mais-fracos-do-ano');
-    const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : typeof v === 'number' ? String(v) : null);
+    const texto = (v: unknown) => {
+        const t = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+        return t === '' ? null : t.slice(0, 200);
+    };
 
     const caixa = 'bg-white p-5 rounded-2xl border border-gray-200 space-y-3';
     const botao = 'px-3 py-2 bg-brand-orange text-white text-sm font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 no-print';
@@ -174,10 +204,13 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         <input
                             aria-label="Horas de funcionamento por dia"
                             type="number" min={1} max={24} step="0.5"
-                            value={horasPorDia}
-                            onChange={e => { const h = horasValidas(Number(e.target.value)); if (h !== null) updateCalendario({ horasPorDia: h }); }}
+                            value={horasDigitadas ?? String(horasPorDia)}
+                            onChange={e => setHorasDigitadas(e.target.value)}
+                            onBlur={confirmarHoras}
+                            onKeyDown={e => { if (e.key === 'Enter') confirmarHoras(); }}
                             className={`${campo} w-28`}
                         />
+                        {avisoDasHoras && <span className="text-xs text-red-600">{avisoDasHoras}</span>}
                     </label>
                     <label className="text-sm text-gray-700 flex items-center gap-2">
                         <input
@@ -229,7 +262,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         const doAluno = doMes(datas, i);
                         return (
                             <section key={m} aria-label={MONTH_LABELS[m]} className="border border-gray-200 rounded-xl p-3 space-y-1">
-                                <div className="flex items-baseline justify-between">
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                                     <h3 className="font-semibold text-gray-900">{MONTH_LABELS[m]}</h3>
                                     <span className="text-sm font-bold text-brand-blue">{`${uteis[m]} dias úteis`}</span>
                                 </div>
@@ -255,12 +288,12 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 <p className="text-sm text-gray-500">Feriado em dia que a empresa abre tira um dia útil. Data importante só aparece no calendário.</p>
                 {datas.length > 0 && (
                     <ul className="divide-y divide-gray-100 text-sm">
-                        {[...datas].sort((a, b) => a.data.localeCompare(b.data)).map((d: DataMarcada) => (
-                            <li key={d.id} className="py-1.5 flex flex-wrap items-center gap-3">
+                        {datas.map((d: DataMarcada, indice) => ({ d, indice })).sort((a, b) => a.d.data.localeCompare(b.d.data)).map(({ d, indice }) => (
+                            <li key={`${indice}-${d.id}`} className="py-1.5 flex flex-wrap items-center gap-3">
                                 <span className="text-gray-500 w-24">{dataBr(d.data)}</span>
                                 <span className="text-gray-900">{d.nome}</span>
                                 <span className="text-xs text-gray-500">{d.tipo === 'feriado' ? 'feriado' : 'data importante'}</span>
-                                <button type="button" aria-label={`Tirar ${d.nome}`} onClick={() => tirar(d.id)} className="text-xs text-brand-orange font-semibold hover:underline no-print">
+                                <button type="button" aria-label={`Tirar ${d.nome}`} onClick={() => tirar(indice)} className="text-xs text-brand-orange font-semibold hover:underline no-print">
                                     Tirar
                                 </button>
                             </li>
@@ -270,7 +303,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 <div className="flex flex-wrap gap-3 items-end">
                     <label className="text-sm text-gray-700 flex flex-col gap-1">
                         Data
-                        <input type="date" aria-label="Data" value={novaData} onChange={e => setNovaData(e.target.value)} className={campo} />
+                        <input type="date" aria-label="Data" min={`${anoPlano}-01-01`} max={`${anoPlano}-12-31`} value={novaData} onChange={e => setNovaData(e.target.value)} className={campo} />
                     </label>
                     <label className="text-sm text-gray-700 flex flex-col gap-1">
                         Nome
@@ -303,6 +336,9 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         {economia ? 'Não foi possível atualizar agora. Estes são os últimos números guardados.' : `${MENSAGEM_SEM_ECONOMIA} A inflação prevista fica em Metas.`}
                     </p>
                 )}
+                {estado !== 'falhou' && (economia?.faltaram?.length ?? 0) > 0 && (
+                    <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Parte dos números não veio. Clique em Atualizar.</p>
+                )}
                 <div className="divide-y divide-gray-100">
                     <LinhaDaEconomia rotulo="Selic hoje (juro básico)" indicador={economia?.selic} formato={v => `${pct(v)} ao ano`}
                         frase="Juro alto encarece empréstimo e parcelamento, para você e para o seu cliente." />
@@ -321,10 +357,14 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 </div>
                 {inflacaoSugerida !== null && (
                     <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
-                        <span>{`Hoje as Metas usam ${pct(goals2026?.inflacaoPrevista ?? 0)} de inflação prevista.`}</span>
-                        <button type="button" onClick={() => updateInflation(String(inflacaoSugerida))} className={botao}>
-                            {`Usar ${pct(inflacaoSugerida)} como inflação prevista nas Metas`}
-                        </button>
+                        <span>{inflacaoDasMetas === null
+                            ? 'As Metas ainda não têm inflação prevista.'
+                            : `Hoje as Metas usam ${pct(inflacaoDasMetas)} de inflação prevista.`}</span>
+                        {!metasJaUsam && (
+                            <button type="button" onClick={() => updateInflation(String(inflacaoSugerida))} className={botao}>
+                                {`Usar ${pct(inflacaoSugerida)} como inflação prevista nas Metas`}
+                            </button>
+                        )}
                     </div>
                 )}
                 {!economia && onIrPara && (
@@ -347,8 +387,8 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 )}
                 {comReceita.length > 0 ? (
                     <>
-                        <p className="text-sm text-gray-700">{`Meses mais fortes no ano base: ${nomes(ordenados.slice(0, 3))}.`}</p>
-                        <p className="text-sm text-gray-700">{`Meses mais fracos no ano base: ${nomes(ordenados.slice(-3).reverse())}.`}</p>
+                        {quantos > 0 && <p className="text-sm text-gray-700">{`Meses mais fortes no ano base: ${nomes(fortes)}.`}</p>}
+                        {quantos > 0 && <p className="text-sm text-gray-700">{`Meses mais fracos no ano base: ${nomes(fracos)}.`}</p>}
                         <div className="space-y-1" aria-label="Receita do ano base por mês">
                             {MONTHS.map(m => {
                                 const v = comReceita.find(x => x.m === m)?.v ?? 0;

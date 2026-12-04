@@ -19,12 +19,18 @@ function usar(o: { meta?: Record<string, number>; orcamento?: Record<string, num
         anoPlano: 2027,
         planData: {
             calendario: o.calendario,
-            commercialPlanning: { salesFunnel: { workingDays: 252 } },
+            // Ticket por venda e conversão lead→venda vêm do funil (100% × 100% × conversão).
+            commercialPlanning: { salesFunnel: {
+                workingDays: 252, conversionRateLeadToMql: 100, conversionRateMqlToSql: 100,
+                conversionRateSqlToSale: o.conversao === undefined ? 20 : (o.conversao ?? 0),
+                avgTicket: o.ticket === undefined ? 1000 : (o.ticket ?? 0),
+            } },
             hiringProjection: o.vendedores ? [{ department: 'Comercial', currentHeadcount: o.vendedores, newHires: 0 }] : [],
         },
         goals2026: {
             financeiras: { metaReceita: o.meta ?? { jan: 132000, abr: 132000 } },
-            comerciais: { metaNumClientes: {}, metaTicketMedio: o.ticket === undefined ? 1000 : o.ticket, metaTaxaConversao: o.conversao === undefined ? 20 : o.conversao },
+            // As metas comerciais (ticket por cliente ao mês) não entram no ritmo: valores diferentes de propósito.
+            comerciais: { metaNumClientes: {}, metaTicketMedio: 9999, metaTaxaConversao: 50 },
         },
         scenarios2026: { Conservador: { growthPercentage: 0, projection: projecao(o.orcamento ?? { fev: 84000 }) } },
         baseScenario: 'Conservador',
@@ -71,23 +77,32 @@ describe('RitmoDiario — tabela', () => {
         expect(onIrPara).toHaveBeenCalledWith('goal-setting');
     });
 
-    it('total do ano: soma dos alvos e dos dias úteis (254 em 2027)', () => {
+    it('total do ano: divide só pelos dias úteis dos meses com alvo (348.000 ÷ 61 = 5.704,92)', () => {
         usar();
         render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
         const total = linha('Ano');
         expect(total.getByText(formatCurrency(132000 + 84000 + 132000))).toBeTruthy();
-        expect(total.getByText('254')).toBeTruthy();
+        expect(total.getByText('61')).toBeTruthy();
+        expect(total.getByText(formatCurrency(348000 / 61))).toBeTruthy();
+        expect(total.getByText('3 de 12 meses com alvo')).toBeTruthy();
     });
 
-    it('sem ticket, conversão e time: pede em Metas e em Comercial e RH, com atalho', () => {
+    it('todos os meses com alvo: sem a frase de meses', () => {
+        usar({ meta: Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, 1000])) });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(linha('Ano').getByText('254')).toBeTruthy();
+        expect(screen.queryByText(/de 12 meses com alvo/)).toBeNull();
+    });
+
+    it('sem ticket por venda e conversão do funil, e sem time: "—" e atalhos para o planejamento comercial', () => {
         usar({ ticket: null, conversao: null });
         const onIrPara = vi.fn();
         render(<RitmoDiario hoje={new Date(2026, 11, 3)} onIrPara={onIrPara} />);
-        expect(screen.getByText(/Para ver vendas e leads por dia, informe o ticket médio e a taxa de conversão/)).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Informar em Metas' }));
-        expect(onIrPara).toHaveBeenCalledWith('goal-setting');
-        fireEvent.click(screen.getByRole('button', { name: 'Informar em Comercial e RH' }));
+        expect(screen.getByText(/Para ver vendas e leads por dia, informe o ticket por venda e a conversão no planejamento comercial/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Informar ticket e conversão' }));
         expect(onIrPara).toHaveBeenCalledWith('commercial-planning');
+        fireEvent.click(screen.getByRole('button', { name: 'Informar o time comercial' }));
+        expect(onIrPara).toHaveBeenCalledTimes(2);
         expect(linha('Abril').getAllByText('—').length).toBe(3);
     });
 

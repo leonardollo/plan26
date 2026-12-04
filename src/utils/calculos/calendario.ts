@@ -94,7 +94,7 @@ export function dataMarcadaSegura(v: unknown): DataMarcada | null {
     if (!ehObjeto(v) || !dataValida(v.data) || typeof v.nome !== 'string') return null;
     const nome = v.nome.trim().slice(0, MAX_NOME_DA_DATA);
     if (nome === '') return null;
-    const id = typeof v.id === 'string' && v.id !== '' ? v.id.slice(0, 64) : `${v.data}-${nome}`;
+    const id = (typeof v.id === 'string' && v.id !== '' ? v.id : `${v.data}-${nome}`).slice(0, 64);
     return { id, data: v.data, nome, tipo: v.tipo === 'feriado' ? 'feriado' : 'data' };
 }
 

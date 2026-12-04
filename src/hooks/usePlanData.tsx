@@ -1520,10 +1520,12 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
-    // Grava só o que o aluno mexeu no calendário (ou a economia buscada); sem mudança real, nada é salvo.
-    const updateCalendario = (mudanca: Partial<CalendarioDoPlano>) => {
+    // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
+    // daqui (fica no navegador): a de um plano antigo é preservada como estava.
+    const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
+        const { economia: _ignorada, ...doAluno } = mudanca as Partial<CalendarioDoPlano>;
         setPlanData(prev => {
-            const novo = calendarioComEconomia({ ...calendarioComEconomia(prev.calendario), ...mudanca });
+            const novo = calendarioComEconomia({ ...calendarioComEconomia(prev.calendario), ...doAluno, economia: prev.calendario?.economia });
             return JSON.stringify(novo) === JSON.stringify(prev.calendario) ? prev : { ...prev, calendario: novo };
         });
     };

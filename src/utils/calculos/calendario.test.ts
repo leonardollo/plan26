@@ -199,6 +199,11 @@ describe('calendarioSeguro', () => {
         expect(c?.datas).toHaveLength(60);
     });
 
+    it('sem id: o de reserva (data + nome) fica com até 64 caracteres', () => {
+        const c = calendarioSeguro({ datas: [{ data: '2027-06-24', nome: 'y'.repeat(80), tipo: 'feriado' }] });
+        expect(c?.datas[0].id.length).toBeLessThanOrEqual(64);
+    });
+
     it('mantém o que vale', () => {
         const c = calendarioSeguro({ diasPorSemana: 6, horasPorDia: 10, contarPontosFacultativos: true, datas: [] });
         expect(c).toEqual({ diasPorSemana: 6, horasPorDia: 10, contarPontosFacultativos: true, datas: [] });

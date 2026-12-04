@@ -2100,4 +2100,15 @@ describe('usePlanData — calendário', () => {
     act(() => result.current.updateCalendario({ datas: [{ id: 'a', data: '2027-06-24', nome: '  São João  ', tipo: 'feriado' }] }));
     expect(result.current.planData.calendario?.datas).toEqual([{ id: 'a', data: '2027-06-24', nome: 'São João', tipo: 'feriado' }]);
   });
+
+  it('a economia não é escrita no plano; a que já existia fica como estava', async () => {
+    const guardada = { consultadoEm: '2026-12-01', dolar: { valor: 5.4, data: '2026-12-01' } };
+    lerMock.mockResolvedValue(docCom({ diasPorSemana: 5, horasPorDia: 8, contarPontosFacultativos: false, datas: [], economia: guardada }));
+    const { result } = await montar();
+    const antes = result.current.planData;
+    act(() => result.current.updateCalendario({ economia: { consultadoEm: '2026-12-03', dolar: { valor: 6, data: '2026-12-03' } } } as any));
+    expect(result.current.planData).toBe(antes);
+    act(() => result.current.updateCalendario({ horasPorDia: 9 }));
+    expect(result.current.planData.calendario?.economia).toEqual(guardada);
+  });
 });

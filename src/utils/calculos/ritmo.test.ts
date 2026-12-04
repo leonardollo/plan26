@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MONTHS, Month, MonthlyData } from '../../types';
-import { ritmoDoAno, ritmoDoQueFalta } from './ritmo';
+import { dividir, ritmoDoAno, ritmoDoQueFalta } from './ritmo';
 
 const todos = <T,>(v: T) => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as Record<Month, T>);
 const entrada = (e: Partial<Parameters<typeof ritmoDoAno>[0]> = {}) => ({
@@ -45,6 +45,15 @@ describe('ritmoDoAno', () => {
         expect(r[1]).toMatchObject({ porDia: 1000, porHora: null, vendasPorDia: null, leadsPorDia: null, porVendedorPorDia: null });
         const r2 = ritmoDoAno(entrada({ meta: todos(21000), horasPorDia: NaN, ticketMedio: NaN, taxaConversaoPct: Infinity, vendedores: -1 }));
         expect(r2[0]).toMatchObject({ porDia: 1000, porHora: null, vendasPorDia: null, leadsPorDia: null, porVendedorPorDia: null });
+    });
+
+    it('resultado que não é finito (divisor minúsculo): null', () => {
+        const r = ritmoDoAno(entrada({ meta: { jan: 1e12 }, diasUteis: { ...todos(21), jan: 5e-324 } }));
+        expect(r[0].porDia).toBeNull();
+        expect(dividir(1e300, 1e-300)).toBeNull();
+        expect(dividir(10, 4)).toBe(2.5);
+        expect(dividir(null, 4)).toBeNull();
+        expect(dividir(10, 0)).toBeNull();
     });
 
     it('sem ticket não há vendas nem leads; sem conversão não há leads', () => {
