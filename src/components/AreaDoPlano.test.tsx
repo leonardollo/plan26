@@ -1,12 +1,15 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => ({ planData: {}, anoPlano: 2027, anoBase: 2026 }) }));
 vi.mock('./Sidebar', () => ({ default: () => null }));
 vi.mock('./Dashboard', () => ({ default: () => <div>dashboard</div> }));
 vi.mock('./Settings', () => ({ default: () => <div>settings</div> }));
 vi.mock('./shared/AvisoDeEstimativa', () => ({ default: () => null }));
+vi.mock('./Forecast', () => ({
+    default: ({ onIrPara }: { onIrPara?: (v: string) => void }) => <button onClick={() => onIrPara?.('monthly-tracking')}>forecast</button>,
+}));
 
 import AreaDoPlano from './AreaDoPlano';
 
@@ -14,6 +17,15 @@ const USUARIO = { uid: 'u1', email: 'c@x.com', name: 'C', emailVerified: true } 
 const montar = (view: any) => <AreaDoPlano user={USUARIO} onLogout={() => {}} currentView={view} setCurrentView={() => {}} />;
 
 afterEach(cleanup);
+
+describe('AreaDoPlano — Forecast', () => {
+    it('a tela abre e o link de lançar troca a tela', () => {
+        const setCurrentView = vi.fn();
+        const { getByText } = render(<AreaDoPlano user={USUARIO} onLogout={() => {}} currentView="forecast" setCurrentView={setCurrentView} />);
+        fireEvent.click(getByText('forecast'));
+        expect(setCurrentView).toHaveBeenCalledWith('monthly-tracking');
+    });
+});
 
 describe('AreaDoPlano — rolagem', () => {
     it('ao trocar de tela, o conteúdo volta ao topo (o clique na trilha não deixa a tela nova no meio)', () => {

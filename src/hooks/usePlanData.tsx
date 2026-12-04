@@ -19,6 +19,7 @@ import {
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -528,6 +529,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                     }
                 },
                 analysis: { ...(p.analysis ?? initialPlanData.analysis), strategicScore, peopleAnalytics },
+                // Revisão salva malformada (dado antigo ou importado) abre como "sem revisão", nunca crua.
+                orcamentoRevisado: revisaoSegura(p.orcamentoRevisado),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
                 investment2026: recalculado.investment2026,
                 financialPlan2026: recalculado.financialPlan2026
@@ -1498,6 +1501,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         setPlanData(prev => ({ ...prev, orcamentoPelaMeta: { ...prev.orcamentoPelaMeta, reajusteMedioPct: numeroOuNulo(valor) } }));
     };
 
+    const updateOrcamentoRevisado = (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => {
+        setPlanData(prev => {
+            const novo = revisarMes(prev.orcamentoRevisado, mes, campo, valor);
+            // O campo grava ao perder o foco: sem mudança real, o plano fica o mesmo e nada é salvo.
+            return mesmaRevisao(novo, prev.orcamentoRevisado) ? prev : { ...prev, orcamentoRevisado: novo };
+        });
+    };
+
     const updateScenarioManualValue = (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => {
         // Implementation for manual value update if needed
     };
@@ -1805,7 +1816,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,
