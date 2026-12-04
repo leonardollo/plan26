@@ -76,13 +76,23 @@ export function faixaDoSimples(faturamento12Meses: number): number | null {
     return indice === -1 ? null : indice + 1;
 }
 
-/** Alíquota efetiva do Simples (LC 123/2006, tabelas da LC 155/2016), em %: (RBT12 × alíquota − parcela) ÷ RBT12.
- *  null quando o faturamento é ≤ 0 ou passa de 4.800.000. */
-export function aliquotaEfetivaDoSimples(anexo: AnexoDoSimples, faturamento12Meses: number): number | null {
+/** Faixa, alíquota nominal (%) e parcela a deduzir (R$) do anexo para o faturamento; null fora de 0 a 4.800.000. */
+export function faixaDoSimplesDoAnexo(
+    anexo: AnexoDoSimples,
+    faturamento12Meses: number,
+): { faixa: number; nominal: number; parcela: number } | null {
     const faixa = faixaDoSimples(faturamento12Meses);
     if (faixa === null) return null;
     const [, nominal, parcela] = FAIXAS_DO_SIMPLES[anexo][faixa - 1];
-    return ((faturamento12Meses * (nominal / 100) - parcela) / faturamento12Meses) * 100;
+    return { faixa, nominal, parcela };
+}
+
+/** Alíquota efetiva do Simples (LC 123/2006, tabelas da LC 155/2016), em %: (RBT12 × alíquota − parcela) ÷ RBT12.
+ *  null quando o faturamento é ≤ 0 ou passa de 4.800.000. */
+export function aliquotaEfetivaDoSimples(anexo: AnexoDoSimples, faturamento12Meses: number): number | null {
+    const f = faixaDoSimplesDoAnexo(anexo, faturamento12Meses);
+    if (f === null) return null;
+    return ((faturamento12Meses * (f.nominal / 100) - f.parcela) / faturamento12Meses) * 100;
 }
 
 /** CBS sugerida (em %) a partir da base: a referência sobre a parte da receita que não é custo variável. */

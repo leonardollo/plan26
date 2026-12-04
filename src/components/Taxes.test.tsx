@@ -156,3 +156,121 @@ describe('Taxes — cronograma marca o ano do plano', () => {
         expect(screen.queryByText(/AGORA em 2026/)).toBeNull();
     });
 });
+
+describe('Taxes — imposto sobre a venda em uma pergunta', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const taxesDe = (extra: Record<string, any>) => {
+        planoFalso.anoPlano = 2026;
+        planoFalso.anoBase = 2025;
+        planoFalso.taxes = {
+            regimeTributario: 'Simples Nacional', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, ...extra,
+        };
+    };
+    const detalhes = (c: HTMLElement) => c.querySelector('[data-testid="detalhes-impostos"]') as HTMLDetailsElement;
+
+    it('Coleta com receita 1.200.000 e impostos 96.000: sugere 8,00% e grava só ao clicar', () => {
+        montarPlano(mesesIguais(8000));
+        taxesDe({});
+        render(<Taxes />);
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 8,00%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '8.00');
+    });
+
+    it('Coleta sem impostos: botão desabilitado e pede para lançar na Coleta', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        expect(screen.getByText('Lance a receita e os impostos de 2025 na Coleta de Dados primeiro.')).toBeTruthy();
+        expect((screen.getByRole('button', { name: 'Usar pelos números' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('Coleta sem receita: também desabilitado, sem dividir por zero', () => {
+        montarPlano(mesesIguais(8000));
+        planoFalso.planData.financialSheet.receitaBruta = { values2025: {} };
+        taxesDe({});
+        render(<Taxes />);
+        expect((screen.getByRole('button', { name: 'Usar pelos números' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('Simples, Anexo III, receita 1.200.000: 13,03% e grava 13.03', () => {
+        montarPlano({});
+        taxesDe({ anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 13,03%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '13.03');
+    });
+
+    it('Simples acima de 4,8 milhões: avisa e não oferece número', () => {
+        montarPlano({});
+        planoFalso.planData.financialSheet.receitaBruta = { values2025: mesesIguais(500000) };
+        taxesDe({ anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        expect(screen.getByText('Acima do limite do Simples. Fale com o contador.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /^Usar \d/ })).toBeNull();
+    });
+
+    it('anexo escrito de outro jeito ("3") é reconhecido', () => {
+        montarPlano({});
+        taxesDe({ anexoSimples: '3' });
+        render(<Taxes />);
+        expect(screen.getByRole('button', { name: 'Usar 13,03%' })).toBeTruthy();
+    });
+
+    it('fora do Simples: a tabela diz que vale só para o Simples', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10 });
+        render(<Taxes />);
+        expect(screen.getByText('A tabela vale só para o Simples Nacional.')).toBeTruthy();
+    });
+
+    it('plano antigo (efetiva vazia, ISS, PIS e COFINS): detalhes abrem e nada é gravado ao montar', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3 });
+        const { container } = render(<Taxes />);
+        expect(detalhes(container).open).toBe(true);
+        expect(screen.getByText(/O plano está usando 8,65%/)).toBeTruthy();
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+    });
+
+    it('plano novo vazio: detalhes fechados', () => {
+        montarPlano({});
+        taxesDe({});
+        const { container } = render(<Taxes />);
+        expect(detalhes(container).open).toBe(false);
+    });
+
+    it('os campos de detalhe continuam na tela', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido' });
+        render(<Taxes />);
+        ['ISS (%)', 'ICMS (%)', 'PIS (%)', 'COFINS (%)', 'IRPJ (%)', 'CSLL (%)', 'INSS Patronal (%)', 'FGTS (%)'].forEach(r =>
+            expect(screen.getByText(r)).toBeTruthy());
+    });
+
+    it('alíquota acima de 40%: aviso, sem bloquear', () => {
+        montarPlano({});
+        taxesDe({ aliquotaEfetiva: 45 });
+        render(<Taxes />);
+        expect(screen.getByText('Acima de 40% é raro. Confira com o contador.')).toBeTruthy();
+    });
+
+    it('alíquota até 40%: sem aviso', () => {
+        montarPlano({});
+        taxesDe({ aliquotaEfetiva: 40 });
+        render(<Taxes />);
+        expect(screen.queryByText(/Acima de 40%/)).toBeNull();
+    });
+
+    it('"Pedir ajuda à IA" leva para a aba Sugestão', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir ajuda à IA' }));
+        expect(screen.getByText('Sugestão Tributária Personalizada')).toBeTruthy();
+    });
+});

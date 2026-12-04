@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import type { TaxesData } from '../types';
+import { MONTHS } from '../types';
+import type { MonthlyData, TaxesData } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
-import { aliquotaDeducao, aliquotaDoAnoDoPlano, ANO_DA_CBS, cbsSugerida, num } from '../utils/calculos/impostos';
+import {
+    aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
+    cbsSugerida, faixaDoSimplesDoAnexo, lerAnexoDoSimples, num,
+} from '../utils/calculos/impostos';
 import CurrencyInput from './shared/CurrencyInput';
 import { getTaxRecommendation } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
@@ -37,6 +41,8 @@ const Taxes: React.FC = () => {
     const [taxRecommendation, setTaxRecommendation] = useState<string>('');
     const [isLoadingRecommendation, setIsLoadingRecommendation] = useState(false);
     const [recommendationError, setRecommendationError] = useState<string>('');
+    // Faturamento digitado só para a conta da tabela do Simples; não é gravado no plano.
+    const [faturamentoDigitado, setFaturamentoDigitado] = useState<number | null>(null);
 
     const handleGetTaxRecommendation = async () => {
         const cnpj = planData.companyProfile?.cnpj;
@@ -74,6 +80,33 @@ const Taxes: React.FC = () => {
     const faseDoPlano = faseDoAno(anoPlano);
     const baseDoPlano = planData.financialSheet;
     const foraDoSimples = taxes.regimeTributario !== 'Simples Nacional';
+    // Regime vazio vale Simples, como nas contas (regimeDe).
+    const ehSimples = !taxes.regimeTributario || taxes.regimeTributario === 'Simples Nacional';
+    const efetivaPreenchida = num(taxes.aliquotaEfetiva) > 0;
+
+    const somaDoAno = (valores: MonthlyData | undefined) => MONTHS.reduce((s, m) => s + num(valores?.[m]), 0);
+    const receitaDaColeta = somaDoAno(baseDoPlano?.receitaBruta?.values2025);
+    const impostosDaColeta = somaDoAno(baseDoPlano?.impostosSobreFaturamento?.values2025);
+    const aliquotaPelaColeta = aliquotaPelosNumerosDoAnoBase(baseDoPlano ?? {});
+
+    const anexoLido = lerAnexoDoSimples(taxes.anexoSimples);
+    const faturamentoSimples = receitaDaColeta > 0 ? receitaDaColeta : num(faturamentoDigitado);
+    const aliquotaSimples = anexoLido ? aliquotaEfetivaDoSimples(anexoLido, faturamentoSimples) : null;
+    const faixaSimples = anexoLido ? faixaDoSimplesDoAnexo(anexoLido, faturamentoSimples) : null;
+
+    // Os detalhes abrem sozinhos quando há número lá dentro que as contas usam (sem o número único) ou quando o
+    // Lucro Presumido precisa de IRPJ e CSLL; o que o aluno digitou nunca fica escondido sem aviso.
+    const camposDeDetalhe: Array<keyof TaxesData> = [
+        'simplesNacional', 'iss', 'icms', 'cbsEfetiva', 'pis', 'cofins', 'irpj', 'csll',
+        'inssPatronal', 'fgts', 'ratTerceiros', 'totalImpostos2024', 'totalImpostos2025',
+    ];
+    const presumidoSemAliquotaUnica = taxes.regimeTributario === 'Lucro Presumido' && !efetivaPreenchida;
+    const [detalhesAbertos, setDetalhesAbertos] = useState<boolean>(
+        () => presumidoSemAliquotaUnica || (!efetivaPreenchida && camposDeDetalhe.some(c => num(taxes[c]) > 0)),
+    );
+    useEffect(() => {
+        if (presumidoSemAliquotaUnica) setDetalhesAbertos(true);
+    }, [presumidoSemAliquotaUnica]);
 
     useEffect(() => {
         if (taxes.totalEncargosFolha !== totalEncargos) {
@@ -119,7 +152,7 @@ const Taxes: React.FC = () => {
         label: string,
         hint?: string,
         disabled: boolean = false,
-        opcoes?: { placeholder?: string; vazioQuandoZero?: boolean },
+        opcoes?: { placeholder?: string; vazioQuandoZero?: boolean; grande?: boolean },
     ) => {
         const lido = taxes[name] as number ?? null;
         // Campo apagado grava 0; quando 0 significa "usar a sugestão", o campo fica vazio para o placeholder aparecer.
@@ -131,7 +164,7 @@ const Taxes: React.FC = () => {
                     <CurrencyInput
                         value={value}
                         onChange={(v) => handleCurrencyChange(name, v)}
-                        className={`block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2 pr-8 ${disabled ? 'bg-gray-100' : ''}`}
+                        className={`block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange ${opcoes?.grande ? 'text-2xl font-bold p-3 pr-10' : 'sm:text-sm p-2 pr-8'} ${disabled ? 'bg-gray-100' : ''}`}
                         placeholder={opcoes?.placeholder ?? '0'}
                         disabled={disabled}
                     />
@@ -166,6 +199,10 @@ const Taxes: React.FC = () => {
     };
 
     // ===== TAB: CONFIGURAÇÃO =====
+    const origemDaAliquota = efetivaPreenchida
+        ? 'do número acima'
+        : ehSimples ? 'do Simples em Detalhes' : 'da soma dos impostos em Detalhes';
+
     const renderConfigTab = () => (
         <div className="space-y-8">
             {/* Resumo Visual */}
@@ -197,100 +234,222 @@ const Taxes: React.FC = () => {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-                {/* Regime Tributário */}
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4 md:col-span-2">
-                    <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Regime Tributário</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        <div>
-                            <label htmlFor="regimeTributario" className="block text-sm font-medium text-gray-700">Regime Tributário Atual</label>
-                            <select
-                                name="regimeTributario"
-                                id="regimeTributario"
-                                value={taxes.regimeTributario || 'Simples Nacional'}
-                                onChange={(e) => updateTaxes('regimeTributario', e.target.value)}
-                                className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-brand-orange focus:border-brand-orange sm:text-sm rounded-xl"
-                            >
-                                <option>Simples Nacional</option>
-                                <option>Lucro Presumido</option>
-                                <option>Lucro Real</option>
-                            </select>
-                        </div>
-                        {taxes.regimeTributario === 'Simples Nacional' && (
-                            <div>
-                                <label htmlFor="anexoSimples" className="block text-sm font-medium text-gray-700">Anexo do Simples</label>
-                                <input
-                                    type="text"
-                                    name="anexoSimples"
-                                    id="anexoSimples"
-                                    className="mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2"
-                                    placeholder="Anexo I, II, III..."
-                                    value={taxes.anexoSimples || ''}
-                                    onChange={(e) => updateTaxes('anexoSimples', e.target.value)}
-                                />
-                            </div>
-                        )}
-                    </div>
+            {/* A pergunta única */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Quanto de imposto você paga sobre cada R$ 100 que vende?</h2>
+                <div className="max-w-sm">
+                    {renderPercentInput('aliquotaEfetiva', 'Imposto sobre a venda (%)', 'Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
                 </div>
+                <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>
+                {num(taxes.aliquotaEfetiva) > 40 && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de 40% é raro. Confira com o contador.</p>
+                )}
+                {temCbs && foraDoSimples && efetivaPreenchida && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
+                    </p>
+                )}
+            </div>
 
-                {/* Impostos sobre Faturamento */}
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                    <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Impostos sobre Faturamento</h2>
-                    <div className="space-y-4">
-                        {renderPercentInput('aliquotaEfetiva', 'Alíquota Efetiva Total (%)', 'Se souber a alíquota total, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.')}
-                        {taxes.regimeTributario === 'Simples Nacional' &&
-                            renderPercentInput('simplesNacional', 'Simples Nacional (%)', 'Alíquota única do Simples')
-                        }
-                        {taxes.regimeTributario !== 'Simples Nacional' && (
+            {/* Três jeitos de chegar ao número */}
+            <div className="space-y-3">
+                <h2 className="text-lg font-bold text-gray-900">Não sabe o número? Três jeitos de chegar nele</h2>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                        <h3 className="font-bold text-gray-900">{`Pelos números de ${anoBase}`}</h3>
+                        {aliquotaPelaColeta === null ? (
+                            <p className="text-sm text-gray-600">{`Lance a receita e os impostos de ${anoBase} na Coleta de Dados primeiro.`}</p>
+                        ) : (
                             <>
-                                {renderPercentInput('iss', 'ISS (%)', 'Imposto Sobre Serviço')}
-                                {renderPercentInput('icms', 'ICMS (%)', 'Se vende produto')}
-                                {temCbs && renderPercentInput('cbsEfetiva', 'CBS efetiva (%)', DICA_CBS, false, {
-                                    placeholder: `Sugestão: ${pct(cbsSugerida(baseDoPlano))}%`,
-                                    vazioQuandoZero: true,
-                                })}
-                                {/* ano-real:início */}
-                                {renderPercentInput('pis', 'PIS (%)', temCbs ? `Vale para ${anoBase}; em ${anoPlano} a CBS substitui` : 'Será extinto em 2027')}
-                                {renderPercentInput('cofins', 'COFINS (%)', temCbs ? `Vale para ${anoBase}; em ${anoPlano} a CBS substitui` : 'Será extinta em 2027')}
-                                {/* ano-real:fim */}
-                                {renderPercentInput('irpj', 'IRPJ (%)', 'Imposto de Renda Pessoa Jurídica')}
-                                {renderPercentInput('csll', 'CSLL (%)', 'Contribuição Social sobre o Lucro Líquido')}
+                                <p className="text-sm text-gray-700">{`${formatCurrency(impostosDaColeta)} ÷ ${formatCurrency(receitaDaColeta)} = ${pct(aliquotaPelaColeta)}%`}</p>
+                                {taxes.regimeTributario === 'Lucro Real' && (
+                                    <p className="text-xs text-gray-500">Se a linha de impostos da Coleta inclui IRPJ e CSLL, desconte-os.</p>
+                                )}
+                                {taxes.regimeTributario === 'Lucro Presumido' && (
+                                    <p className="text-xs text-gray-500">Se a linha de impostos da Coleta inclui IRPJ e CSLL, eles já entram nesta conta.</p>
+                                )}
                             </>
                         )}
-                        {temCbs && foraDoSimples && num(taxes.aliquotaEfetiva) > 0 && (
-                            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                                {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
-                            </p>
-                        )}
-                        {temCbs && (
-                            <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3">
-                                <span className="text-sm font-medium text-gray-700">{`Imposto sobre a receita em ${anoPlano}`}</span>
-                                <span className="text-sm font-bold text-gray-900">{`${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}%`}</span>
-                            </div>
-                        )}
+                        <button
+                            type="button"
+                            disabled={aliquotaPelaColeta === null}
+                            onClick={() => aliquotaPelaColeta !== null && updateTaxes('aliquotaEfetiva', aliquotaPelaColeta.toFixed(2))}
+                            className="mt-auto rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+                        >
+                            {aliquotaPelaColeta === null ? 'Usar pelos números' : `Usar ${pct(aliquotaPelaColeta)}%`}
+                        </button>
                     </div>
-                </div>
 
-                {/* Encargos e Valores */}
-                <div className="space-y-6">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Encargos sobre Folha</h2>
-                        <div className="space-y-4">
-                            {renderPercentInput('inssPatronal', 'INSS Patronal (%)', 'Padrão: 20%')}
-                            {renderPercentInput('fgts', 'FGTS (%)', 'Padrão: 8%')}
-                            {renderPercentInput('ratTerceiros', 'RAT + Terceiros (%)', 'Geralmente 3-6%')}
-                            {renderPercentInput('totalEncargosFolha', 'Total Encargos Folha (%)', '', true)}
-                        </div>
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                        <h3 className="font-bold text-gray-900">Pela tabela do Simples</h3>
+                        {!ehSimples ? (
+                            <p className="text-sm text-gray-600">A tabela vale só para o Simples Nacional.</p>
+                        ) : (
+                            <>
+                                <div>
+                                    <label htmlFor="anexoSimples" className="block text-sm font-medium text-gray-700">Anexo do Simples</label>
+                                    <select
+                                        id="anexoSimples"
+                                        name="anexoSimples"
+                                        value={anexoLido ? `Anexo ${anexoLido}` : (taxes.anexoSimples || '')}
+                                        onChange={(e) => updateTaxes('anexoSimples', e.target.value)}
+                                        className="mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2"
+                                    >
+                                        <option value="">Escolha o anexo</option>
+                                        {taxes.anexoSimples && !anexoLido && <option value={taxes.anexoSimples}>{taxes.anexoSimples}</option>}
+                                        {(['I', 'II', 'III', 'IV', 'V'] as const).map(a => <option key={a} value={`Anexo ${a}`}>{`Anexo ${a}`}</option>)}
+                                    </select>
+                                </div>
+                                {receitaDaColeta > 0 ? (
+                                    <p className="text-xs text-gray-500">{`Faturamento dos últimos 12 meses: ${formatCurrency(receitaDaColeta)} (receita de ${anoBase} da Coleta).`}</p>
+                                ) : (
+                                    <div>
+                                        <label htmlFor="faturamento12Meses" className="block text-sm font-medium text-gray-700">Faturamento dos últimos 12 meses</label>
+                                        <div className="mt-1 relative rounded-md shadow-sm">
+                                            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 z-10">
+                                                <span className="text-gray-500 sm:text-sm">R$</span>
+                                            </div>
+                                            <CurrencyInput
+                                                value={faturamentoDigitado}
+                                                onChange={(v) => setFaturamentoDigitado(parseFloat(v) || null)}
+                                                className="block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2 pl-8"
+                                                placeholder="0"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                                {!anexoLido ? (
+                                    <p className="text-sm text-gray-600">
+                                        {taxes.anexoSimples ? `Não reconheci o anexo "${taxes.anexoSimples}". Escolha um da lista.` : 'Escolha o anexo para calcular.'}
+                                    </p>
+                                ) : faturamentoSimples <= 0 ? (
+                                    <p className="text-sm text-gray-600">Informe o faturamento dos últimos 12 meses para calcular.</p>
+                                ) : aliquotaSimples === null || faixaSimples === null ? (
+                                    <p className="text-sm text-amber-800">Acima do limite do Simples. Fale com o contador.</p>
+                                ) : (
+                                    <p className="text-sm text-gray-700">
+                                        {`Faixa ${faixaSimples.faixa}: (${formatCurrency(faturamentoSimples)} × ${pct(faixaSimples.nominal)}% − ${formatCurrency(faixaSimples.parcela)}) ÷ ${formatCurrency(faturamentoSimples)} = ${pct(aliquotaSimples)}%`}
+                                    </p>
+                                )}
+                            </>
+                        )}
+                        {ehSimples && (
+                            <button
+                                type="button"
+                                disabled={aliquotaSimples === null}
+                                onClick={() => aliquotaSimples !== null && updateTaxes('aliquotaEfetiva', aliquotaSimples.toFixed(2))}
+                                className="mt-auto rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+                            >
+                                {aliquotaSimples === null ? 'Usar pela tabela' : `Usar ${pct(aliquotaSimples)}%`}
+                            </button>
+                        )}
                     </div>
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Valores Pagos</h2>
-                        <div className="space-y-4">
-                            {renderCurrencyField('totalImpostos2024', `Total Impostos ${anoPlano - 2} (R$)`, `Valor total pago em impostos em ${anoPlano - 2}`)}
-                            {renderCurrencyField('totalImpostos2025', `Total Impostos ${anoBase} (R$)`, `Valor total pago em impostos em ${anoBase}`)}
-                        </div>
+
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                        <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
+                        <p className="text-sm text-gray-600">A IA explica o seu regime em português simples e sugere um número a partir do CNPJ.</p>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('sugestao')}
+                            className="mt-auto rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
+                        >
+                            Pedir ajuda à IA
+                        </button>
                     </div>
                 </div>
             </div>
+
+            {/* Regime Tributário */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Regime Tributário</h2>
+                <div className="max-w-sm">
+                    <label htmlFor="regimeTributario" className="block text-sm font-medium text-gray-700">Regime Tributário Atual</label>
+                    <select
+                        name="regimeTributario"
+                        id="regimeTributario"
+                        value={taxes.regimeTributario || 'Simples Nacional'}
+                        onChange={(e) => updateTaxes('regimeTributario', e.target.value)}
+                        className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-brand-orange focus:border-brand-orange sm:text-sm rounded-xl"
+                    >
+                        <option>Simples Nacional</option>
+                        <option>Lucro Presumido</option>
+                        <option>Lucro Real</option>
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500">Define como o imposto sobre o lucro (IRPJ e CSLL) entra no plano.</p>
+                </div>
+            </div>
+
+            {/* Detalhes: tudo o que existia, recolhido */}
+            <details
+                data-testid="detalhes-impostos"
+                open={detalhesAbertos}
+                onToggle={(e) => setDetalhesAbertos(e.currentTarget.open)}
+                className="bg-white rounded-2xl shadow-sm border border-gray-100"
+            >
+                <summary className="cursor-pointer p-6 text-lg font-bold text-gray-900">
+                    Detalhes: impostos separados, encargos da folha e valores pagos
+                </summary>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-6 pt-0">
+                    {/* Impostos sobre Faturamento */}
+                    <div className="space-y-4">
+                        <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Impostos sobre Faturamento</h3>
+                        <p className="text-sm text-gray-600">
+                            Só use se preferir informar imposto por imposto. Com o número de cima preenchido, estes são ignorados.
+                            {taxes.regimeTributario === 'Lucro Presumido' && ' Exceção: sem o número de cima, o IRPJ e a CSLL daqui valem no Lucro Presumido.'}
+                            {taxes.regimeTributario === 'Lucro Real' && ' No Lucro Real, o IRPJ e a CSLL são calculados pelo app sobre o lucro; esses dois campos não entram na conta.'}
+                        </p>
+                        <div className="space-y-4">
+                            {taxes.regimeTributario === 'Simples Nacional' &&
+                                renderPercentInput('simplesNacional', 'Simples Nacional (%)', 'Alíquota única do Simples')
+                            }
+                            {taxes.regimeTributario !== 'Simples Nacional' && (
+                                <>
+                                    {renderPercentInput('iss', 'ISS (%)', 'Imposto Sobre Serviço')}
+                                    {renderPercentInput('icms', 'ICMS (%)', 'Se vende produto')}
+                                    {temCbs && renderPercentInput('cbsEfetiva', 'CBS efetiva (%)', DICA_CBS, false, {
+                                        placeholder: `Sugestão: ${pct(cbsSugerida(baseDoPlano))}%`,
+                                        vazioQuandoZero: true,
+                                    })}
+                                    {/* ano-real:início */}
+                                    {renderPercentInput('pis', 'PIS (%)', temCbs ? `Vale para ${anoBase}; em ${anoPlano} a CBS substitui` : 'Será extinto em 2027')}
+                                    {renderPercentInput('cofins', 'COFINS (%)', temCbs ? `Vale para ${anoBase}; em ${anoPlano} a CBS substitui` : 'Será extinta em 2027')}
+                                    {/* ano-real:fim */}
+                                    {renderPercentInput('irpj', 'IRPJ (%)', 'Imposto de Renda Pessoa Jurídica')}
+                                    {renderPercentInput('csll', 'CSLL (%)', 'Contribuição Social sobre o Lucro Líquido')}
+                                </>
+                            )}
+                            {temCbs && (
+                                <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3">
+                                    <span className="text-sm font-medium text-gray-700">{`Imposto sobre a receita em ${anoPlano}`}</span>
+                                    <span className="text-sm font-bold text-gray-900">{`${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}%`}</span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Encargos e Valores */}
+                    <div className="space-y-6">
+                        <div className="space-y-4">
+                            <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Encargos sobre Folha</h3>
+                            <p className="text-sm text-gray-600">Para sua referência. Ainda não entram em nenhuma conta do plano: a folha da Coleta já deve vir com encargos.</p>
+                            <div className="space-y-4">
+                                {renderPercentInput('inssPatronal', 'INSS Patronal (%)', 'Padrão: 20%')}
+                                {renderPercentInput('fgts', 'FGTS (%)', 'Padrão: 8%')}
+                                {renderPercentInput('ratTerceiros', 'RAT + Terceiros (%)', 'Geralmente 3-6%')}
+                                {renderPercentInput('totalEncargosFolha', 'Total Encargos Folha (%)', '', true)}
+                            </div>
+                        </div>
+                        <div className="space-y-4">
+                            <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Valores Pagos</h3>
+                            <p className="text-sm text-gray-600">Para sua referência e para a análise da IA. Não entram no orçamento.</p>
+                            <div className="space-y-4">
+                                {renderCurrencyField('totalImpostos2024', `Total Impostos ${anoPlano - 2} (R$)`, `Valor total pago em impostos em ${anoPlano - 2}`)}
+                                {renderCurrencyField('totalImpostos2025', `Total Impostos ${anoBase} (R$)`, `Valor total pago em impostos em ${anoBase}`)}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </details>
         </div>
     );
 
