@@ -264,13 +264,13 @@ describe('CommercialPlanning — aba da equipe', () => {
         expect(document.body.textContent).toMatch(/Neste cenário o bônus não muda a receita: o cenário está em modo manual/);
     });
 
-    it('meta de turnover e de ROI vazias: diz a verdade, com atalho para Metas; a conta continua a mesma', () => {
+    it('meta de turnover e de ROI vazias: diz a verdade, com atalho para Metas; turnover sem meta não soma', () => {
         montarEquipe();
         planoFalso.goals2026 = { financeiras: { metaReceita: {} }, pessoas: { metaTurnover: 0, metaRoiTreinamento: 0, metaHeadcount: 0 } };
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
         fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
-        expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de turnover\. A conta trata como meta 0% e soma 3 pontos\./);
+        expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de turnover \(ou ela está em 0%\): não soma pontos\. Para somar, digite a meta de verdade, por exemplo 10%\./);
         expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de ROI\. A conta trata como meta 0x: o ROI de hoje \(1x\) soma 0,5 ponto/);
         fireEvent.click(screen.getByRole('button', { name: 'Definir as metas de pessoas' }));
         expect(irPara).toHaveBeenLastCalledWith('goal-setting');

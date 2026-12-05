@@ -550,7 +550,8 @@ function documentoComBonusDesatualizado() {
     planData: {
       companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
       financialSheet: baseDeExemplo(),
-      // 10 pessoas e 2 desligamentos: turnover 20%, meta 0 → bônus de produtividade 3 (teto).
+      // 10 pessoas e 2 desligamentos: turnover 20%, meta 10% → bônus de produtividade 3 (teto).
+      // (Meta 0 ou vazia não soma: é "sem meta".)
       people: {
         headcount: { totalColaboradores: { jan: 10 }, contratacoes: {}, desligamentosVoluntarios: { jan: 2 }, desligamentosInvoluntarios: {} },
         custos: { folhaTotalAnual: {} },
@@ -560,6 +561,7 @@ function documentoComBonusDesatualizado() {
       // Mercado não preenchido (crescimento 0) vale −1,5 no score: este já está certo.
       analysis: analiseDesatualizada(-1.5),
     },
+    goals2026: { inflacaoPrevista: 4.5, financeiras: { metaReceita: {} }, pessoas: { metaHeadcount: 0, metaTurnover: 10, metaInvestimentoTD: 0, metaRoiTreinamento: 0, metaAbsenteismo: 0 } },
     taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
     scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
   });

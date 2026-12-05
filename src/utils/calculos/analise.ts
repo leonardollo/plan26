@@ -102,13 +102,17 @@ export const detalheDoBonus = (people: PeopleData2025, metas: PeopleGoals): Deta
     const roiTreinamentoAtual = investTD > 0 ? ganhoTD / investTD : 0;
 
     // Metas do ano do plano
-    const metaTurnover = metas?.metaTurnover || 0;
+    // Meta vazia, não numérica ou <= 0 é "sem meta": o plano novo grava 0 por padrão, e 0% não é meta real.
+    const metaBruta = Number(metas?.metaTurnover);
+    const temMetaTurnover = metas?.metaTurnover !== null && metas?.metaTurnover !== undefined
+        && Number.isFinite(metaBruta) && metaBruta > 0;
+    const metaTurnover = temMetaTurnover ? metaBruta : 0;
     const metaRoiTD = metas?.metaRoiTreinamento || 0;
 
     // Componente 1: Redução de Turnover (até 3%)
     // Cada 1pp de redução de turnover = ~0.5% de ganho de produtividade
     let turnoverBonus = 0;
-    if (turnoverAtual > 0 && metaTurnover < turnoverAtual) {
+    if (temMetaTurnover && turnoverAtual > 0 && metaTurnover < turnoverAtual) {
         const reducao = turnoverAtual - metaTurnover;
         turnoverBonus = Math.min(reducao * 0.5, 3); // Máximo 3%
     }

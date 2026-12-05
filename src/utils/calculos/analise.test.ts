@@ -21,13 +21,20 @@ describe('scoreEstrategico', () => {
 });
 
 describe('bonusDeProdutividade', () => {
-    it('10 pessoas, 2 desligamentos, meta de turnover 0: bônus 3 (teto) e receita projetada 1,236 mi', () => {
-        const people = {
-            headcount: { totalColaboradores: { jan: 10 }, desligamentosVoluntarios: { jan: 2 }, desligamentosInvoluntarios: {} },
-            custos: { folhaTotalAnual: {} },
-            treinamento: { investimentoTD: {}, ganhoTreinamento: {} },
-        } as any;
-        const r = bonusDeProdutividade(people, { jan: 1200000 }, metas);
+    const dezPessoas = {
+        headcount: { totalColaboradores: { jan: 10 }, desligamentosVoluntarios: { jan: 2 }, desligamentosInvoluntarios: {} },
+        custos: { folhaTotalAnual: {} },
+        treinamento: { investimentoTD: {}, ganhoTreinamento: {} },
+    } as any;
+
+    it('10 pessoas, 2 desligamentos, meta de turnover 0 (sem meta): bônus 0 e receita projetada 1,2 mi', () => {
+        const r = bonusDeProdutividade(dezPessoas, { jan: 1200000 }, metas);
+        expect(r.productivityGainFactor).toBe(0);
+        expect(r.projectedRevenue).toBeCloseTo(1200000);
+    });
+
+    it('10 pessoas, 2 desligamentos, meta de turnover 10%: bônus 3 (teto) e receita projetada 1,236 mi', () => {
+        const r = bonusDeProdutividade(dezPessoas, { jan: 1200000 }, { ...metas, metaTurnover: 10 });
         expect(r.productivityGainFactor).toBeCloseTo(3);
         expect(r.projectedRevenue).toBeCloseTo(1236000);
     });
@@ -65,6 +72,30 @@ describe('detalheDoBonus', () => {
     it('ROI que já passou da meta mantém até 2 pontos (ROI x 0,5)', () => {
         const d = detalheDoBonus(people, { ...meta, metaRoiTreinamento: 0.5 });
         expect(d.treinamentoBonus).toBeCloseTo(0.5);
+    });
+
+    describe('meta de rotatividade: vazia ou 0 é "sem meta" e não soma (rotatividade de hoje 20%)', () => {
+        // 100 pessoas, 20 desligamentos: 20%.
+        const vinte = {
+            headcount: { totalColaboradores: { jan: 100 }, desligamentosVoluntarios: { jan: 20 }, desligamentosInvoluntarios: {} },
+        } as any;
+        const bonusCom = (metaTurnover: unknown) => detalheDoBonus(vinte, { metaTurnover } as any).turnoverBonus;
+
+        it('meta vazia (undefined, null, texto vazio, não numérica): 0', () => {
+            for (const v of [undefined, null, '', 'abc', NaN]) expect(bonusCom(v)).toBe(0);
+        });
+        it('meta 0 ou negativa: 0', () => {
+            expect(bonusCom(0)).toBe(0);
+            expect(bonusCom(-5)).toBe(0);
+        });
+        it('meta 16: 2 pontos; meta 14: 3 (teto); meta 25 (pior que hoje): 0', () => {
+            expect(bonusCom(16)).toBeCloseTo(2);
+            expect(bonusCom(14)).toBeCloseTo(3);
+            expect(bonusCom(25)).toBe(0);
+        });
+        it('rotatividade de hoje 0: 0 mesmo com meta', () => {
+            expect(detalheDoBonus({ headcount: { totalColaboradores: { jan: 100 } } } as any, { metaTurnover: 10 } as any).turnoverBonus).toBe(0);
+        });
     });
 
     it('sem dados de pessoas: tudo zero e sem percentual da folha', () => {

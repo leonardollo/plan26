@@ -562,7 +562,7 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                     <ul className="list-disc pl-5">
                         {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
                     </ul>
-                    {((conta.turnoverBonus > 0 && !conta.metaTurnover) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
+                    {((conta.turnoverAtual > 0 && !(conta.metaTurnover > 0)) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
                         <button type="button" onClick={() => onIrPara('goal-setting')} className="mt-1 text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
                     )}
                 </div>

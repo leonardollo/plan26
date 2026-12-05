@@ -132,7 +132,7 @@ describe('pontosEscritos (item 10: duas casas quando uma esconderia a diferença
     });
 
     it('as parcelas mostradas somam o total mostrado', () => {
-        const d: DetalheDoBonus = { turnoverAtual: 4.5, metaTurnover: 0, turnoverBonus: 2.25, roiAtual: 0, metaRoi: 0, treinamentoBonus: 0, tdPercentFolha: 1, investTDBonus: 0.5 };
+        const d: DetalheDoBonus = { turnoverAtual: 5, metaTurnover: 0.5, turnoverBonus: 2.25, roiAtual: 0, metaRoi: 0, treinamentoBonus: 0, tdPercentFolha: 1, investTDBonus: 0.5 };
         const linhas = linhasDaContaDoBonus(d, 2.8);
         expect(linhas[0]).toContain('2,25 pontos');
         expect(linhas[2]).toContain('0,5 ponto');
@@ -149,8 +149,8 @@ describe('meta não definida (item 8): a frase diz a verdade, a conta não muda'
     const d = (x: Partial<DetalheDoBonus> = {}): DetalheDoBonus => ({
         turnoverAtual: 10, metaTurnover: 0, turnoverBonus: 3, roiAtual: 0, metaRoi: 0, treinamentoBonus: 0, tdPercentFolha: null, investTDBonus: 0, ...x,
     });
-    it('turnover sem meta', () => {
-        expect(linhasDaContaDoBonus(d(), 3)[0]).toBe('Você ainda não definiu a meta de turnover. A conta trata como meta 0% e soma 3 pontos.');
+    it('turnover sem meta (ou meta 0): não soma, e diz como somar', () => {
+        expect(linhasDaContaDoBonus(d({ turnoverBonus: 0 }), 0)[0]).toBe('Você ainda não definiu a meta de turnover (ou ela está em 0%): não soma pontos. Para somar, digite a meta de verdade, por exemplo 10%.');
     });
     it('ROI sem meta, com ROI de hoje', () => {
         expect(linhasDaContaDoBonus(d({ roiAtual: 3, treinamentoBonus: 1.5 }), 4.5)[1])
