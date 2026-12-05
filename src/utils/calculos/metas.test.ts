@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData } from '../../types';
-import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas } from './metas';
+import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas, contaDasMetasComerciais } from './metas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -96,6 +96,26 @@ const planoDoFunil = (o: { conversao?: number | null; clientes?: MonthlyData; ti
     } as any,
 });
 const linha = (p: ReturnType<typeof planoDoFunil>, campo: string) => compararMetasComFunil(p).find(l => l.campo === campo)!;
+
+describe('contaDasMetasComerciais (a conta por extenso)', () => {
+    it('mesmo número todo mês: 1.000 clientes de hoje + 12 novos por mês × ticket 1.100 = 14.229.600 no ano', () => {
+        const c = conferirMetas(metas({ receita: 14_000_000, clientes: todoMes(12), ticket: 1100 }), { receitaBrutaTotal: 0 }, 1000);
+        expect(contaDasMetasComerciais(c, metas({ clientes: todoMes(12) }))).toEqual({ ativos: 1000, novosPorMes: 12, emMedia: false, ticket: 1100, receitaNoAno: 14_229_600 });
+    });
+
+    it('meses diferentes: a média dos novos, marcada como média (10 em jan e 20 em dez = 2,5 por mês)', () => {
+        const clientes = { ...todoMes(0), jan: 10, dez: 20 } as MonthlyData;
+        const c = conferirMetas(metas({ receita: 100_000, clientes, ticket: 500 }), { receitaBrutaTotal: 0 }, 100);
+        expect(contaDasMetasComerciais(c, metas({ clientes }))).toMatchObject({ novosPorMes: 2.5, emMedia: true });
+    });
+
+    it('sem ticket, sem ativos ou com dado estragado, não há conta', () => {
+        const c = conferirMetas(metas({ receita: 1_000, clientes: todoMes(10) }), { receitaBrutaTotal: 0 }, 100);
+        expect(contaDasMetasComerciais(c, metas({ clientes: todoMes(10) }))).toBeNull();
+        const ok = conferirMetas(metas({ receita: 1_000, ticket: 100 }), { receitaBrutaTotal: 0 }, 10);
+        expect(contaDasMetasComerciais(ok, { comerciais: { metaNumClientes: { jan: { toString: null } } } } as any)).toMatchObject({ novosPorMes: 0, emMedia: false });
+    });
+});
 
 describe('compararMetasComFunil', () => {
     it('três linhas, na ordem: conversão, ticket, clientes novos', () => {

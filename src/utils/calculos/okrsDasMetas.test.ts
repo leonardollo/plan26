@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData, OKR } from '../../types';
-import { acoesSeguras, atualizarResultadosDaMeta, mesclarOkrs, okrsDasMetas, okrsSeguros, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, faltasParaMontar, jaEhOkr, vendasEClientesDivergem, mesclarOkrs, okrsDasMetas, okrsSeguros, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -292,6 +292,77 @@ describe('o progresso lê o realizado do Lançar o mês', () => {
         expect(realizadoDoAnoDoPlano(undefined, undefined, {})).toBeNull();
         expect(realizadoDoAnoDoPlano({} as any, undefined, {})).toBeNull();
         expect(() => realizadoDoAnoDoPlano({ jan: 'lixo', fev: { receitaBruta: { toString: null } } } as any, { customCustosFixos: [null] } as any, null as any)).not.toThrow();
+    });
+});
+
+describe('setores completos e avisos do que falta', () => {
+    // Orçamento do cenário base: receita 100.000/mês; impostos 10.000 + CMV 30.000 = custos 40.000 → margem bruta 60%.
+    const projecao = { receitaBruta: todoMes(100_000), impostosSobreFaturamento: todoMes(10_000), cmv: todoMes(30_000), folhaPagamento: todoMes(20_000) } as any;
+    const comContratacoes = () => {
+        const p = plano();
+        p.planData.hiringProjection = [
+            { id: 'h1', department: 'Comercial', currentHeadcount: 2, newHires: 2, avgAnnualCost: 0 },
+            { id: 'h2', department: 'Operação', currentHeadcount: 5, newHires: '3', avgAnnualCost: 0 },
+            null,
+        ];
+        return p;
+    };
+
+    it('Pessoas: "Contratações no ano" soma as contratações planejadas; sem contratação, não cria', () => {
+        expect(kr(okrsDasMetas(comContratacoes(), 2027, 1_000_000), 'meta-pessoas-contratacoes')).toMatchObject({ name: 'Contratações no ano', targetValue: 5, unit: 'number' });
+        expect(kr(okrsDasMetas(plano(), 2027, 1_000_000), 'meta-pessoas-contratacoes')).toBeUndefined();
+    });
+
+    it('Operação: margem bruta e custo variável sobre a receita do orçamento do cenário base; sem orçamento, não cria', () => {
+        const okrs = okrsDasMetas(plano(), 2027, 1_000_000, null, projecao);
+        expect(kr(okrs, 'meta-operacao-margemBruta')).toMatchObject({ name: 'Margem bruta', unit: 'percentage' });
+        expect(kr(okrs, 'meta-operacao-margemBruta')!.targetValue).toBeCloseTo(60, 9);
+        expect(kr(okrs, 'meta-operacao-custoVariavel')).toMatchObject({ name: 'Custo variável sobre a receita', unit: 'percentage' });
+        expect(kr(okrs, 'meta-operacao-custoVariavel')!.targetValue).toBeCloseTo(40, 9);
+        expect(okrsDasMetas(plano(), 2027, 1_000_000, null, {} as any)[4].keyResults).toEqual([]);
+        expect(okrsDasMetas(plano(), 2027, 1_000_000, null, { receitaBruta: { jan: 'x' } } as any)[4].keyResults).toEqual([]);
+    });
+
+    it('o que não deu para montar: por falta de funil e canais, de contratações e de orçamento, com a tela e a aba certas', () => {
+        const p = plano();
+        p.planData = { financialSheet: p.planData.financialSheet } as any;
+        const faltas = faltasParaMontar(p, null);
+        expect(faltas).toEqual([
+            { itens: ['vendas', 'leads', 'verba', 'vendedores'], falta: 'a receita esperada e os leads dos canais, e as taxas do funil (Comercial e RH)', view: 'commercial-planning', aba: 'demand' },
+            { itens: ['contratações'], falta: 'as contratações do ano (Comercial e RH)', view: 'commercial-planning', aba: 'hiring' },
+            { itens: ['margem bruta', 'custo variável sobre a receita'], falta: 'o orçamento do cenário base (Cenários)', view: 'scenario-planning' },
+        ]);
+    });
+
+    it('só o funil faltando: leads e o que depende dele pedem as taxas do funil, na aba do funil', () => {
+        const p = plano();
+        p.planData.commercialPlanning.salesFunnel = { ...p.planData.commercialPlanning.salesFunnel, conversionRateSqlToSale: null };
+        const faltas = faltasParaMontar(p, projecao);
+        expect(faltas[0]).toMatchObject({ view: 'commercial-planning' });
+        expect(faltas.flatMap(f => f.itens)).toContain('leads');
+        expect(faltasParaMontar(comContratacoes(), projecao)).toEqual([]);
+    });
+
+    it('sem meta de faturamento, nada a avisar', () => {
+        expect(faltasParaMontar({}, null)).toEqual([]);
+    });
+
+    it('vendas e clientes novos no mesmo objetivo: avisa quando divergem mais de 0,5%', () => {
+        const okr = (vendas: number, clientes: number): OKR => ({ id: 'meta-comercial', objective: 'x', keyResults: [
+            { id: 'a', name: 'Vendas', startValue: null, currentValue: null, targetValue: vendas, unit: 'number', origemDaMeta: 'vendas' },
+            { id: 'b', name: 'Clientes', startValue: null, currentValue: null, targetValue: clientes, unit: 'number', origemDaMeta: 'clientes' },
+        ] });
+        expect(vendasEClientesDivergem(okr(84, 1220))).toEqual({ vendas: 84, clientes: 1220 });
+        expect(vendasEClientesDivergem(okr(1000, 1004))).toBeNull();
+        expect(vendasEClientesDivergem({ ...okr(84, 1220), keyResults: [okr(84, 1220).keyResults[0]] })).toBeNull();
+        expect(vendasEClientesDivergem(null as any)).toBeNull();
+    });
+
+    it('"Virar OKR" não duplica: o mesmo título (sem ligar para espaços e maiúsculas) já é um OKR', () => {
+        const okrs = [{ id: 'o', objective: 'Expandir para o Sudeste', keyResults: [] }] as OKR[];
+        expect(jaEhOkr(okrs, '  expandir para o sudeste ')).toBe(true);
+        expect(jaEhOkr(okrs, 'Lançar produto X')).toBe(false);
+        expect(jaEhOkr([null, { objective: { toString: null } }] as any, 'x')).toBe(false);
     });
 });
 

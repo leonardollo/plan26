@@ -71,6 +71,27 @@ export function conferirMetas(
     return { receitaMeta, receitaPelasMetasComerciais, diferenca, margemPct, margemBasePct, clientesAtivosBase: ativos, ticket };
 }
 
+export interface ContaDasMetasComerciais { ativos: number; novosPorMes: number; emMedia: boolean; ticket: number; receitaNoAno: number }
+
+/**
+ * A conferência das metas comerciais por extenso: ativos de hoje + novos por mês × ticket = receita no ano.
+ * Novos diferentes a cada mês viram a média (emMedia), só para o texto; o total é o mesmo da conferência.
+ */
+export function contaDasMetasComerciais(c: ConferenciaDasMetas, goals: Partial<Goals2026> | null | undefined): ContaDasMetasComerciais | null {
+    if (c.clientesAtivosBase === null || c.ticket === null || c.receitaPelasMetasComerciais === null) return null;
+    const gravados: unknown = goals?.comerciais?.metaNumClientes;
+    const porMes = MONTHS.map(m => {
+        const v: unknown = gravados && typeof gravados === 'object' ? (gravados as Record<string, unknown>)[m] : undefined;
+        const n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : 0;
+        return Number.isFinite(n) ? Math.max(0, n) : 0;
+    });
+    const novosPorMes = porMes.reduce((s, n) => s + n, 0) / MONTHS.length;
+    return {
+        ativos: c.clientesAtivosBase, novosPorMes, emMedia: porMes.some(n => n !== porMes[0]),
+        ticket: c.ticket, receitaNoAno: c.receitaPelasMetasComerciais,
+    };
+}
+
 export type CampoDaComparacao = 'conversao' | 'ticket' | 'clientesNovos';
 export type SituacaoDaComparacao = 'igual' | 'diferente' | 'faltaNasMetas' | 'faltaNoFunil' | 'faltaNosDois' | 'medidasDiferentes';
 export interface LinhaMetasXFunil {

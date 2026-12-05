@@ -259,6 +259,41 @@ describe('OkrsAndKpis — ações do resultado-chave', () => {
     });
 });
 
+describe('OkrsAndKpis — o que falta para montar', () => {
+    it('lista o que não deu para montar, com atalho para a tela e a aba certas', () => {
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText(/Não deu para montar: vendas, leads, verba, vendedores \(falta preencher a receita esperada/)).toBeTruthy();
+        expect(screen.getByText(/Não deu para montar: contratações \(falta preencher as contratações do ano/)).toBeTruthy();
+        expect(screen.getByText(/Não deu para montar: margem bruta, custo variável sobre a receita \(falta preencher o orçamento do cenário base/)).toBeTruthy();
+        const atalhos = screen.getAllByRole('button', { name: 'Preencher' });
+        fireEvent.click(atalhos[0]);
+        expect(irPara).toHaveBeenLastCalledWith('commercial-planning', 'demand');
+        fireEvent.click(atalhos[1]);
+        expect(irPara).toHaveBeenLastCalledWith('commercial-planning', 'hiring');
+        fireEvent.click(atalhos[2]);
+        expect(irPara).toHaveBeenLastCalledWith('scenario-planning', undefined);
+    });
+
+    it('sem meta de faturamento, não lista nada', () => {
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} } };
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/Não deu para montar/)).toBeNull();
+    });
+
+    it('vendas e clientes novos divergem no mesmo objetivo: a linha avisa e aponta para o quadro das metas × funil', () => {
+        const irPara = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [{ ...okrComercial, keyResults: [
+            { id: 'v', name: 'Vendas no ano', startValue: null, currentValue: null, targetValue: 84, unit: 'number', origemDaMeta: 'vendas' },
+            { id: 'c', name: 'Clientes novos no ano', startValue: null, currentValue: null, targetValue: 120, unit: 'number', origemDaMeta: 'clientes' },
+        ] }];
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText(/Vendas no ano \(84\) e clientes novos \(120\) não batem/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver metas × funil' }));
+        expect(irPara).toHaveBeenCalledWith('goal-setting');
+    });
+});
+
 describe('OkrsAndKpis — de onde vem e para onde vai', () => {
     it('diz que é o que cada setor entrega para a meta, de onde vêm os números e para onde vão, com atalhos', () => {
         const irPara = vi.fn();

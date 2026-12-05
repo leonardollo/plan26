@@ -7,8 +7,8 @@ import type { ActionPlanItem, OKR, KeyResult, KPI, Month, OkrsAndKpis, View } fr
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
-import ComoSeConecta from './shared/ComoSeConecta';
-import { okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import ComoSeConecta, { type IrPara } from './shared/ComoSeConecta';
+import { faltasParaMontar, vendasEClientesDivergem, okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
@@ -213,14 +213,16 @@ const KpiDashboard: React.FC = () => {
 
 type FiltroDeSetor = 'todos' | 'sem-setor' | NonNullable<OKR['setor']>;
 
-const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { planData, goals2026, summary2025, tracking2026, scenarios2026, baseScenario, taxes, generateOkrKpiSuggestions, mesclarOkrsDasMetas, atualizarResultadosDaMeta, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
     const [filtro, setFiltro] = useState<FiltroDeSetor>('todos');
     const temMeta = totalDoAno(metaSegura(goals2026?.financeiras?.metaReceita)) > 0;
     // Só leitura: o aviso compara com o que as metas dão hoje; o alvo só troca no clique em "Atualizar".
+    const projecaoBase = scenarios2026?.[baseScenario]?.projection;
     const desatualizados = useMemo(() => resultadosDesatualizados(planData.okrsAndKpis.okrs,
-        okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent)), [planData, goals2026, anoPlano, summary2025]);
+        okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent, projecaoBase)), [planData, goals2026, anoPlano, summary2025, projecaoBase]);
+    const faltas = useMemo(() => faltasParaMontar({ planData, goals2026 }, projecaoBase), [planData, goals2026, projecaoBase]);
     const avisoDe = (okrId: string, krId: string) => desatualizados.find(d => d.okrId === okrId && d.krId === krId);
     // Lista gravada pode ter item nulo: só entra ação com id e ligada a um resultado.
     const acoesLigadas = (Array.isArray(planData.actionPlan) ? planData.actionPlan : [])
@@ -273,6 +275,16 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                         </button>
                     </div>
                 </div>
+                {faltas.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm text-gray-600">
+                        {faltas.map(f => (
+                            <li key={f.falta}>
+                                Não deu para montar: {f.itens.join(', ')} (falta preencher {f.falta}).{' '}
+                                {onIrPara && <button type="button" onClick={() => onIrPara(f.view, f.aba)} className="text-brand-orange font-semibold hover:underline">Preencher</button>}
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {!temMeta && (
                     <p className="mt-2 text-sm text-gray-600">
                         Para montar os objetivos pelas metas, defina a meta de faturamento primeiro.{' '}
@@ -314,6 +326,15 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                                         className="mt-0.5 w-full p-1 border border-gray-300 rounded-md bg-white font-normal" />
                                 </label>
                             </div>
+                            {(() => {
+                                const d = vendasEClientesDivergem(okr);
+                                return d && (
+                                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                        Vendas no ano ({valorPorExtenso('number', d.vendas)}) e clientes novos ({valorPorExtenso('number', d.clientes)}) não batem: cada venda deveria ser um cliente novo. Confira as metas comerciais × o funil.{' '}
+                                        {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ver metas × funil</button>}
+                                    </p>
+                                );
+                            })()}
                             {okr.origem === 'metas' && okr.keyResults.length === 0 && (
                                 <p className="text-xs text-gray-500">Acrescente um resultado para este setor.</p>
                             )}

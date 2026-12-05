@@ -1814,6 +1814,24 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(receita.targetValue).toBeCloseTo(1_525_000, 2);
   });
 
+  it('"Virar OKR": cria o objetivo sem setor e sem resultados, uma vez só; vazio não cria', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    let criou = false;
+    act(() => { criou = result.current.criarOkrDoObjetivo('  Expandir para o Sudeste '); });
+    expect(criou).toBe(true);
+    act(() => { criou = result.current.criarOkrDoObjetivo('expandir para o sudeste'); });
+    expect(criou).toBe(false);
+    act(() => { criou = result.current.criarOkrDoObjetivo('abrir loja nova'); });
+    expect(criou).toBe(false);
+    act(() => { criou = result.current.criarOkrDoObjetivo('   '); });
+    expect(criou).toBe(false);
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    expect(okrs).toHaveLength(2);
+    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste', keyResults: [] });
+    expect(okrs[1].setor).toBeUndefined();
+  });
+
   it('sem meta de receita, montar não faz nada', async () => {
     lerMock.mockResolvedValue(docComMeta(0));
     const { result } = await montar();

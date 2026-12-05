@@ -1,4 +1,5 @@
-import { ActionPlanCategory, ActionPlanItem, KeyResult, Month, MONTHS, MonthlyTrackingData, OKR, ScenarioProjectionData, SetorDoOkr, TaxesData } from '../../types';
+import { ActionPlanCategory, ActionPlanItem, KeyResult, Month, MONTHS, MonthlyTrackingData, OKR, ScenarioProjectionData, SetorDoOkr, TaxesData, View } from '../../types';
+import { resumoDoCenario } from './resumo';
 import { lucroLiquidoMensal, num } from './impostos';
 import { calcularForecast, LinhaDoMes, PorMes, realizadoDoMes } from './forecast';
 import { idsValidos } from './lancamentoDoMes';
@@ -35,7 +36,46 @@ const positivo = (v: unknown): number | null => {
  * Os OKRs por setor que a meta pede. Sem meta de receita, nada. Resultado-chave só nasce de número > 0:
  * o sistema não inventa alvo. Ids determinísticos para que montar de novo atualize em vez de duplicar.
  */
-export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBase: number, turnoverBasePct?: number | null): OKR[] {
+// Texto ou número gravado: só o positivo vale (objeto estranho não chega a String()).
+const positivoGravado = (v: unknown): number | null => {
+    if (typeof v !== 'number' && typeof v !== 'string') return null;
+    const n = typeof v === 'number' ? v : parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Soma das contratações planejadas (newHires) de todos os departamentos; nenhuma: null. */
+const contratacoesDoAno = (plano: PlanoParaPonte): number | null => {
+    const lista: unknown = plano.planData?.hiringProjection;
+    const soma = (Array.isArray(lista) ? lista : []).reduce((s: number, d: unknown) => s + (ehObjeto(d) ? positivoGravado(d.newHires) ?? 0 : 0), 0);
+    return soma > 0 && Number.isFinite(soma) ? soma : null;
+};
+
+// A projeção gravada só com números e textos, para o resumoDoCenario não tropeçar em objeto estranho.
+const projecaoSegura = (p: unknown): Partial<ScenarioProjectionData> => {
+    if (!ehObjeto(p)) return {};
+    const saida: Record<string, unknown> = {};
+    for (const [chave, v] of Object.entries(p)) {
+        if (Array.isArray(v)) saida[chave] = v.filter(ehObjeto).map(i => ({ ...i, values: soPrimitivos(i.values) }));
+        else if (ehObjeto(v)) saida[chave] = soPrimitivos(v);
+    }
+    return saida as Partial<ScenarioProjectionData>;
+};
+
+/**
+ * Margem bruta e custo variável sobre a receita do orçamento do cenário base, pelas mesmas fontes do
+ * resumoDoCenario (custos = variáveis + impostos sobre vendas). Sem receita no orçamento: null.
+ */
+export function orcamentoDoCenarioBase(projecao: unknown): { margemBrutaPct: number; custoVariavelPct: number } | null {
+    const r = resumoDoCenario(projecaoSegura(projecao));
+    const receita = MONTHS.reduce((s, m) => s + (r.receita[m] ?? 0), 0);
+    const custos = MONTHS.reduce((s, m) => s + (r.custos[m] ?? 0), 0);
+    if (!(receita > 0) || !Number.isFinite(receita) || !Number.isFinite(custos)) return null;
+    const custoVariavelPct = custos * 100 / receita;
+    if (!Number.isFinite(custoVariavelPct)) return null;
+    return { margemBrutaPct: 100 - custoVariavelPct, custoVariavelPct };
+}
+
+export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBase: number, turnoverBasePct?: number | null, projecaoBase?: unknown): OKR[] {
     const goals = plano.goals2026;
     const meta = totalDoAno(metaSegura(goals?.financeiras?.metaReceita));
     if (!(meta > 0)) return [];
@@ -68,6 +108,10 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
     const turnoverBase = positivo(turnoverBasePct);
     // Rotatividade é "quanto menos, melhor": só há de onde partir se o ano base estava acima da meta.
     const inicioTurnover = metaTurnover !== null && turnoverBase !== null && turnoverBase > metaTurnover ? turnoverBase : null;
+    const orcamento = orcamentoDoCenarioBase(projecaoBase);
+    // Margem negativa ou custo zero não viram alvo: o sistema não inventa meta de 0%.
+    const margemBrutaOrcada = orcamento && orcamento.margemBrutaPct > 0 ? orcamento.margemBrutaPct : null;
+    const custoVariavelOrcado = orcamento && orcamento.custoVariavelPct > 0 ? orcamento.custoVariavelPct : null;
     return [
         okr('comercial', `Bater a meta de faturamento de ${anoPlano}`, [
             ['receita', `Faturamento de ${anoPlano}`, meta, 'currency', positivo(receitaBase)],
@@ -84,18 +128,69 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
             ['headcount', 'Pessoas no time', positivo(goals?.pessoas?.metaHeadcount), 'number'],
             ['turnover', 'Rotatividade (turnover) máxima', metaTurnover, 'percentage', inicioTurnover],
             ['td', 'Investimento em treinamento', positivo(goals?.pessoas?.metaInvestimentoTD), 'currency'],
+            ['contratacoes', 'Contratações no ano', contratacoesDoAno(plano), 'number'],
         ]),
         okr('financeiro', 'Crescer sobrando dinheiro', [
             ['lucro', 'Lucro líquido do ano', lucro, 'currency'],
             ['margem', 'Margem (lucro ÷ faturamento)', margem, 'percentage'],
         ]),
-        okr('operacao', 'Entregar o que foi vendido sem perder qualidade', []),
+        okr('operacao', 'Entregar o que foi vendido sem perder qualidade', [
+            ['margemBruta', 'Margem bruta', margemBrutaOrcada, 'percentage'],
+            ['custoVariavel', 'Custo variável sobre a receita', custoVariavelOrcado, 'percentage'],
+        ]),
     ];
 }
 
+export interface FaltaParaMontar { itens: string[]; falta: string; view: View; aba?: string }
+
+const NOME_NA_FALTA: Partial<Record<IdDaDescida, string>> = { vendas: 'vendas', leads: 'leads', verba: 'verba', vendedores: 'vendedores' };
+
+/**
+ * Os resultados que "Montar a partir das metas" não pôde criar por falta de dado, agrupados pelo que falta, com a
+ * tela (e a aba) onde preencher. Sem meta de faturamento, nada: o botão nem monta.
+ */
+export function faltasParaMontar(plano: PlanoParaPonte, projecaoBase: unknown): FaltaParaMontar[] {
+    const meta = totalDoAno(metaSegura(plano.goals2026?.financeiras?.metaReceita));
+    if (!(meta > 0)) return [];
+    const faltas: FaltaParaMontar[] = [];
+    for (const l of descidaDaMeta(entradaDaDescida(plano))) {
+        const nome = NOME_NA_FALTA[l.id];
+        if (!nome || l.necessario !== null) continue;
+        const grupo = faltas.find(f => f.falta === l.oQuePreencher);
+        // O que pede os canais (receita, leads, verba) se preenche na aba de demanda; o resto, no funil.
+        if (grupo) grupo.itens.push(nome);
+        else faltas.push({ itens: [nome], falta: l.oQuePreencher, view: l.view, aba: l.oQuePreencher.includes('canais') ? 'demand' : 'funnel' });
+    }
+    if (contratacoesDoAno(plano) === null) {
+        faltas.push({ itens: ['contratações'], falta: 'as contratações do ano (Comercial e RH)', view: 'commercial-planning', aba: 'hiring' });
+    }
+    if (orcamentoDoCenarioBase(projecaoBase) === null) {
+        faltas.push({ itens: ['margem bruta', 'custo variável sobre a receita'], falta: 'o orçamento do cenário base (Cenários)', view: 'scenario-planning' });
+    }
+    return faltas;
+}
+
+/** Vendas no ano × clientes novos no ano do mesmo objetivo, quando divergem mais de 0,5% (cada venda é um cliente novo). */
+export function vendasEClientesDivergem(okr: OKR | null | undefined): { vendas: number; clientes: number } | null {
+    if (!ehObjeto(okr) || !Array.isArray(okr.keyResults)) return null;
+    const alvo = (origem: string) => numeroGravado(okr.keyResults.find(k => ehObjeto(k) && k.origemDaMeta === origem)?.targetValue);
+    const vendas = alvo('vendas');
+    const clientes = alvo('clientes');
+    if (vendas === null || clientes === null) return null;
+    return Math.abs(vendas - clientes) > Math.max(Math.abs(vendas), Math.abs(clientes)) * 0.005 ? { vendas, clientes } : null;
+}
+
+const tituloComparavel = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** Já existe objetivo com este título (sem diferença de espaços nas pontas e de maiúsculas)? */
+export const jaEhOkr = (okrs: unknown, titulo: string): boolean => {
+    const procurado = tituloComparavel(titulo);
+    return procurado !== '' && (Array.isArray(okrs) ? okrs : []).some(o => ehObjeto(o) && tituloComparavel(o.objective) === procurado);
+};
+
 /** Os OKRs que as metas dão hoje para este plano: a mesma chamada no botão "Montar" e no aviso da tela. */
-export const okrsDasMetasDoPlano = (plano: PlanoParaPonte, anoPlano: number, turnoverBasePct?: number | null): OKR[] =>
-    okrsDasMetas(plano, anoPlano, totalDoAno(plano.planData?.financialSheet?.receitaBruta?.values2025), turnoverBasePct);
+export const okrsDasMetasDoPlano = (plano: PlanoParaPonte, anoPlano: number, turnoverBasePct?: number | null, projecaoBase?: unknown): OKR[] =>
+    okrsDasMetas(plano, anoPlano, totalDoAno(plano.planData?.financialSheet?.receitaBruta?.values2025), turnoverBasePct, projecaoBase);
 
 /**
  * Junta os OKRs das metas aos que o aluno já tem. Os atuais ficam na ordem; no OKR de mesmo id, só alvo e início

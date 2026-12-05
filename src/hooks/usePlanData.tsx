@@ -35,7 +35,7 @@ import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type R
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import { mesclarAcoesDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
-import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, jaEhOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -1939,16 +1939,24 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
         mesclarOkrsDasMetas: () => setPlanData(p => {
-            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent);
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
             if (novos.length === 0) return p;
             return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
         }),
         // Só por clique: troca o alvo dos resultados cuja meta mudou (sem ids, todos os desatualizados).
         atualizarResultadosDaMeta: (krIds) => setPlanData(p => {
-            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent);
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
             const okrs = atualizarResultadosDaMeta(p.okrsAndKpis.okrs, novos, krIds);
             return okrs === p.okrsAndKpis.okrs ? p : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs}};
         }),
+        // "Virar OKR" de um objetivo em texto das Metas: objetivo sem setor e sem resultados; não duplica o título.
+        criarOkrDoObjetivo: (titulo) => {
+            const limpo = typeof titulo === 'string' ? titulo.trim().slice(0, 500) : '';
+            if (!limpo || jaEhOkr(planData.okrsAndKpis.okrs, limpo)) return false;
+            setPlanData(p => jaEhOkr(p.okrsAndKpis.okrs, limpo) ? p
+                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: limpo, keyResults: [] }]}});
+            return true;
+        },
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
         updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => !okrId ? p : ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o?.id !== okrId ? o
             : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
