@@ -81,7 +81,7 @@ describe('CalendarioEEconomia — o ano', () => {
         expect(maio.getByText(/Dia das Mães/)).toBeTruthy();
         expect(maio.getByText(/Corpus Christi \(ponto facultativo\)/)).toBeTruthy();
         expect(screen.getByText('254 dias úteis no ano')).toBeTruthy();
-        expect(screen.getByText('O plano comercial usa 252 dias úteis.')).toBeTruthy();
+        expect(screen.getByText('O Funil de Vendas usa 252 dias úteis nas contas dele. O Plano de Execução já usa os 254 do calendário.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Usar os 254 do calendário' }));
         expect(planoFalso.updateCommercialPlanning).toHaveBeenCalledTimes(1);
         expect(planoFalso.updateCommercialPlanning).toHaveBeenCalledWith('salesFunnel', 'workingDays', '254');
