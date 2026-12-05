@@ -1,8 +1,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import type { View } from '../types';
-import ComoSeConecta from './shared/ComoSeConecta';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
+import MetasXFunil from './shared/MetasXFunil';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
@@ -55,7 +55,7 @@ const MonthlyGoalInput: React.FC<{
 };
 
 
-const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -158,6 +158,7 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                 />
             </div>
             <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">{textoDaConferencia()}</p>
+            <MetasXFunil onde="metas" onIrPara={onIrPara} />
         </div>
     );
     
