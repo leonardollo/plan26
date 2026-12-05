@@ -34,6 +34,26 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   ver a tela no computador e no celular; os nomes dos menus do site da Anthropic no passo a passo foram
   escritos de memória. Commits: `907e572`, `3f1fa61`, `dd147d9`, `6915c31`, `753ad3d`, `5585c6d`, `d46ed11`.
 
+## 2026-12-05 — O plano do ano só vira em outubro; a importação oferece o plano do ano do arquivo
+
+- **O quê:** ramo `fix/virada-do-ano`, sobre `main` (`c305e94`). Nível Normal + Sensível (`src/services/planos.ts`).
+  Feito pelo orquestrador, sem subagente. (Entrada fora do topo de propósito, para não conflitar com a de Metas e
+  OKRs, escrita no mesmo dia em outro ramo.)
+  - `anoDoPlanoAtual`: de outubro a dezembro, o ano seguinte; de janeiro a setembro, o próprio ano
+    (`MES_DA_VIRADA = 10`). **Substitui a decisão de 11/11/2026** ("sempre o ano seguinte"), que fazia o app
+    abrir 2028 em 01/01/2027: o aluno cairia fora do plano em execução (Lançar o mês, Forecast, Ritmo) e o
+    levantamento de 2026 seria recusado. Leonardo, 05/12: "ok faça" à proposta de não virar em janeiro; o mês
+    de outubro foi escolha do orquestrador, contada a ele, e é uma constante.
+  - Importar o levantamento: quando o arquivo é de outro ano e o aluno tem o plano daquele ano, a tela mostra
+    "Abrir o plano de {ano}".
+  - `AGENTS.md` atualizado com a regra nova.
+- **Verificação:** `tsc` limpo, 107 arquivos / 1550 testes, `vite build` ok (Node 24), em `ec87ee0`. Testes da
+  regra antiga reescritos e vistos falhando antes da mudança (9), o do botão também.
+  - **Não conferido:** no navegador; `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado: base (`--base origin/main`) e segurança, nenhum achado nas duas.
+- **Em aberto:** entre janeiro e setembro o botão "Começar plano {ano seguinte}" não aparece; quem quiser
+  começar antes de outubro não tem como. Commit: `ec87ee0`.
+
 ## 2026-12-03 — Impostos em uma pergunta (entrega 1 de "tudo conectado")
 
 - **O quê:** ramo `feat/impostos-uma-pergunta`, sobre `docs/roteiro-conexoes` (que está sobre
