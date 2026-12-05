@@ -223,8 +223,8 @@ describe('Sidebar — trilha', () => {
     expect(setCurrentView).toHaveBeenCalledWith('forecast');
   });
 
-  // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23.
-  it('nenhum item some: o menu tem os mesmos 23 botões de navegação, com ou sem progresso', () => {
+  // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23. O levantamento (.xlsx): 23 → 24.
+  it('nenhum item some: o menu tem os mesmos 24 botões de navegação, com ou sem progresso', () => {
     const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
     plano();
     montar();
@@ -233,6 +233,6 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(contar()).toBe(semProgresso);
-    expect(semProgresso).toBe(23);
+    expect(semProgresso).toBe(24);
   });
 });

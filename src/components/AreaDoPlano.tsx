@@ -23,6 +23,7 @@ import FinancialRatiosDashboard from './FinancialRatiosDashboard';
 import SensitivityAnalysis from './SensitivityAnalysis';
 import HelpGuide from './HelpGuide';
 import ImportFromDpe from './ImportFromDpe';
+import ImportarLevantamento from './ImportarLevantamento';
 import Administracao from './admin/Administracao';
 import { PlanoDeCliente, User, View } from '../types';
 import AvisoDeEstimativa from './shared/AvisoDeEstimativa';
@@ -51,8 +52,9 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
         return onAbrirPlano
           ? <Administracao eu={{ uid: user.uid, email: user.email ?? '' }} onAbrirPlano={onAbrirPlano} />
           : <Dashboard onIrPara={setCurrentView} />;
+      case 'importar-levantamento': return <ImportarLevantamento onIrPara={setCurrentView} />;
       case 'import-dpe': return <ImportFromDpe />;
-      case 'data-collection': return <DataCollection />;
+      case 'data-collection': return <DataCollection onIrPara={setCurrentView} />;
       case 'strategic-analysis': return <StrategicAnalysis />;
       case 'goal-setting': return <GoalSetting />;
       case 'okrs-kpis': return <OkrsAndKpis />;

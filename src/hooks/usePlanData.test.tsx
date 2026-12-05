@@ -1669,3 +1669,97 @@ describe('usePlanData — revisão da entrega 2', () => {
     expect(result.current.goals2026.financeiras.metaLucroLiquido).toBe(5000);
   });
 });
+
+describe('usePlanData — levantamento (.xlsx)', () => {
+  async function levantamentoDoExemplo() {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { lerXlsx } = await import('../utils/levantamento/lerXlsx');
+    const { interpretar } = await import('../utils/levantamento/interpretar');
+    const b = readFileSync(join(__dirname, '..', 'utils', 'levantamento', '__fixtures__', 'levantamento-preenchido.xlsx'));
+    const abas = await lerXlsx(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+    return interpretar(abas, 2026).levantamento!;
+  }
+  async function aplicarNoHook(result: { current: ReturnType<typeof usePlan> }, lev: Awaited<ReturnType<typeof levantamentoDoExemplo>>) {
+    const { levantamentoParaOPlano } = await import('../utils/levantamento/paraOPlano');
+    const r = levantamentoParaOPlano(lev, result.current.planData, result.current.goals2026, result.current.taxes);
+    act(() => result.current.aplicarLevantamento(r, lev));
+  }
+  const semHora = (p: any) => ({ ...p, levantamento: p.levantamento && { ...p.levantamento, importadoEm: 'x' } });
+
+  it('aplicar grava plano, metas, impostos e o levantamento inteiro, numa vez só', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    const lev = await levantamentoDoExemplo();
+    await aplicarNoHook(result, lev);
+    const p = result.current.planData;
+    expect(p.levantamento).toEqual({ versao: lev.versao, anoBase: 2026, importadoEm: expect.any(String), abas: lev.abas });
+    expect(p.financialSheet.receitaBruta.values2025.jan).toBeCloseTo(3093 + 3108 + 3123 + 3138 + 3153 + 3168, 2);
+    expect(p.companyProfile.name).toBe('Texto 1-5-2');
+    expect(result.current.taxes.regimeTributario).toBe('Lucro Presumido');
+    expect(result.current.goals2026.inflacaoPrevista).toBe(10.2);
+    expect(p.orcamentoPelaMeta?.reajusteMedioPct).toBe(9.2);
+    await avancar(3500);
+    expect(gravarMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('aplicar duas vezes dá o mesmo plano', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    const lev = await levantamentoDoExemplo();
+    await aplicarNoHook(result, lev);
+    const uma = { plano: semHora(result.current.planData), metas: result.current.goals2026, impostos: result.current.taxes };
+    await aplicarNoHook(result, lev);
+    expect(semHora(result.current.planData)).toEqual(uma.plano);
+    expect(result.current.goals2026).toEqual(uma.metas);
+    expect(result.current.taxes).toEqual(uma.impostos);
+  });
+
+  it('plano salvo sem levantamento abre igual e não grava', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    await avancar(10000);
+    expect(result.current.planData.levantamento).toBeUndefined();
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+
+  it('plano salvo com levantamento abre com ele', async () => {
+    const guardado = { versao: 'PLAN-LEVANTAMENTO v1', anoBase: 2026, importadoEm: '2026-12-04T10:00:00.000Z', abas: {} };
+    lerMock.mockResolvedValue({ planData: { ...documento().planData, levantamento: guardado } });
+    const { result } = await montar();
+    expect(result.current.planData.levantamento).toEqual(guardado);
+  });
+
+  it('segundo arquivo só com a aba 5 não apaga o que o primeiro guardou das abas 1, 2 e 7', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    const completo = await levantamentoDoExemplo();
+    const so = (slugs: string[]) => ({
+      ...completo,
+      abas: Object.fromEntries(Object.keys(completo.abas).map((s) => [s, slugs.includes(s) ? completo.abas[s] : { campos: {}, listas: {} }])),
+    });
+    await aplicarNoHook(result, so(['1-empresa', '2-financeiro', '7-caixa-e-dividas']));
+    await aplicarNoHook(result, so(['5-pessoas']));
+    const abas = result.current.planData.levantamento!.abas;
+    for (const s of ['1-empresa', '2-financeiro', '5-pessoas', '7-caixa-e-dividas']) expect(abas[s]).toEqual(completo.abas[s]);
+  });
+
+  it('banco recusando por tamanho (23514): o motivo diz que o plano ficou grande demais', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    gravarMock.mockRejectedValue({ code: '23514', message: 'new row for relation "planos" violates check constraint "planos_tamanho"' });
+    act(() => result.current.updateCompanyProfile('name', 'Outro nome'));
+    await avancar(3500);
+    expect(result.current.saveStatus).toBe('error');
+    expect(result.current.motivoDoErroAoSalvar).toBe('O plano ficou grande demais para gravar.');
+  });
+
+  it('zerar o plano apaga o levantamento', async () => {
+    lerMock.mockResolvedValue(documento());
+    const { result } = await montar();
+    await aplicarNoHook(result, await levantamentoDoExemplo());
+    expect(result.current.planData.levantamento).toBeDefined();
+    await act(() => result.current.resetAllData());
+    expect(result.current.planData.levantamento).toBeUndefined();
+  });
+});

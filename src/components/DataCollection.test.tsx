@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -39,6 +39,15 @@ describe('DataCollection — anos do plano aberto', () => {
         const { container } = render(<DataCollection />);
         expect(container.textContent).toMatch(/2026/);
         expect(container.textContent).not.toMatch(/2025/);
+    });
+});
+
+describe('DataCollection — enviar o levantamento', () => {
+    it('ao lado de "Importar da planilha", o botão leva para a tela do levantamento', () => {
+        const onIrPara = vi.fn();
+        render(<DataCollection onIrPara={onIrPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar o levantamento (.xlsx)' }));
+        expect(onIrPara).toHaveBeenCalledWith('importar-levantamento');
     });
 });
 

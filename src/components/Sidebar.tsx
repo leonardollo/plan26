@@ -258,6 +258,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
         )}
 
         <SectionTitle title="Diagnóstico" />
+        <NavButton id="importar-levantamento" label="Importar levantamento (.xlsx)" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('importar-levantamento')} />
         <NavButton id="import-dpe" label="Importar do Diagnóstico" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('import-dpe')} />
         <NavButton id="data-collection" label={`Coleta de Dados ${anoBase}`} icon={icons.clipboard} currentView={currentView} onClick={() => irPara('data-collection')} estado={marca('data-collection')} />
         <NavButton id="taxes" label="Impostos" icon={icons.scale} currentView={currentView} onClick={() => irPara('taxes')} estado={marca('taxes')} />
