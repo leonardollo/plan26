@@ -1,5 +1,7 @@
-import { ActionPlanCategory, ActionPlanItem, KeyResult, MONTHS, OKR, SetorDoOkr } from '../../types';
-import { num } from './impostos';
+import { ActionPlanCategory, ActionPlanItem, KeyResult, Month, MONTHS, MonthlyTrackingData, OKR, ScenarioProjectionData, SetorDoOkr, TaxesData } from '../../types';
+import { lucroLiquidoMensal, num } from './impostos';
+import { calcularForecast, LinhaDoMes, PorMes, realizadoDoMes } from './forecast';
+import { idsValidos } from './lancamentoDoMes';
 import { descidaDaMeta, entradaDaDescida, IdDaDescida, metaSegura, PlanoParaPonte, totalDoAno } from './orcamentoPelaMeta';
 
 export const SETORES_DO_OKR: { id: SetorDoOkr; nome: string }[] = [
@@ -189,6 +191,61 @@ export function atualizarResultadosDaMeta(okrs: OKR[], novos: OKR[], krIds?: str
             }),
         };
     });
+}
+
+/** O realizado acumulado do ano do plano, pela leitura do Forecast; `ultimoMes` é o último mês lançado. */
+export interface RealizadoDoAno { receita: number; lucroLiquido: number; ultimoMes: Month | null }
+
+// Dado gravado: só número ou texto chega às contas do Forecast (um objeto quebraria o String() de lá).
+const soPrimitivos = (v: unknown): Record<string, number | string> =>
+    ehObjeto(v)
+        ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)))) as Record<string, number | string>
+        : {};
+
+/**
+ * Receita e lucro líquido realizados do ano, somados dos meses lançados no Lançar o mês: a mesma leitura do
+ * Forecast (realizadoDoMes + calcularForecast). Nenhum mês lançado: null. Só lê; nada grava.
+ */
+export function realizadoDoAnoDoPlano(
+    tracking: Partial<Record<Month, MonthlyTrackingData>> | null | undefined,
+    projecao: ScenarioProjectionData | null | undefined,
+    taxes: Partial<TaxesData> | null | undefined,
+): RealizadoDoAno | null {
+    const trackingSeguro = ehObjeto(tracking) ? tracking : {};
+    const idsVariaveis = idsValidos(ehObjeto(projecao) ? projecao.customCustosVariaveis : undefined);
+    const idsFixos = idsValidos(ehObjeto(projecao) ? projecao.customCustosFixos : undefined);
+    const realizado = MONTHS.reduce((acc, m) => {
+        const mes = (trackingSeguro as Record<string, unknown>)[m];
+        acc[m] = ehObjeto(mes) ? realizadoDoMes(soPrimitivos(mes) as unknown as MonthlyTrackingData, idsVariaveis, idsFixos) : null;
+        return acc;
+    }, {} as PorMes<LinhaDoMes | null>);
+    const impostos = soPrimitivos(taxes) as Partial<TaxesData>;
+    const f = calcularForecast({
+        orcamento: {} as PorMes<LinhaDoMes>, realizado,
+        lucroLiquido: (receita, resultado) => lucroLiquidoMensal(impostos, receita, resultado),
+    });
+    if (f.ultimoMes === null) return null;
+    return { receita: f.realizado.receita, lucroLiquido: f.realizado.lucroLiquido, ultimoMes: f.ultimoMes };
+}
+
+/**
+ * O realizado de um resultado das metas: faturamento e lucro acumulados do ano, e a margem (lucro ÷ faturamento
+ * acumulados). Outras origens, resultado manual, nenhum mês lançado ou margem sem receita: null.
+ */
+export function realizadoDoResultado(kr: Partial<KeyResult> | null | undefined, r: RealizadoDoAno | null): number | null {
+    if (!r || r.ultimoMes === null || !ehObjeto(kr)) return null;
+    const receita = numeroGravado(r.receita);
+    const lucro = numeroGravado(r.lucroLiquido);
+    switch (kr.origemDaMeta) {
+        case 'receita': return receita;
+        case 'lucro': return lucro;
+        case 'margem': {
+            if (receita === null || lucro === null || receita <= 0) return null;
+            const m = lucro * 100 / receita;
+            return Number.isFinite(m) ? m : null;
+        }
+        default: return null;
+    }
 }
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

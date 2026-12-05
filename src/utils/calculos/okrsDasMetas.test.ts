@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData, OKR } from '../../types';
-import { acoesSeguras, atualizarResultadosDaMeta, mesclarOkrs, okrsDasMetas, okrsSeguros, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, mesclarOkrs, okrsDasMetas, okrsSeguros, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -260,6 +260,38 @@ describe('o OKR avisa quando a meta mudou', () => {
         expect(() => resultadosDesatualizados(estragado, metaDe(1_800_000))).not.toThrow();
         expect(resultadosDesatualizados(estragado, metaDe(1_800_000))).toEqual([]);
         expect(resultadosDesatualizados(null as any, metaDe(1_800_000))).toEqual([]);
+    });
+});
+
+describe('o progresso lê o realizado do Lançar o mês', () => {
+    const krDe = (origemDaMeta?: string) => ({ id: 'k', name: 'x', startValue: null, currentValue: null, targetValue: 1_200_000, unit: 'currency' as const, ...(origemDaMeta ? { origemDaMeta } : {}) });
+    const realizado = { receita: 270_000, lucroLiquido: 27_000, ultimoMes: 'mar' as const };
+
+    it('faturamento, lucro e margem leem o acumulado do ano; os outros, nada', () => {
+        expect(realizadoDoResultado(krDe('receita'), realizado)).toBe(270_000);
+        expect(realizadoDoResultado(krDe('lucro'), realizado)).toBe(27_000);
+        expect(realizadoDoResultado(krDe('margem'), realizado)).toBeCloseTo(10, 9);
+        expect(realizadoDoResultado(krDe('vendas'), realizado)).toBeNull();
+        expect(realizadoDoResultado(krDe(), realizado)).toBeNull();
+    });
+
+    it('sem mês lançado: nada; margem sem receita: nada (sem divisão por zero)', () => {
+        expect(realizadoDoResultado(krDe('receita'), null)).toBeNull();
+        expect(realizadoDoResultado(krDe('margem'), { receita: 0, lucroLiquido: -5, ultimoMes: 'jan' })).toBeNull();
+    });
+
+    it('acumulado do ano pela mesma leitura do Forecast: jan–mar de 90.000 somam 270.000, até março', () => {
+        const tracking = { jan: { receitaBruta: 90_000 }, fev: { receitaBruta: 90_000 }, mar: { receitaRealizada: 90_000 } } as any;
+        const r = realizadoDoAnoDoPlano(tracking, undefined, {})!;
+        expect(r.receita).toBe(270_000);
+        expect(r.ultimoMes).toBe('mar');
+        expect(typeof r.lucroLiquido).toBe('number');
+    });
+
+    it('nenhum mês lançado, ou lançamento estragado: null, sem lançar', () => {
+        expect(realizadoDoAnoDoPlano(undefined, undefined, {})).toBeNull();
+        expect(realizadoDoAnoDoPlano({} as any, undefined, {})).toBeNull();
+        expect(() => realizadoDoAnoDoPlano({ jan: 'lixo', fev: { receitaBruta: { toString: null } } } as any, { customCustosFixos: [null] } as any, null as any)).not.toThrow();
     });
 });
 

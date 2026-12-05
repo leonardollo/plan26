@@ -2,12 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import type { OKR, KeyResult, KPI, OkrsAndKpis, View } from '../types';
+import { MONTH_LABELS } from '../types';
+import type { OKR, KeyResult, KPI, Month, OkrsAndKpis, View } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta from './shared/ComoSeConecta';
-import { okrsDasMetasDoPlano, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
@@ -33,13 +34,18 @@ const KeyResultRow: React.FC<{
     onNovaAcao: (okrId: string, krId: string) => void;
     aviso?: ResultadoDesatualizado;
     onAtualizar?: (krId: string) => void;
-}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar }) => {
+    /** O acumulado do Lançar o mês, quando o resultado é de faturamento, lucro ou margem e há mês lançado. */
+    realizado?: { valor: number; ateMes: Month } | null;
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado }) => {
     const start = kr.startValue ?? 0;
     const target = kr.targetValue ?? 0;
-    const current = kr.currentValue ?? 0;
+    // O digitado vence; vazio, vale o realizado lançado só para a barra (não grava no plano).
+    const usaRealizado = kr.currentValue == null && !!realizado;
+    const atualDoProgresso = usaRealizado ? realizado!.valor : kr.currentValue;
+    const current = atualDoProgresso ?? 0;
     let progress = 0;
     // Sem o "atual" preenchido não há progresso: num resultado de "quanto menos, melhor" o vazio viraria 100%.
-    if (kr.currentValue == null) {
+    if (atualDoProgresso == null) {
         progress = 0;
     } else if (target > start) {
         progress = ((current - start) / (target - start)) * 100;
@@ -92,6 +98,17 @@ const KeyResultRow: React.FC<{
                     <span className="text-xs font-semibold text-brand-orange">{Math.round(progress)}%</span>
                 </div>
             )}
+            {realizado && (usaRealizado ? (
+                <p className="text-xs text-gray-700">
+                    <span className="font-semibold">{valorPorExtenso(kr.unit, realizado.valor)}</span>{' '}
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">vem do Lançar o mês (até {MONTH_LABELS[realizado.ateMes].toLowerCase()})</span>
+                </p>
+            ) : (
+                <p className="text-xs text-gray-500">
+                    o Lançar o mês mostra {valorPorExtenso(kr.unit, realizado.valor)} (até {MONTH_LABELS[realizado.ateMes].toLowerCase()}){' '}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('dre-comparison')} className="text-brand-orange font-semibold hover:underline">Abrir Lançar o mês</button>}
+                </p>
+            ))}
             {/* Duas colunas: em quatro, o cartão estreito cortava "1.572.000" e o nome da unidade. */}
             <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
@@ -179,7 +196,7 @@ const KpiDashboard: React.FC = () => {
 type FiltroDeSetor = 'todos' | 'sem-setor' | NonNullable<OKR['setor']>;
 
 const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { planData, goals2026, summary2025, generateOkrKpiSuggestions, mesclarOkrsDasMetas, atualizarResultadosDaMeta, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
+    const { planData, goals2026, summary2025, tracking2026, scenarios2026, baseScenario, taxes, generateOkrKpiSuggestions, mesclarOkrsDasMetas, atualizarResultadosDaMeta, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
     const [filtro, setFiltro] = useState<FiltroDeSetor>('todos');
     const temMeta = totalDoAno(metaSegura(goals2026?.financeiras?.metaReceita)) > 0;
@@ -187,6 +204,12 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
     const desatualizados = useMemo(() => resultadosDesatualizados(planData.okrsAndKpis.okrs,
         okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent)), [planData, goals2026, anoPlano, summary2025]);
     const avisoDe = (okrId: string, krId: string) => desatualizados.find(d => d.okrId === okrId && d.krId === krId);
+    const realizadoDoAno = useMemo(() => realizadoDoAnoDoPlano(tracking2026, scenarios2026?.[baseScenario]?.projection, taxes),
+        [tracking2026, scenarios2026, baseScenario, taxes]);
+    const realizadoDe = (kr: KeyResult) => {
+        const valor = realizadoDoResultado(kr, realizadoDoAno);
+        return valor !== null && realizadoDoAno?.ultimoMes ? { valor, ateMes: realizadoDoAno.ultimoMes } : null;
+    };
     const okrsVisiveis = planData.okrsAndKpis.okrs.filter(o =>
         filtro === 'todos' ? true : filtro === 'sem-setor' ? !o.setor : o.setor === filtro);
 
@@ -275,7 +298,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                             )}
                             {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
                                 onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}
-                                aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])}/>)}
+                                aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])} realizado={realizadoDe(kr)}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}

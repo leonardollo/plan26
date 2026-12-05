@@ -196,6 +196,44 @@ describe('OkrsAndKpis — a meta mudou', () => {
     });
 });
 
+describe('OkrsAndKpis — o progresso lê o Lançar o mês', () => {
+    // Alvo 1.200.000, sem início; lançados jan–mar somando 270.000 → 22,5% (a barra arredonda para 23%).
+    const comReceita = (atual: number | null, tracking: any) => {
+        planoFalso.tracking2026 = tracking;
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            ...okrComercial,
+            keyResults: [{ ...okrComercial.keyResults[0], startValue: null, currentValue: atual, targetValue: 1_200_000 }],
+        }];
+    };
+    const lancados = { jan: { receitaBruta: 90_000 }, fev: { receitaBruta: 90_000 }, mar: { receitaBruta: 90_000 } };
+
+    it('"Atual" vazio e meses lançados: usa o realizado no progresso, com o selo "até março"', () => {
+        comReceita(null, lancados);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/vem do Lançar o mês \(até março\)/)).toBeTruthy();
+        expect(screen.getByText(/R\$\s?270\.000,00/)).toBeTruthy();
+        expect(screen.getByText('23%')).toBeTruthy();
+        expect(planoFalso.updateKeyResult).not.toHaveBeenCalled();
+    });
+
+    it('"Atual" digitado vence: progresso pelo digitado e a linha do que o Lançar o mês mostra, com atalho', () => {
+        comReceita(300_000, lancados);
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText('25%')).toBeTruthy();
+        expect(screen.getByText(/o Lançar o mês mostra R\$\s?270\.000,00/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir Lançar o mês' }));
+        expect(irPara).toHaveBeenCalledWith('dre-comparison');
+    });
+
+    it('nenhum mês lançado: sem selo, progresso 0%', () => {
+        comReceita(null, {});
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/vem do Lançar o mês/)).toBeNull();
+        expect(screen.getByText('0%')).toBeTruthy();
+    });
+});
+
 describe('OkrsAndKpis — de onde vem e para onde vai', () => {
     it('diz que é o que cada setor entrega para a meta, de onde vêm os números e para onde vão, com atalhos', () => {
         const irPara = vi.fn();
