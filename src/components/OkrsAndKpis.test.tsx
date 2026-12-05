@@ -1,0 +1,161 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
+
+vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+
+import OkrsAndKpis from './OkrsAndKpis';
+
+const todoMes = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+
+const okrComercial = {
+    id: 'meta-comercial', objective: 'Bater a meta de faturamento de 2027', setor: 'comercial', origem: 'metas', responsavel: 'Ana',
+    keyResults: [{ id: 'meta-comercial-receita', name: 'Faturamento de 2027', startValue: 1000, currentValue: null, targetValue: 1500, unit: 'currency', origemDaMeta: 'receita' }],
+};
+const okrOperacao = { id: 'meta-operacao', objective: 'Entregar o que foi vendido sem perder qualidade', setor: 'operacao', origem: 'metas', keyResults: [] };
+const okrManual = {
+    id: 'm1', objective: 'Abrir loja nova',
+    keyResults: [{ id: 'k1', name: 'Loja aberta', startValue: 0, currentValue: 0, targetValue: 1, unit: 'number' }],
+};
+
+beforeEach(() => {
+    for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+    Object.assign(planoFalso, {
+        anoPlano: 2027,
+        anoBase: 2026,
+        goals2026: { financeiras: { metaReceita: todoMes(125_000) } },
+        planData: {
+            okrsAndKpis: { okrs: [okrManual, okrComercial, okrOperacao], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
+        },
+        generateOkrKpiSuggestions: vi.fn(),
+        mesclarOkrsDasMetas: vi.fn(),
+        updateOkrDetalhe: vi.fn(),
+        addOkr: vi.fn(), updateOkr: vi.fn(), removeOkr: vi.fn(),
+        addKeyResult: vi.fn(), updateKeyResult: vi.fn(), removeKeyResult: vi.fn(),
+        addKpi: vi.fn(), updateKpi: vi.fn(), removeKpi: vi.fn(),
+    });
+});
+
+// Sem globals no Vitest, o Testing Library não desmonta sozinho entre os testes.
+afterEach(cleanup);
+
+describe('OkrsAndKpis — OKRs a partir das metas', () => {
+    it('"Montar a partir das metas" fica ao lado do botão de IA e monta pelo hook', () => {
+        render(<OkrsAndKpis />);
+        expect(screen.getByRole('button', { name: 'Gerar Sugestões com IA' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Montar a partir das metas' }));
+        expect(planoFalso.mesclarOkrsDasMetas).toHaveBeenCalledTimes(1);
+    });
+
+    it('sem meta de faturamento: botão desabilitado, o aviso e o atalho para Metas', () => {
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} } };
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        const botao = screen.getByRole('button', { name: 'Montar a partir das metas' }) as HTMLButtonElement;
+        expect(botao.disabled).toBe(true);
+        expect(screen.getByText(/defina a meta de faturamento primeiro/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para Metas' }));
+        expect(irPara).toHaveBeenCalledWith('goal-setting');
+    });
+
+    it('resultado nascido da meta mostra "vem da meta"; o manual não', () => {
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getAllByText('vem da meta')).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: 'ver em Metas' }));
+        expect(irPara).toHaveBeenCalledWith('goal-setting');
+    });
+
+    it('"+ Ação para este resultado" cria a ação ligada e leva ao Plano de Ação', () => {
+        planoFalso.adicionarAcaoDoOkr = vi.fn(() => 'nova');
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        const botoes = screen.getAllByRole('button', { name: '+ Ação para este resultado' });
+        expect(botoes).toHaveLength(2);
+        fireEvent.click(botoes[1]);
+        expect(planoFalso.adicionarAcaoDoOkr).toHaveBeenCalledWith('meta-comercial', 'meta-comercial-receita');
+        expect(irPara).toHaveBeenCalledWith('action-plan');
+    });
+
+    it('setor sem resultado pede um resultado', () => {
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/acrescente um resultado para este setor/i)).toBeTruthy();
+    });
+
+    it('filtro por setor mostra só os objetivos daquele setor', () => {
+        const { container } = render(<OkrsAndKpis />);
+        const objetivos = () => Array.from(container.querySelectorAll('textarea')).map(t => (t as HTMLTextAreaElement).value);
+        expect(objetivos()).toHaveLength(3);
+        fireEvent.change(screen.getByLabelText('Filtrar por setor'), { target: { value: 'comercial' } });
+        expect(objetivos()).toEqual(['Bater a meta de faturamento de 2027']);
+        fireEvent.change(screen.getByLabelText('Filtrar por setor'), { target: { value: 'sem-setor' } });
+        expect(objetivos()).toEqual(['Abrir loja nova']);
+    });
+
+    it('filtro ligado: objetivo novo nasce no setor; "Montar" e trocar o setor de um cartão voltam o filtro para todos', () => {
+        const { container } = render(<OkrsAndKpis />);
+        const filtro = screen.getByLabelText('Filtrar por setor') as HTMLSelectElement;
+        fireEvent.change(filtro, { target: { value: 'comercial' } });
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith('comercial');
+        fireEvent.change(screen.getByLabelText('Setor do objetivo'), { target: { value: 'marketing' } });
+        expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('meta-comercial', 'setor', 'marketing');
+        expect(filtro.value).toBe('todos');
+        expect(container.querySelectorAll('textarea')).toHaveLength(3);
+        fireEvent.change(filtro, { target: { value: 'sem-setor' } });
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith(undefined);
+        fireEvent.click(screen.getByRole('button', { name: 'Montar a partir das metas' }));
+        expect(filtro.value).toBe('todos');
+        fireEvent.click(screen.getByRole('button', { name: '+ Adicionar Objetivo' }));
+        expect(planoFalso.addOkr).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('rotatividade sem início: não desenha progresso, pede o início', () => {
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            id: 'meta-pessoas', objective: 'Time', setor: 'pessoas', origem: 'metas',
+            keyResults: [
+                { id: 'meta-pessoas-turnover', name: 'Rotatividade', startValue: null, currentValue: 5, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' },
+                { id: 'meta-pessoas-t2', name: 'Rotatividade com início', startValue: 20, currentValue: 15, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' },
+            ],
+        }];
+        render(<OkrsAndKpis />);
+        expect(screen.getAllByText('informe o início para ver o progresso')).toHaveLength(1);
+        expect(screen.getAllByText('50%')).toHaveLength(1);
+    });
+
+    it('"quanto menos, melhor" sem o atual preenchido: progresso 0%, não 100%', () => {
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            id: 'meta-pessoas', objective: 'Time', setor: 'pessoas', origem: 'metas',
+            keyResults: [{ id: 'meta-pessoas-turnover', name: 'Rotatividade', startValue: 18, currentValue: null, targetValue: 10, unit: 'percentage', origemDaMeta: 'turnover' }],
+        }];
+        render(<OkrsAndKpis />);
+        expect(screen.getByText('0%')).toBeTruthy();
+        expect(screen.queryByText('100%')).toBeNull();
+    });
+
+    it('ação só leva ao Plano de Ação quando foi criada', () => {
+        planoFalso.adicionarAcaoDoOkr = vi.fn(() => '');
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        fireEvent.click(screen.getAllByRole('button', { name: '+ Ação para este resultado' })[0]);
+        expect(irPara).not.toHaveBeenCalled();
+    });
+
+    it('setor e responsável editáveis em cada objetivo; responsável aparado ao sair do campo', () => {
+        render(<OkrsAndKpis />);
+        const setores = screen.getAllByLabelText('Setor do objetivo') as HTMLSelectElement[];
+        expect(setores.map(s => s.value)).toEqual(['', 'comercial', 'operacao']);
+        fireEvent.change(setores[0], { target: { value: 'marketing' } });
+        expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('m1', 'setor', 'marketing');
+        const responsaveis = screen.getAllByLabelText('Responsável') as HTMLInputElement[];
+        expect(responsaveis[1].value).toBe('Ana');
+        expect(responsaveis[0].maxLength).toBe(200);
+        fireEvent.change(responsaveis[0], { target: { value: 'João ' } });
+        expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('m1', 'responsavel', 'João ');
+        fireEvent.blur(responsaveis[1], { target: { value: ' Bia  ' } });
+        expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('meta-comercial', 'responsavel', 'Bia');
+    });
+});
