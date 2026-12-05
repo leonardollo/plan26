@@ -69,6 +69,23 @@ describe('ImportFromDpe — busca pendente e troca de ano', () => {
         expect(planoFalso.aplicarImportacaoDpe).not.toHaveBeenCalled();
     });
 
+    it('o aviso conta só as ações que serão trocadas e diz quais ficam', async () => {
+        vi.mocked(importarDoDiagnostico).mockImplementationOnce((_foto: unknown, anoBase: number) => ({
+            empresa: 'Empresa X', anoBase, mesesEncontrados: 12, patch: {}, goals2026: {}, relatorio: [],
+            substituira: { portfolio: 0, acoes: 3 },
+        }) as any);
+        planoFalso.planData.actionPlan = [
+            { id: 'dpe-acao-0-1', what: 'Importada solta' },
+            { id: 'dpe-acao-1-2', what: 'Importada ligada', keyResultId: 'k1' },
+            { id: 'uuid-1', what: 'Criada à mão' },
+        ];
+        render(<ImportFromDpe />);
+        iniciarBusca();
+        await act(async () => { dpe.resolverBusca({}); });
+        expect(screen.getByText(/Plano de ação: as 1 ação\(ões\) importada\(s\) antes dão lugar a 3 do diagnóstico/)).toBeTruthy();
+        expect(screen.getByText(/As 2 ação\(ões\) ligadas a um resultado-chave ou criadas depois da última importação ficam/)).toBeTruthy();
+    });
+
     const abrirArquivo = (container: HTMLElement) => {
         const entrada = container.querySelector('input[type="file"]') as HTMLInputElement;
         fireEvent.change(entrada, { target: { files: [new File(['{}'], 'diagnostico.json', { type: 'application/json' })] } });

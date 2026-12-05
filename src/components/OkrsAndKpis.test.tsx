@@ -234,6 +234,31 @@ describe('OkrsAndKpis — o progresso lê o Lançar o mês', () => {
     });
 });
 
+describe('OkrsAndKpis — ações do resultado-chave', () => {
+    it('"Ações (N)" com o nome e a situação de cada uma, e atalho para o Plano de Ação', () => {
+        planoFalso.planData.actionPlan = [
+            { id: 'a1', what: 'Contratar CRM', status: 'Em Andamento', okrId: 'meta-comercial', keyResultId: 'meta-comercial-receita' },
+            { id: 'a2', what: '', status: 'Não Iniciado', okrId: 'meta-comercial', keyResultId: 'meta-comercial-receita' },
+            { id: 'a3', what: 'Outra', status: 'Concluído', okrId: 'm1', keyResultId: 'k1' },
+            null,
+        ];
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText('Ações (2)')).toBeTruthy();
+        expect(screen.getByText('Contratar CRM')).toBeTruthy();
+        expect(screen.getByText('Em Andamento')).toBeTruthy();
+        expect(screen.getByText('(ação sem nome)')).toBeTruthy();
+        expect(screen.getByText('Ações (1)')).toBeTruthy();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Ver no Plano de Ação' })[0]);
+        expect(irPara).toHaveBeenCalledWith('action-plan');
+    });
+
+    it('sem ação ligada: não mostra a lista', () => {
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/^Ações \(/)).toBeNull();
+    });
+});
+
 describe('OkrsAndKpis — de onde vem e para onde vai', () => {
     it('diz que é o que cada setor entrega para a meta, de onde vêm os números e para onde vão, com atalhos', () => {
         const irPara = vi.fn();

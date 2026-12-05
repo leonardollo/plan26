@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { MONTH_LABELS } from '../types';
-import type { OKR, KeyResult, KPI, Month, OkrsAndKpis, View } from '../types';
+import type { ActionPlanItem, OKR, KeyResult, KPI, Month, OkrsAndKpis, View } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
@@ -36,7 +36,9 @@ const KeyResultRow: React.FC<{
     onAtualizar?: (krId: string) => void;
     /** O acumulado do Lançar o mês, quando o resultado é de faturamento, lucro ou margem e há mês lançado. */
     realizado?: { valor: number; ateMes: Month } | null;
-}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado }) => {
+    /** Ações do Plano de Ação ligadas a este resultado. */
+    acoes?: ActionPlanItem[];
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado, acoes = [] }) => {
     const start = kr.startValue ?? 0;
     const target = kr.targetValue ?? 0;
     // O digitado vence; vazio, vale o realizado lançado só para a barra (não grava no plano).
@@ -132,6 +134,22 @@ const KeyResultRow: React.FC<{
                      <CurrencyInput value={kr.targetValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'targetValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
             </div>
+            {acoes.length > 0 && (
+                <div className="text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-600">Ações ({acoes.length})</span>
+                        {onIrPara && <button type="button" onClick={() => onIrPara('action-plan')} className="text-brand-orange font-semibold hover:underline">Ver no Plano de Ação</button>}
+                    </div>
+                    <ul className="mt-1 space-y-0.5">
+                        {acoes.map(a => (
+                            <li key={a.id} className="flex justify-between gap-2">
+                                <span className="text-gray-700 truncate">{typeof a.what === 'string' && a.what.trim() ? a.what : '(ação sem nome)'}</span>
+                                <span className="text-gray-500 flex-shrink-0">{typeof a.status === 'string' ? a.status : ''}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
             <button type="button" onClick={() => onNovaAcao(okrId, kr.id)} className="text-xs text-brand-orange font-semibold hover:text-orange-700">+ Ação para este resultado</button>
         </div>
     );
@@ -204,6 +222,9 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
     const desatualizados = useMemo(() => resultadosDesatualizados(planData.okrsAndKpis.okrs,
         okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent)), [planData, goals2026, anoPlano, summary2025]);
     const avisoDe = (okrId: string, krId: string) => desatualizados.find(d => d.okrId === okrId && d.krId === krId);
+    // Lista gravada pode ter item nulo: só entra ação com id e ligada a um resultado.
+    const acoesLigadas = (Array.isArray(planData.actionPlan) ? planData.actionPlan : [])
+        .filter((a): a is ActionPlanItem => !!a && typeof a === 'object' && typeof a.id === 'string' && typeof a.keyResultId === 'string');
     const realizadoDoAno = useMemo(() => realizadoDoAnoDoPlano(tracking2026, scenarios2026?.[baseScenario]?.projection, taxes),
         [tracking2026, scenarios2026, baseScenario, taxes]);
     const realizadoDe = (kr: KeyResult) => {
@@ -298,7 +319,8 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                             )}
                             {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
                                 onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}
-                                aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])} realizado={realizadoDe(kr)}/>)}
+                                aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])} realizado={realizadoDe(kr)}
+                                acoes={acoesLigadas.filter(a => a.okrId === okr.id && a.keyResultId === kr.id)}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}

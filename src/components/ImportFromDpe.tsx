@@ -9,6 +9,7 @@ import {
   FotoDpe,
 } from '../services/dpeImport';
 import { formatCurrency } from '../utils/formatters';
+import { acoesQueAImportacaoTroca } from '../utils/calculos/acoesDoDiagnostico';
 
 /**
  * Importar do Diagnóstico
@@ -130,7 +131,9 @@ const ImportFromDpe: React.FC = () => {
   const porConfianca = (c: Confianca) => (previa?.relatorio || []).filter((i) => i.confianca === c);
 
   const jaTemPortfolio = planData.productPortfolio?.length || 0;
-  const jaTemAcoes = planData.actionPlan?.length || 0;
+  // Só as importadas antes e soltas são trocadas (mesclarAcoesDoDiagnostico); as outras ficam.
+  const jaTemAcoes = acoesQueAImportacaoTroca(planData.actionPlan);
+  const acoesQueFicam = (Array.isArray(planData.actionPlan) ? planData.actionPlan.filter(a => a && typeof a === 'object').length : 0) - jaTemAcoes;
 
   const receitaImportada = previa?.patch.financialSheet?.receitaBruta
     ? Object.values(previa.patch.financialSheet.receitaBruta.values2025).reduce<number>(
@@ -259,7 +262,7 @@ const ImportFromDpe: React.FC = () => {
           </div>
 
           {/* ---------- o que vai ser substituído ---------- */}
-          {(jaTemPortfolio > 0 || jaTemAcoes > 0) && (
+          {(jaTemPortfolio > 0 || jaTemAcoes > 0 || acoesQueFicam > 0) && (
             <div className="bg-amber-50 border-l-4 border-amber-400 p-4 rounded">
               <p className="font-semibold text-amber-900 text-sm">Atenção: isto substitui o que já existe</p>
               <ul className="text-sm text-amber-800 mt-2 space-y-1 list-disc list-inside">
@@ -271,8 +274,13 @@ const ImportFromDpe: React.FC = () => {
                 )}
                 {jaTemAcoes > 0 && previa.substituira.acoes > 0 && (
                   <li>
-                    Plano de ação: as {jaTemAcoes} ação(ões) atuais dão lugar a{' '}
+                    Plano de ação: as {jaTemAcoes} ação(ões) importada(s) antes dão lugar a{' '}
                     {previa.substituira.acoes} do diagnóstico.
+                  </li>
+                )}
+                {acoesQueFicam > 0 && previa.substituira.acoes > 0 && (
+                  <li>
+                    As {acoesQueFicam} ação(ões) ligadas a um resultado-chave ou criadas depois da última importação ficam.
                   </li>
                 )}
               </ul>

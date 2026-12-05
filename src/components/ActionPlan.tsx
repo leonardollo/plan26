@@ -49,6 +49,7 @@ interface LigacoesDaAcao {
     onLevarComoGasto: (id: string) => void;
     onTipo: (id: string, tipo: 'bem' | 'gasto') => void;
     onTirar: (id: string) => void;
+    onLigar: (id: string, okrId: string | null, keyResultId: string | null) => void;
     onIrPara?: IrPara;
 }
 
@@ -62,6 +63,9 @@ const ActionCard: React.FC<{
     ligacoes: LigacoesDaAcao;
 }> = ({ item, updateItem, removeItem, isExpanded, toggleExpand, ligacoes }) => {
     const okr = item.okrId ? ligacoes.okrs.find(o => o?.id === item.okrId) : undefined;
+    // Resultado-chave apagado (ou do objetivo apagado): a ação continua, só perde o nome do resultado.
+    const kr = item.keyResultId && Array.isArray(okr?.keyResults) ? okr.keyResults.find(k => k?.id === item.keyResultId) : undefined;
+    const okrsComResultado = ligacoes.okrs.filter(o => o?.id && Array.isArray(o.keyResults) && o.keyResults.some(k => k?.id));
     const investimento = item.investimentoId ? ligacoes.investimentos.find(i => i?.id === item.investimentoId) : undefined;
     const custo = Number(item.howMuch);
     const temCusto = Number.isFinite(custo) && custo > 0;
@@ -100,6 +104,15 @@ const ActionCard: React.FC<{
                         {item.okrId && (
                             <p className="mt-1 text-xs text-gray-500">
                                 {okr ? `Objetivo: ${okr.objective || '(sem nome)'}` : 'objetivo removido'}
+                            </p>
+                        )}
+                        {item.keyResultId && (
+                            <p className="mt-0.5 text-xs text-gray-500 flex flex-wrap items-center gap-2">
+                                <span>{kr ? `Resultado-chave: ${kr.name || '(sem nome)'}` : 'resultado-chave apagado'}</span>
+                                {kr && ligacoes.onIrPara && (
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); ligacoes.onIrPara!('okrs-kpis'); }}
+                                        className="text-brand-orange font-semibold hover:underline">Ver nos OKRs</button>
+                                )}
                             </p>
                         )}
                         {/* Expected Result */}
@@ -231,15 +244,34 @@ const ActionCard: React.FC<{
                         <p className="mt-1 text-xs text-gray-500">Compra de um bem vai para Investimentos e não derruba o lucro de uma vez. Gasto do ano sai do lucro no mês escolhido.</p>
                     </fieldset>
 
-                    {tipo === 'gasto' && (
-                        <div className="flex flex-wrap items-center gap-3 text-sm">
-                            <label htmlFor={`mes-do-gasto-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">Mês do gasto</label>
-                            <select id={`mes-do-gasto-${item.id}`} value={mesDoGasto} onChange={(e) => updateItem(item.id, 'mesDoGasto', e.target.value)}
-                                className="p-2 bg-white border border-gray-200 rounded-xl text-sm">
-                                {MONTHS.map(m => <option key={m} value={m}>{MONTH_LABELS[m]}</option>)}
-                            </select>
-                        </div>
-                    )}
+                    {/* O mesmo campo de mês serve aos dois: no bem, vale ao levar (ou atualizar) o investimento. */}
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                        <label htmlFor={`mes-do-gasto-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">{tipo === 'gasto' ? 'Mês do gasto' : 'Mês da compra'}</label>
+                        <select id={`mes-do-gasto-${item.id}`} value={mesDoGasto} onChange={(e) => updateItem(item.id, 'mesDoGasto', e.target.value)}
+                            className="p-2 bg-white border border-gray-200 rounded-xl text-sm">
+                            {MONTHS.map(m => <option key={m} value={m}>{MONTH_LABELS[m]}</option>)}
+                        </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                        <label htmlFor={`resultado-da-acao-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">Ligar a um resultado-chave</label>
+                        <select id={`resultado-da-acao-${item.id}`} value={item.okrId && kr ? `${item.okrId}::${kr.id}` : ''}
+                            onChange={(e) => {
+                                const [o, k] = e.target.value.split('::');
+                                if (o && k) ligacoes.onLigar(item.id, o, k);
+                            }}
+                            className="p-2 bg-white border border-gray-200 rounded-xl text-sm max-w-full">
+                            <option value="">{okrsComResultado.length > 0 ? 'Escolha um resultado-chave' : 'Nenhum resultado-chave nos OKRs'}</option>
+                            {okrsComResultado.map(o => (
+                                <optgroup key={o.id} label={o.objective || '(objetivo sem nome)'}>
+                                    {o.keyResults.filter(k => k?.id).map(k => <option key={k.id} value={`${o.id}::${k.id}`}>{k.name || '(sem nome)'}</option>)}
+                                </optgroup>
+                            ))}
+                        </select>
+                        {(item.okrId || item.keyResultId) && (
+                            <button type="button" onClick={() => ligacoes.onLigar(item.id, null, null)} className="text-brand-orange font-semibold hover:underline">Desligar</button>
+                        )}
+                    </div>
 
                     {tipo === 'gasto' ? (
                         item.levadaComoGasto && temCusto ? (
@@ -258,7 +290,7 @@ const ActionCard: React.FC<{
                     ) : investimento ? (
                         <div className="flex flex-wrap items-center gap-3 text-sm bg-emerald-50 border border-emerald-200 rounded-xl p-3">
                             <span className="text-emerald-800">Já está nos investimentos de {ligacoes.anoPlano} ({formatCurrency(investimento.valor)}).</span>
-                            {temCusto && custo !== Number(investimento.valor) && (
+                            {temCusto && (custo !== Number(investimento.valor) || (MONTHS.includes(item.mesDoGasto as Month) && item.mesDoGasto !== investimento.mes)) && (
                                 <button type="button" onClick={() => ligacoes.onLevar(item.id)} className="text-brand-orange font-semibold hover:underline">Atualizar o investimento</button>
                             )}
                             {ligacoes.onIrPara && (
@@ -292,7 +324,7 @@ const ActionCard: React.FC<{
 
 // --- MAIN COMPONENT ---
 const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, levarAcaoComoGasto, escolherTipoDoCusto, tirarAcaoDoOrcamento, removeItemInvestimento2026, anoPlano } = usePlan();
+    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, levarAcaoComoGasto, escolherTipoDoCusto, tirarAcaoDoOrcamento, ligarAcaoAoResultado, removeItemInvestimento2026, anoPlano } = usePlan();
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [filterSetor, setFilterSetor] = useState<FilterSetor>('Todos');
     const okrs = Array.isArray(planData.okrsAndKpis?.okrs) ? planData.okrsAndKpis.okrs : [];
@@ -300,6 +332,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const ligacoes: LigacoesDaAcao = {
         okrs, investimentos, anoPlano, onIrPara,
         onLevar: levarAcaoParaInvestimentos, onLevarComoGasto: levarAcaoComoGasto, onTipo: escolherTipoDoCusto, onTirar: tirarAcaoDoOrcamento,
+        onLigar: ligarAcaoAoResultado,
     };
     // Sem okrId não há setor: OKR sem id não pode "casar" com ação sem objetivo (undefined === undefined).
     const setorDaAcao = (item: ActionPlanItem) => item.okrId ? okrs.find(o => o?.id === item.okrId)?.setor : undefined;

@@ -213,7 +213,7 @@ export interface ActionPlanItem {
     tipoDoCusto?: 'bem' | 'gasto';
     /** Gasto levado ao orçamento: entra nos custos fixos da projeção, no mês do gasto. */
     levadaComoGasto?: boolean;
-    /** Mês do gasto; vazio vale janeiro, como em Investimentos. */
+    /** Mês do custo: do gasto, ou da compra do bem ao levar para Investimentos. Vazio vale janeiro. */
     mesDoGasto?: Month;
 }
 
@@ -882,6 +882,8 @@ export interface PlanContextType {
     updateActionPlanItem: (id: string, field: keyof Omit<ActionPlanItem, 'id'>, value: string) => void;
     /** Cria a ação ligada ao resultado-chave e devolve o id dela. */
     adicionarAcaoDoOkr: (okrId: string, keyResultId: string) => string;
+    /** Liga a ação a um resultado-chave existente; com null, desliga. */
+    ligarAcaoAoResultado: (acaoId: string, okrId: string | null, keyResultId: string | null) => void;
     /** Põe o custo da ação nos investimentos do ano (ou atualiza o item que ela já criou). */
     levarAcaoParaInvestimentos: (acaoId: string) => void;
     /** Põe o custo da ação nos custos fixos do ano, no mês do gasto. */

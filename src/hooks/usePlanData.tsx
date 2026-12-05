@@ -34,6 +34,7 @@ import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativa
 import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
+import { mesclarAcoesDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
 import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -293,11 +294,13 @@ const levarComoBem = (p: PlanData, acaoId: string): PlanData => {
     if (!acao || valor === null || acao.tipoDoCusto === 'gasto') return p;
     const bloco = normalizarInvestimento2026(p.investment2026);
     const descricao = descricaoDaAcao(acao);
+    // Mês escolhido na ação (o mesmo campo do gasto); sem mês, janeiro no item novo e o mês que o item já tem.
+    const mesDaAcao = MONTHS.includes(acao.mesDoGasto as Month) ? acao.mesDoGasto as Month : null;
     const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
     if (existente) {
-        return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
+        return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor, ...(mesDaAcao ? { mes: mesDaAcao } : {})} : i)}};
     }
-    const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
+    const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor, ...(mesDaAcao ? { mes: mesDaAcao } : {}) } as Investimento2026;
     return {
         ...p,
         investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
@@ -1811,7 +1814,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 };
             }
             if (patch.productPortfolio) novo.productPortfolio = patch.productPortfolio;
-            if (patch.actionPlan) novo.actionPlan = patch.actionPlan;
+            // As ações ligadas a um resultado-chave e as criadas depois da última importação ficam.
+            if (patch.actionPlan) novo.actionPlan = mesclarAcoesDoDiagnostico(prev.actionPlan, patch.actionPlan);
 
             if (patch.marketCompetition || patch.swot) {
                 novo.marketAnalysis = {
@@ -1988,6 +1992,19 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             });
             return id;
         },
+        // Liga a ação a um resultado-chave que existe (okrId e krId), ou desliga com null; nenhum número muda.
+        ligarAcaoAoResultado: (acaoId, okrId, keyResultId) => setPlanData(p => {
+            const acao = acaoId ? p.actionPlan.find(a => a?.id === acaoId) : undefined;
+            if (!acao) return p;
+            if (okrId === null || keyResultId === null) {
+                const { okrId: _o, keyResultId: _k, ...solta } = acao;
+                return {...p, actionPlan: p.actionPlan.map(a => a?.id === acaoId ? solta as ActionPlanItem : a)};
+            }
+            const okr = p.okrsAndKpis.okrs.find(o => o?.id === okrId);
+            const existe = Array.isArray(okr?.keyResults) && okr.keyResults.some(k => k?.id === keyResultId);
+            if (!existe) return p;
+            return {...p, actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, okrId, keyResultId} : a)};
+        }),
         // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
         // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
         // Mesmo teto das contas do orçamento (custoDaAcao): valor absurdo não entra no plano financeiro.
