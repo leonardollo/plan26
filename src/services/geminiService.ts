@@ -3,9 +3,18 @@ import { GoogleGenAI, Modality, Type } from "@google/genai";
 import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, SalesFunnelData, ScenarioName, Scenarios2026, ScenarioData, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
+import { margemDasMetas } from '../utils/calculos/metas';
 import type { AnosDoPlano } from './planos';
 import { provedorAtual } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
+
+/** A margem das metas no texto do prompt: a mesma da tela de Metas; plano antigo cai na digitada, dita como informada. */
+const textoDaMargem = (goals: Goals2026): string => {
+    const m = margemDasMetas(goals);
+    if (m.origem === 'calculada') return `${formatPercentage(m.pct)} de margem (lucro ÷ receita das metas)`;
+    if (m.origem === 'informada') return `${formatPercentage(m.pct)} de margem EBITDA (margem informada)`;
+    return 'margem não definida';
+};
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (Number(val) || 0), 0) : 0;
 
@@ -403,7 +412,7 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
 
         Principais Metas para ${anos.anoPlano}:
         - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.
-        - Atingir ${formatPercentage(financeiras.metaMargemEbitda)} de Margem EBITDA.
+        - Atingir ${textoDaMargem(goals)}.
         - Conquistar ${formatNumber(sumMonthlyData(comerciais.metaNumClientes))} novos clientes.
         - Aumentar o headcount para ${formatNumber(pessoas.metaHeadcount)} colaboradores.
 
@@ -699,7 +708,7 @@ export const generateComprehensiveStrategicAnalysis = async (
 
         **DADOS DA EMPRESA:**
         - **Perfil:** ${serialize(perfilParaPrompt)}
-        - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${formatPercentage(goals2026.financeiras.metaMargemEbitda)} de margem EBITDA.
+        - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${textoDaMargem(goals2026)}.
         - **Resumo ${anos.anoBase}:** Receita de ${formatCurrency(summary2025.receitaTotal)}, ${summary2025.novosClientesTotal} novos clientes, ${formatPercentage(summary2025.margemEbitda)} margem EBITDA.
         - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}
         - **Custos ${anos.anoBase}:** CMV Total de ${formatCurrency(summary2025.cmvTotal)}, Custos Variáveis de ${formatCurrency(summary2025.custosVariaveisTotal)}, Custos Fixos de ${formatCurrency(summary2025.custosFixosTotal)}.

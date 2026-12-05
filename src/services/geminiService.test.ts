@@ -12,7 +12,7 @@ vi.mock('@google/genai', () => ({
 
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
-  getGoalSuggestions, getScenarioAnalysis, getTaxRecommendation,
+  getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -41,6 +41,40 @@ describe('generateComprehensiveStrategicAnalysis', () => {
     const prompt = String(generateContent.mock.calls[0][0].contents);
     expect(prompt).toContain('Empresa X');
     expect(prompt).not.toContain('kA-segredo');
+  });
+});
+
+describe('margem nos prompts: a mesma da tela de Metas (lucro ÷ receita)', () => {
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const planData = {
+    companyProfile: { name: 'Empresa X', cnpj: '', industry: 'Varejo' },
+    marketAnalysis: {},
+    commercialPlanning: { demandPlanning: { channels: [] } },
+    hiringProjection: [],
+  } as any;
+  const resumo = { receitaTotal: 0, novosClientesTotal: 0, margemEbitda: 0, cmvTotal: 0, custosVariaveisTotal: 0, custosFixosTotal: 0 } as any;
+  // Receita 1.500.000 (125.000 por mês), lucro 225.000, margem digitada antiga 20: a IA recebe 15,0%.
+  const metas = (lucro: number | null) => ({
+    financeiras: { metaReceita: Object.fromEntries(MESES.map(m => [m, 125000])), metaMargemEbitda: 20, metaLucroLiquido: lucro },
+    comerciais: { metaNumClientes: {} }, pessoas: { metaHeadcount: 0 },
+  }) as any;
+  const promptEnviado = () => String(generateContent.mock.calls[0][0].contents);
+
+  it('análise estratégica: 15,0%, não os 20 digitados', async () => {
+    await generateComprehensiveStrategicAnalysis(planData, resumo, metas(225000), ANOS_2026);
+    expect(promptEnviado()).toContain('15,0% de margem (lucro ÷ receita das metas)');
+    expect(promptEnviado()).not.toContain('20,0% de margem EBITDA');
+  });
+
+  it('OKRs e KPIs: 15,0%', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ okrs: [], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } }) });
+    await getOkrKpiSuggestions(planData, metas(225000), resumo, ANOS_2026);
+    expect(promptEnviado()).toContain('Atingir 15,0% de margem (lucro ÷ receita das metas)');
+  });
+
+  it('sem meta de lucro: a digitada, dita como informada', async () => {
+    await generateComprehensiveStrategicAnalysis(planData, resumo, metas(null), ANOS_2026);
+    expect(promptEnviado()).toContain('20,0% de margem EBITDA (margem informada)');
   });
 });
 
