@@ -18,7 +18,7 @@ import {
     ListaInvestimento2026, ScenarioInputMode
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { metaAtiva, projetarPelaMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -26,7 +26,7 @@ import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/c
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
-import { estimativaAtual, mesmosValores, novaEstimativa, semOsCampos } from '../utils/estimativaInicial';
+import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
@@ -294,8 +294,10 @@ const projecaoDoCenario = (
     anoPlano: number,
     custoContratacoes: MonthlyData | undefined,
     metaReceita: MonthlyData | undefined,
+    verbaDeMarketingAnual: number,
 ): ScenarioProjectionData => metaAtiva(modo, metaReceita)
-    ? projetarPelaMeta(financialSheet, metaReceita as MonthlyData, inflacaoPct, taxes, anoPlano, custoContratacoes)
+    // A verba dos canais só entra no modo meta: plano em % ou manual não muda de número.
+    ? projetarPelaMeta(financialSheet, metaReceita as MonthlyData, inflacaoPct, taxes, anoPlano, custoContratacoes, verbaDeMarketingAnual)
     : projetarCenario(financialSheet, crescimentoTotalPct, inflacaoPct, taxes, anoPlano, custoContratacoes);
 
 // `anoPlano` é o do plano que está sendo lido, não o do estado anterior: a alíquota do ano do plano depende dele.
@@ -334,6 +336,7 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
     // Mesma condição do efeito de cenários: sem receita do ano base não há base para projetar,
     // salvo no modo meta com meta definida (empresa nova: a meta vira a receita).
     const temReceita = temReceitaNoAnoBase(financialSheet);
+    const verbaDeMarketing = verbaDeMarketingDosCanais(lido);
     NOMES_DOS_CENARIOS.forEach(nome => {
         if (modos?.[nome] === 'manual') return;
         if (!temReceita && !metaAtiva(modos?.[nome], metaReceita)) return;
@@ -341,7 +344,7 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
         const crescimento = (cenario?.growthPercentage || 0) + score + bonus;
         recalculados[nome] = {
             ...cenario,
-            projection: projecaoDoCenario(modos?.[nome], financialSheet, crescimento, inflacao, taxes, anoPlano, custoContratacoes, metaReceita),
+            projection: projecaoDoCenario(modos?.[nome], financialSheet, crescimento, inflacao, taxes, anoPlano, custoContratacoes, metaReceita, verbaDeMarketing),
         };
     });
     const projecaoBase = (recalculados[baseScenario] ?? cenarios[baseScenario])?.projection;
@@ -853,7 +856,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         JSON.stringify(planData.scenariosInputMode),
         JSON.stringify(planData.hiringProjection),
         // Fora do modo meta, mudar a meta recalcula o mesmo número e a comparação abaixo não troca nada.
-        JSON.stringify(goals2026.financeiras?.metaReceita)
+        JSON.stringify(goals2026.financeiras?.metaReceita),
+        // Só o modo meta usa a verba; nos outros o recálculo dá o mesmo número e nada muda.
+        verbaDeMarketingDosCanais(planData)
     ]);
 
     // === DRE/DFC/BP acompanham a projeção do cenário base e os impostos: o relatório nunca usa uma DRE velha ===
@@ -1164,10 +1169,6 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
 
-    // As boas-vindas gravam contas nossas (receita / 12, custos pela margem): a tela precisa dizer que não é dado.
-    const marcarEstimativaInicial = (campos: ChaveFinanceira[]) => {
-        setPlanData(prev => ({ ...prev, estimativaInicial: novaEstimativa(campos) }));
-    };
     const confirmarDadosReais = () => {
         setPlanData(prev => ({ ...prev, estimativaInicial: null }));
     };
@@ -1382,12 +1383,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
 
     const updateGoal = (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => {
         setGoals2026(prev => {
+            // Plano salvo com a categoria nula (dado antigo): vale como vazia, em vez de derrubar a tela.
+            const atual = (prev[category] ?? {}) as any;
             if (month) {
-                const currentData = (prev[category] as any)[metric] as MonthlyData;
+                const currentData = atual[metric] as MonthlyData;
                 return {
                     ...prev,
                     [category]: {
-                        ...prev[category],
+                        ...atual,
                         [metric]: { ...currentData, [month]: parseFloat(value) || 0 }
                     }
                 };
@@ -1419,7 +1422,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // Fórmula completa: Crescimento Base + Fator Estratégico + Bônus de Produtividade
         const productivityBonus = planData.analysis.peopleAnalytics.productivityGainFactor || 0;
         const modo = cenario ? planData.scenariosInputMode?.[cenario] : undefined;
-        return projecaoDoCenario(modo, baseSheet, growthPct + strategicScore + productivityBonus, goals2026.inflacaoPrevista ?? 0, taxes, anoPlano, custoContratacoesMensal(planData.hiringProjection), goals2026.financeiras?.metaReceita);
+        return projecaoDoCenario(modo, baseSheet, growthPct + strategicScore + productivityBonus, goals2026.inflacaoPrevista ?? 0, taxes, anoPlano, custoContratacoesMensal(planData.hiringProjection), goals2026.financeiras?.metaReceita, verbaDeMarketingDosCanais(planData));
     };
 
     const recalculateScenario = (scenario: ScenarioName) => {
@@ -1764,7 +1767,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         planoDeCliente: planoDeCliente ?? null, atualizadoEmNoBanco,
         souAdmin, statusAcesso, motivoDoErroAoSalvar,
         estadoDaCarga, tentarCarregarDeNovo,
-        aplicarImportacaoDpe, marcarEstimativaInicial, confirmarDadosReais,
+        aplicarImportacaoDpe, confirmarDadosReais,
         planData, goals2026, scenarios2026, tracking2026, taxes, baseScenario, summary2025, subscriptionStatus,
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,

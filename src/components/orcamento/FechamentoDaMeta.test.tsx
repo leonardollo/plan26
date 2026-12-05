@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
@@ -57,5 +57,37 @@ describe('FechamentoDaMeta', () => {
             expect(container.innerHTML).toBe("");
             cleanup();
         }
+    });
+});
+
+describe('FechamentoDaMeta — sem números do ano base', () => {
+    const vazia = () => ({ values2025: {} });
+    const semNumeros = () => ({
+        receitaBruta: vazia(), impostosSobreFaturamento: vazia(), folhaPagamento: vazia(), aluguel: vazia(),
+        despesasOperacionais: vazia(), marketingFixo: vazia(), administrativo: vazia(), customCustosFixos: [],
+        cmv: vazia(), comissoes: vazia(), fretes: vazia(), customCustosVariaveis: [],
+    });
+    function usarFolha(financialSheet: Record<string, any>) {
+        Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
+        const base = planoDeTeste();
+        Object.assign(planoFalso, base, { planData: { ...base.planData, financialSheet } });
+    }
+
+    it('sem receita nem custo no ano base: não diz que fecha, e leva à Coleta', () => {
+        usarFolha(semNumeros());
+        const onIrPara = vi.fn();
+        render(<FechamentoDaMeta cenario="Conservador" onIrPara={onIrPara} />);
+        expect(screen.getByText('Ainda não dá para saber se fecha: faltam os custos. Lance os números de 2026 na Coleta de Dados.')).toBeTruthy();
+        expect(screen.queryByText(/fecha\.$/)).toBeNull();
+        expect(screen.queryByText(/Com esta meta e estes custos/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir a Coleta de Dados' }));
+        expect(onIrPara).toHaveBeenCalledWith('data-collection');
+    });
+
+    it('sem receita, mas com algum custo lançado (até em linha personalizada): o "Fecha?" de sempre', () => {
+        usarFolha({ ...semNumeros(), customCustosFixos: [{ id: 'f', name: 'Software', values2025: { jan: 100 } }] });
+        render(<FechamentoDaMeta cenario="Conservador" />);
+        expect(screen.queryByText(/Ainda não dá para saber/)).toBeNull();
+        expect(screen.getByText(/Com esta meta e estes custos/)).toBeTruthy();
     });
 });

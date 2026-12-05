@@ -1,12 +1,19 @@
 
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
+import { MONTHS } from '../types';
+import { distribuirMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 import { formatCurrency } from '../utils/formatters';
-import CurrencyInput from './shared/CurrencyInput';
+import { lerValorDigitado } from '../utils/lerValorDigitado';
+
+// Acima disso é erro de digitação, não meta de empresa.
+const TETO = 1e13;
+const paraTexto = (n: number) => (n > 0 && Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '');
+const mesmoValor = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
 const OnboardingWizard: React.FC = () => {
-    const { planData, updateCompanyProfile, updateSheetValue, goals2026, updateInflation, updateScenarioGrowthPercentage, updateGoal, anoPlano, anoBase, marcarEstimativaInicial } = usePlan();
-    
+    const { planData, goals2026, updateCompanyProfile, updateGoal, updateScenarioInputMode, anoPlano, anoBase } = usePlan();
+
     // Logic to determine if wizard should show: Only if logged in AND company name is empty
     // We use local state to close it once finished in this session, even if data is still technically syncing
     const [isVisible, setIsVisible] = useState(true);
@@ -15,9 +22,20 @@ const OnboardingWizard: React.FC = () => {
     // Temporary state for inputs
     const [name, setName] = useState('');
     const [industry, setIndustry] = useState('');
-    const [revenue2025, setRevenue2025] = useState('');
-    const [margin2025, setMargin2025] = useState('');
-    const [growthGoal, setGrowthGoal] = useState('');
+    // Campos de texto próprios (não o CurrencyInput, que só entrega no blur): o "Próximo" libera ao digitar.
+    // O assistente também abre em plano que já tem dados (basta o nome estar vazio): enquanto a pessoa não
+    // digita (null), o campo mostra a meta e o lucro que já existem, e concluir não regrava nada.
+    const [metaDigitada, setMetaTexto] = useState<string | null>(null);
+    const [lucroDigitado, setLucroTexto] = useState<string | null>(null);
+    const metaExistente = totalDoAno(goals2026?.financeiras?.metaReceita);
+    const lucroExistente = Number(goals2026?.financeiras?.metaLucroLiquido) || 0;
+    const metaTexto = metaDigitada ?? paraTexto(metaExistente);
+    const lucroTexto = lucroDigitado ?? paraTexto(lucroExistente);
+    const metaAnual = lerValorDigitado(metaTexto);
+    const lucro = lerValorDigitado(lucroTexto);
+    const metaAlta = metaAnual !== null && metaAnual > TETO;
+    const lucroAlto = lucro !== null && lucro > TETO;
+    const metaValida = metaAnual !== null && metaAnual > 0 && !metaAlta && !lucroAlto;
 
     // If company name already exists, we assume onboarding is done (or not needed)
     if (planData.companyProfile.name && isVisible) {
@@ -37,39 +55,20 @@ const OnboardingWizard: React.FC = () => {
         updateCompanyProfile('name', name);
         updateCompanyProfile('industry', industry);
 
-        // 2. Save Basic Financials (Distributed evenly over the base year)
-        const estimados: ('receitaBruta' | 'cmv' | 'despesasOperacionais')[] = [];
-        if (revenue2025) {
-            const annualRev = parseFloat(revenue2025);
-            const monthlyRev = annualRev / 12;
-            const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const;
-            
-            // Set Revenue
-            months.forEach(m => updateSheetValue('receitaBruta', m, monthlyRev.toString()));
-            if (monthlyRev !== 0) estimados.push('receitaBruta');
-            
-            // Estimate Costs based on margin (Simplified)
-            if (margin2025) {
-                const margin = parseFloat(margin2025) / 100;
-                const cost = annualRev * (1 - margin);
-                const monthlyCost = cost / 12;
-                // Put 60% in variable, 40% in fixed (rough estimate to populate)
-                months.forEach(m => updateSheetValue('cmv', m, (monthlyCost * 0.6).toString()));
-                months.forEach(m => updateSheetValue('despesasOperacionais', m, (monthlyCost * 0.4).toString()));
-                if (monthlyCost !== 0) estimados.push('cmv', 'despesasOperacionais');
-            }
+        if (!metaValida || metaAnual === null) return;
+        // 2. A meta do ano, em 12 partes iguais: ainda não há ano base para dar o desenho dos meses (o
+        // "Distribuir pelos meses" do orçamento refaz isso depois). Nada vai para a Coleta: os números do ano
+        // base são da pessoa, não uma estimativa nossa. Meta que já existe só é regravada se o número mudou.
+        if (!mesmoValor(metaAnual, metaExistente)) {
+            const meses = distribuirMeta(metaAnual, undefined);
+            MONTHS.forEach(m => updateGoal('financeiras', 'metaReceita', String(meses[m] ?? 0), m));
         }
-        // Depois das gravações: receita / 12 e custos 60/40 são contas nossas, e a tela avisa até virem os reais.
-        // Linha que ficou zerada (faturamento 0, margem 100) não é estimativa de nada; negativa (margem 150) é.
-        marcarEstimativaInicial(estimados);
+        if (lucro !== null && lucro > 0 && !mesmoValor(lucro, lucroExistente)) updateGoal('financeiras', 'metaLucroLiquido', String(lucro));
 
-        // 3. Set Goals & Scenarios
-        if (growthGoal) {
-            updateScenarioGrowthPercentage('Conservador', growthGoal);
-            updateScenarioGrowthPercentage('Otimista', (parseFloat(growthGoal) * 1.5).toString());
-            updateScenarioGrowthPercentage('Disruptivo', (parseFloat(growthGoal) * 0.5).toString());
-        }
+        // 3. O orçamento do cenário base parte da meta, salvo se a pessoa já digitou o cenário à mão.
+        if (planData.scenariosInputMode?.Conservador !== 'manual') updateScenarioInputMode('Conservador', 'meta');
 
+        // O assistente não navega (não recebe a troca de tela): o cartão da trilha no Dashboard aponta o próximo passo.
         setIsVisible(false);
     };
 
@@ -131,42 +130,53 @@ const OnboardingWizard: React.FC = () => {
                     {step === 2 && (
                         <div className="space-y-6 animate-fadeIn">
                             <div className="text-center">
-                                <span className="text-4xl">📊</span>
-                                <h2 className="text-2xl font-bold text-gray-900 mt-4">Ponto de Partida</h2>
-                                <p className="text-gray-600 mt-2">Nos dê uma estimativa de {anoBase} para gerar os gráficos iniciais. Depois você troca pelos números reais, mês a mês, na Coleta de Dados.</p>
+                                <span className="text-4xl">🎯</span>
+                                <h2 className="text-2xl font-bold text-gray-900 mt-4">Onde você quer chegar em {anoPlano}</h2>
+                                <p className="text-gray-600 mt-2">É a sua meta. O orçamento vai partir dela e mostrar o que cada área precisa entregar.</p>
                             </div>
-                            
+
                             <div className="space-y-4">
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700">Faturamento Anual {anoBase} (Aprox.)</label>
+                                    <label htmlFor="boas-vindas-meta" className="block text-sm font-medium text-gray-700">Quanto você quer faturar em {anoPlano}?</label>
                                     <div className="relative mt-1">
                                         <span className="absolute left-3 top-3 text-gray-500">R$</span>
-                                        <CurrencyInput 
-                                            value={revenue2025 ? parseFloat(revenue2025) : null}
-                                            onChange={(v) => setRevenue2025(v)}
-                                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange p-3 pl-10 border"
+                                        <input
+                                            id="boas-vindas-meta"
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={metaTexto}
+                                            onChange={e => setMetaTexto(e.target.value.replace(/[^0-9.,]/g, ''))}
+                                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange p-3 pl-10 border text-right"
                                             placeholder="0,00"
                                         />
                                     </div>
+                                    {metaAlta
+                                        ? <p className="text-xs text-red-600 mt-1">Valor alto demais. Confira o número.</p>
+                                        : metaAnual !== null && metaAnual > 0 && <p className="text-xs text-gray-500 mt-1">{`Entendemos: ${formatCurrency(metaAnual)}`}</p>}
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700">Margem de Lucro Estimada (%)</label>
+                                    <label htmlFor="boas-vindas-lucro" className="block text-sm font-medium text-gray-700">Quanto você quer que sobre no ano? (lucro)</label>
                                     <div className="relative mt-1">
-                                        <CurrencyInput 
-                                            value={margin2025 ? parseFloat(margin2025) : null}
-                                            onChange={(v) => setMargin2025(v)}
-                                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange p-3 pr-10 border"
-                                            placeholder="Ex: 20"
+                                        <span className="absolute left-3 top-3 text-gray-500">R$</span>
+                                        <input
+                                            id="boas-vindas-lucro"
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={lucroTexto}
+                                            onChange={e => setLucroTexto(e.target.value.replace(/[^0-9.,]/g, ''))}
+                                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange p-3 pl-10 border text-right"
+                                            placeholder="opcional"
                                         />
-                                        <span className="absolute right-3 top-3 text-gray-500">%</span>
                                     </div>
-                                    <p className="text-xs text-gray-500 mt-1">Usaremos isso para estimar seus custos automaticamente.</p>
+                                    {lucroAlto
+                                        ? <p className="text-xs text-red-600 mt-1">Valor alto demais. Confira o número.</p>
+                                        : lucro !== null && lucro > 0 && <p className="text-xs text-gray-500 mt-1">{`Entendemos: ${formatCurrency(lucro)}`}</p>}
                                 </div>
                             </div>
 
-                            <button 
+                            <button
                                 onClick={handleNext}
-                                disabled={!revenue2025}
+                                disabled={!metaValida}
                                 className="w-full py-3 px-4 bg-brand-blue text-white font-bold rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                             >
                                 Próximo
@@ -177,46 +187,23 @@ const OnboardingWizard: React.FC = () => {
                     {step === 3 && (
                         <div className="space-y-6 animate-fadeIn">
                             <div className="text-center">
-                                <span className="text-4xl">🎯</span>
-                                <h2 className="text-2xl font-bold text-gray-900 mt-4">Ambição para {anoPlano}</h2>
-                                <p className="text-gray-600 mt-2">Qual o seu objetivo principal de crescimento?</p>
-                            </div>
-                            
-                            <div className="space-y-6 py-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 text-center mb-4">Meta de Crescimento de Receita (%)</label>
-                                    <div className="flex justify-center items-center gap-4">
-                                        <button onClick={() => setGrowthGoal('10')} className={`p-4 border-2 rounded-xl w-24 text-center hover:border-brand-orange transition-all ${growthGoal === '10' ? 'border-brand-orange bg-orange-50' : 'border-gray-200'}`}>
-                                            <div className="text-lg font-bold">10%</div>
-                                            <div className="text-xs text-gray-500">Seguro</div>
-                                        </button>
-                                        <button onClick={() => setGrowthGoal('25')} className={`p-4 border-2 rounded-xl w-24 text-center hover:border-brand-orange transition-all ${growthGoal === '25' ? 'border-brand-orange bg-orange-50' : 'border-gray-200'}`}>
-                                            <div className="text-lg font-bold">25%</div>
-                                            <div className="text-xs text-gray-500">Ideal</div>
-                                        </button>
-                                        <button onClick={() => setGrowthGoal('50')} className={`p-4 border-2 rounded-xl w-24 text-center hover:border-brand-orange transition-all ${growthGoal === '50' ? 'border-brand-orange bg-orange-50' : 'border-gray-200'}`}>
-                                            <div className="text-lg font-bold">50%</div>
-                                            <div className="text-xs text-gray-500">Ousado</div>
-                                        </button>
-                                    </div>
-                                    <div className="mt-4 text-center">
-                                        <CurrencyInput 
-                                            value={growthGoal ? parseFloat(growthGoal) : null}
-                                            onChange={(v) => setGrowthGoal(v)}
-                                            className="w-32 p-2 border-b text-center focus:outline-none focus:border-brand-orange"
-                                            placeholder="Outro valor..."
-                                        />
-                                        <span className="text-gray-500 ml-1">%</span>
-                                    </div>
-                                </div>
+                                <span className="text-4xl">🧭</span>
+                                <h2 className="text-2xl font-bold text-gray-900 mt-4">Como vamos fazer</h2>
+                                {metaAnual !== null && <p className="text-gray-600 mt-2">{`Meta de ${anoPlano}: ${formatCurrency(metaAnual)}`}</p>}
                             </div>
 
-                            <button 
+                            <ol className="space-y-2 text-gray-700">
+                                <li>1. Lançar os números de {anoBase}</li>
+                                <li>2. Impostos e análise</li>
+                                <li>3. Metas e times</li>
+                                <li>4. Orçamento pela meta</li>
+                            </ol>
+
+                            <button
                                 onClick={handleFinish}
-                                disabled={!growthGoal}
-                                className="w-full py-3 px-4 bg-brand-optimistic text-white font-bold rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-green-200"
+                                className="w-full py-3 px-4 bg-brand-optimistic text-white font-bold rounded-lg hover:opacity-90 transition-all shadow-lg shadow-green-200"
                             >
-                                Concluir Configuração e Acessar
+                                Começar pelo primeiro passo
                             </button>
                         </div>
                     )}

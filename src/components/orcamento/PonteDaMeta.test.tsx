@@ -160,3 +160,70 @@ describe('PonteDaMeta', () => {
         expect(screen.queryByText('Falta explicar')).toBeNull();
     });
 });
+
+describe('PonteDaMeta — marketing no orçamento (entrega 2)', () => {
+    const drivers = { leadsQualificados: { jan: 90 }, taxaConversao: { jan: 20 }, clientesRecorrentes: {}, ticketMedio: { jan: 9000 } };
+
+    it('com verba nos canais: diz o total do ano e de onde vem', () => {
+        usar({ planData: { commercialPlanning: { driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels: [
+            { id: 'a', name: 'Google', budget: 80000, leads: 5000, expectedRevenue: 0 },
+            { id: 'b', name: 'Insta', budget: 40000, leads: 3000, expectedRevenue: 0 },
+        ] } } } });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText(`Marketing no orçamento: ${formatCurrency(120000)} no ano, a verba dos seus canais (Comercial e RH).`)).toBeTruthy();
+    });
+
+    it('sem verba nos canais: o do ano base corrigido pela inflação, e pede para cadastrar', () => {
+        usar();
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText('Marketing no orçamento: o de 2026 corrigido pela inflação. Cadastre a verba dos canais para o orçamento usar o seu plano.')).toBeTruthy();
+    });
+
+    it('sem meta: a linha não aparece (o cenário ainda usa o percentual)', () => {
+        usar({ goals2026: { inflacaoPrevista: 0, financeiras: { metaReceita: {}, metaMargemEbitda: 0, metaLucroLiquido: 0 } } });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.queryByText(/Marketing no orçamento/)).toBeNull();
+    });
+});
+
+describe('PonteDaMeta — revisão da entrega 2', () => {
+    it('meta em 12 partes iguais (como as boas-vindas gravam) conta como distribuição do sistema: não pede confirmação', () => {
+        const updateGoal = vi.fn();
+        usar({
+            updateGoal,
+            goals2026: { financeiras: { metaReceita: doze(125000), metaLucroLiquido: 0 } },
+            planData: { financialSheet: folhaDeTeste({ receitaBruta: { values2025: { ...doze(100000), dez: 200000 } } }) },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos meses como em 2026' }));
+        expect(screen.queryByText('Isso troca as metas que você digitou mês a mês.')).toBeNull();
+        expect(updateGoal).toHaveBeenCalledTimes(12);
+    });
+
+    it('verba dos canais menor que o marketing do ano base corrigido: aviso âmbar', () => {
+        usar({
+            goals2026: { inflacaoPrevista: 10, financeiras: { metaReceita: doze(125000), metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+            planData: {
+                financialSheet: folhaDeTeste({ marketingFixo: { values2025: doze(15000) } }),
+                commercialPlanning: { demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 120000, leads: 1, expectedRevenue: 0 }] } },
+            },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        // 180.000 × 1,10 = 198.000.
+        const aviso = screen.getByText(`A verba dos canais (${formatCurrency(120000)}) é menor que o marketing de 2026 corrigido (${formatCurrency(198000)}). O orçamento está usando a verba dos canais. Se há gasto de marketing fora dos canais (agência, ferramentas), cadastre-o como canal.`);
+        expect(aviso.className).toMatch(/amber/);
+        expect(screen.queryByText(/Marketing no orçamento/)).toBeNull();
+    });
+
+    it('verba maior ou igual ao marketing corrigido: a linha de sempre', () => {
+        usar({
+            planData: {
+                financialSheet: folhaDeTeste({ marketingFixo: { values2025: doze(5000) } }),
+                commercialPlanning: { demandPlanning: { analysis: '', channels: [{ id: 'a', name: 'G', budget: 120000, leads: 1, expectedRevenue: 0 }] } },
+            },
+        });
+        render(<PonteDaMeta cenario="Conservador" />);
+        expect(screen.getByText(/Marketing no orçamento:/)).toBeTruthy();
+        expect(screen.queryByText(/é menor que o marketing/)).toBeNull();
+    });
+});
