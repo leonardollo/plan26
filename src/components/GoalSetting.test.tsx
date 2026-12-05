@@ -179,6 +179,27 @@ describe('GoalSetting — conta por extenso e "Virar OKR"', () => {
     });
 });
 
+describe('GoalSetting — retorno esperado do treinamento', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; planoFalso.updateGoal.mockClear(); });
+
+    it('tem o campo, em vezes o investido, ao lado de T&D, e diz o que faz no bônus da equipe', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)');
+        expect(screen.getByText(/2 quer dizer que cada R\$ 1 investido em treinamento volta R\$ 2/)).toBeTruthy();
+        expect(screen.getByText(/bônus de produtividade da equipe/)).toBeTruthy();
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '2,5' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('pessoas', 'metaRoiTreinamento', '2.5');
+    });
+
+    it('mostra o valor salvo', () => {
+        planoFalso.goals2026 = { ...metasVazias, pessoas: { metaRoiTreinamento: 3 } };
+        render(<GoalSetting />);
+        expect((screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)') as HTMLInputElement).value).toBe('3');
+    });
+});
+
 describe('GoalSetting — anos do plano aberto', () => {
     it('no plano 2027, as metas são de 2027, o diagnóstico de 2026, e nada cita 2025', () => {
         const { container } = render(<GoalSetting />);

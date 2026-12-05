@@ -201,6 +201,21 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     placeholder="Ex: 50.000"
                 />
             </div>
+            <div>
+                <label className="block text-sm font-medium text-gray-700">Retorno esperado do treinamento (vezes o investido)</label>
+                {/* Mesma unidade de analise.ts: ganho do treinamento ÷ investimento em T&D (2 = "2x"). */}
+                <CurrencyInput
+                    value={goals.metaRoiTreinamento ?? null}
+                    onChange={(v) => updateGoal('pessoas', 'metaRoiTreinamento', v)}
+                    className={inputClass}
+                    placeholder="Ex: 2"
+                    aria-label="Retorno esperado do treinamento (vezes o investido)"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                    2 quer dizer que cada R$ 1 investido em treinamento volta R$ 2 de ganho. Se for maior que o retorno de hoje,
+                    soma até 3 pontos ao bônus de produtividade da equipe, que entra no crescimento dos cenários. Vazio, o bônus fica como está.
+                </p>
+            </div>
         </div>
     );
     
