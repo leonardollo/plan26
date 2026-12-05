@@ -9,6 +9,8 @@ interface CurrencyInputProps {
     placeholder?: string;
     disabled?: boolean;
     step?: string;
+    /** Campo de porcentagem: um ponto seguido de 1 ou 2 dígitos no fim ("13.03") é decimal, não milhar. */
+    percentual?: boolean;
     /**
      * Comportamento de planilha (opcional; sem ele nada muda): ao focar seleciona o conteúdo,
      * Enter desce para a linha de baixo e, fora do foco, valores a partir de mil aparecem sem centavos.
@@ -30,6 +32,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     placeholder = '0',
     disabled = false,
     modoPlanilha = false,
+    percentual = false,
     'data-mes': dataMes,
     'aria-label': ariaLabel,
 }) => {
@@ -55,6 +58,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     // Converte string brasileira para número
     const parseFromBrazilian = (str: string): string => {
         if (!str || str.trim() === '') return '';
+        // Em porcentagem não existe milhar: "13.03" é 13,03 ("1.303" segue como milhar).
+        if (percentual && /^-?\d+\.\d{1,2}$/.test(str.trim())) return parseFloat(str.trim()).toString();
         // Remove pontos de milhar e troca vírgula por ponto
         const cleaned = str.replace(/\./g, '').replace(',', '.');
         const num = parseFloat(cleaned);

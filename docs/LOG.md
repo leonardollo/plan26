@@ -3,6 +3,30 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Impostos em uma pergunta (entrega 1 de "tudo conectado")
+
+- **O quê:** ramo `feat/impostos-uma-pergunta`, sobre `docs/roteiro-conexoes` (que está sobre
+  `feat/coleta-ano-inteiro-na-tela`). Nível Estrutural; não toca `usePlanData` nem `services`. Spec
+  `docs/superpowers/specs/2026-12-03-tudo-conectado-design.md` (aprovada pelo Leonardo: "1 - sim"), plano
+  `docs/superpowers/plans/2026-12-03-impostos-uma-pergunta.md`.
+  - A aba de configuração abre com um campo ("Quanto de imposto você paga sobre cada R$ 100 que vende?", o
+    `aliquotaEfetiva` que já vencia os outros) e três jeitos de chegar ao número: pelos números do ano base,
+    pela tabela do Simples (LC 123, tabelas da LC 155/2016) e pela aba de IA que já existia.
+  - Todo o resto (impostos separados, encargos, valores pagos) continua em "Detalhes", que abre sozinho quando
+    o plano usa esses campos. Cada bloco diz para que serve; encargos e valores pagos dizem que não entram em conta.
+  - Nenhuma conta existente mudou. Contas novas: `aliquotaPelosNumerosDoAnoBase`, `aliquotaEfetivaDoSimples`.
+  - Defeito antigo corrigido: "13.03" num campo de porcentagem virava 1303 (prop `percentual` no `CurrencyInput`).
+- **Verificação:** `tsc` limpo, 79 arquivos / 982 testes, `vite build` ok (Node 24), em `f70c3d8`.
+  - Vista no navegador (página de conferência, plano falso, sem login) a 1280px e a 500px, em `bee40ff`: conta
+    do Simples conferida à mão (Anexo III, 1.281.480,96 → 13,22%), "Usar" preenche o campo, sem rolagem lateral.
+  - Tabelas do Simples: escritas de memória; conferidas pela continuidade entre faixas (1ª a 5ª de todos os
+    anexos) e por busca na web nos pontos encontrados; o revisor também as deu como conformes.
+  - **Não conferido:** `f70c3d8` no navegador; celular real; logado. O commit de correção não foi relido.
+- **Revisão:** base em processo separado (`claude -p`, somente leitura): 6 importantes, 1 antigo, 3 detalhes,
+  todos corrigidos em `f70c3d8` (Presumido perdia IRPJ/CSLL ao usar a sugestão; ano base incompleto; sugestão
+  circular com a linha que o próprio app preenche; CBS; regime vazio; 6ª faixa do Simples).
+- **Em aberto:** `isServicos` (aba Cenário) ainda lê o regime de forma estrita. A regra dos 3,6 milhões do
+  Simples é um aviso, não uma conta. Nada disso foi confirmado por um contador.
 ## 2026-12-04 — Cada tela diz de onde vêm e para onde vão os números (entrega 5 de "tudo conectado")
 
 - **O quê:** ramo `feat/conexoes-explicadas`, feito em paralelo num worktree sobre

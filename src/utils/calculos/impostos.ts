@@ -39,6 +39,89 @@ export const CBS_DE_REFERENCIA = 11.3;
 const somaDoAno = (valores: MonthlyData | undefined): number =>
     MONTHS.reduce((s, m) => s + num(valores?.[m]), 0);
 
+/** Soma só os meses do ano base que têm receita E imposto lançados; `mesesComReceita` conta os que têm receita. */
+export function numerosDoAnoBase(base: Partial<FinancialSheetData>): {
+    receita: number; impostos: number; meses: number; mesesComReceita: number;
+} {
+    let receita = 0, impostos = 0, meses = 0, mesesComReceita = 0;
+    MONTHS.forEach(m => {
+        const r = num(base.receitaBruta?.values2025?.[m]);
+        const i = num(base.impostosSobreFaturamento?.values2025?.[m]);
+        if (r > 0) mesesComReceita++;
+        if (r > 0 && i > 0) { receita += r; impostos += i; meses++; }
+    });
+    return { receita, impostos, meses, mesesComReceita };
+}
+
+/** Impostos ÷ receita bruta do ano base, em %, só dos meses com receita e imposto. null quando não há nenhum. */
+export function aliquotaPelosNumerosDoAnoBase(base: Partial<FinancialSheetData>): number | null {
+    const { receita, impostos, meses } = numerosDoAnoBase(base);
+    if (meses === 0) return null;
+    return (impostos / receita) * 100;
+}
+
+/** true quando, em todos os meses lançados, o imposto é a receita × a alíquota (o que o app grava em
+ *  `applyTaxesTo2025`, com 1 centavo de folga): essa linha não serve para conferir a alíquota. */
+export function linhaPreenchidaPeloApp(base: Partial<FinancialSheetData>, aliquota: number): boolean {
+    let lancados = 0;
+    for (const m of MONTHS) {
+        const r = num(base.receitaBruta?.values2025?.[m]);
+        const i = num(base.impostosSobreFaturamento?.values2025?.[m]);
+        if (r <= 0 || i <= 0) continue;
+        lancados++;
+        if (Math.abs(i - (r * aliquota) / 100) > 0.01 + 1e-9) return false;
+    }
+    return lancados > 0;
+}
+
+export type AnexoDoSimples = 'I' | 'II' | 'III' | 'IV' | 'V';
+
+const ANEXOS_POR_ALGARISMO: Record<string, AnexoDoSimples> = { '1': 'I', '2': 'II', '3': 'III', '4': 'IV', '5': 'V' };
+
+/** Lê "Anexo III", "anexo 3", "iii", "3". null quando não reconhece. */
+export function lerAnexoDoSimples(texto: string | null | undefined): AnexoDoSimples | null {
+    const limpo = String(texto ?? '').trim().toLowerCase().replace(/^anexo\s*/, '').trim().toUpperCase();
+    if (limpo === 'I' || limpo === 'II' || limpo === 'III' || limpo === 'IV' || limpo === 'V') return limpo;
+    return ANEXOS_POR_ALGARISMO[limpo] ?? null;
+}
+
+// ano-real:início
+// LC 123/2006, tabelas da LC 155/2016. Cada faixa: [teto do faturamento de 12 meses, alíquota nominal %, parcela a deduzir R$].
+const FAIXAS_DO_SIMPLES: Record<AnexoDoSimples, Array<[number, number, number]>> = {
+    I: [[180000, 4, 0], [360000, 7.3, 5940], [720000, 9.5, 13860], [1800000, 10.7, 22500], [3600000, 14.3, 87300], [4800000, 19, 378000]],
+    II: [[180000, 4.5, 0], [360000, 7.8, 5940], [720000, 10, 13860], [1800000, 11.2, 22500], [3600000, 14.7, 85500], [4800000, 30, 720000]],
+    III: [[180000, 6, 0], [360000, 11.2, 9360], [720000, 13.5, 17640], [1800000, 16, 35640], [3600000, 21, 125640], [4800000, 33, 648000]],
+    IV: [[180000, 4.5, 0], [360000, 9, 8100], [720000, 10.2, 12420], [1800000, 14, 39780], [3600000, 22, 183780], [4800000, 33, 828000]],
+    V: [[180000, 15.5, 0], [360000, 18, 4500], [720000, 19.5, 9900], [1800000, 20.5, 17100], [3600000, 23, 62100], [4800000, 30.5, 540000]],
+};
+// ano-real:fim
+
+/** Faixa do Simples (1 a 6) em que cai o faturamento de 12 meses; null fora de 0 a 4.800.000. */
+export function faixaDoSimples(faturamento12Meses: number): number | null {
+    if (!(faturamento12Meses > 0)) return null;
+    const indice = FAIXAS_DO_SIMPLES.I.findIndex(([teto]) => faturamento12Meses <= teto);
+    return indice === -1 ? null : indice + 1;
+}
+
+/** Faixa, alíquota nominal (%) e parcela a deduzir (R$) do anexo para o faturamento; null fora de 0 a 4.800.000. */
+export function faixaDoSimplesDoAnexo(
+    anexo: AnexoDoSimples,
+    faturamento12Meses: number,
+): { faixa: number; nominal: number; parcela: number } | null {
+    const faixa = faixaDoSimples(faturamento12Meses);
+    if (faixa === null) return null;
+    const [, nominal, parcela] = FAIXAS_DO_SIMPLES[anexo][faixa - 1];
+    return { faixa, nominal, parcela };
+}
+
+/** Alíquota efetiva do Simples (LC 123/2006, tabelas da LC 155/2016), em %: (RBT12 × alíquota − parcela) ÷ RBT12.
+ *  null quando o faturamento é ≤ 0 ou passa de 4.800.000. */
+export function aliquotaEfetivaDoSimples(anexo: AnexoDoSimples, faturamento12Meses: number): number | null {
+    const f = faixaDoSimplesDoAnexo(anexo, faturamento12Meses);
+    if (f === null) return null;
+    return ((faturamento12Meses * (f.nominal / 100) - f.parcela) / faturamento12Meses) * 100;
+}
+
 /** CBS sugerida (em %) a partir da base: a referência sobre a parte da receita que não é custo variável. */
 export const cbsSugerida = (base: Partial<FinancialSheetData>): number => {
     const receita = somaDoAno(base.receitaBruta?.values2025);
