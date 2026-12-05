@@ -87,6 +87,20 @@ describe('pedirTextoAoClaude', () => {
     ]);
   });
 
+  it('duas pausas seguidas: a terceira requisição leva a parte 1 e a parte 2', async () => {
+    const parte1 = [{ type: 'text', text: 'Um. ' }, { type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }];
+    const parte2 = [{ type: 'text', text: 'Dois. ' }, { type: 'server_tool_use', id: 's2', name: 'web_search', input: {} }];
+    fetchFalso
+      .mockResolvedValueOnce(mensagem(parte1, 'pause_turn'))
+      .mockResolvedValueOnce(mensagem(parte2, 'pause_turn'))
+      .mockResolvedValueOnce(mensagem([{ type: 'text', text: 'Três.' }]));
+    expect(await pedirTextoAoClaude('p', { pesquisarNaWeb: true })).toBe('Um. Dois. Três.');
+    expect(corpoEnviado(2).messages).toEqual([
+      { role: 'user', content: 'p' },
+      { role: 'assistant', content: [...parte1, ...parte2] },
+    ]);
+  });
+
   it('sem chave: erro claro mandando para Configurações, sem chamar a API', async () => {
     localStorage.removeItem('anthropic_claude_api_key');
     await expect(pedirTextoAoClaude('p')).rejects.toThrow(/Configurações/);
@@ -174,6 +188,47 @@ describe('pedirJsonAoClaude', () => {
   it('JSON inválido vira erro em português, não exceção crua', async () => {
     fetchFalso.mockResolvedValue(mensagem([{ type: 'text', text: '{"margin": ' }], 'max_tokens'));
     await expect(pedirJsonAoClaude('p', esquema)).rejects.toThrow(/resposta vazia ou inválida/);
+  });
+
+  const esquemaComLista = {
+    type: 'object',
+    properties: {
+      analysisText: { type: 'string' },
+      actionPlanItems: {
+        type: 'array',
+        items: { type: 'object', properties: { what: { type: 'string' }, howMuch: { type: 'number' } }, required: ['what', 'howMuch'], additionalProperties: false },
+      },
+      ativo: { type: 'boolean' },
+    },
+    required: ['analysisText', 'actionPlanItems'],
+    additionalProperties: false,
+  };
+  const comTexto = (json: unknown) => fetchFalso.mockResolvedValue(mensagem([{ type: 'text', text: JSON.stringify(json) }]));
+
+  it('campo obrigatório faltando vira o erro em português', async () => {
+    comTexto({});
+    await expect(pedirJsonAoClaude('p', esquemaComLista)).rejects.toThrow(/resposta vazia ou inválida/);
+  });
+
+  it('tipo errado (lista onde devia ser texto) vira o erro em português', async () => {
+    comTexto({ analysisText: ['x'], actionPlanItems: [] });
+    await expect(pedirJsonAoClaude('p', esquemaComLista)).rejects.toThrow(/resposta vazia ou inválida/);
+  });
+
+  it('item de lista inválido vira o erro em português', async () => {
+    comTexto({ analysisText: 'ok', actionPlanItems: [{ what: 'a', howMuch: 1 }, { what: 'b', howMuch: 'caro' }] });
+    await expect(pedirJsonAoClaude('p', esquemaComLista)).rejects.toThrow(/resposta vazia ou inválida/);
+  });
+
+  it('campo opcional com tipo errado também reprova', async () => {
+    comTexto({ analysisText: 'ok', actionPlanItems: [], ativo: 'sim' });
+    await expect(pedirJsonAoClaude('p', esquemaComLista)).rejects.toThrow(/resposta vazia ou inválida/);
+  });
+
+  it('resposta que bate com o esquema passa, opcional ausente incluído', async () => {
+    const valido = { analysisText: 'ok', actionPlanItems: [{ what: 'a', howMuch: 1 }] };
+    comTexto(valido);
+    expect(await pedirJsonAoClaude('p', esquemaComLista)).toEqual(valido);
   });
 
   it('resposta vazia vira o mesmo erro', async () => {

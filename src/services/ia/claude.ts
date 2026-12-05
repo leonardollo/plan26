@@ -101,6 +101,7 @@ async function conversar(prompt: string, extras: Record<string, unknown>): Promi
         throw new ErroDoClaude('Chave do Claude não encontrada. Vá em Configurações e cole sua chave (começa com sk-ant-).');
     }
     const mensagens: { role: 'user' | 'assistant'; content: unknown }[] = [{ role: 'user', content: prompt }];
+    const turnoDoAssistente: Bloco[] = [];
     let texto = '';
     for (let continuacao = 0; ; continuacao++) {
         const resposta = await enviar({
@@ -117,9 +118,40 @@ async function conversar(prompt: string, extras: Record<string, unknown>): Promi
         texto += textoDe(blocos);
         // A pesquisa na web pausa depois de muitas buscas: reenviar a conversa faz o servidor continuar de onde parou.
         if (resposta.stop_reason !== 'pause_turn' || continuacao >= MAX_CONTINUACOES) return texto;
-        mensagens.splice(1, mensagens.length - 1, { role: 'assistant', content: blocos });
+        // O turno do assistente acumula: cada pausa soma os blocos novos aos das pausas anteriores.
+        turnoDoAssistente.push(...blocos);
+        mensagens.splice(1, mensagens.length - 1, { role: 'assistant', content: [...turnoDoAssistente] });
     }
 }
+
+// A saída estruturada já segue o esquema, mas resposta cortada ou fora dele não pode chegar à tela.
+// Confere campos obrigatórios e o tipo básico de cada campo, descendo em objetos e listas.
+export const bateComOEsquema = (valor: unknown, esquema: any): boolean => {
+    if (!esquema || typeof esquema !== 'object') return true;
+    switch (esquema.type) {
+        case 'object': {
+            if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return false;
+            const objeto = valor as Record<string, unknown>;
+            const obrigatorios: string[] = esquema.required ?? [];
+            if (obrigatorios.some((campo) => !(campo in objeto))) return false;
+            return Object.entries(esquema.properties ?? {}).every(
+                ([campo, sub]) => !(campo in objeto) || bateComOEsquema(objeto[campo], sub),
+            );
+        }
+        case 'array':
+            return Array.isArray(valor) && valor.every((item) => bateComOEsquema(item, esquema.items));
+        case 'string':
+            return typeof valor === 'string';
+        case 'number':
+            return typeof valor === 'number' && Number.isFinite(valor);
+        case 'integer':
+            return Number.isInteger(valor);
+        case 'boolean':
+            return typeof valor === 'boolean';
+        default:
+            return true;
+    }
+};
 
 export const pedirTextoAoClaude = (prompt: string, opcoes: { pesquisarNaWeb?: boolean } = {}): Promise<string> =>
     conversar(prompt, opcoes.pesquisarNaWeb ? { tools: [PESQUISA_NA_WEB] } : {});
@@ -128,7 +160,9 @@ export async function pedirJsonAoClaude<T>(prompt: string, esquema: object): Pro
     const texto = await conversar(prompt, { output_config: { format: { type: 'json_schema', schema: esquema } } });
     try {
         if (!texto.trim()) throw new Error('vazio');
-        return JSON.parse(texto.trim()) as T;
+        const objeto: unknown = JSON.parse(texto.trim());
+        if (!bateComOEsquema(objeto, esquema)) throw new Error('fora do esquema');
+        return objeto as T;
     } catch {
         // Mesma mensagem do caminho do Gemini: a tela trata os dois do mesmo jeito.
         throw new ErroDoClaude('A IA retornou uma resposta vazia ou inválida.');
