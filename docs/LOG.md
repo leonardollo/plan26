@@ -58,6 +58,31 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   circular com a linha que o próprio app preenche; CBS; regime vazio; 6ª faixa do Simples).
 - **Em aberto:** `isServicos` (aba Cenário) ainda lê o regime de forma estrita. A regra dos 3,6 milhões do
   Simples é um aviso, não uma conta. Nada disso foi confirmado por um contador.
+## 2026-12-05 — Três decisões do Leonardo: rotatividade sem meta, dias úteis do Calendário, gasto do ano
+
+- **O quê:** ramo `fix/tres-decisoes`, sobre `main` (`55e2717`). Nível Normal + Sensível (`usePlanData.tsx`).
+  Aprovação do Leonardo em 05/12 ("ok faz isso") sobre as recomendações explicadas na conversa. Plano
+  `docs/superpowers/plans/2026-12-05-tres-decisoes.md`. (Esta entrada fica fora do topo de propósito, para não
+  conflitar com a do Claude, escrita no mesmo dia em outro ramo.)
+  - **Rotatividade:** meta vazia ou 0 não soma bônus de crescimento (antes somava até 3 pontos). Decisão do
+    orquestrador, contada ao Leonardo: o 0 também não conta, porque o plano nasce com 0 gravado
+    (`initialGoals`) e não dá para separar do 0 digitado. **Muda número** de plano existente com meta 0.
+  - **Dias úteis:** o Plano de Execução do Comercial usa o total do Calendário do ano do plano (252 se der 0).
+    O campo do Funil continua valendo para as contas do próprio funil. **Muda** a meta diária em menos de 1%.
+  - **Custo da ação:** "Este custo é: compra de um bem / gasto do ano". Gasto entra como custo fixo, sem
+    inflação, em um mês só (`mesDoGasto`, padrão janeiro), nos modos % e meta; no modo Manual só as linhas
+    `acao-<id>` acompanham as ações. Trocar o tipo move o lançamento; "Tirar do orçamento" desfaz. Ação antiga
+    continua como bem.
+- **Verificação:** `tsc` limpo, 103 arquivos / 1461 testes, `vite build` ok (Node 24), em `416e12a`.
+  - **Não conferido:** telas no navegador (computador e celular); `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Base contra o plano: 1 blocker (cenário em Manual ficava com a
+  linha do gasto velha e contava em dobro com Investimentos) e 1 should-fix (gasto não entrava em plano sem
+  receita). Segurança: 1 P2 (campo de ação com objeto hostil derrubava a carga do plano). Os três corrigidos em
+  `416e12a`; releitura de `416e12a` com a lente de segurança: nenhum achado.
+- **Em aberto:** a tela do Plano de Ação mostra o nome da ação direto; uma ação gravada com objeto nesse campo
+  pode quebrar aquela tela (já era assim antes). Ver as três mudanças no navegador. Commits: `90aea08`,
+  `5a42628`, `ef21e96`, `9555e6a`, `5ee1c74`, `416e12a`.
+
 ## 2026-12-04 — Cada tela diz de onde vêm e para onde vão os números (entrega 5 de "tudo conectado")
 
 - **O quê:** ramo `feat/conexoes-explicadas`, feito em paralelo num worktree sobre

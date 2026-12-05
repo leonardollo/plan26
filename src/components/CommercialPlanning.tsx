@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaProdutividade, linhasDaContaDoBonus } from '../utils/calculos/efeitosNoCenario';
 import { detalheDoBonus } from '../utils/calculos/analise';
+import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -21,6 +22,17 @@ const avgMonthlyData = (data?: MonthlyData): number => {
     return values.length > 0 ? values.reduce((sum, val) => sum + (val || 0), 0) / values.length : 0;
 };
 
+
+/**
+ * Dias úteis que o Plano de Execução usa: o total do Calendário do ano do plano, a mesma conta do Calendário e do
+ * Ritmo diário. Total 0 ou inválido (ano sem número) cai em 252, para a meta diária nunca dividir por zero.
+ * O campo do Funil de Vendas não entra aqui: ele vale só para as contas do próprio funil.
+ */
+const diasUteisDoPlanoDeExecucao = (anoPlano: number | undefined, calendario: unknown): number => {
+    const uteis = diasUteisPorMes(Number(anoPlano), calendarioSeguro(calendario));
+    const total = MONTHS.reduce((s, m) => s + (uteis[m] || 0), 0);
+    return Number.isFinite(total) && total > 0 ? total : 252;
+};
 
 // --- SUB-COMPONENTS ---
 const InfoBox: React.FC<{ label: string; value: string; hint: string; color?: string }> = ({ label, value, hint, color }) => (
@@ -57,8 +69,9 @@ const InputField: React.FC<{
 
 // --- EXECUTION PLAN COMPONENT ---
 const ExecutionPlanTab: React.FC = () => {
-    const { planData, goals2026, summary2025 } = usePlan();
+    const { planData, goals2026, summary2025, anoPlano } = usePlan();
     const { salesFunnel, demandPlanning, driverBasedPlanning } = planData.commercialPlanning || {};
+    const diasDoPlano = diasUteisDoPlanoDeExecucao(anoPlano, planData.calendario);
 
     const executionData = useMemo(() => {
         const channels = demandPlanning?.channels || [];
@@ -73,7 +86,7 @@ const ExecutionPlanTab: React.FC = () => {
 
         const salesNeeded = totalLeads * fullConversion;
         const avgTicket = salesNeeded > 0 ? totalRevenue / salesNeeded : (summary2025.ticketMedio || 0);
-        const workingDays = salesFunnel?.workingDays || 252;
+        const workingDays = diasDoPlano;
         const activitiesPerRep = salesFunnel?.activitiesPerRep || 10;
 
         // Monthly breakdown
@@ -138,7 +151,7 @@ const ExecutionPlanTab: React.FC = () => {
             totalMetaReceita, driverRevenue, gap, gapPercent,
             monthlyTargets,
         };
-    }, [planData, goals2026, summary2025, salesFunnel, demandPlanning, driverBasedPlanning]);
+    }, [planData, goals2026, summary2025, salesFunnel, demandPlanning, driverBasedPlanning, diasDoPlano]);
 
     // Radar data for scorecard
     const radarData = useMemo(() => {
@@ -549,7 +562,7 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                     <ul className="list-disc pl-5">
                         {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
                     </ul>
-                    {((conta.turnoverBonus > 0 && !conta.metaTurnover) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
+                    {((conta.turnoverAtual > 0 && !(conta.metaTurnover > 0)) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
                         <button type="button" onClick={() => onIrPara('goal-setting')} className="mt-1 text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
                     )}
                 </div>
@@ -1380,7 +1393,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     >
                         {linhaCanaisXMeta}
                         <p>
-                            A conta usa {salesFunnel?.workingDays || 252} dias úteis no ano, o número que está no Funil de Vendas. O Calendário não muda este número sozinho. Lá você pode aplicar os dias úteis do calendário ao funil.{' '}
+                            {`A conta usa ${diasUteisDoPlanoDeExecucao(anoPlano, planData.calendario)} dias úteis no ano, os do Calendário de ${anoPlano}. Para mudar, ajuste o Calendário. O campo do Funil de Vendas (${salesFunnel?.workingDays || 252}) continua valendo para as contas do funil.`}{' '}
                             <button type="button" onClick={() => setActiveTab('funnel')} className="text-brand-orange font-semibold hover:underline">Mudar os dias úteis no Funil de Vendas</button>
                             {onIrPara && (
                                 <>

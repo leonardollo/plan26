@@ -212,6 +212,12 @@ export interface ActionPlanItem {
     keyResultId?: string;
     /** Item de `investment2026.investimentos` criado a partir desta ação. */
     investimentoId?: string;
+    /** O custo da ação é compra de um bem (Investimentos) ou gasto do ano (custos fixos). Vazio vale 'bem'. */
+    tipoDoCusto?: 'bem' | 'gasto';
+    /** Gasto levado ao orçamento: entra nos custos fixos da projeção, no mês do gasto. */
+    levadaComoGasto?: boolean;
+    /** Mês do gasto; vazio vale janeiro, como em Investimentos. */
+    mesDoGasto?: Month;
 }
 
 export interface KeyResult {
@@ -877,6 +883,12 @@ export interface PlanContextType {
     adicionarAcaoDoOkr: (okrId: string, keyResultId: string) => string;
     /** Põe o custo da ação nos investimentos do ano (ou atualiza o item que ela já criou). */
     levarAcaoParaInvestimentos: (acaoId: string) => void;
+    /** Põe o custo da ação nos custos fixos do ano, no mês do gasto. */
+    levarAcaoComoGasto: (acaoId: string) => void;
+    /** Troca bem/gasto; se a ação já foi levada, move o lançamento (nunca fica nos dois). */
+    escolherTipoDoCusto: (acaoId: string, tipo: 'bem' | 'gasto') => void;
+    /** Desfaz o levar: apaga o item de Investimentos que a ação criou e tira o gasto da projeção. */
+    tirarAcaoDoOrcamento: (acaoId: string) => void;
     generateGoalSuggestions: () => Promise<void>;
     updateGoal: (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => void;
     updateObjective: (metric: keyof StrategicObjectives, value: string) => void;

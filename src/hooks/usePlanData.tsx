@@ -18,12 +18,13 @@ import {
     ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { LIMITE_MENSAL, metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
+import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
@@ -282,6 +283,62 @@ const novoItemInvestimento2026 = (lista: ListaInvestimento2026) => {
     return base;
 };
 
+// --- Custo da ação no orçamento: compra de um bem (Investimentos) ou gasto do ano (custos fixos). ---
+// Uma ação nunca fica nos dois: levar como bem exige tipo 'bem' (ou vazio), e trocar o tipo move o lançamento.
+
+/** Cria (ou atualiza) o item de Investimentos da ação. Ação de gasto, sem valor ou inexistente: nada muda. */
+const levarComoBem = (p: PlanData, acaoId: string): PlanData => {
+    if (!acaoId) return p;
+    const acao = p.actionPlan.find(a => a?.id === acaoId);
+    const valor = custoDaAcao(acao);
+    if (!acao || valor === null || acao.tipoDoCusto === 'gasto') return p;
+    const bloco = normalizarInvestimento2026(p.investment2026);
+    const descricao = descricaoDaAcao(acao);
+    const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
+    if (existente) {
+        return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
+    }
+    const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
+    return {
+        ...p,
+        investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
+        actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, investimentoId: novo.id} : a),
+    };
+};
+
+/** Apaga o item de Investimentos que a ação criou e desliga o gasto: a ação sai do orçamento. */
+const tirarDoOrcamento = (p: PlanData, acaoId: string): PlanData => {
+    const acao = acaoId ? p.actionPlan.find(a => a?.id === acaoId) : undefined;
+    if (!acao) return p;
+    const bloco = normalizarInvestimento2026(p.investment2026);
+    const { investimentoId, ...semInvestimento } = acao;
+    return {
+        ...p,
+        investment2026: investimentoId ? {...bloco, investimentos: bloco.investimentos.filter(i => i?.id !== investimentoId)} : p.investment2026,
+        actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...semInvestimento, levadaComoGasto: false} : a),
+    };
+};
+
+/** Troca bem/gasto. Ação já levada leva o lançamento junto; ainda não levada só muda o tipo. */
+const trocarTipoDoCusto = (p: PlanData, acaoId: string, tipo: 'bem' | 'gasto'): PlanData => {
+    const acao = acaoId ? p.actionPlan.find(a => a?.id === acaoId) : undefined;
+    if (!acao || (tipo !== 'bem' && tipo !== 'gasto')) return p;
+    const tipoAtual = acao.tipoDoCusto === 'gasto' ? 'gasto' : 'bem';
+    if (tipo === tipoAtual) return p;
+    const bloco = normalizarInvestimento2026(p.investment2026);
+    const levada = tipoAtual === 'bem'
+        ? !!acao.investimentoId && bloco.investimentos.some(i => i?.id === acao.investimentoId)
+        : acao.levadaComoGasto === true;
+    const semNada = tirarDoOrcamento(p, acaoId);
+    const comTipo: PlanData = {
+        ...semNada,
+        actionPlan: semNada.actionPlan.map(a => a?.id === acaoId
+            ? {...a, tipoDoCusto: tipo, levadaComoGasto: tipo === 'gasto' && levada && custoDaAcao(a) !== null}
+            : a),
+    };
+    return tipo === 'bem' && levada ? levarComoBem(comTipo, acaoId) : comTipo;
+};
+
 const NOMES_DOS_CENARIOS: ScenarioName[] = ['Otimista', 'Conservador', 'Disruptivo'];
 // Plano antigo não tem o campo; valor estranho também não pode virar cenário base.
 const cenarioBaseValido = (valor: unknown): ScenarioName =>
@@ -302,10 +359,11 @@ const projecaoDoCenario = (
     custoContratacoes: MonthlyData | undefined,
     metaReceita: MonthlyData | undefined,
     verbaDeMarketingAnual: number,
+    gastosDoAno: CustomProjectionLineItem[],
 ): ScenarioProjectionData => metaAtiva(modo, metaReceita)
     // A verba dos canais só entra no modo meta: plano em % ou manual não muda de número.
-    ? projetarPelaMeta(financialSheet, metaReceita as MonthlyData, inflacaoPct, taxes, anoPlano, custoContratacoes, verbaDeMarketingAnual)
-    : projetarCenario(financialSheet, crescimentoTotalPct, inflacaoPct, taxes, anoPlano, custoContratacoes);
+    ? projetarPelaMeta(financialSheet, metaReceita as MonthlyData, inflacaoPct, taxes, anoPlano, custoContratacoes, verbaDeMarketingAnual, gastosDoAno)
+    : projetarCenario(financialSheet, crescimentoTotalPct, inflacaoPct, taxes, anoPlano, custoContratacoes, gastosDoAno);
 
 // `anoPlano` é o do plano que está sendo lido, não o do estado anterior: a alíquota do ano do plano depende dele.
 const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: number) => {
@@ -344,14 +402,20 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
     // salvo no modo meta com meta definida (empresa nova: a meta vira a receita).
     const temReceita = temReceitaNoAnoBase(financialSheet);
     const verbaDeMarketing = verbaDeMarketingDosCanais(lido);
+    const gastosDoAno = gastosDasAcoes(lido.actionPlan);
     NOMES_DOS_CENARIOS.forEach(nome => {
-        if (modos?.[nome] === 'manual') return;
-        if (!temReceita && !metaAtiva(modos?.[nome], metaReceita)) return;
         const cenario = cenarios[nome];
+        // Manual e plano sem base não são recalculados, mas as linhas das ações (acao-*) acompanham as ações:
+        // senão um gasto trocado para bem contaria nos dois lugares. Despesa não depende de receita.
+        if (modos?.[nome] === 'manual' || (!temReceita && !metaAtiva(modos?.[nome], metaReceita))) {
+            const sincronizada = sincronizarGastosNaProjecao(cenario?.projection, gastosDoAno);
+            if (sincronizada !== cenario?.projection) recalculados[nome] = { ...cenario, projection: sincronizada };
+            return;
+        }
         const crescimento = (cenario?.growthPercentage || 0) + score + bonus;
         recalculados[nome] = {
             ...cenario,
-            projection: projecaoDoCenario(modos?.[nome], financialSheet, crescimento, inflacao, taxes, anoPlano, custoContratacoes, metaReceita, verbaDeMarketing),
+            projection: projecaoDoCenario(modos?.[nome], financialSheet, crescimento, inflacao, taxes, anoPlano, custoContratacoes, metaReceita, verbaDeMarketing, gastosDoAno),
         };
     });
     const projecaoBase = (recalculados[baseScenario] ?? cenarios[baseScenario])?.projection;
@@ -839,15 +903,25 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         let hasChanges = false;
         const newScenarios = { ...scenarios2026 };
 
+        const gastosDoAno = gastosDasAcoes(planData.actionPlan);
+        // Projeção que não é recalculada só acerta as linhas das ações (acao-*); plano sem gasto não muda nada.
+        const sincronizarSo = (name: ScenarioName, scenario: Scenarios2026[ScenarioName]) => {
+            const sincronizada = sincronizarGastosNaProjecao(scenario.projection, gastosDoAno);
+            if (JSON.stringify(sincronizada) !== JSON.stringify(scenario.projection)) {
+                newScenarios[name] = { ...scenario, projection: sincronizada };
+                hasChanges = true;
+            }
+        };
+
         NOMES_DOS_CENARIOS.forEach(name => {
-            // O que o cliente digitou no modo manual nunca é sobrescrito pelo recálculo automático.
-            if (planData.scenariosInputMode?.[name] === 'manual') return;
             const scenario = scenarios2026[name];
+            // O que o cliente digitou no modo manual nunca é sobrescrito pelo recálculo automático.
+            if (planData.scenariosInputMode?.[name] === 'manual') return sincronizarSo(name, scenario);
             // Sem receita no ano base só o modo meta (com meta definida) tem de onde projetar. A exceção é a
             // projeção que ainda traz receita (ficou da meta): recalculada, volta a zero. Projeção já zerada
-            // ou vazia não é tocada, para plano antigo sem receita não regravar.
+            // ou vazia não é tocada, para plano antigo sem receita não regravar (salvo as linhas das ações).
             if (!hasData && !metaAtiva(planData.scenariosInputMode?.[name], goals2026.financeiras?.metaReceita)
-                && totalDoAno(scenario.projection?.receitaBruta) === 0) return;
+                && totalDoAno(scenario.projection?.receitaBruta) === 0) return sincronizarSo(name, scenario);
             const growthPct = scenario.growthPercentage || 0;
             const newProjection = calculateScenarioProjection(planData.financialSheet, growthPct, strategicScore, name);
 
@@ -872,7 +946,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // Fora do modo meta, mudar a meta recalcula o mesmo número e a comparação abaixo não troca nada.
         JSON.stringify(goals2026.financeiras?.metaReceita),
         // Só o modo meta usa a verba; nos outros o recálculo dá o mesmo número e nada muda.
-        verbaDeMarketingDosCanais(planData)
+        verbaDeMarketingDosCanais(planData),
+        // Ações levadas como gasto do ano: entram nos custos fixos dos modos % e meta.
+        JSON.stringify(gastosDasAcoes(planData.actionPlan))
     ]);
 
     // === DRE/DFC/BP acompanham a projeção do cenário base e os impostos: o relatório nunca usa uma DRE velha ===
@@ -1436,7 +1512,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // Fórmula completa: Crescimento Base + Fator Estratégico + Bônus de Produtividade
         const productivityBonus = planData.analysis.peopleAnalytics.productivityGainFactor || 0;
         const modo = cenario ? planData.scenariosInputMode?.[cenario] : undefined;
-        return projecaoDoCenario(modo, baseSheet, growthPct + strategicScore + productivityBonus, goals2026.inflacaoPrevista ?? 0, taxes, anoPlano, custoContratacoesMensal(planData.hiringProjection), goals2026.financeiras?.metaReceita, verbaDeMarketingDosCanais(planData));
+        return projecaoDoCenario(modo, baseSheet, growthPct + strategicScore + productivityBonus, goals2026.inflacaoPrevista ?? 0, taxes, anoPlano, custoContratacoesMensal(planData.hiringProjection), goals2026.financeiras?.metaReceita, verbaDeMarketingDosCanais(planData), gastosDasAcoes(planData.actionPlan));
     };
 
     const recalculateScenario = (scenario: ScenarioName) => {
@@ -1907,26 +1983,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         },
         // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
         // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
-        levarAcaoParaInvestimentos: (acaoId) => setPlanData(p => {
-            if (!acaoId) return p;
-            const acao = p.actionPlan.find(a => a?.id === acaoId);
-            const custo = Number(acao?.howMuch);
-            if (!acao || !Number.isFinite(custo) || custo <= 0) return p;
-            // Mesmo teto das contas do orçamento: valor absurdo não entra no plano financeiro.
-            const valor = Math.min(custo, LIMITE_MENSAL);
-            const bloco = normalizarInvestimento2026(p.investment2026);
-            const descricao = String(acao.what || acao.why || 'Ação do plano').trim().slice(0, 200);
-            const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
-            if (existente) {
-                return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
-            }
-            const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
-            return {
-                ...p,
-                investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
-                actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, investimentoId: novo.id} : a),
-            };
+        // Mesmo teto das contas do orçamento (custoDaAcao): valor absurdo não entra no plano financeiro.
+        levarAcaoParaInvestimentos: (acaoId) => setPlanData(p => levarComoBem(p, acaoId)),
+        // O gasto não cria item em lugar nenhum: a projeção lê as ações (gastosDasAcoes) a cada recálculo.
+        levarAcaoComoGasto: (acaoId) => setPlanData(p => {
+            const acao = acaoId ? p.actionPlan.find(a => a?.id === acaoId) : undefined;
+            if (!acao || acao.tipoDoCusto !== 'gasto' || custoDaAcao(acao) === null) return p;
+            return {...p, actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, levadaComoGasto: true} : a)};
         }),
+        escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
+        tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
         updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,

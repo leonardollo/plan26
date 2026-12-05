@@ -20,6 +20,7 @@ export const projetarCenario = (
     taxes: Partial<TaxesData>,
     anoPlano: number,
     custoContratacoes?: MonthlyData,
+    gastosDoAno?: CustomProjectionLineItem[],
 ): ScenarioProjectionData => {
     // Receita e custos variáveis acompanham o volume de vendas; custos fixos e despesas, só a inflação.
     const fatorCrescimento = 1 + num(crescimentoPct) / 100;
@@ -47,7 +48,8 @@ export const projetarCenario = (
         despesasOperacionais: multiplicar(base.despesasOperacionais?.values2025, fatorInflacao),
         marketingFixo: multiplicar(base.marketingFixo?.values2025, fatorInflacao),
         administrativo: multiplicar(base.administrativo?.values2025, fatorInflacao),
-        customCustosFixos: multiplicarItens(base.customCustosFixos, fatorInflacao),
+        // Gastos das ações entram depois da inflação, como as contratações: o valor digitado já é do ano do plano.
+        customCustosFixos: [...multiplicarItens(base.customCustosFixos, fatorInflacao), ...(gastosDoAno || [])],
         cmv: multiplicar(base.cmv?.values2025, fatorCrescimento),
         comissoes: multiplicar(base.comissoes?.values2025, fatorCrescimento),
         fretes: multiplicar(base.fretes?.values2025, fatorCrescimento),

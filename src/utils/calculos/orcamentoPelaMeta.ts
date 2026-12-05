@@ -103,6 +103,7 @@ export function projetarPelaMeta(
     anoPlano: number,
     custoContratacoes?: MonthlyData,
     verbaDeMarketingAnual?: number,
+    gastosDoAno?: CustomProjectionLineItem[],
 ): ScenarioProjectionData {
     // Fixos e folha pela regra de sempre: só a receita e o que anda com ela mudam neste modo.
     // Listas personalizadas que não são lista (dado antigo ou importado) contam como vazias.
@@ -111,7 +112,7 @@ export function projetarPelaMeta(
         customCustosFixos: listaSegura(base.customCustosFixos),
         customCustosVariaveis: listaSegura(base.customCustosVariaveis),
     };
-    const fixos = projetarCenario(baseSegura, 0, inflacaoPct, taxes, anoPlano, custoContratacoes);
+    const fixos = projetarCenario(baseSegura, 0, inflacaoPct, taxes, anoPlano, custoContratacoes, gastosDoAno);
     const receitaBruta = metaSegura(metaReceita);
     const aliquota = aliquotaDoAnoDoPlano(taxes, anoPlano, base) / 100;
     const impostosSobreFaturamento = MONTHS.reduce(

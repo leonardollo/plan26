@@ -582,7 +582,8 @@ function documentoComBonusDesatualizado() {
     planData: {
       companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
       financialSheet: baseDeExemplo(),
-      // 10 pessoas e 2 desligamentos: turnover 20%, meta 0 → bônus de produtividade 3 (teto).
+      // 10 pessoas e 2 desligamentos: turnover 20%, meta 10% → bônus de produtividade 3 (teto).
+      // (Meta 0 ou vazia não soma: é "sem meta".)
       people: {
         headcount: { totalColaboradores: { jan: 10 }, contratacoes: {}, desligamentosVoluntarios: { jan: 2 }, desligamentosInvoluntarios: {} },
         custos: { folhaTotalAnual: {} },
@@ -592,6 +593,7 @@ function documentoComBonusDesatualizado() {
       // Mercado não preenchido (crescimento 0) vale −1,5 no score: este já está certo.
       analysis: analiseDesatualizada(-1.5),
     },
+    goals2026: { inflacaoPrevista: 4.5, financeiras: { metaReceita: {} }, pessoas: { metaHeadcount: 0, metaTurnover: 10, metaInvestimentoTD: 0, metaRoiTreinamento: 0, metaAbsenteismo: 0 } },
     taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
     scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
   });
@@ -2039,6 +2041,248 @@ describe('usePlanData — ações dos OKRs e investimentos', () => {
     const invs = result.current.planData.investment2026.investimentos;
     expect(invs).toHaveLength(1);
     expect(result.current.planData.actionPlan[0].investimentoId).toBe(invs[0].id);
+  });
+
+  // Custo da ação: compra de um bem (Investimentos) ou gasto do ano (custos fixos da projeção).
+  const ebitdaDoAno = (r: any) => MESES.reduce((s, m) => s + (r.current.planData.financialPlan2026.dre.ebitda[m] || 0), 0);
+  const linhaDoGasto = (r: any, id: string) =>
+    r.current.scenarios2026.Conservador.projection.customCustosFixos.find((i: any) => i.id === `acao-${id}`);
+  const comGasto = async () => {
+    lerMock.mockResolvedValue(doc());
+    const r = (await montar()).result;
+    act(() => r.current.updateActionPlanItem('a0', 'howMuch', '10000'));
+    act(() => r.current.escolherTipoDoCusto('a0', 'gasto'));
+    act(() => r.current.updateActionPlanItem('a0', 'mesDoGasto', 'mar'));
+    await act(async () => {});
+    return r;
+  };
+
+  it('gasto de R$ 10.000 em março: entra nos custos fixos de março e tira 10.000 do EBITDA do ano, sem item em Investimentos', async () => {
+    const r = await comGasto();
+    const ebitdaAntes = ebitdaDoAno(r);
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+    act(() => r.current.levarAcaoComoGasto('a0'));
+    await act(async () => {});
+    const linha = linhaDoGasto(r, 'a0');
+    expect(linha.values.mar).toBe(10000);
+    expect(MESES.reduce((s, m) => s + (linha.values[m] || 0), 0)).toBe(10000);
+    expect(ebitdaDoAno(r)).toBeCloseTo(ebitdaAntes - 10000, 2);
+    expect(r.current.planData.investment2026.investimentos).toEqual([]);
+    expect(r.current.planData.actionPlan[0]).toMatchObject({ tipoDoCusto: 'gasto', levadaComoGasto: true });
+  });
+
+  it('trocar o gasto levado para bem: sai dos custos e entra um item em Investimentos; voltar para gasto apaga o item', async () => {
+    const r = await comGasto();
+    const ebitdaAntes = ebitdaDoAno(r);
+    act(() => r.current.levarAcaoComoGasto('a0'));
+    act(() => r.current.escolherTipoDoCusto('a0', 'bem'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+    expect(ebitdaDoAno(r)).toBeCloseTo(ebitdaAntes, 2);
+    let invs = r.current.planData.investment2026.investimentos;
+    expect(invs).toHaveLength(1);
+    expect(invs[0]).toMatchObject({ descricao: 'Ação antiga', valor: 10000 });
+    expect(r.current.planData.actionPlan[0]).toMatchObject({ tipoDoCusto: 'bem', levadaComoGasto: false, investimentoId: invs[0].id });
+
+    act(() => r.current.escolherTipoDoCusto('a0', 'gasto'));
+    await act(async () => {});
+    invs = r.current.planData.investment2026.investimentos;
+    expect(invs).toEqual([]);
+    expect(r.current.planData.actionPlan[0].investimentoId).toBeUndefined();
+    expect(linhaDoGasto(r, 'a0').values.mar).toBe(10000);
+  });
+
+  it('trocar o tipo de ação ainda não levada só muda o tipo, sem levar', async () => {
+    const r = await comGasto();
+    act(() => r.current.escolherTipoDoCusto('a0', 'bem'));
+    act(() => r.current.escolherTipoDoCusto('a0', 'gasto'));
+    await act(async () => {});
+    expect(r.current.planData.investment2026.investimentos).toEqual([]);
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+  });
+
+  it('ação antiga com investimentoId e sem tipoDoCusto: continua bem, sem duplicar', async () => {
+    const d = doc();
+    d.planData.actionPlan = [{ ...d.planData.actionPlan[0], howMuch: 8000, investimentoId: 'inv1' }];
+    d.planData.investment2026 = { investimentos: [{ id: 'inv1', descricao: 'Ação antiga', valor: 8000, mes: 'jan', vidaUtilAnos: null }], emprestimos: [], aportes: [], jurosDividaAtualPct: null };
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    act(() => result.current.levarAcaoComoGasto('a0'));
+    await act(async () => {});
+    expect(result.current.planData.investment2026.investimentos).toHaveLength(1);
+    expect(linhaDoGasto(result, 'a0')).toBeUndefined();
+  });
+
+  it('tirar do orçamento desfaz o gasto e o bem; ação apagada leva o gasto junto', async () => {
+    const r = await comGasto();
+    act(() => r.current.levarAcaoComoGasto('a0'));
+    act(() => r.current.tirarAcaoDoOrcamento('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+
+    act(() => r.current.escolherTipoDoCusto('a0', 'bem'));
+    act(() => r.current.levarAcaoParaInvestimentos('a0'));
+    act(() => r.current.tirarAcaoDoOrcamento('a0'));
+    expect(r.current.planData.investment2026.investimentos).toEqual([]);
+    expect(r.current.planData.actionPlan[0].investimentoId).toBeUndefined();
+
+    act(() => r.current.escolherTipoDoCusto('a0', 'gasto'));
+    act(() => r.current.levarAcaoComoGasto('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeTruthy();
+    act(() => r.current.removeActionPlanItem('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+  });
+
+  // Cenário em modo Manual: só as linhas acao-* acompanham as ações; o resto do que foi digitado fica.
+  const emManual = async () => {
+    const r = await comGasto();
+    act(() => r.current.levarAcaoComoGasto('a0'));
+    await act(async () => {});
+    act(() => r.current.updateScenarioInputMode('Conservador', 'manual'));
+    act(() => r.current.addScenarioCustomItem('Conservador', 'customCustosFixos'));
+    await act(async () => {});
+    const manual = r.current.scenarios2026.Conservador.projection.customCustosFixos.find((i: any) => i.name === 'Novo Item (Cenário)')!;
+    act(() => r.current.updateScenarioCustomItem('Conservador', 'customCustosFixos', manual.id, 'jan', '777'));
+    act(() => r.current.updateScenarioProjectionValue('Conservador', 'aluguel', 'jan', '555'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0').values.mar).toBe(10000);
+    return { r, manualId: manual.id };
+  };
+  const intactos = (r: any, manualId: string) => {
+    const p = r.current.scenarios2026.Conservador.projection;
+    expect(p.customCustosFixos.find((i: any) => i.id === manualId).values.jan).toBe(777);
+    expect(p.aluguel.jan).toBe(555);
+  };
+
+  it('modo Manual: trocar para bem tira a linha do gasto (não conta nos dois); o digitado fica', async () => {
+    const { r, manualId } = await emManual();
+    act(() => r.current.escolherTipoDoCusto('a0', 'bem'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+    expect(r.current.planData.investment2026.investimentos).toHaveLength(1);
+    // A DRE de março não leva mais os 10.000: só o administrativo e as linhas que sobraram.
+    const p = r.current.scenarios2026.Conservador.projection;
+    const esperado = (p.administrativo?.mar || 0) + p.customCustosFixos.reduce((s: number, i: any) => s + (i.values.mar || 0), 0);
+    expect(r.current.planData.financialPlan2026.dre.outrasDespesasFixas.mar).toBeCloseTo(esperado, 2);
+    expect(esperado).toBeLessThan(10000);
+    intactos(r, manualId);
+  });
+
+  it('modo Manual: editar o valor e o mês da ação atualiza a linha do gasto; o digitado fica', async () => {
+    const { r, manualId } = await emManual();
+    act(() => r.current.updateActionPlanItem('a0', 'howMuch', '15000'));
+    act(() => r.current.updateActionPlanItem('a0', 'mesDoGasto', 'abr'));
+    act(() => r.current.updateActionPlanItem('a0', 'what', 'Campanha nova'));
+    await act(async () => {});
+    const linha = linhaDoGasto(r, 'a0');
+    expect(linha.values.abr).toBe(15000);
+    expect(linha.values.mar).toBe(0);
+    expect(linha.name).toBe('Campanha nova');
+    intactos(r, manualId);
+  });
+
+  it('modo Manual: apagar a ação tira a linha do gasto; o digitado fica', async () => {
+    const { r, manualId } = await emManual();
+    act(() => r.current.removeActionPlanItem('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+    intactos(r, manualId);
+  });
+
+  it('modo Manual: tirar do orçamento tira a linha do gasto; o digitado fica', async () => {
+    const { r, manualId } = await emManual();
+    act(() => r.current.tirarAcaoDoOrcamento('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(r, 'a0')).toBeUndefined();
+    intactos(r, manualId);
+  });
+
+  it('plano lido em modo Manual com linha de gasto velha: a carga acerta só a linha da ação', async () => {
+    const d = doc();
+    d.planData.scenariosInputMode = { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' };
+    d.planData.actionPlan = [{ ...d.planData.actionPlan[0], howMuch: 9000, tipoDoCusto: 'bem' }];
+    d.scenarios2026 = { Conservador: { growthPercentage: 10, projection: { ...projecaoVazia(), customCustosFixos: [
+      { id: 'manual1', name: 'Manual', values: { jan: 777 } },
+      { id: 'acao-a0', name: 'Ação antiga', values: { mar: 10000 } },
+    ] } } };
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    await avancar(10000);
+    expect(linhaDoGasto(result, 'a0')).toBeUndefined();
+    expect(result.current.scenarios2026.Conservador.projection.customCustosFixos).toEqual([{ id: 'manual1', name: 'Manual', values: { jan: 777 } }]);
+  });
+
+  // Despesa não depende de receita: plano sem receita no ano base e sem meta também recebe o gasto.
+  const semReceita = () => {
+    const d = doc();
+    d.planData.financialSheet = { ...baseDeExemplo(), receitaBruta: { values2025: {} } };
+    return d;
+  };
+
+  it('plano sem receita e sem meta: levar como gasto cria a despesa; tirar do orçamento remove', async () => {
+    lerMock.mockResolvedValue(semReceita());
+    const { result } = await montar();
+    const antes = result.current.scenarios2026.Conservador.projection;
+    act(() => result.current.updateActionPlanItem('a0', 'howMuch', '10000'));
+    act(() => result.current.escolherTipoDoCusto('a0', 'gasto'));
+    act(() => result.current.updateActionPlanItem('a0', 'mesDoGasto', 'mar'));
+    await act(async () => {});
+    // Sem ação de gasto levada, a projeção é a mesma de antes.
+    expect(result.current.scenarios2026.Conservador.projection).toEqual(antes);
+    act(() => result.current.levarAcaoComoGasto('a0'));
+    await act(async () => {});
+    expect(linhaDoGasto(result, 'a0').values.mar).toBe(10000);
+    expect(result.current.planData.financialPlan2026.dre.outrasDespesasFixas.mar).toBeGreaterThanOrEqual(10000);
+    act(() => result.current.tirarAcaoDoOrcamento('a0'));
+    await act(async () => {});
+    expect(result.current.scenarios2026.Conservador.projection).toEqual(antes);
+  });
+
+  it('plano sem receita lido com gasto levado: a carga já traz a despesa', async () => {
+    const d = semReceita();
+    d.planData.actionPlan = [{ ...d.planData.actionPlan[0], howMuch: 10000, tipoDoCusto: 'gasto', levadaComoGasto: true, mesDoGasto: 'mar' }];
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    expect(linhaDoGasto(result, 'a0').values.mar).toBe(10000);
+  });
+
+  it('ação gravada com campos hostis (objetos sem toString/valueOf): a carga não quebra e a ação é ignorada', async () => {
+    const d = doc();
+    const hostil = JSON.parse('{"toString":null,"valueOf":null}');
+    d.planData.actionPlan = [
+      { ...d.planData.actionPlan[0], id: 'h1', howMuch: hostil, tipoDoCusto: 'gasto', levadaComoGasto: true },
+      { ...d.planData.actionPlan[0], id: 'h2', howMuch: 5000, what: hostil, why: hostil, tipoDoCusto: 'gasto', levadaComoGasto: true, mesDoGasto: hostil },
+      { ...d.planData.actionPlan[0], id: hostil, howMuch: 5000, tipoDoCusto: 'gasto', levadaComoGasto: true },
+    ];
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    // Carga que lança deixa o plano vazio: o nome da empresa prova que ela terminou.
+    expect(result.current.planData.companyProfile.name).toBe('Empresa');
+    expect(linhaDoGasto(result, 'h1')).toBeUndefined();
+    const h2 = linhaDoGasto(result, 'h2');
+    expect(h2.name).toBe('Ação do plano');
+    expect(h2.values.jan).toBe(5000);
+  });
+
+  it('gasto sem valor não é levado', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    act(() => result.current.escolherTipoDoCusto('a0', 'gasto'));
+    act(() => result.current.levarAcaoComoGasto('a0'));
+    expect(result.current.planData.actionPlan[0].levadaComoGasto).toBeFalsy();
+  });
+
+  it('plano lido com ação de gasto levada: a carga já traz o gasto na projeção e não grava', async () => {
+    const d = doc();
+    d.planData.actionPlan = [{ ...d.planData.actionPlan[0], howMuch: 10000, tipoDoCusto: 'gasto', levadaComoGasto: true, mesDoGasto: 'mar' }];
+    lerMock.mockResolvedValue(d);
+    const { result } = await montar();
+    await avancar(10000);
+    expect(linhaDoGasto(result, 'a0').values.mar).toBe(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
   });
 
   it('sem id de OKR ou de resultado, não cria ação nem mexe em nada', async () => {

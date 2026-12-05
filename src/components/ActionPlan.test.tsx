@@ -121,6 +121,52 @@ describe('ActionPlan — ações nascem dos objetivos', () => {
     });
 });
 
+describe('ActionPlan — custo da ação: compra de um bem ou gasto do ano', () => {
+    beforeEach(() => {
+        Object.assign(planoFalso, { levarAcaoComoGasto: vi.fn(), escolherTipoDoCusto: vi.fn(), tirarAcaoDoOrcamento: vi.fn() });
+    });
+
+    it('pergunta "Este custo é:" com as duas opções e diz o efeito; ação antiga sem tipo marca bem', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Contratar CRM'));
+        expect(screen.getByText('Este custo é:')).toBeTruthy();
+        const bem = screen.getByLabelText('Compra de um bem (máquina, equipamento, reforma)') as HTMLInputElement;
+        const gasto = screen.getByLabelText('Gasto do ano (campanha, treinamento, consultoria)') as HTMLInputElement;
+        expect(bem.checked).toBe(true);
+        expect(gasto.checked).toBe(false);
+        expect(screen.getByText(/Compra de um bem vai para Investimentos e não derruba o lucro de uma vez\. Gasto do ano sai do lucro no mês escolhido\./)).toBeTruthy();
+        fireEvent.click(gasto);
+        expect(planoFalso.escolherTipoDoCusto).toHaveBeenCalledWith('a1', 'gasto');
+    });
+
+    it('gasto ainda não levado: escolhe o mês e leva para os gastos do ano', () => {
+        planoFalso.planData.actionPlan[0] = { ...planoFalso.planData.actionPlan[0], tipoDoCusto: 'gasto' };
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Contratar CRM'));
+        expect(screen.queryByRole('button', { name: /Levar para os investimentos/ })).toBeNull();
+        fireEvent.change(screen.getByLabelText('Mês do gasto'), { target: { value: 'mar' } });
+        expect(planoFalso.updateActionPlanItem).toHaveBeenCalledWith('a1', 'mesDoGasto', 'mar');
+        fireEvent.click(screen.getByRole('button', { name: 'Levar para os gastos de 2027' }));
+        expect(planoFalso.levarAcaoComoGasto).toHaveBeenCalledWith('a1');
+    });
+
+    it('gasto levado: diz o valor e o mês, e "Tirar do orçamento" desfaz', () => {
+        planoFalso.planData.actionPlan[0] = { ...planoFalso.planData.actionPlan[0], tipoDoCusto: 'gasto', levadaComoGasto: true, mesDoGasto: 'mar' };
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Contratar CRM'));
+        expect(screen.getByText(/Já está nos gastos de 2027/).textContent?.replace(/\s/g, ' ')).toMatch(/R\$ 12\.000,00 em Março/);
+        fireEvent.click(screen.getByRole('button', { name: 'Tirar do orçamento' }));
+        expect(planoFalso.tirarAcaoDoOrcamento).toHaveBeenCalledWith('a1');
+    });
+
+    it('bem já levado também pode sair do orçamento', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Comprar notebook'));
+        fireEvent.click(screen.getByRole('button', { name: 'Tirar do orçamento' }));
+        expect(planoFalso.tirarAcaoDoOrcamento).toHaveBeenCalledWith('a4');
+    });
+});
+
 describe('ActionPlan — de onde vem e para onde vai', () => {
     it('diz que as ações vêm dos OKRs e que ação com custo pode ir para os investimentos, com atalhos', () => {
         const irPara = vi.fn();

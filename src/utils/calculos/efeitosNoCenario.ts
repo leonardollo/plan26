@@ -54,9 +54,9 @@ const pontos = pontosEscritos;
 
 /** A conta do bônus de produtividade em frases, com os números do plano: uma linha por parcela e o total. */
 export function linhasDaContaDoBonus(d: DetalheDoBonus, total: number): string[] {
-    const turnover = d.turnoverBonus > 0 && !d.metaTurnover
-        // Meta vazia vale 0% na conta (analise.ts): a frase diz isso em vez de fingir uma meta.
-        ? `Você ainda não definiu a meta de turnover. A conta trata como meta 0% e soma ${pontos(d.turnoverBonus)}.`
+    const turnover = d.turnoverAtual > 0 && !(d.metaTurnover > 0)
+        // Meta vazia ou 0% é "sem meta" e não soma (analise.ts): a frase diz isso e como passar a somar.
+        ? 'Você ainda não definiu a meta de turnover (ou ela está em 0%): não soma pontos. Para somar, digite a meta de verdade, por exemplo 10%.'
         : d.turnoverBonus > 0
         ? `Turnover: de ${n(d.turnoverAtual)}% para a meta de ${n(d.metaTurnover)}%: soma ${pontos(d.turnoverBonus)} (cada ponto a menos vale 0,5, até 3).`
         : d.turnoverAtual > 0

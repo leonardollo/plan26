@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, OKR } from '../types';
+import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, MONTHS, MONTH_LABELS, Month, OKR } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
@@ -46,6 +46,9 @@ interface LigacoesDaAcao {
     investimentos: Investimento2026[];
     anoPlano: number;
     onLevar: (id: string) => void;
+    onLevarComoGasto: (id: string) => void;
+    onTipo: (id: string, tipo: 'bem' | 'gasto') => void;
+    onTirar: (id: string) => void;
     onIrPara?: IrPara;
 }
 
@@ -62,6 +65,9 @@ const ActionCard: React.FC<{
     const investimento = item.investimentoId ? ligacoes.investimentos.find(i => i?.id === item.investimentoId) : undefined;
     const custo = Number(item.howMuch);
     const temCusto = Number.isFinite(custo) && custo > 0;
+    // Ação antiga não tem tipo: é bem, como era quando só havia Investimentos.
+    const tipo = item.tipoDoCusto === 'gasto' ? 'gasto' : 'bem';
+    const mesDoGasto: Month = MONTHS.includes(item.mesDoGasto as Month) ? item.mesDoGasto as Month : 'jan';
     const cat = categoryConfig[item.category] || categoryConfig['Estratégico'];
     const pri = priorityConfig[item.priority] || priorityConfig['Média'];
     const sta = statusConfig[item.status] || statusConfig['Não Iniciado'];
@@ -209,8 +215,47 @@ const ActionCard: React.FC<{
                         </div>
                     </div>
 
-                    {/* Custo da ação no orçamento: só por clique, pela lista de investimentos do ano. */}
-                    {investimento ? (
+                    {/* Bem vai para Investimentos (depreciação); gasto entra nos custos fixos do mês e sai do lucro. */}
+                    <fieldset className="text-sm">
+                        <legend className="block text-xs font-bold text-gray-500 uppercase mb-1">Este custo é:</legend>
+                        <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
+                            <label className="flex items-center gap-2 py-1">
+                                <input type="radio" name={`tipo-do-custo-${item.id}`} checked={tipo === 'bem'} onChange={() => ligacoes.onTipo(item.id, 'bem')} />
+                                Compra de um bem (máquina, equipamento, reforma)
+                            </label>
+                            <label className="flex items-center gap-2 py-1">
+                                <input type="radio" name={`tipo-do-custo-${item.id}`} checked={tipo === 'gasto'} onChange={() => ligacoes.onTipo(item.id, 'gasto')} />
+                                Gasto do ano (campanha, treinamento, consultoria)
+                            </label>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">Compra de um bem vai para Investimentos e não derruba o lucro de uma vez. Gasto do ano sai do lucro no mês escolhido.</p>
+                    </fieldset>
+
+                    {tipo === 'gasto' && (
+                        <div className="flex flex-wrap items-center gap-3 text-sm">
+                            <label htmlFor={`mes-do-gasto-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">Mês do gasto</label>
+                            <select id={`mes-do-gasto-${item.id}`} value={mesDoGasto} onChange={(e) => updateItem(item.id, 'mesDoGasto', e.target.value)}
+                                className="p-2 bg-white border border-gray-200 rounded-xl text-sm">
+                                {MONTHS.map(m => <option key={m} value={m}>{MONTH_LABELS[m]}</option>)}
+                            </select>
+                        </div>
+                    )}
+
+                    {tipo === 'gasto' ? (
+                        item.levadaComoGasto && temCusto ? (
+                            <div className="flex flex-wrap items-center gap-3 text-sm bg-amber-50 border border-amber-200 rounded-xl p-3">
+                                <span className="text-amber-900">Já está nos gastos de {ligacoes.anoPlano}: {formatCurrency(custo)} em {MONTH_LABELS[mesDoGasto]}.</span>
+                                <button type="button" onClick={() => ligacoes.onTirar(item.id)} className="text-brand-orange font-semibold hover:underline">Tirar do orçamento</button>
+                            </div>
+                        ) : temCusto && (
+                            <div>
+                                <button type="button" onClick={() => ligacoes.onLevarComoGasto(item.id)}
+                                    className="text-sm font-semibold text-amber-800 bg-white border border-amber-300 rounded-xl px-3 py-2 hover:bg-amber-50">
+                                    Levar para os gastos de {ligacoes.anoPlano}
+                                </button>
+                            </div>
+                        )
+                    ) : investimento ? (
                         <div className="flex flex-wrap items-center gap-3 text-sm bg-emerald-50 border border-emerald-200 rounded-xl p-3">
                             <span className="text-emerald-800">Já está nos investimentos de {ligacoes.anoPlano} ({formatCurrency(investimento.valor)}).</span>
                             {temCusto && custo !== Number(investimento.valor) && (
@@ -219,6 +264,7 @@ const ActionCard: React.FC<{
                             {ligacoes.onIrPara && (
                                 <button type="button" onClick={() => ligacoes.onIrPara!('financial-planning', 'investimentos')} className="text-brand-orange font-semibold hover:underline">ver investimentos</button>
                             )}
+                            <button type="button" onClick={() => ligacoes.onTirar(item.id)} className="text-brand-orange font-semibold hover:underline">Tirar do orçamento</button>
                         </div>
                     ) : temCusto && (
                         <div>
@@ -246,12 +292,15 @@ const ActionCard: React.FC<{
 
 // --- MAIN COMPONENT ---
 const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, removeItemInvestimento2026, anoPlano } = usePlan();
+    const { planData, addActionPlanItem, removeActionPlanItem, updateActionPlanItem, levarAcaoParaInvestimentos, levarAcaoComoGasto, escolherTipoDoCusto, tirarAcaoDoOrcamento, removeItemInvestimento2026, anoPlano } = usePlan();
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [filterSetor, setFilterSetor] = useState<FilterSetor>('Todos');
     const okrs = Array.isArray(planData.okrsAndKpis?.okrs) ? planData.okrsAndKpis.okrs : [];
     const investimentos = Array.isArray(planData.investment2026?.investimentos) ? planData.investment2026.investimentos : [];
-    const ligacoes: LigacoesDaAcao = { okrs, investimentos, anoPlano, onLevar: levarAcaoParaInvestimentos, onIrPara };
+    const ligacoes: LigacoesDaAcao = {
+        okrs, investimentos, anoPlano, onIrPara,
+        onLevar: levarAcaoParaInvestimentos, onLevarComoGasto: levarAcaoComoGasto, onTipo: escolherTipoDoCusto, onTirar: tirarAcaoDoOrcamento,
+    };
     // Sem okrId não há setor: OKR sem id não pode "casar" com ação sem objetivo (undefined === undefined).
     const setorDaAcao = (item: ActionPlanItem) => item.okrId ? okrs.find(o => o?.id === item.okrId)?.setor : undefined;
 
@@ -346,7 +395,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </header>
 
             <ComoSeConecta
-                paraQueServe={`É o que o time vai fazer para os objetivos acontecerem. Ação com custo pode ir para os investimentos de ${anoPlano}.`}
+                paraQueServe={`É o que o time vai fazer para os objetivos acontecerem. Ação com custo pode ir para os investimentos de ${anoPlano} (compra de um bem) ou para os gastos do ano, no mês escolhido.`}
                 vemDe={[{ texto: 'os resultados-chave dos OKRs', view: 'okrs-kpis', rotuloDoAtalho: 'Ver OKRs' }]}
                 vaiPara={[{ texto: 'a ação que você levar vira investimento do ano e entra no caixa e no resultado do plano financeiro', view: 'financial-planning', aba: 'investimentos', rotuloDoAtalho: `Ver Investimentos de ${anoPlano}` }]}
                 onIrPara={onIrPara}
