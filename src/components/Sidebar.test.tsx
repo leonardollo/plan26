@@ -223,8 +223,21 @@ describe('Sidebar — trilha', () => {
     expect(setCurrentView).toHaveBeenCalledWith('forecast');
   });
 
+  it('Calendário e economia e Ritmo vêm logo depois de Metas e abrem as telas', () => {
+    const setCurrentView = vi.fn();
+    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    const nomes = [...screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button')].map(b => b.textContent?.trim());
+    const i = nomes.indexOf('Metas e Objetivos');
+    expect(nomes.slice(i + 1, i + 3)).toEqual(['Calendário e economia', 'Ritmo: quanto por dia']);
+    fireEvent.click(screen.getByText('Calendário e economia'));
+    expect(setCurrentView).toHaveBeenCalledWith('calendario-economia');
+    fireEvent.click(screen.getByText('Ritmo: quanto por dia'));
+    expect(setCurrentView).toHaveBeenCalledWith('ritmo-diario');
+  });
+
   // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23. O levantamento (.xlsx): 23 → 24.
-  it('nenhum item some: o menu tem os mesmos 24 botões de navegação, com ou sem progresso', () => {
+  // Calendário e economia + Ritmo: 24 → 26.
+  it('nenhum item some: o menu tem os mesmos 26 botões de navegação, com ou sem progresso', () => {
     const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
     plano();
     montar();
@@ -233,6 +246,6 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(contar()).toBe(semProgresso);
-    expect(semProgresso).toBe(24);
+    expect(semProgresso).toBe(26);
   });
 });

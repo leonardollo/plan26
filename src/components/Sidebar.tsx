@@ -266,6 +266,8 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
         
         <SectionTitle title={`Planejamento ${anoPlano}`} />
         <NavButton id="goal-setting" label="Metas e Objetivos" icon={icons.trending} currentView={currentView} onClick={() => irPara('goal-setting')} estado={marca('goal-setting')} />
+        <NavButton id="calendario-economia" label="Calendário e economia" icon={icons.calendar} currentView={currentView} onClick={() => irPara('calendario-economia')} />
+        <NavButton id="ritmo-diario" label="Ritmo: quanto por dia" icon={icons.target} currentView={currentView} onClick={() => irPara('ritmo-diario')} />
         <NavButton id="okrs-kpis" label="OKRs e KPIs" icon={icons.target} currentView={currentView} onClick={() => irPara('okrs-kpis')} estado={marca('okrs-kpis')} />
         <NavButton id="commercial-planning" label="Comercial e RH" icon={icons.people} currentView={currentView} onClick={() => irPara('commercial-planning')} estado={marca('commercial-planning')} />
         <NavButton id="marketing-funnel" label="Funil de Marketing" icon={icons.funnel} currentView={currentView} onClick={() => irPara('marketing-funnel')} />

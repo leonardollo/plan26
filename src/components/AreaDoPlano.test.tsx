@@ -11,6 +11,13 @@ vi.mock('./Forecast', () => ({
     default: ({ onIrPara }: { onIrPara?: (v: string) => void }) => <button onClick={() => onIrPara?.('monthly-tracking')}>forecast</button>,
 }));
 
+vi.mock('./CalendarioEEconomia', () => ({
+    default: ({ onIrPara }: { onIrPara?: (v: string) => void }) => <button onClick={() => onIrPara?.('goal-setting')}>calendario</button>,
+}));
+vi.mock('./RitmoDiario', () => ({
+    default: ({ onIrPara }: { onIrPara?: (v: string) => void }) => <button onClick={() => onIrPara?.('goal-setting')}>ritmo</button>,
+}));
+
 import AreaDoPlano from './AreaDoPlano';
 
 const USUARIO = { uid: 'u1', email: 'c@x.com', name: 'C', emailVerified: true } as any;
@@ -24,6 +31,18 @@ describe('AreaDoPlano — Forecast', () => {
         const { getByText } = render(<AreaDoPlano user={USUARIO} onLogout={() => {}} currentView="forecast" setCurrentView={setCurrentView} />);
         fireEvent.click(getByText('forecast'));
         expect(setCurrentView).toHaveBeenCalledWith('monthly-tracking');
+    });
+});
+
+describe('AreaDoPlano — calendário e ritmo', () => {
+    it('as duas telas abrem e os atalhos trocam a tela', () => {
+        for (const [view, texto] of [['calendario-economia', 'calendario'], ['ritmo-diario', 'ritmo']]) {
+            const setCurrentView = vi.fn();
+            const { getByText, unmount } = render(<AreaDoPlano user={USUARIO} onLogout={() => {}} currentView={view as any} setCurrentView={setCurrentView} />);
+            fireEvent.click(getByText(texto));
+            expect(setCurrentView).toHaveBeenCalledWith('goal-setting');
+            unmount();
+        }
     });
 });
 
