@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import type { AnosDoPlano } from '../services/planos';
 import { progressoDoPlano } from '../utils/trilha';
+import { AVISO_DA_ASSINATURA_DO_CLAUDE, PASSOS_PARA_A_CHAVE_DO_CLAUDE } from './ia/textosDoClaude';
 
 type PhaseKey = 'diagnóstico' | 'direcao' | 'plano' | 'orçamento' | 'execução' | 'cfo' | 'ferramentas';
 
@@ -355,6 +356,18 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     ],
     connection: 'O nome da empresa aparece nos relatórios. O setor é usado pela IA para contextualizar as análises.',
     tips: ['Preencha o CNPJ para que a IA identifique automaticamente o setor.'],
+  },
+  {
+    id: 'claude', number: 21, title: 'Como usar o Claude no PLAN', phase: 'ferramentas',
+    icon: '🤖',
+    whatIs: 'O PLAN usa o Gemini por padrão. Se preferir o Claude, da Anthropic, você usa a sua própria chave, com crédito cobrado por uso, e todas as análises de texto passam a ser feitas por ele.',
+    howTo: [
+      'Em Configurações, na pergunta "Qual IA você quer usar?", escolha Claude.',
+      ...PASSOS_PARA_A_CHAVE_DO_CLAUDE,
+      'Cole a chave no campo "Sua chave do Claude" e clique em Salvar.',
+    ],
+    connection: 'Com o Claude escolhido, metas, OKRs, análises, relatórios e as pesquisas por CNPJ usam a sua chave. A edição de imagem continua no Gemini.',
+    tips: [AVISO_DA_ASSINATURA_DO_CLAUDE, 'Para voltar ao Gemini, escolha Gemini em Configurações. Nada do seu plano muda.'],
   },
 ];
 

@@ -4,6 +4,13 @@ import { usePlan } from '../hooks/usePlanData';
 import { CompanyProfile } from '../types';
 import { getIndustryFromCnpj, getMarketResearchFromCnpj, CnpjData } from '../services/geminiService';
 import { markdownSeguro } from '../utils/markdownSeguro';
+import { CHAVE_DO_CLAUDE_NO_NAVEGADOR, PROVEDOR_NO_NAVEGADOR, temChaveDeIA, type ProvedorDeIA } from '../services/ia/provedor';
+import { AVISO_DA_ASSINATURA_DO_CLAUDE, PASSOS_PARA_A_CHAVE_DO_CLAUDE, ULTIMO_PASSO_EM_CONFIGURACOES } from './ia/textosDoClaude';
+
+const OPCOES_DE_IA: { valor: ProvedorDeIA; nome: string; descricao: string }[] = [
+    { valor: 'gemini', nome: 'Gemini (Google)', descricao: 'O padrão do PLAN. Usa a chave do Gemini, no quadro abaixo.' },
+    { valor: 'claude', nome: 'Claude (Anthropic)', descricao: 'Usa a sua própria chave da Anthropic, com crédito cobrado por uso.' },
+];
 
 const Settings: React.FC = () => {
     const { planData, updateCompanyProfile, updateMarketCompetitionData, saveDataNow, resetAllData, anoPlano, anoBase } = usePlan();
@@ -11,6 +18,44 @@ const Settings: React.FC = () => {
     const [isResearching, setIsResearching] = useState(false);
     const [showKey, setShowKey] = useState(false);
     const [saveMessage, setSaveMessage] = useState('');
+    const [mostrarChaveDoClaude, setMostrarChaveDoClaude] = useState(false);
+    const [mensagemDoClaude, setMensagemDoClaude] = useState('');
+    // Plano antigo não tem o campo: continua no Gemini.
+    const provedor: ProvedorDeIA = planData.companyProfile.provedorDeIA === 'claude' ? 'claude' : 'gemini';
+    const temChave = temChaveDeIA(planData.companyProfile);
+
+    const escolherProvedor = (valor: ProvedorDeIA) => {
+        updateCompanyProfile('provedorDeIA', valor);
+        if (valor === 'claude') localStorage.setItem(PROVEDOR_NO_NAVEGADOR, 'claude');
+        else localStorage.removeItem(PROVEDOR_NO_NAVEGADOR);
+        setMensagemDoClaude('');
+    };
+
+    const salvarChaveDoClaude = async () => {
+        const chave = planData.companyProfile.claudeApiKey?.trim() || '';
+        if (!chave) return removerChaveDoClaude();
+        localStorage.setItem(CHAVE_DO_CLAUDE_NO_NAVEGADOR, chave);
+        localStorage.setItem(PROVEDOR_NO_NAVEGADOR, 'claude');
+        updateCompanyProfile('claudeApiKey', chave);
+        updateCompanyProfile('provedorDeIA', 'claude');
+        try {
+            await saveDataNow();
+            setMensagemDoClaude('Chave do Claude salva no seu perfil!');
+        } catch {
+            setMensagemDoClaude('Chave salva neste navegador. Ela vai para o seu perfil automaticamente.');
+        }
+        setTimeout(() => setMensagemDoClaude(''), 4000);
+    };
+
+    // Sem a chave, o Claude não responde: o PLAN volta para o Gemini em vez de dar erro em toda análise.
+    const removerChaveDoClaude = async () => {
+        localStorage.removeItem(CHAVE_DO_CLAUDE_NO_NAVEGADOR);
+        localStorage.removeItem(PROVEDOR_NO_NAVEGADOR);
+        updateCompanyProfile('claudeApiKey', '');
+        updateCompanyProfile('provedorDeIA', 'gemini');
+        setMensagemDoClaude('Chave do Claude removida. O PLAN voltou a usar o Gemini.');
+        setTimeout(() => setMensagemDoClaude(''), 4000);
+    };
     const [cnpjData, setCnpjData] = useState<CnpjData | null>(null);
     const [marketAnalysis, setMarketAnalysis] = useState<string>('');
     const [researchError, setResearchError] = useState<string>('');
@@ -101,7 +146,95 @@ const Settings: React.FC = () => {
                     Gerencie os dados da sua empresa e as integracoes do sistema.
                 </p>
             </header>
-            
+
+            {/* QUAL IA USAR */}
+            <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Qual IA você quer usar?</h2>
+
+                <div role="radiogroup" aria-label="Qual IA você quer usar?" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {OPCOES_DE_IA.map((opcao) => (
+                        <label
+                            key={opcao.valor}
+                            className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${provedor === opcao.valor ? 'border-brand-orange bg-orange-50' : 'border-gray-200 hover:bg-gray-50'}`}
+                        >
+                            <input
+                                type="radio"
+                                name="provedorDeIA"
+                                value={opcao.valor}
+                                checked={provedor === opcao.valor}
+                                onChange={() => escolherProvedor(opcao.valor)}
+                                className="mt-1 h-4 w-4 text-brand-orange focus:ring-brand-orange"
+                            />
+                            <span>
+                                <span className="block text-sm font-semibold text-gray-900">{opcao.nome}</span>
+                                <span className="block text-sm text-gray-500 mt-0.5">{opcao.descricao}</span>
+                            </span>
+                        </label>
+                    ))}
+                </div>
+
+                {provedor === 'claude' && (
+                    <div className="space-y-4">
+                        <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 text-sm text-blue-800">
+                            <p className="font-semibold">Como pegar a sua chave do Claude:</p>
+                            <ol className="mt-2 list-decimal list-inside space-y-1">
+                                {[...PASSOS_PARA_A_CHAVE_DO_CLAUDE, ULTIMO_PASSO_EM_CONFIGURACOES].map((passo) => (
+                                    <li key={passo}>{passo}</li>
+                                ))}
+                            </ol>
+                        </div>
+
+                        <div className="bg-amber-50 p-4 rounded-lg border border-amber-200 text-sm text-amber-800">
+                            <p><strong>Atenção:</strong> {AVISO_DA_ASSINATURA_DO_CLAUDE}</p>
+                        </div>
+
+                        <div>
+                            <label htmlFor="claudeApiKey" className="block text-sm font-medium text-gray-700">Sua chave do Claude</label>
+                            <div className="mt-1 flex flex-col sm:flex-row gap-2 sm:items-center">
+                                <div className="relative flex-grow">
+                                    <input
+                                        type={mostrarChaveDoClaude ? 'text' : 'password'}
+                                        name="claudeApiKey"
+                                        id="claudeApiKey"
+                                        autoComplete="off"
+                                        value={planData.companyProfile.claudeApiKey || ''}
+                                        onChange={(e) => { updateCompanyProfile('claudeApiKey', e.target.value); setMensagemDoClaude(''); }}
+                                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-3 pr-16 bg-white text-gray-900"
+                                        placeholder="Cole sua chave aqui (sk-ant-...)"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setMostrarChaveDoClaude(!mostrarChaveDoClaude)}
+                                        className="absolute inset-y-0 right-0 px-3 flex items-center text-xs font-medium text-gray-500 hover:text-gray-700"
+                                    >
+                                        {mostrarChaveDoClaude ? 'Esconder' : 'Mostrar'}
+                                    </button>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        aria-label="Salvar chave do Claude"
+                                        onClick={salvarChaveDoClaude}
+                                        className="flex-1 sm:flex-none px-4 py-2 h-11 text-sm font-semibold text-white bg-green-600 rounded-md hover:bg-green-700 shadow-sm transition-colors"
+                                    >
+                                        Salvar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-label="Remover chave do Claude"
+                                        onClick={removerChaveDoClaude}
+                                        className="flex-1 sm:flex-none px-4 py-2 h-11 text-sm font-semibold text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                                    >
+                                        Remover
+                                    </button>
+                                </div>
+                            </div>
+                            {mensagemDoClaude && <p className="mt-2 text-sm font-medium text-green-600 animate-fadeIn">{mensagemDoClaude}</p>}
+                        </div>
+                    </div>
+                )}
+            </div>
+
             {/* GEMINI AI CONFIG SECTION */}
             <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Configuração de IA (Google Gemini)</h2>
@@ -226,7 +359,7 @@ const Settings: React.FC = () => {
                     </div>
                     <button
                         onClick={handleMarketResearch}
-                        disabled={isResearching || !planData.companyProfile.cnpj || !planData.companyProfile.geminiApiKey}
+                        disabled={isResearching || !planData.companyProfile.cnpj || !temChave}
                         className="flex items-center gap-2 px-5 py-3 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed disabled:shadow-none"
                     >
                         {isResearching ? (
@@ -243,9 +376,9 @@ const Settings: React.FC = () => {
                     </button>
                 </div>
 
-                {!planData.companyProfile.geminiApiKey && (
+                {!temChave && (
                     <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200 text-sm text-yellow-800">
-                        <strong>Atencao:</strong> Configure sua chave de API do Gemini acima para usar a pesquisa de mercado.
+                        <strong>Atencao:</strong> Configure sua chave de API do Gemini (ou do Claude) acima para usar a pesquisa de mercado.
                     </div>
                 )}
 
@@ -324,7 +457,7 @@ const Settings: React.FC = () => {
                     </div>
                 )}
 
-                {!cnpjData && !isResearching && !researchError && planData.companyProfile.cnpj && planData.companyProfile.geminiApiKey && (
+                {!cnpjData && !isResearching && !researchError && planData.companyProfile.cnpj && temChave && (
                     <div className="text-center py-8 text-gray-400">
                         <svg className="h-12 w-12 mx-auto mb-3 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                         <p className="text-sm">Clique em <strong>"Pesquisar Mercado"</strong> para gerar uma análise completa do seu setor e região.</p>

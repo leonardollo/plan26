@@ -283,6 +283,38 @@ describe('usePlanData — chave do Gemini', () => {
   });
 });
 
+describe('usePlanData — chave do Claude e IA escolhida', () => {
+  const CHAVE = 'anthropic_claude_api_key';
+  const PROVEDOR = 'plan:ia:provedor';
+
+  it('logout apaga a chave do Claude e a escolha', async () => {
+    localStorage.setItem(CHAVE, 'sk-ant-a');
+    localStorage.setItem(PROVEDOR, 'claude');
+    authFalso.signOut.mockResolvedValue({ error: null });
+    await authService.logout();
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+    expect(localStorage.getItem(PROVEDOR)).toBeNull();
+  });
+
+  it('plano com Claude grava a chave e a escolha no navegador', async () => {
+    lerMock.mockResolvedValue(documento({ claudeApiKey: 'sk-ant-b', provedorDeIA: 'claude' }));
+    await montar();
+    expect(localStorage.getItem(CHAVE)).toBe('sk-ant-b');
+    expect(localStorage.getItem(PROVEDOR)).toBe('claude');
+  });
+
+  it('plano antigo, sem os campos, abre no Gemini e apaga o que era de A', async () => {
+    localStorage.setItem(CHAVE, 'sk-ant-a');
+    localStorage.setItem(PROVEDOR, 'claude');
+    lerMock.mockResolvedValue(documento({ geminiApiKey: 'kB' }));
+    const { result } = await montar();
+    expect(result.current.estadoDaCarga).toBe('carregado');
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+    expect(localStorage.getItem(PROVEDOR)).toBeNull();
+    expect(localStorage.getItem('google_gemini_api_key')).toBe('kB');
+  });
+});
+
 describe('usePlanData — e-mail do admin', () => {
   // A sessão que o Supabase devolve ao renovar; é ela que diz se o e-mail já foi confirmado.
   const sessaoCom = (confirmado: boolean | null) =>

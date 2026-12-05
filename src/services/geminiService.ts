@@ -4,26 +4,32 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import type { AnosDoPlano } from './planos';
+import { provedorAtual } from './ia/provedor';
+import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (Number(val) || 0), 0) : 0;
 
-const getAI = () => {
-    // Priority: 
+const chaveDoGemini = (): string => {
+    // Priority:
     // 1. Valid Environment Variable (System) IF it's not a placeholder
     // 2. Local Storage (synced with Firebase via Settings)
-    
+
     let apiKey = import.meta.env.VITE_API_KEY as string | undefined;
-    
+
     // Check if env var is missing, empty, or a known placeholder from some build systems
     if (!apiKey || apiKey.trim() === '' || apiKey === 'undefined' || apiKey === 'null' || apiKey.includes('YOUR_API_KEY')) {
         // localStorage is kept in sync with Firebase by Settings.tsx
         apiKey = localStorage.getItem('google_gemini_api_key') || '';
     }
-    
-    if (!apiKey || apiKey.trim() === '') {
+    return (apiKey || '').trim();
+};
+
+const getAI = () => {
+    const apiKey = chaveDoGemini();
+    if (!apiKey) {
         throw new Error("Chave de API do Google (Gemini) não encontrada. Por favor, vá em Configurações e insira sua chave de API.");
     }
-    return new GoogleGenAI({ apiKey: apiKey.trim() });
+    return new GoogleGenAI({ apiKey });
 };
 
 // --- RETRY HELPER ---
@@ -48,11 +54,52 @@ async function withRetry<T>(operation: () => Promise<T>, retries = 3, initialDel
     }
 }
 
+// --- PONTO ÚNICO DE ENTRADA DAS ANÁLISES DE TEXTO ---
+// Escolhe a IA de Configurações. Sem escolha, é o Gemini, com a mesma chamada de sempre.
+const MODELO_DO_GEMINI = 'gemini-2.5-flash';
+
+const gerarTexto = async (prompt: string, opcoes: { pesquisarNaWeb?: boolean } = {}): Promise<string> => {
+    if (provedorAtual() === 'claude') return pedirTextoAoClaude(prompt, opcoes);
+    const ai = getAI();
+    const response = await withRetry(async () => {
+        return await ai.models.generateContent({
+            model: MODELO_DO_GEMINI,
+            contents: prompt,
+            ...(opcoes.pesquisarNaWeb ? { config: { tools: [{ googleSearch: {} }] } } : {}),
+        });
+    });
+    return response.text as string;
+};
+
+const gerarJson = async <T,>(prompt: string, esquema: object): Promise<T> => {
+    if (provedorAtual() === 'claude') return pedirJsonAoClaude<T>(prompt, esquemaDoGeminiParaJsonSchema(esquema));
+    const ai = getAI();
+    const response = await withRetry(async () => {
+        return await ai.models.generateContent({
+            model: MODELO_DO_GEMINI,
+            contents: prompt,
+            config: {
+                responseMimeType: "application/json",
+                responseSchema: esquema,
+            },
+        });
+    });
+    const text = response.text;
+    if (!text) {
+        throw new Error("A IA retornou uma resposta vazia ou inválida.");
+    }
+    return JSON.parse(text.trim());
+};
+
 export const editImageWithText = async (
     base64ImageData: string,
     mimeType: string,
     prompt: string
 ): Promise<string> => {
+    // O Claude não edita imagem: com ele escolhido, a edição ainda precisa da chave do Gemini.
+    if (provedorAtual() === 'claude' && !chaveDoGemini()) {
+        throw new Error("A edição de imagem usa o Gemini. Cole também uma chave do Gemini em Configurações.");
+    }
     try {
         const ai = getAI();
         const response = await withRetry(async () => {
@@ -147,15 +194,7 @@ export const getIndustryFromCnpj = async (cnpj: string): Promise<string> => {
             Seja direto e retorne apenas o texto da descricao.
             CNPJ: ${cnpj}
         `;
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: { tools: [{ googleSearch: {} }] },
-            });
-        });
-        return response.text;
+        return await gerarTexto(prompt, { pesquisarNaWeb: true });
     }
 };
 
@@ -197,19 +236,10 @@ Escreva em portugues brasileiro.
 `;
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    tools: [{ googleSearch: {} }],
-                },
-            });
-        });
+        const texto = await gerarTexto(prompt, { pesquisarNaWeb: true });
         return {
             cnpjData,
-            marketAnalysis: response.text || 'Analise nao disponivel.',
+            marketAnalysis: texto || 'Analise nao disponivel.',
         };
     } catch (error) {
         console.error("Error calling Gemini API for market research:", error);
@@ -279,17 +309,8 @@ Escreva em portugues brasileiro.
 `;
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    tools: [{ googleSearch: {} }],
-                },
-            });
-        });
-        return response.text || 'Analise nao disponivel.';
+        const texto = await gerarTexto(prompt, { pesquisarNaWeb: true });
+        return texto || 'Analise nao disponivel.';
     } catch (error) {
         console.error("Error calling Gemini API for tax recommendation:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -362,25 +383,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
     };
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: responseSchema,
-                },
-            });
-        });
-        
-        const text = response.text;
-        if (!text) {
-            throw new Error("A IA retornou uma resposta vazia ou inválida.");
-        }
-        const jsonText = text.trim();
-        return JSON.parse(jsonText);
-
+        return await gerarJson(prompt, responseSchema);
     } catch (error) {
         console.error("Error calling Gemini API for goal suggestions:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -480,25 +483,7 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
     };
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: responseSchema,
-                },
-            });
-        });
-        
-        const text = response.text;
-        if (!text) {
-            throw new Error("A IA retornou uma resposta vazia ou inválida.");
-        }
-        const jsonText = text.trim();
-        return JSON.parse(jsonText);
-
+        return await gerarJson(prompt, responseSchema);
     } catch (error) {
         console.error("Error calling Gemini API for OKR/KPI suggestions:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -528,14 +513,7 @@ export const getFunnelSuggestions = async (funnel: SalesFunnelData, revenueGoal:
     `;
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-            });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for funnel suggestions:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -571,11 +549,7 @@ export const getChannelMixAnalysis = async (companyProfile: CompanyProfile, chan
         Forneça uma análise concisa e acionável em formato de texto.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for channel mix analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -605,11 +579,7 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
         Forneça a resposta como um texto simples, usando quebras de linha e marcadores para separar os itens.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for decision triggers:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -648,11 +618,7 @@ export const getScenarioAnalysis = async (scenarios: Scenarios2026, triggers: { 
         Seja direto, crítico e forneça recomendações acionáveis.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for scenario analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -678,11 +644,7 @@ export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis'
         Seja claro, conciso e use uma linguagem de negócios.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for strategic score analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -713,11 +675,7 @@ export const getBenchmarkAnalysis = async (companyProfile: CompanyProfile, summa
         A resposta deve ser um texto corrido, bem estruturado, usando negrito para destacar os pontos fortes e de atenção.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for benchmark analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -733,8 +691,8 @@ export const generateComprehensiveStrategicAnalysis = async (
 ): Promise<{ analysisText: string; actionPlanItems: Omit<ActionPlanItem, 'id' | 'status'>[] }> => {
     
     const serialize = (obj: any) => JSON.stringify(obj, null, 2);
-    // A chave do Gemini mora no perfil; mandá-la no prompt a entregaria ao modelo e aos logs dele.
-    const { geminiApiKey: _semChave, ...perfilParaPrompt } = planData.companyProfile;
+    // As chaves de IA moram no perfil; mandá-las no prompt as entregaria ao modelo e aos logs dele.
+    const { geminiApiKey: _semChave, claudeApiKey: _semChaveDoClaude, provedorDeIA: _semProvedor, ...perfilParaPrompt } = planData.companyProfile;
 
     const prompt = `
         Você é um Consultor de Estratégia de Negócios (CSO) de classe mundial. Sua tarefa é analisar os dados abrangentes de planejamento da empresa e gerar uma análise estratégica acionável para ${anos.anoPlano}.
@@ -807,23 +765,7 @@ export const generateComprehensiveStrategicAnalysis = async (
     };
 
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash', // Use Flash for heavy tasks to avoid quota limit
-                contents: prompt,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: responseSchema,
-                },
-            });
-        });
-        const text = response.text;
-        if (!text) {
-            throw new Error("A IA retornou uma resposta vazia ou inválida.");
-        }
-        const jsonText = text.trim();
-        return JSON.parse(jsonText);
+        return await gerarJson(prompt, responseSchema);
     } catch (error) {
         console.error("Error calling Gemini API for comprehensive analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -862,11 +804,7 @@ export const getMonthlyVarianceAnalysis = async (
         Seja direto e use uma linguagem de negócios. A resposta deve ser em texto com quebras de linha.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for monthly analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -895,23 +833,7 @@ export const getBenchmarkProfitMargin = async (industry: string): Promise<{ marg
     };
     
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash', // Simple extraction/knowledge retrieval
-                contents: prompt,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: responseSchema,
-                },
-            });
-        });
-        const text = response.text;
-        if (!text) {
-            throw new Error("A IA retornou uma resposta vazia ou inválida.");
-        }
-        const jsonText = text.trim();
-        return JSON.parse(jsonText);
+        return await gerarJson(prompt, responseSchema);
     } catch (error) {
         console.error("Error calling Gemini API for profit margin benchmark:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -956,23 +878,7 @@ export const getPricingModelRecommendation = async (
     };
     
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({
-                model: 'gemini-2.5-flash', // Reasoning task
-                contents: prompt,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: responseSchema,
-                },
-            });
-        });
-        const text = response.text;
-        if (!text) {
-            throw new Error("A IA retornou uma resposta vazia ou inválida.");
-        }
-        const jsonText = text.trim();
-        return JSON.parse(jsonText);
+        return await gerarJson(prompt, responseSchema);
     } catch (error) {
         console.error("Error calling Gemini API for pricing model recommendation:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -1005,11 +911,7 @@ export const generateDiagnosisReportAnalysis = async (planData: PlanData, summar
         Seja direto e use uma linguagem de negócios. Formate a resposta para ser lida facilmente.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for diagnosis report analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -1077,11 +979,7 @@ export const generatePlanReportAnalysis = async (planData: PlanData, goals2026: 
         Seja direto, profissional, crítico e inspirador. Fale a língua de negócios de alto nível.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for plan report analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
@@ -1117,11 +1015,7 @@ export const generateMarketingFunnelAnalysis = async (funnel2025: any, funnel202
         Seja direto, acionável e use uma linguagem de marketing.
     `;
     try {
-        const ai = getAI();
-        const response = await withRetry(async () => {
-            return await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-        });
-        return response.text;
+        return await gerarTexto(prompt);
     } catch (error) {
         console.error("Error calling Gemini API for marketing funnel analysis:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
