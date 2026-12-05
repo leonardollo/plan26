@@ -51,12 +51,14 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
     const diasDoAno = comAlvo.reduce((s, r) => s + r.diasUteis, 0);
     const porDiaDoAno = alvoDoAno > 0 ? dividir(alvoDoAno, diasDoAno) : null;
     const vendasDoAno = dividir(porDiaDoAno, ticket);
+    const leadsDoAno = conversao === null ? null : dividir(vendasDoAno, conversao / 100);
     const total: Omit<RitmoDoMes, 'mes' | 'origem'> = {
         alvo: alvoDoAno, diasUteis: diasDoAno, porDia: porDiaDoAno,
         porHora: dividir(porDiaDoAno, horasPorDia),
         vendasPorDia: vendasDoAno,
-        leadsPorDia: conversao === null ? null : dividir(vendasDoAno, conversao / 100),
+        leadsPorDia: leadsDoAno,
         porVendedorPorDia: dividir(porDiaDoAno, vendedores),
+        atendimentosPorVendedorPorDia: dividir(leadsDoAno, vendedores),
     };
 
     // Lista salva pode ter item nulo ou sem id (dado antigo): fica de fora, como no Forecast.
@@ -120,6 +122,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
             <td className={celula}>{contagem(r.vendasPorDia)}</td>
             <td className={celula}>{contagem(r.leadsPorDia)}</td>
             <td className={celula}>{dinheiro(r.porVendedorPorDia)}</td>
+            <td className={celula}>{contagem(r.atendimentosPorVendedorPorDia)}</td>
         </tr>
     );
 
@@ -149,6 +152,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                 {(ticket === null || conversao === null) && (
                     <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-wrap items-center gap-3">
                         <span>Para ver vendas e leads por dia, informe o ticket por venda e a conversão no planejamento comercial.</span>
+                        {vendedores !== null && <span>Sem leads por dia, não há atendimentos por vendedor.</span>}
                         {onIrPara && (
                             <button type="button" onClick={() => onIrPara('commercial-planning')} className="font-semibold text-brand-orange hover:underline no-print">
                                 Informar ticket e conversão
@@ -159,6 +163,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                 {vendedores === null && (
                     <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-wrap items-center gap-3">
                         <span>Para ver quanto cada vendedor precisa vender por dia, informe o time comercial.</span>
+                        <span>Para ver os atendimentos por vendedor por dia, informe os vendedores em Comercial e RH.</span>
                         {onIrPara && (
                             <button type="button" onClick={() => onIrPara('commercial-planning')} className="font-semibold text-brand-orange hover:underline no-print">
                                 Informar o time comercial
@@ -179,6 +184,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                                 <th className="py-2 px-2 text-right font-semibold">Vendas por dia</th>
                                 <th className="py-2 px-2 text-right font-semibold">Leads por dia</th>
                                 <th className="py-2 px-2 text-right font-semibold">Por vendedor por dia</th>
+                                <th className="py-2 px-2 text-right font-semibold">Atendimentos por vendedor por dia</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
