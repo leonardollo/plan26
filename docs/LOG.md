@@ -3,6 +3,46 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Orçamento pela meta, entrega 1: a meta manda na receita, com a ponte e o "Fecha?"
+
+- **O quê:** ramo `feat/orcamento-pela-meta`, empilhado sobre `feat/trilha-guiada`. Spec
+  `docs/superpowers/specs/2026-12-03-orcamento-pela-meta-design.md` (aprovada pelo Leonardo, "ok"), plano
+  `docs/superpowers/plans/2026-12-03-orcamento-pela-meta-entrega-1.md`; construído por subagente implementador.
+  - **Contas** (`src/utils/calculos/orcamentoPelaMeta.ts`): repartir a meta pelos meses no desenho do ano base;
+    projeção em que a receita é a meta (variáveis na proporção do ano base, fixos como já eram); a ponte (mercado,
+    preço, clientes novos, clientes perdidos, produtividade, "falta explicar"); o fechamento contra a meta de lucro.
+  - **Conta central** (`src/hooks/usePlanData.tsx`): terceiro modo de projeção, `'meta'`, por cenário. Sem meta
+    definida, o cenário segue no percentual. Carga e recálculo passam a usar a mesma função. O cenário base
+    passa a ser salvo (`planData.cenarioBase`); antes voltava a Conservador a cada abertura.
+  - **Tela** (`src/components/orcamento/`, `ScenarioPlanning.tsx`): "Partir da meta" no seletor, cartão da ponte
+    (com o reajuste médio e o "Distribuir pelos meses") e cartão "Fecha?" (lucro líquido da DRE do cenário).
+  - **Trilha:** a etapa Orçamento também fica feita com modo meta e a meta explicada (ou com sobra).
+- **Por quê:** decisão do Leonardo em 2026-12-03: o orçamento parte da meta e considera as áreas. Antes a meta
+  não entrava na conta, e Comercial, Marketing e Preço não mudavam o orçamento.
+- **Verificação** (em `d9c8534`, Node 24): typecheck ok; `npm test`: 70 arquivos, 762/762; `vite build` ok.
+  Nenhum teste anterior ao ramo mudou de valor esperado; há um teste que fixa as projeções de um plano em modo %.
+- **Revisão:** Estrutural + Sensível, base e segurança no Claude em processo novo (`claude -p`; Codex recusado
+  pela trava da sessão).
+  - Base: 10 achados. Segurança: nenhum alto ou médio, 4 baixos e 2 pré-existentes; confirmou por leitura que
+    plano antigo não muda de número nem regrava ao abrir.
+  - Corrigidos em `d9c8534`: receita da meta que ficava depois de sair do modo meta (só no recálculo, ver abaixo);
+    "Distribuir" que não funcionava no primeiro clique e sobrescrevia metas mensais sem avisar; selo de
+    crescimento e funil de marketing usando o percentual escondido; ponte sem sentido para empresa sem histórico;
+    cenário base não voltava no "apagar tudo"; clientes perdidos em zero contando como dado; reajuste 0 que
+    sumia; sobra na trilha; `Infinity`, limites de valor e mês de meta negativo; listas malformadas no código novo.
+  - Rejeitado, com motivo: aplicar a correção da receita velha também na abertura do plano. Mudaria números de
+    um plano antigo só de abrir. Ela some na primeira edição que recalcula.
+  - Não tratado (pré-existente): "Recalcular Todos" sobrescreve cenário em modo manual; lista de custos que não é
+    lista derruba a carga; `scenariosInputMode: null` quebra a tela de cenários.
+  - `d9c8534` não foi relido.
+- **Em aberto:**
+  - Não foi visto no navegador, nem em celular. `npm run test:db` não rodou aqui (sem Docker).
+  - A linha "Clientes novos" usa os Drivers (leads × conversão × ticket) e a de "Clientes perdidos" usa a média
+    de clientes ativos com os meses zerados contando, como o resumo do ano base. Falta o Leonardo validar as duas
+    contas com um caso real.
+  - Entregas 2 (áreas chegam ao custo, descida a partir da meta, novas boas-vindas) e 3 (Forecast) não começaram.
+- **Commits:** `4d3e582`, `df3e2be` (spec e plano), `71d1534`, `be8fdd6`, `9078a6a` (entrega), `d9c8534` (revisão).
+
 ## 2026-12-03 — Trilha guiada: quantas etapas o aluno fez e qual é a próxima
 
 - **O quê:** ramo `feat/trilha-guiada`, empilhado sobre `feat/boas-vindas-sem-numero-inventado`.
