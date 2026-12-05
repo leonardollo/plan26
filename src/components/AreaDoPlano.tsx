@@ -5,6 +5,7 @@ import DataCollection from './DataCollection';
 import GoalSetting from './GoalSetting';
 import ScenarioPlanning from './ScenarioPlanning';
 import MonthlyTracking from './MonthlyTracking';
+import Forecast from './Forecast';
 import Taxes from './Taxes';
 import { StrategicAnalysis } from './StrategicAnalysis';
 import ActionPlan from './ActionPlan';
@@ -62,6 +63,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'financial-planning': return <FinancialPlanning2026 />;
       case 'plan-summary': return <PlanSummary />;
       case 'monthly-tracking': return <MonthlyTracking />;
+      case 'forecast': return <Forecast onIrPara={setCurrentView} />;
       case 'dre-comparison': return <DreComparison />;
       case 'taxes': return <Taxes />;
       case 'pricing-calculator': return <PricingCalculator />;

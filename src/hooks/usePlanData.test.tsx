@@ -1495,6 +1495,75 @@ describe('usePlanData — orçamento pela meta, revisão', () => {
     act(() => result.current.updateJurosDividaAtual('-Infinity'));
     expect(result.current.planData.investment2026.jurosDividaAtualPct).toBeNull();
   });
+
+  it('orçamento revisado: grava o mês, vazio volta ao original e lixo não grava', async () => {
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    act(() => result.current.updateOrcamentoRevisado('jun', 'despesas', '0'));
+    expect(result.current.planData.orcamentoRevisado).toEqual({ receita: { mai: 1000 }, despesas: { jun: 0 } });
+    for (const lixo of ['abc', 'NaN', '-5', 'Infinity']) {
+      act(() => result.current.updateOrcamentoRevisado('mai', 'receita', lixo));
+    }
+    expect(result.current.planData.orcamentoRevisado?.receita?.mai).toBe(1000);
+    act(() => result.current.updateOrcamentoRevisado('mai', 'custos', '1e20'));
+    expect(result.current.planData.orcamentoRevisado?.custos?.mai).toBe(1e12);
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', ''));
+    expect(result.current.planData.orcamentoRevisado?.receita).toBeUndefined();
+    expect(result.current.planData.orcamentoRevisado?.despesas).toEqual({ jun: 0 });
+  });
+
+  it('orçamento revisado: plano sem o campo abre igual e não grava', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    expect(result.current.planData.orcamentoRevisado).toBeUndefined();
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+  });
+
+  it('orçamento revisado malformado no plano lido: abre sem erro e sem revisão', async () => {
+    const lido = (orcamentoRevisado: unknown) => {
+      const doc = docSemBase('percentage');
+      return { ...doc, planData: { ...doc.planData, orcamentoRevisado } };
+    };
+    for (const malformado of [null, [], 'texto', { receita: 'x' }, { receita: [1, 2] }, { receita: { jan: -1, fev: 'a' } }]) {
+      lerMock.mockResolvedValue(lido(malformado));
+      const { result, unmount } = await montar();
+      expect(result.current.planData.orcamentoRevisado).toBeUndefined();
+      act(() => result.current.updateOrcamentoRevisado('mar', 'receita', '5'));
+      expect(result.current.planData.orcamentoRevisado).toEqual({ receita: { mar: 5 } });
+      unmount();
+    }
+    lerMock.mockResolvedValue(lido({ receita: { jan: -1, mar: 5 }, custos: { abr: Infinity }, outro: 1 }));
+    const { result } = await montar();
+    expect(result.current.planData.orcamentoRevisado).toEqual({ receita: { mar: 5 } });
+  });
+
+  it('orçamento revisado: blur sem edição não grava', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    const antes = result.current.planData;
+    // Campo vazio que perde o foco e campo vazio de outro mês: nada muda.
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', ''));
+    act(() => result.current.updateOrcamentoRevisado('jun', 'custos', 'abc'));
+    expect(result.current.planData).toBe(antes);
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    const revisado = result.current.planData;
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    expect(result.current.planData).toBe(revisado);
+  });
+
+  it('apagar todos os dados apaga o orçamento revisado', async () => {
+    lerMock.mockResolvedValue(docSemBase('percentage'));
+    const { result } = await montar();
+    act(() => result.current.updateOrcamentoRevisado('mai', 'receita', '1000'));
+    await act(() => result.current.resetAllData());
+    expect(result.current.planData.orcamentoRevisado).toBeUndefined();
+  });
 });
 
 describe('usePlanData — verba de marketing dos canais (orçamento pela meta, entrega 2)', () => {
