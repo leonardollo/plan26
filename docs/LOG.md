@@ -3,6 +3,46 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — As boas-vindas marcam o que é estimativa
+
+- **O quê:** ramo `feat/boas-vindas-sem-numero-inventado`, empilhado sobre `feat/importacao-planilha-com-previa`
+  (os dois mexem na importação e na Coleta; este entra depois daquele).
+  - **Registro** (`src/utils/estimativaInicial.ts`, `planData.estimativaInicial`): quais linhas da Coleta ainda
+    são conta do sistema. As boas-vindas marcam Receita Bruta e, se houve margem, CMV e Despesas Operacionais.
+  - **Aviso** (`src/components/shared/AvisoDeEstimativa.tsx`): faixa em todas as telas do plano, com "Preencher
+    os números reais" e "Já conferi, esses são os meus números". Sai na impressão; o relatório leva a nota na capa.
+    Na Coleta, a dica da linha vira "Estimativa: troque pelo real".
+  - **A marca sai, linha a linha**, quando a pessoa digita outro valor, importa a planilha ou importa o
+    diagnóstico (só Receita e Impostos, que ele traz como dado). Passar o foco pela célula não conta.
+  - **Plano anterior ao registro:** sem o campo, a tela reconhece o desenho (receita igual nos 12 meses; CMV e
+    Despesas Operacionais iguais e em 60/40) e mostra o mesmo aviso. Nada é gravado ao abrir.
+  - No plano de um cliente aberto pelo admin, o aviso aparece sem o botão "Já conferi".
+- **Por quê:** pedido do Leonardo. As boas-vindas dividiam o faturamento por 12 e gravavam 60% do custo em CMV e
+  40% em Despesas Operacionais; a Coleta parecia preenchida e o dashboard, os cenários e o relatório saíam em
+  cima de chute, com cara de dado da empresa.
+- **Verificação** (em `d434435`, Node 24 via `npx -p node@24`): typecheck ok; `npm test`: 61 arquivos, 614/614;
+  `vite build` ok.
+- **Revisão:** Sensível (`usePlanData.tsx`), no Claude em processo novo (`claude -p`); o Codex segue recusado pela
+  trava de permissão da sessão.
+  - Base: 8 achados. Corrigidos em `314c978`: digitar o real não desmarcava, aviso fora da impressão, diagnóstico
+    desmarcando o que ele mesmo estima, texto fixo, admin confirmando pelo cliente, linha zerada marcada, JSDoc
+    fora do lugar, e os planos antigos (viraram a detecção pelo desenho).
+  - Segurança: nenhuma falha explorável; o achado do admin foi corrigido junto.
+  - Releitura de `314c978` (prompt de segurança): 1 achado alto e 5 menores, corrigidos em `d434435`, que não foi
+    relido. O alto: o campo de valor regrava ao perder o foco, e só de passar pela célula a marca sumia.
+  - Rejeitado: impedir que o admin desmarque ao editar uma linha no plano do cliente. Editar pelo admin já vale
+    como edição em tudo o mais; só a declaração "esses são os meus números" fica com o dono.
+- **Em aberto:**
+  - Nada disso foi visto no navegador: sem Docker não há app local com login. Falta conferir a faixa em celular e
+    desktop e o PDF do relatório.
+  - `npm run test:db` não rodou (sem Docker). A entrega não toca em `supabase/`.
+  - Empresa de receita fixa de verdade, em plano antigo, vê o aviso até clicar em "Já conferi". No plano do
+    cliente o admin não tem esse botão.
+  - Quantos planos de produção caem na detecção não foi medido.
+  - Os prompts da IA e as exportações não sabem que os números são estimados.
+  - As boas-vindas continuam gravando a estimativa; a mudança é dizer que é estimativa.
+- **Commits:** `32155d8` (entrega), `314c978` e `d434435` (achados das revisões).
+
 ## 2026-12-03 — Importação da planilha com prévia antes de gravar
 
 - **O quê:** a janela "Colar Dados do Excel" da Coleta de Dados virou "Importar da planilha", em dois passos.

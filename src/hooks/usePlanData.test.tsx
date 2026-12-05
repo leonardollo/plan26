@@ -183,6 +183,81 @@ describe('usePlanData — carga e salvamento', () => {
   });
 });
 
+describe('usePlanData — estimativa das boas-vindas', () => {
+  const doze = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+
+  it('as boas-vindas marcam as linhas estimadas e a marca vai para o plano salvo', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'despesasOperacionais', 'cmv'] });
+    await avancar(3500);
+    expect(JSON.stringify(gravarMock.mock.calls)).toContain('"estimativaInicial":{"campos":["receitaBruta","despesasOperacionais","cmv"]}');
+  });
+
+  it('importar a planilha tira da estimativa só as linhas que vieram', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
+    act(() => result.current.importarPlanilhaFinanceira(
+      [{ chave: 'receitaBruta', rotuloDoSistema: 'Receita', rotuloOriginal: 'Faturamento', valores: doze(100), total: 1200, eraNegativa: false }],
+      [],
+    ));
+    expect(result.current.planData.financialSheet.receitaBruta.values2025.jan).toBe(100);
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['cmv'] });
+  });
+
+  it('importar o diagnóstico tira as linhas que ele trouxe; confirmar tira todas', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']));
+    // O diagnóstico traz a receita como dado do cliente; o CMV ele mesmo estima, então a marca fica.
+    act(() => result.current.aplicarImportacaoDpe(
+      { financialSheet: { receitaBruta: { values2025: doze(9) }, cmv: { values2025: doze(5) } } } as any, {},
+    ));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['cmv'] });
+    act(() => result.current.confirmarDadosReais());
+    expect(result.current.planData.estimativaInicial).toBeNull();
+  });
+
+  it('digitar o número real numa linha tira a marca só dela', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta', 'cmv', 'despesasOperacionais']));
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '1000'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais', 'cmv'] });
+    act(() => result.current.updateSheetAllValues('cmv', doze(7)));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais'] });
+    act(() => result.current.updateSheetValue('aluguel', 'jan', '500'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['despesasOperacionais'] });
+  });
+
+  it('passar o foco por uma célula (regrava o mesmo valor, arredondado) não tira a marca', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.333333)));
+    act(() => result.current.marcarEstimativaInicial(['receitaBruta']));
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '8333.33'));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    // "Distribuir" o mesmo total em 12 partes iguais também não é preencher.
+    act(() => result.current.updateSheetAllValues('receitaBruta', doze(8333.33)));
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta'] });
+    act(() => result.current.updateSheetValue('receitaBruta', 'jan', '9000'));
+    expect(result.current.planData.estimativaInicial).toBeNull();
+  });
+
+  it('as boas-vindas gravam e depois marcam: a marca sobrevive às próprias gravações', async () => {
+    lerMock.mockResolvedValue({ exists: () => false } as any);
+    const { result } = await montar();
+    act(() => {
+      result.current.updateSheetValue('receitaBruta', 'jan', '1000');
+      result.current.updateSheetValue('cmv', 'jan', '480');
+      result.current.marcarEstimativaInicial(['receitaBruta', 'cmv']);
+    });
+    expect(result.current.planData.estimativaInicial).toEqual({ campos: ['receitaBruta', 'cmv'] });
+  });
+});
+
 describe('usePlanData — chave do Gemini', () => {
   const CHAVE = 'google_gemini_api_key';
 
