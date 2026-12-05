@@ -8,9 +8,12 @@ import { chaveDoClaude } from './provedor';
 export const MODELO_DO_CLAUDE = 'claude-sonnet-5-5';
 
 const URL_DA_API = 'https://api.anthropic.com/v1/messages';
+// Datas de versão da API, não anos do plano.
+// ano-real:início
 const VERSAO_DA_API = '2026-10-21';
 // Recusa por engano dos filtros de segurança: a própria API tenta de novo em outro modelo.
 const BETA_DE_FALLBACK = 'server-side-fallback-2026-07-01';
+// ano-real:fim
 // Sem streaming: 16 mil cabem com folga num relatório e não estouram o tempo de uma requisição comum.
 const MAX_TOKENS = 16000;
 const MAX_CONTINUACOES = 3;
