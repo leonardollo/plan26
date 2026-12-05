@@ -7,6 +7,7 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import CommercialPlanning from './CommercialPlanning';
+import { diasUteisPorMes } from '../utils/calculos/calendario';
 
 // "TI" e não "Comercial": o ajuste automático do newHires só mexe no departamento Comercial.
 const contratacao = { id: 'h1', department: 'TI', currentHeadcount: 2, newHires: 1, avgAnnualCost: 60000 };
@@ -107,16 +108,23 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         expect(irPara).toHaveBeenCalledWith('scenario-planning');
     });
 
-    it('Plano de Execução: diz quantos dias úteis usa e de onde vêm; o Calendário não alimenta esta aba', () => {
+    // Ano do plano de exemplo; plano sem calendário salvo usa o calendário padrão (5 dias, feriados nacionais).
+    const ANO = 2027;
+    const totalDoCalendario = (cal?: Record<string, any>) => Object.values(diasUteisPorMes(ANO, cal)).reduce((s, n) => s + n, 0);
+
+    it('Plano de Execução: usa os dias úteis do Calendário, não os do funil; atalhos continuam', () => {
         montarPlano();
+        planoFalso.anoPlano = ANO;
         planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: 220 };
+        const total = totalDoCalendario();
+        expect(total).not.toBe(220);
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
         fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
         expect(screen.getByText('O que os canais e o funil planejam, dividido por mês, semana e dia.')).toBeTruthy();
-        expect(screen.getByText(/usa 220 dias úteis no ano/)).toBeTruthy();
+        expect(screen.getByText(new RegExp(`A conta usa ${total} dias úteis no ano, os do Calendário de ${ANO}\\.`))).toBeTruthy();
+        expect(screen.getByText(/O campo do Funil de Vendas \(220\) continua valendo para as contas do funil\./)).toBeTruthy();
         expect(screen.getByText(/não muda o orçamento/)).toBeTruthy();
-        expect(screen.getByText(/O Calendário não muda este número sozinho\. Lá você pode aplicar os dias úteis do calendário ao funil\./)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Abrir Calendário e economia' }));
         expect(irPara).toHaveBeenCalledWith('calendario-economia');
         // O atalho para mudar os dias troca de aba aqui mesmo.
@@ -124,7 +132,23 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         expect(screen.getByText(/Dias Uteis em/)).toBeTruthy();
     });
 
-    it('Plano de Execução sem dias úteis digitados: usa 252, o mesmo número da conta', () => {
+    it('Plano de Execução: a meta diária divide o mês pelos dias do calendário (12.000 leads, sem vendedores)', () => {
+        montarPlano();
+        planoFalso.anoPlano = ANO;
+        // Calendário salvo de 7 dias: o total muda e a conta acompanha.
+        planoFalso.planData.calendario = { diasPorSemana: 7, horasPorDia: 8, contarPontosFacultativos: false, datas: [] };
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 12000, expectedRevenue: 0 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: 252 };
+        const total = totalDoCalendario({ diasPorSemana: 7 });
+        render(<CommercialPlanning />);
+        fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
+        expect(screen.getByText(new RegExp(`A conta usa ${total} dias úteis no ano`))).toBeTruthy();
+        // Contatos por dia = 1.000 por mês ÷ (total ÷ 12).
+        const contatos = screen.getByText('contatos/dia').previousElementSibling as HTMLElement;
+        expect(contatos.textContent).toBe(String(Math.ceil(1000 / (total / 12))));
+    });
+
+    it('Plano de Execução sem ano válido (calendário dá 0 dias): cai em 252, nunca divide por zero', () => {
         montarPlano();
         render(<CommercialPlanning />);
         fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
