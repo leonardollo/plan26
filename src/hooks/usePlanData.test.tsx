@@ -1846,6 +1846,38 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(receita.targetValue).toBeCloseTo(1_525_000, 2);
   });
 
+  it('"Virar OKR": cria o objetivo sem setor e sem resultados, uma vez só; vazio não cria', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    let criou = false;
+    act(() => { criou = result.current.criarOkrDoObjetivo('  Expandir para o Sudeste '); });
+    expect(criou).toBe(true);
+    act(() => { criou = result.current.criarOkrDoObjetivo('expandir para o sudeste'); });
+    expect(criou).toBe(false);
+    act(() => { criou = result.current.criarOkrDoObjetivo('abrir loja nova'); });
+    expect(criou).toBe(false);
+    act(() => { criou = result.current.criarOkrDoObjetivo('   '); });
+    expect(criou).toBe(false);
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    expect(okrs).toHaveLength(2);
+    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste', keyResults: [] });
+    expect(okrs[1].setor).toBeUndefined();
+  });
+
+  it('apagar o "Atual" (o campo envia texto vazio ao desfocar) grava vazio, não NaN; número continua número', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'currentValue', '300000'));
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'currentValue', ''));
+    const receita = () => result.current.planData.okrsAndKpis.okrs[1].keyResults.find(k => k.id === 'meta-comercial-receita')!;
+    expect(receita().currentValue).toBeNull();
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'targetValue', 'abc'));
+    expect(receita().targetValue).toBeNull();
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'startValue', '12.5'));
+    expect(receita().startValue).toBe(12.5);
+  });
+
   it('sem meta de receita, montar não faz nada', async () => {
     lerMock.mockResolvedValue(docComMeta(0));
     const { result } = await montar();
@@ -2026,6 +2058,53 @@ describe('usePlanData — ações dos OKRs e investimentos', () => {
     expect(invs).toHaveLength(1);
     expect(invs[0].valor).toBe(15000);
     expect(fciDoAno(result)).toBeCloseTo(-15000, 2);
+  });
+
+  it('compra de um bem no mês escolhido: o investimento nasce nesse mês; vazio continua janeiro', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    act(() => result.current.updateActionPlanItem('a0', 'howMuch', '8000'));
+    act(() => result.current.updateActionPlanItem('a0', 'mesDoGasto', 'mai'));
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    expect(result.current.planData.investment2026.investimentos[0]).toMatchObject({ valor: 8000, mes: 'mai' });
+    // Trocar o mês só muda o investimento no clique de levar de novo.
+    act(() => result.current.updateActionPlanItem('a0', 'mesDoGasto', 'ago'));
+    expect(result.current.planData.investment2026.investimentos[0].mes).toBe('mai');
+    act(() => result.current.levarAcaoParaInvestimentos('a0'));
+    expect(result.current.planData.investment2026.investimentos[0].mes).toBe('ago');
+  });
+
+  it('ligar e desligar uma ação de um resultado-chave', async () => {
+    lerMock.mockResolvedValue(doc());
+    const { result } = await montar();
+    act(() => result.current.ligarAcaoAoResultado('a0', 'meta-comercial', 'meta-comercial-vendas'));
+    expect(result.current.planData.actionPlan[0]).toMatchObject({ okrId: 'meta-comercial', keyResultId: 'meta-comercial-vendas' });
+    // Resultado que não existe não liga.
+    act(() => result.current.ligarAcaoAoResultado('a0', 'meta-comercial', 'nao-existe'));
+    expect(result.current.planData.actionPlan[0].keyResultId).toBe('meta-comercial-vendas');
+    act(() => result.current.ligarAcaoAoResultado('a0', null, null));
+    expect('okrId' in result.current.planData.actionPlan[0]).toBe(false);
+    expect('keyResultId' in result.current.planData.actionPlan[0]).toBe(false);
+  });
+
+  it('importar o diagnóstico de novo preserva as ações ligadas e as criadas depois; troca só as importadas soltas', async () => {
+    const comImportada = documentoCom({
+      planData: {
+        ...doc().planData,
+        actionPlan: [
+          ...doc().planData.actionPlan,
+          { id: 'dpe-acao-0-1', what: 'Importada solta', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico', priority: 'Média', expectedResult: '' },
+          { id: 'dpe-acao-1-2', what: 'Importada ligada', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico', priority: 'Média', expectedResult: '', okrId: 'm1', keyResultId: 'k1' },
+        ],
+      },
+    });
+    lerMock.mockResolvedValue(comImportada);
+    const { result } = await montar();
+    let id = '';
+    act(() => { id = result.current.adicionarAcaoDoOkr('meta-comercial', 'meta-comercial-vendas'); });
+    const nova = { id: 'dpe-acao-0-9', what: 'Nova do diagnóstico', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado' as const, category: 'Estratégico' as const, priority: 'Média' as const, expectedResult: '' };
+    act(() => result.current.aplicarImportacaoDpe({ actionPlan: [nova] } as any, {}));
+    expect(result.current.planData.actionPlan.map(a => a.id)).toEqual(['a0', 'dpe-acao-1-2', id, 'dpe-acao-0-9']);
   });
 
   it('ação sem custo não vai; investimento apagado na outra tela: levar cria de novo, sem órfão', async () => {

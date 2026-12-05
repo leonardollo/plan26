@@ -216,8 +216,10 @@ export interface ActionPlanItem {
     tipoDoCusto?: 'bem' | 'gasto';
     /** Gasto levado ao orçamento: entra nos custos fixos da projeção, no mês do gasto. */
     levadaComoGasto?: boolean;
-    /** Mês do gasto; vazio vale janeiro, como em Investimentos. */
+    /** Mês do custo: do gasto, ou da compra do bem ao levar para Investimentos. Vazio vale janeiro. */
     mesDoGasto?: Month;
+    /** Ação importada do diagnóstico: identidade do registro original (o quê, quem, quando), para reconciliar a próxima importação. */
+    origemDoDiagnostico?: string;
 }
 
 export interface KeyResult {
@@ -229,6 +231,8 @@ export interface KeyResult {
     unit: 'number' | 'currency' | 'percentage';
     /** Id estável do número de origem (ex. 'receita', 'leads'): presente só no resultado nascido das metas. */
     origemDaMeta?: string;
+    /** Número da meta/descida quando o resultado foi montado ou atualizado. Ausente em planos antigos. */
+    valorDeOrigem?: number;
 }
 
 export type SetorDoOkr = 'comercial' | 'marketing' | 'pessoas' | 'financeiro' | 'operacao';
@@ -857,6 +861,10 @@ export interface PlanContextType {
     removeKeyResult: (okrId: string, krId: string) => void;
     /** Acrescenta (ou atualiza o alvo d)os OKRs por setor nascidos das metas; nunca remove. */
     mesclarOkrsDasMetas: () => void;
+    /** Troca o alvo dos resultados cuja meta mudou: os ids pedidos, ou todos sem ids. */
+    atualizarResultadosDaMeta: (krIds?: string[]) => void;
+    /** Cria um objetivo (sem setor, sem resultados) com o título; false se vazio ou se já existe. */
+    criarOkrDoObjetivo: (titulo: string) => boolean;
     updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
     updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;
@@ -881,6 +889,8 @@ export interface PlanContextType {
     updateActionPlanItem: (id: string, field: keyof Omit<ActionPlanItem, 'id'>, value: string) => void;
     /** Cria a ação ligada ao resultado-chave e devolve o id dela. */
     adicionarAcaoDoOkr: (okrId: string, keyResultId: string) => string;
+    /** Liga a ação a um resultado-chave existente; com null, desliga. */
+    ligarAcaoAoResultado: (acaoId: string, okrId: string | null, keyResultId: string | null) => void;
     /** Põe o custo da ação nos investimentos do ano (ou atualiza o item que ela já criou). */
     levarAcaoParaInvestimentos: (acaoId: string) => void;
     /** Põe o custo da ação nos custos fixos do ano, no mês do gasto. */

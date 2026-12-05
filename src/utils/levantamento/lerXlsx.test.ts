@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lerXlsx, ArquivoInvalido, type AbaLida } from './lerXlsx';
+import { interpretar } from './interpretar';
 
 const FIX = join(__dirname, '__fixtures__');
 const abrir = (nome: string): ArrayBuffer => {
@@ -131,6 +132,24 @@ describe('lerXlsx', () => {
     const gerado = await lerXlsx(abrir('levantamento-preenchido.xlsx'));
     const excel = await lerXlsx(abrir('levantamento-salvo-pelo-excel.xlsx'));
     expect(comoObjeto(excel)).toEqual(comoObjeto(gerado));
+  });
+
+  it('o arquivo regravado pelo Numbers dá o mesmo levantamento, aba por aba, sem problema que impede', async () => {
+    const gerado = await lerXlsx(abrir('levantamento-preenchido.xlsx'));
+    const numbers = await lerXlsx(abrir('levantamento-salvo-pelo-numbers.xlsx'));
+    const ano = Number(/anoBase=(\d{4})/.exec(String(gerado[1].celulas.get('Z1')))?.[1]);
+    const doGerado = interpretar(gerado, ano);
+    const doNumbers = interpretar(numbers, ano);
+    expect(doNumbers.problemas.filter((p) => p.gravidade === 'impede')).toEqual([]);
+    expect(doGerado.levantamento).not.toBeNull();
+    expect(doNumbers.levantamento).not.toBeNull();
+    const abasG = doGerado.levantamento!.abas;
+    const abasN = doNumbers.levantamento!.abas;
+    expect(Object.keys(abasG).length).toBeGreaterThan(5);
+    expect(Object.keys(abasN).sort()).toEqual(Object.keys(abasG).sort());
+    for (const aba of Object.keys(abasG)) {
+      expect(JSON.stringify(abasN[aba]), `aba ${aba}`).toBe(JSON.stringify(abasG[aba]));
+    }
   });
 
   it('cada tipo de célula: sharedString com partes, inline, str, booleano, erro, número', async () => {

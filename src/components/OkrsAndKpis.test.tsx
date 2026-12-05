@@ -7,6 +7,7 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import OkrsAndKpis from './OkrsAndKpis';
+import { mesclarOkrs, okrsDasMetasDoPlano } from '../utils/calculos/okrsDasMetas';
 
 const todoMes = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
 
@@ -157,6 +158,204 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
         expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('m1', 'responsavel', 'João ');
         fireEvent.blur(responsaveis[1], { target: { value: ' Bia  ' } });
         expect(planoFalso.updateOkrDetalhe).toHaveBeenCalledWith('meta-comercial', 'responsavel', 'Bia');
+    });
+});
+
+describe('OkrsAndKpis — a meta mudou', () => {
+    // A meta do plano falso é 125.000 × 12 = 1.500.000; o resultado foi montado quando ela era 1.200.000.
+    const comOrigem = (alvo: number) => {
+        planoFalso.atualizarResultadosDaMeta = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            ...okrComercial,
+            keyResults: [{ ...okrComercial.keyResults[0], targetValue: alvo, valorDeOrigem: 1_200_000 }],
+        }];
+    };
+
+    it('selo "A meta mudou: era X, agora Y", "Atualizar" no resultado e "Atualizar todos (N)" no topo', () => {
+        comOrigem(1_200_000);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/A meta mudou: era R\$\s?1\.200\.000,00, agora R\$\s?1\.500\.000,00/)).toBeTruthy();
+        expect(screen.queryByText(/você digitou/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+        expect(planoFalso.atualizarResultadosDaMeta).toHaveBeenLastCalledWith(['meta-comercial-receita']);
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar todos (1)' }));
+        expect(planoFalso.atualizarResultadosDaMeta).toHaveBeenLastCalledWith();
+    });
+
+    it('alvo digitado à mão: o selo mostra o que foi digitado e o novo; nada muda sem o clique', () => {
+        comOrigem(1_300_000);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/você digitou R\$\s?1\.300\.000,00/)).toBeTruthy();
+        expect(planoFalso.atualizarResultadosDaMeta).not.toHaveBeenCalled();
+        expect(planoFalso.mesclarOkrsDasMetas).not.toHaveBeenCalled();
+    });
+
+    it('plano antigo (sem valor de origem) com alvo diferente: "A meta hoje dá Y; este resultado está com Z", e só o clique atualiza', () => {
+        planoFalso.atualizarResultadosDaMeta = vi.fn();
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/A meta mudou/)).toBeNull();
+        expect(screen.getByText(/A meta hoje dá R\$\s?1\.500\.000,00; este resultado está com R\$\s?1\.500,00/)).toBeTruthy();
+        expect(planoFalso.atualizarResultadosDaMeta).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+        expect(planoFalso.atualizarResultadosDaMeta).toHaveBeenLastCalledWith(['meta-comercial-receita']);
+    });
+
+    it('plano antigo com o alvo igual ao da meta de hoje: nenhum selo, nenhum "Atualizar todos"', () => {
+        planoFalso.planData.okrsAndKpis.okrs = [{ ...okrComercial, keyResults: [{ ...okrComercial.keyResults[0], targetValue: 1_500_000 }] }];
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/A meta hoje dá/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /Atualizar todos/ })).toBeNull();
+    });
+
+    it('a meta de onde o número veio não existe mais: selo, sem "vem da meta", sem "Atualizar", alvo intacto', () => {
+        planoFalso.atualizarResultadosDaMeta = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [{ ...okrComercial, keyResults: [
+            { id: 'meta-comercial-ticket', name: 'Ticket', startValue: null, currentValue: null, targetValue: 900, unit: 'currency', origemDaMeta: 'ticket', valorDeOrigem: 900 },
+        ] }];
+        render(<OkrsAndKpis />);
+        expect(screen.getByText('A meta de onde este número veio não existe mais')).toBeTruthy();
+        expect(screen.queryByText('vem da meta')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Atualizar todos/ })).toBeNull();
+        expect(screen.getByDisplayValue('900')).toBeTruthy();
+    });
+});
+
+describe('OkrsAndKpis — o progresso lê o Lançar o mês', () => {
+    // Alvo 1.200.000, sem início; lançados jan–mar somando 270.000 → 22,5% (a barra arredonda para 23%).
+    const comReceita = (atual: number | null, tracking: any) => {
+        planoFalso.tracking2026 = tracking;
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            ...okrComercial,
+            keyResults: [{ ...okrComercial.keyResults[0], startValue: null, currentValue: atual, targetValue: 1_200_000 }],
+        }];
+    };
+    const lancados = { jan: { receitaBruta: 90_000 }, fev: { receitaBruta: 90_000 }, mar: { receitaBruta: 90_000 } };
+
+    it('"Atual" vazio e meses lançados: usa o realizado no progresso, com o selo "até março"', () => {
+        comReceita(null, lancados);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/vem do Lançar o mês \(até março\)/)).toBeTruthy();
+        expect(screen.getByText(/R\$\s?270\.000,00/)).toBeTruthy();
+        expect(screen.getByText('23%')).toBeTruthy();
+        expect(planoFalso.updateKeyResult).not.toHaveBeenCalled();
+    });
+
+    it('"Atual" digitado vence: progresso pelo digitado e a linha do que o Lançar o mês mostra, com atalho', () => {
+        comReceita(300_000, lancados);
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText('25%')).toBeTruthy();
+        expect(screen.getByText(/o Lançar o mês mostra R\$\s?270\.000,00/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir Lançar o mês' }));
+        expect(irPara).toHaveBeenCalledWith('dre-comparison');
+    });
+
+    it('o OKR de faturamento gerado de verdade (início = ano base 1.000.000, alvo 1.200.000): 270.000 lançados dão 23%, e o início aparece como "Ano passado"', () => {
+        planoFalso.tracking2026 = lancados;
+        planoFalso.goals2026 = { financeiras: { metaReceita: todoMes(100_000) } };
+        planoFalso.planData = {
+            ...planoFalso.planData,
+            financialSheet: { receitaBruta: { values2025: todoMes(1_000_000 / 12) } },
+        };
+        const okrs = mesclarOkrs([], okrsDasMetasDoPlano({ planData: planoFalso.planData, goals2026: planoFalso.goals2026 }, 2027));
+        const receita = okrs.flatMap(o => o.keyResults).find(k => k.id === 'meta-comercial-receita')!;
+        expect(receita.startValue).toBeCloseTo(1_000_000, 2);
+        planoFalso.planData.okrsAndKpis = { ...planoFalso.planData.okrsAndKpis, okrs: okrs.filter(o => o.id === 'meta-comercial') };
+        render(<OkrsAndKpis />);
+        expect(screen.getByText('23%')).toBeTruthy();
+        expect(screen.getByText('Ano passado')).toBeTruthy();
+    });
+
+    it('apagar o "Atual" e sair do campo envia vazio; com o valor gravado como NaN, o automático assume e não aparece "NaN%"', () => {
+        comReceita(300_000, lancados);
+        const { rerender } = render(<OkrsAndKpis />);
+        const atual = screen.getByDisplayValue('300.000');
+        fireEvent.focus(atual);
+        fireEvent.change(atual, { target: { value: '' } });
+        fireEvent.blur(atual);
+        expect(planoFalso.updateKeyResult).toHaveBeenLastCalledWith('meta-comercial', 'meta-comercial-receita', 'currentValue', '');
+        planoFalso.planData.okrsAndKpis.okrs[0].keyResults[0].currentValue = NaN;
+        rerender(<OkrsAndKpis />);
+        expect(screen.queryByText(/NaN/)).toBeNull();
+        expect(screen.getByText(/vem do Lançar o mês \(até março\)/)).toBeTruthy();
+        expect(screen.getByText('23%')).toBeTruthy();
+    });
+
+    it('dado estragado no banco (objeto sem toString usável) nas metas e no resultado: a tela abre', () => {
+        const estranho = { toString: null };
+        planoFalso.goals2026 = { financeiras: { metaReceita: todoMes(125_000), metaLucroLiquido: estranho }, comerciais: { metaTicketMedio: estranho, metaNumClientes: { jan: estranho } }, pessoas: { metaHeadcount: estranho } };
+        planoFalso.planData.hiringProjection = [{ newHires: estranho }];
+        planoFalso.planData.okrsAndKpis.okrs = [{ ...okrComercial, keyResults: [{ ...okrComercial.keyResults[0], startValue: estranho, currentValue: estranho, targetValue: estranho }] }];
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/OKRs Estratégicos 2027/)).toBeTruthy();
+    });
+
+    it('nenhum mês lançado: sem selo, progresso 0%', () => {
+        comReceita(null, {});
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/vem do Lançar o mês/)).toBeNull();
+        expect(screen.getByText('0%')).toBeTruthy();
+    });
+});
+
+describe('OkrsAndKpis — ações do resultado-chave', () => {
+    it('"Ações (N)" com o nome e a situação de cada uma, e atalho para o Plano de Ação', () => {
+        planoFalso.planData.actionPlan = [
+            { id: 'a1', what: 'Contratar CRM', status: 'Em Andamento', okrId: 'meta-comercial', keyResultId: 'meta-comercial-receita' },
+            { id: 'a2', what: '', status: 'Não Iniciado', okrId: 'meta-comercial', keyResultId: 'meta-comercial-receita' },
+            { id: 'a3', what: 'Outra', status: 'Concluído', okrId: 'm1', keyResultId: 'k1' },
+            null,
+        ];
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText('Ações (2)')).toBeTruthy();
+        expect(screen.getByText('Contratar CRM')).toBeTruthy();
+        expect(screen.getByText('Em Andamento')).toBeTruthy();
+        expect(screen.getByText('(ação sem nome)')).toBeTruthy();
+        expect(screen.getByText('Ações (1)')).toBeTruthy();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Ver no Plano de Ação' })[0]);
+        expect(irPara).toHaveBeenCalledWith('action-plan');
+    });
+
+    it('sem ação ligada: não mostra a lista', () => {
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/^Ações \(/)).toBeNull();
+    });
+});
+
+describe('OkrsAndKpis — o que falta para montar', () => {
+    it('lista o que não deu para montar, com atalho para a tela e a aba certas', () => {
+        const irPara = vi.fn();
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText(/Não deu para montar: vendas, leads, verba, vendedores \(falta preencher a receita esperada/)).toBeTruthy();
+        expect(screen.getByText(/Não deu para montar: contratações \(falta preencher as contratações do ano/)).toBeTruthy();
+        expect(screen.getByText(/Não deu para montar: margem bruta, custo variável sobre a receita \(falta preencher o orçamento do cenário base/)).toBeTruthy();
+        const atalhos = screen.getAllByRole('button', { name: 'Preencher' });
+        fireEvent.click(atalhos[0]);
+        expect(irPara).toHaveBeenLastCalledWith('commercial-planning', 'demand');
+        fireEvent.click(atalhos[1]);
+        expect(irPara).toHaveBeenLastCalledWith('commercial-planning', 'hiring');
+        fireEvent.click(atalhos[2]);
+        expect(irPara).toHaveBeenLastCalledWith('scenario-planning', undefined);
+    });
+
+    it('sem meta de faturamento, não lista nada', () => {
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} } };
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/Não deu para montar/)).toBeNull();
+    });
+
+    it('vendas e clientes novos divergem no mesmo objetivo: a linha avisa e aponta para o quadro das metas × funil', () => {
+        const irPara = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [{ ...okrComercial, keyResults: [
+            { id: 'v', name: 'Vendas no ano', startValue: null, currentValue: null, targetValue: 84, unit: 'number', origemDaMeta: 'vendas' },
+            { id: 'c', name: 'Clientes novos no ano', startValue: null, currentValue: null, targetValue: 120, unit: 'number', origemDaMeta: 'clientes' },
+        ] }];
+        render(<OkrsAndKpis onIrPara={irPara} />);
+        expect(screen.getByText(/Vendas no ano \(84\) e clientes novos \(120\) não batem/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver metas × funil' }));
+        expect(irPara).toHaveBeenCalledWith('goal-setting');
     });
 });
 

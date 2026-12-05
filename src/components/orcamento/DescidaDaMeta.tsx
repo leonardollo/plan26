@@ -1,11 +1,13 @@
 import React from 'react';
 import clsx from 'clsx';
 import { usePlan } from '../../hooks/usePlanData';
-import { ScenarioName, View } from '../../types';
+import { ScenarioName } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 import { descidaDaMeta, entradaDaDescida, LinhaDaDescida, metaAtiva } from '../../utils/calculos/orcamentoPelaMeta';
+import MetasXFunil from '../shared/MetasXFunil';
+import type { IrPara } from '../shared/ComoSeConecta';
 
-interface Props { cenario: ScenarioName; onIrPara?: (v: View) => void }
+interface Props { cenario: ScenarioName; onIrPara?: IrPara }
 
 const valor = (l: LinhaDaDescida, n: number | null) =>
     n === null ? '—' : l.unidade === 'dinheiro' ? formatCurrency(n) : n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
@@ -62,6 +64,7 @@ const DescidaDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
                 </table>
             </div>
             <p className="text-xs text-gray-500">Os números planejados vêm de Comercial e RH. Ajuste lá, ou reveja a meta.</p>
+            <MetasXFunil onde="descida" onIrPara={onIrPara} />
         </section>
     );
 };

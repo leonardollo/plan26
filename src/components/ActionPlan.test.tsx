@@ -167,6 +167,58 @@ describe('ActionPlan — custo da ação: compra de um bem ou gasto do ano', () 
     });
 });
 
+describe('ActionPlan — ação ↔ resultado-chave', () => {
+    beforeEach(() => {
+        planoFalso.ligarAcaoAoResultado = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [
+            { id: 'meta-comercial', objective: 'Bater a meta de faturamento de 2027', setor: 'comercial', keyResults: [
+                { id: 'meta-comercial-vendas', name: 'Vendas no ano', startValue: null, currentValue: null, targetValue: 84, unit: 'number' },
+            ] },
+            { id: 'm1', objective: 'Abrir loja nova', keyResults: [{ id: 'k1', name: 'Loja aberta', startValue: 0, currentValue: 0, targetValue: 1, unit: 'number' }] },
+        ];
+    });
+
+    it('o cartão mostra objetivo e resultado-chave, com atalho "Ver nos OKRs"', () => {
+        planoFalso.planData.actionPlan[0] = { ...planoFalso.planData.actionPlan[0], keyResultId: 'meta-comercial-vendas' };
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        expect(screen.getByText('Resultado-chave: Vendas no ano')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver nos OKRs' }));
+        expect(irPara).toHaveBeenCalledWith('okrs-kpis');
+    });
+
+    it('resultado-chave apagado: a ação continua e avisa', () => {
+        planoFalso.planData.actionPlan[0] = { ...planoFalso.planData.actionPlan[0], keyResultId: 'sumiu' };
+        const { container } = render(<ActionPlan />);
+        expect(screen.getByText('resultado-chave apagado')).toBeTruthy();
+        expect(titulos(container)).toContain('Contratar CRM');
+    });
+
+    it('qualquer ação liga a um resultado-chave (agrupados por objetivo) e desliga', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Pintar a fachada'));
+        const seletor = screen.getByLabelText('Ligar a um resultado-chave') as HTMLSelectElement;
+        expect(Array.from(seletor.querySelectorAll('optgroup')).map(g => g.label)).toEqual(['Bater a meta de faturamento de 2027', 'Abrir loja nova']);
+        fireEvent.change(seletor, { target: { value: 'm1::k1' } });
+        expect(planoFalso.ligarAcaoAoResultado).toHaveBeenCalledWith('a3', 'm1', 'k1');
+        cleanup();
+        planoFalso.planData.actionPlan[2] = { ...planoFalso.planData.actionPlan[2], okrId: 'm1', keyResultId: 'k1' };
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Pintar a fachada'));
+        fireEvent.click(screen.getByRole('button', { name: 'Desligar' }));
+        expect(planoFalso.ligarAcaoAoResultado).toHaveBeenLastCalledWith('a3', null, null);
+    });
+
+    it('compra de um bem também escolhe o mês (vazio = janeiro)', () => {
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByText('Contratar CRM'));
+        const mes = screen.getByLabelText('Mês da compra') as HTMLSelectElement;
+        expect(mes.value).toBe('jan');
+        fireEvent.change(mes, { target: { value: 'mai' } });
+        expect(planoFalso.updateActionPlanItem).toHaveBeenCalledWith('a1', 'mesDoGasto', 'mai');
+    });
+});
+
 describe('ActionPlan — de onde vem e para onde vai', () => {
     it('diz que as ações vêm dos OKRs e que ação com custo pode ir para os investimentos, com atalhos', () => {
         const irPara = vi.fn();

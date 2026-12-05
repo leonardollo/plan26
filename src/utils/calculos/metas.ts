@@ -1,6 +1,6 @@
 import { Goals2026, MONTHS, PlanData } from '../../types';
 import { num } from './impostos';
-import { metaSegura, totalDoAno } from './orcamentoPelaMeta';
+import { descidaDaMeta, entradaDaDescida, metaSegura, PlanoParaPonte, totalDoAno } from './orcamentoPelaMeta';
 
 export interface ConferenciaDasMetas {
     receitaMeta: number;
@@ -69,4 +69,83 @@ export function conferirMetas(
         : null;
 
     return { receitaMeta, receitaPelasMetasComerciais, diferenca, margemPct, margemBasePct, clientesAtivosBase: ativos, ticket };
+}
+
+export interface ContaDasMetasComerciais { ativos: number; novosPorMes: number; emMedia: boolean; ticket: number; receitaNoAno: number }
+
+/**
+ * A conferência das metas comerciais por extenso: ativos de hoje + novos por mês × ticket = receita no ano.
+ * Novos diferentes a cada mês viram a média (emMedia), só para o texto; o total é o mesmo da conferência.
+ */
+export function contaDasMetasComerciais(c: ConferenciaDasMetas, goals: Partial<Goals2026> | null | undefined): ContaDasMetasComerciais | null {
+    if (c.clientesAtivosBase === null || c.ticket === null || c.receitaPelasMetasComerciais === null) return null;
+    const gravados: unknown = goals?.comerciais?.metaNumClientes;
+    const porMes = MONTHS.map(m => {
+        const v: unknown = gravados && typeof gravados === 'object' ? (gravados as Record<string, unknown>)[m] : undefined;
+        const n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : 0;
+        return Number.isFinite(n) ? Math.max(0, n) : 0;
+    });
+    const novosPorMes = porMes.reduce((s, n) => s + n, 0) / MONTHS.length;
+    return {
+        ativos: c.clientesAtivosBase, novosPorMes, emMedia: porMes.some(n => n !== porMes[0]),
+        ticket: c.ticket, receitaNoAno: c.receitaPelasMetasComerciais,
+    };
+}
+
+export type CampoDaComparacao = 'conversao' | 'ticket' | 'clientesNovos';
+export type SituacaoDaComparacao = 'igual' | 'diferente' | 'faltaNasMetas' | 'faltaNoFunil' | 'faltaNosDois' | 'medidasDiferentes';
+export interface LinhaMetasXFunil {
+    campo: CampoDaComparacao;
+    /** Conversão em %; ticket por cliente ao mês; clientes novos somados no ano. */
+    nasMetas: number | null;
+    /** Conversão total do funil em %; ticket por venda que a descida usa; vendas no ano que a descida pede. */
+    noFunil: number | null;
+    situacao: SituacaoDaComparacao;
+}
+
+// Roda sobre dado gravado: só número ou texto numérico vira número; objeto estranho não chega a String().
+const positivoSeguro = (v: unknown): number | null => {
+    if (typeof v !== 'number' && typeof v !== 'string') return null;
+    const n = typeof v === 'number' ? v : parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+// Abaixo de 0,5% de diferença é arredondamento de quem planeja, como em metaEstaExplicada.
+const situacaoDe = (nasMetas: number | null, noFunil: number | null): SituacaoDaComparacao => {
+    if (nasMetas === null && noFunil === null) return 'faltaNosDois';
+    if (nasMetas === null) return 'faltaNasMetas';
+    if (noFunil === null) return 'faltaNoFunil';
+    const maior = Math.max(Math.abs(nasMetas), Math.abs(noFunil));
+    return Math.abs(nasMetas - noFunil) <= maior * 0.005 ? 'igual' : 'diferente';
+};
+
+/**
+ * As metas comerciais contra os números do funil que o orçamento, a descida e o ritmo usam. Só compara:
+ * nada aqui grava no plano. O lado do funil sai de entradaDaDescida/descidaDaMeta, as mesmas contas da descida.
+ */
+export function compararMetasComFunil(plano: PlanoParaPonte): LinhaMetasXFunil[] {
+    const comerciais = plano.goals2026?.comerciais;
+    const entrada = entradaDaDescida(plano);
+    const temMeta = num(entrada.meta) > 0;
+
+    const conversaoMetas = positivoSeguro(comerciais?.metaTaxaConversao);
+    const conversaoFunil = positivoSeguro(entrada.conversaoLeadEmVendaPct);
+
+    const ticketMetas = positivoSeguro(comerciais?.metaTicketMedio);
+    const ticketFunil = positivoSeguro(entrada.ticketMedio);
+    // Ticket por cliente ao mês × ticket por venda: contas diferentes, não se classifica como igual ou diferente.
+    const situacaoTicket = ticketMetas !== null && ticketFunil !== null ? 'medidasDiferentes' : situacaoDe(ticketMetas, ticketFunil);
+
+    const novos = comerciais?.metaNumClientes;
+    const somaNovos = MONTHS.reduce((s, m) => s + (positivoSeguro(novos?.[m]) ?? 0), 0);
+    const novosMetas = somaNovos > 0 && Number.isFinite(somaNovos) ? somaNovos : null;
+    // Sem meta de faturamento a descida dá 0 vendas por não ter o que descer: isso é falta, não um zero planejado.
+    const vendas = temMeta ? descidaDaMeta(entrada).find(l => l.id === 'vendas')?.necessario ?? null : null;
+    const vendasFunil = typeof vendas === 'number' && Number.isFinite(vendas) ? vendas : null;
+
+    return [
+        { campo: 'conversao', nasMetas: conversaoMetas, noFunil: conversaoFunil, situacao: situacaoDe(conversaoMetas, conversaoFunil) },
+        { campo: 'ticket', nasMetas: ticketMetas, noFunil: ticketFunil, situacao: situacaoTicket },
+        { campo: 'clientesNovos', nasMetas: novosMetas, noFunil: vendasFunil, situacao: situacaoDe(novosMetas, vendasFunil) },
+    ];
 }

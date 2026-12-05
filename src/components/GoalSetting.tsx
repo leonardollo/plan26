@@ -1,12 +1,13 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import type { View } from '../types';
-import ComoSeConecta from './shared/ComoSeConecta';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
+import MetasXFunil from './shared/MetasXFunil';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
-import { clientesAtivosNoFimDoAnoBase, conferirMetas } from '../utils/calculos/metas';
+import { clientesAtivosNoFimDoAnoBase, conferirMetas, contaDasMetasComerciais } from '../utils/calculos/metas';
+import { jaEhOkr } from '../utils/calculos/okrsDasMetas';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
@@ -55,8 +56,8 @@ const MonthlyGoalInput: React.FC<{
 };
 
 
-const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
+const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
+    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes, criarOkrDoObjetivo } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
     const conferencia = useMemo(() => {
@@ -71,6 +72,10 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
         return conferirMetas(goals2026, { receitaBrutaTotal: summary2025?.receitaBrutaTotal ?? 0, lucroLiquido },
             clientesAtivosNoFimDoAnoBase(planData));
     }, [goals2026, summary2025, planData, taxes]);
+
+    const conta = useMemo(() => contaDasMetasComerciais(conferencia, goals2026), [conferencia, goals2026]);
+    // Títulos que viraram OKR neste clique: o botão some na hora, antes do plano voltar atualizado.
+    const [viraramOkr, setViraramOkr] = useState<string[]>([]);
 
     const handleGenerateSuggestions = async () => {
         setIsLoading(true);
@@ -157,7 +162,13 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     placeholder="Ex: 5"
                 />
             </div>
-            <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">{textoDaConferencia()}</p>
+            <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
+                {textoDaConferencia()}
+                {conta && <span className="block mt-1 text-gray-600">
+                    Conta: {formatNumber(conta.ativos)} clientes de hoje + {formatNumber(conta.novosPorMes)} novos por mês{conta.emMedia ? ' (em média)' : ''} × ticket {formatCurrency(conta.ticket)} = {formatCurrency(conta.receitaNoAno)} no ano.
+                </span>}
+            </p>
+            <MetasXFunil onde="metas" onIrPara={onIrPara} />
         </div>
     );
     
@@ -193,6 +204,17 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
         </div>
     );
     
+    const virarOkr = (titulo: unknown) => {
+        if (typeof titulo !== 'string' || !titulo.trim()) return null;
+        const jaE = jaEhOkr(planData?.okrsAndKpis?.okrs, titulo) || viraramOkr.includes(titulo.trim().toLowerCase());
+        if (jaE) return <p className="mt-1 text-xs text-gray-500">Já é um OKR</p>;
+        if (!criarOkrDoObjetivo) return null;
+        return (
+            <button type="button" onClick={() => { if (criarOkrDoObjetivo(titulo)) setViraramOkr(v => [...v, titulo.trim().toLowerCase()]); }}
+                className="mt-1 text-xs text-brand-orange font-semibold hover:underline">Virar OKR</button>
+        );
+    };
+
      const renderStrategicObjectives = (objectives: StrategicObjectives) => (
         <div className="space-y-4">
             <div>
@@ -204,6 +226,7 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     className={inputClass}
                     placeholder="Ex: Expandir para o mercado do Sudeste"
                 />
+                {virarOkr(objectives.objective1)}
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Objetivo Estratégico 2</label>
@@ -214,6 +237,7 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     className={inputClass}
                     placeholder="Ex: Lancar novo produto X"
                 />
+                {virarOkr(objectives.objective2)}
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Objetivo Estratégico 3</label>
@@ -224,6 +248,7 @@ const GoalSetting: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     className={inputClass}
                     placeholder="Ex: Atingir NPS 80"
                 />
+                {virarOkr(objectives.objective3)}
             </div>
         </div>
     );

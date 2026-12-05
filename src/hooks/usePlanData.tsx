@@ -34,7 +34,8 @@ import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativa
 import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
-import { acoesSeguras, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas, okrsSeguros } from '../utils/calculos/okrsDasMetas';
+import { mesclarAcoesDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
+import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, jaEhOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -294,11 +295,13 @@ const levarComoBem = (p: PlanData, acaoId: string): PlanData => {
     if (!acao || valor === null || acao.tipoDoCusto === 'gasto') return p;
     const bloco = normalizarInvestimento2026(p.investment2026);
     const descricao = descricaoDaAcao(acao);
+    // Mês escolhido na ação (o mesmo campo do gasto); sem mês, janeiro no item novo e o mês que o item já tem.
+    const mesDaAcao = MONTHS.includes(acao.mesDoGasto as Month) ? acao.mesDoGasto as Month : null;
     const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
     if (existente) {
-        return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
+        return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor, ...(mesDaAcao ? { mes: mesDaAcao } : {})} : i)}};
     }
-    const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
+    const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor, ...(mesDaAcao ? { mes: mesDaAcao } : {}) } as Investimento2026;
     return {
         ...p,
         investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
@@ -1810,7 +1813,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 };
             }
             if (patch.productPortfolio) novo.productPortfolio = patch.productPortfolio;
-            if (patch.actionPlan) novo.actionPlan = patch.actionPlan;
+            // As ações ligadas a um resultado-chave e as criadas depois da última importação ficam.
+            if (patch.actionPlan) novo.actionPlan = mesclarAcoesDoDiagnostico(prev.actionPlan, patch.actionPlan);
 
             if (patch.marketCompetition || patch.swot) {
                 novo.marketAnalysis = {
@@ -1930,14 +1934,29 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateOkr: (id, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === id ? {...o, objective: val} : o)}})),
         removeOkr: (id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.filter(o => o.id !== id)}})),
         addKeyResult: (okrId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: [...o.keyResults, { id: uuidv4(), name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' }]} : o)}})),
-        updateKeyResult: (okrId, krId, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.map(k => k.id === krId ? {...k, [field]: field === 'name' || field === 'unit' ? val : parseFloat(val)} : k)} : o)}})),
+        // Campo apagado chega como '' ao desfocar: grava vazio (null), nunca NaN, para o "Atual" voltar ao automático.
+        updateKeyResult: (okrId, krId, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.map(k => k.id === krId ? {...k, [field]: field === 'name' || field === 'unit' ? val : (Number.isFinite(parseFloat(val)) ? parseFloat(val) : null)} : k)} : o)}})),
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
         mesclarOkrsDasMetas: () => setPlanData(p => {
-            const novos = okrsDasMetas({ planData: p, goals2026 }, anoPlano, totalDoAno(p.financialSheet?.receitaBruta?.values2025), summary2025?.turnoverPercent);
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
             if (novos.length === 0) return p;
             return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
         }),
+        // Só por clique: troca o alvo dos resultados cuja meta mudou (sem ids, todos os desatualizados).
+        atualizarResultadosDaMeta: (krIds) => setPlanData(p => {
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
+            const okrs = atualizarResultadosDaMeta(p.okrsAndKpis.okrs, novos, krIds);
+            return okrs === p.okrsAndKpis.okrs ? p : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs}};
+        }),
+        // "Virar OKR" de um objetivo em texto das Metas: objetivo sem setor e sem resultados; não duplica o título.
+        criarOkrDoObjetivo: (titulo) => {
+            const limpo = typeof titulo === 'string' ? titulo.trim().slice(0, 500) : '';
+            if (!limpo || jaEhOkr(planData.okrsAndKpis.okrs, limpo)) return false;
+            setPlanData(p => jaEhOkr(p.okrsAndKpis.okrs, limpo) ? p
+                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: limpo, keyResults: [] }]}});
+            return true;
+        },
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
         updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => !okrId ? p : ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o?.id !== okrId ? o
             : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
@@ -1981,6 +2000,19 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             });
             return id;
         },
+        // Liga a ação a um resultado-chave que existe (okrId e krId), ou desliga com null; nenhum número muda.
+        ligarAcaoAoResultado: (acaoId, okrId, keyResultId) => setPlanData(p => {
+            const acao = acaoId ? p.actionPlan.find(a => a?.id === acaoId) : undefined;
+            if (!acao) return p;
+            if (okrId === null || keyResultId === null) {
+                const { okrId: _o, keyResultId: _k, ...solta } = acao;
+                return {...p, actionPlan: p.actionPlan.map(a => a?.id === acaoId ? solta as ActionPlanItem : a)};
+            }
+            const okr = p.okrsAndKpis.okrs.find(o => o?.id === okrId);
+            const existe = Array.isArray(okr?.keyResults) && okr.keyResults.some(k => k?.id === keyResultId);
+            if (!existe) return p;
+            return {...p, actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, okrId, keyResultId} : a)};
+        }),
         // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
         // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
         // Mesmo teto das contas do orçamento (custoDaAcao): valor absurdo não entra no plano financeiro.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData } from '../../types';
-import { clientesAtivosNoFimDoAnoBase, conferirMetas } from './metas';
+import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas, contaDasMetasComerciais } from './metas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -74,6 +74,119 @@ describe('conferirMetas', () => {
     it('plano antigo com campos faltando não quebra', () => {
         const c = conferirMetas({} as any, {} as any, undefined as any);
         expect(c).toEqual({ receitaMeta: 0, receitaPelasMetasComerciais: null, diferenca: null, margemPct: null, margemBasePct: null, clientesAtivosBase: null, ticket: null });
+    });
+});
+
+// Base 1.000.000; meta 1.600.000 → 600.000 de clientes novos. Canal: 1.000 leads, receita esperada 500.000;
+// funil 50% × 40% × 50% = 10% → 100 vendas planejadas, ticket por venda 5.000. Descida: 600.000 ÷ 5.000 = 120 vendas.
+const planoDoFunil = (o: { conversao?: number | null; clientes?: MonthlyData; ticket?: number | null; funil?: object } = {}) => ({
+    planData: {
+        financialSheet: { receitaBruta: { values2025: { jan: 1_000_000 } } },
+        commercialPlanning: {
+            demandPlanning: { channels: [{ id: 'c', name: 'Site', budget: 10_000, leads: 1000, expectedRevenue: 500_000 }], analysis: '' },
+            salesFunnel: o.funil ?? { conversionRateLeadToMql: 50, conversionRateMqlToSql: 40, conversionRateSqlToSale: 50, activitiesPerRep: 4, workingDays: 250, avgTicket: null, rampUpTime: null },
+        },
+    } as any,
+    goals2026: {
+        inflacaoPrevista: null,
+        financeiras: { metaReceita: { jan: 1_600_000 } as MonthlyData, metaMargemEbitda: null, metaLucroLiquido: null },
+        comerciais: { metaNumClientes: o.clientes ?? todoMes(10), metaTicketMedio: o.ticket === undefined ? 900 : o.ticket, metaTaxaConversao: o.conversao === undefined ? 10 : o.conversao },
+        pessoas: { metaHeadcount: null, metaTurnover: null, metaInvestimentoTD: null, metaRoiTreinamento: null, metaAbsenteismo: null },
+        objetivosEstrategicos: { objective1: '', objective2: '', objective3: '' },
+    } as any,
+});
+const linha = (p: ReturnType<typeof planoDoFunil>, campo: string) => compararMetasComFunil(p).find(l => l.campo === campo)!;
+
+describe('contaDasMetasComerciais (a conta por extenso)', () => {
+    it('mesmo número todo mês: 1.000 clientes de hoje + 12 novos por mês × ticket 1.100 = 14.229.600 no ano', () => {
+        const c = conferirMetas(metas({ receita: 14_000_000, clientes: todoMes(12), ticket: 1100 }), { receitaBrutaTotal: 0 }, 1000);
+        expect(contaDasMetasComerciais(c, metas({ clientes: todoMes(12) }))).toEqual({ ativos: 1000, novosPorMes: 12, emMedia: false, ticket: 1100, receitaNoAno: 14_229_600 });
+    });
+
+    it('meses diferentes: a média dos novos, marcada como média (10 em jan e 20 em dez = 2,5 por mês)', () => {
+        const clientes = { ...todoMes(0), jan: 10, dez: 20 } as MonthlyData;
+        const c = conferirMetas(metas({ receita: 100_000, clientes, ticket: 500 }), { receitaBrutaTotal: 0 }, 100);
+        expect(contaDasMetasComerciais(c, metas({ clientes }))).toMatchObject({ novosPorMes: 2.5, emMedia: true });
+    });
+
+    it('sem ticket, sem ativos ou com dado estragado, não há conta', () => {
+        const c = conferirMetas(metas({ receita: 1_000, clientes: todoMes(10) }), { receitaBrutaTotal: 0 }, 100);
+        expect(contaDasMetasComerciais(c, metas({ clientes: todoMes(10) }))).toBeNull();
+        const ok = conferirMetas(metas({ receita: 1_000, ticket: 100 }), { receitaBrutaTotal: 0 }, 10);
+        expect(contaDasMetasComerciais(ok, { comerciais: { metaNumClientes: { jan: { toString: null } } } } as any)).toMatchObject({ novosPorMes: 0, emMedia: false });
+    });
+});
+
+describe('dado estragado no banco (objeto sem toString usável)', () => {
+    const estranho = { toString: null } as any;
+    it('compararMetasComFunil e conferirMetas não lançam; o campo estragado vale vazio', () => {
+        const g = { ...metas({ receita: 1_200_000, ticket: estranho, clientes: { ...todoMes(10), jan: estranho } }), comerciais: { metaNumClientes: { jan: estranho }, metaTicketMedio: estranho, metaTaxaConversao: estranho } };
+        const plano = { goals2026: g, planData: { financialSheet: { receitaBruta: { values2025: { jan: estranho } } }, commercialPlanning: { salesFunnel: { conversionRateLeadToMql: estranho }, demandPlanning: { channels: [{ leads: estranho, expectedRevenue: estranho }] } } } } as any;
+        expect(() => compararMetasComFunil(plano)).not.toThrow();
+        expect(compararMetasComFunil(plano).find(l => l.campo === 'ticket')!.nasMetas).toBeNull();
+        expect(() => conferirMetas(g as any, { receitaBrutaTotal: estranho }, 10)).not.toThrow();
+    });
+});
+
+describe('compararMetasComFunil', () => {
+    it('três linhas, na ordem: conversão, ticket, clientes novos', () => {
+        expect(compararMetasComFunil(planoDoFunil()).map(l => l.campo)).toEqual(['conversao', 'ticket', 'clientesNovos']);
+    });
+
+    it('conversão: metas 10% e funil 50% × 40% × 50% = 10% → igual', () => {
+        const l = linha(planoDoFunil(), 'conversao');
+        expect(l.nasMetas).toBe(10);
+        expect(l.noFunil).toBeCloseTo(10, 9);
+        expect(l.situacao).toBe('igual');
+    });
+
+    it('conversão: metas 12% contra 10% → diferente; 10,04% → igual (folga de 0,5%)', () => {
+        expect(linha(planoDoFunil({ conversao: 12 }), 'conversao').situacao).toBe('diferente');
+        expect(linha(planoDoFunil({ conversao: 10.04 }), 'conversao').situacao).toBe('igual');
+    });
+
+    it('conversão: funil sem as três taxas → faltaNoFunil, sem NaN', () => {
+        const l = linha(planoDoFunil({ funil: { conversionRateLeadToMql: 50, conversionRateMqlToSql: null, conversionRateSqlToSale: 50 } }), 'conversao');
+        expect(l).toMatchObject({ nasMetas: 10, noFunil: null, situacao: 'faltaNoFunil' });
+    });
+
+    it('conversão: metas vazias → faltaNasMetas; os dois vazios → faltaNosDois', () => {
+        expect(linha(planoDoFunil({ conversao: null }), 'conversao').situacao).toBe('faltaNasMetas');
+        expect(linha(planoDoFunil({ conversao: null, funil: {} }), 'conversao')).toMatchObject({ nasMetas: null, noFunil: null, situacao: 'faltaNosDois' });
+    });
+
+    it('ticket: são medidas diferentes, mostra os dois sem classificar como igual ou diferente', () => {
+        const l = linha(planoDoFunil(), 'ticket');
+        expect(l.nasMetas).toBe(900);
+        expect(l.noFunil).toBeCloseTo(5000, 6);
+        expect(l.situacao).toBe('medidasDiferentes');
+        expect(linha(planoDoFunil({ ticket: null }), 'ticket').situacao).toBe('faltaNasMetas');
+    });
+
+    it('clientes novos: 10 por mês (120 no ano) e a descida pede 120 vendas → igual; 200 vendas → diferente', () => {
+        const l = linha(planoDoFunil(), 'clientesNovos');
+        expect(l).toMatchObject({ nasMetas: 120, noFunil: 120, situacao: 'igual' });
+        // Com a receita do canal em 300.000: ticket 3.000, a descida pede 600.000 ÷ 3.000 = 200 vendas.
+        const p = planoDoFunil();
+        p.planData.commercialPlanning.demandPlanning.channels[0].expectedRevenue = 300_000;
+        expect(linha(p, 'clientesNovos')).toMatchObject({ nasMetas: 120, noFunil: 200, situacao: 'diferente' });
+    });
+
+    it('tudo vazio: cada linha pede preenchimento, sem NaN nem Infinity', () => {
+        const linhas = compararMetasComFunil({});
+        expect(linhas.map(l => l.situacao)).toEqual(['faltaNosDois', 'faltaNosDois', 'faltaNosDois']);
+        for (const l of linhas) {
+            expect(l.nasMetas).toBeNull();
+            expect(l.noFunil).toBeNull();
+        }
+    });
+
+    it('dado estragado do banco (texto, objeto) não lança e não vira número inventado', () => {
+        const p = planoDoFunil({ conversao: '12' as any, ticket: { toString: null } as any, clientes: { jan: 'x', fev: Object.create(null) } as any });
+        const linhas = compararMetasComFunil(p);
+        expect(linhas.find(l => l.campo === 'conversao')!.nasMetas).toBe(12);
+        expect(linhas.find(l => l.campo === 'ticket')!.nasMetas).toBeNull();
+        expect(linhas.find(l => l.campo === 'clientesNovos')!.nasMetas).toBeNull();
     });
 });
 

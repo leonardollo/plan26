@@ -138,6 +138,47 @@ describe('GoalSetting — margem mostrada e conferência das metas comerciais', 
     });
 });
 
+describe('GoalSetting — conta por extenso e "Virar OKR"', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; delete planoFalso.criarOkrDoObjetivo; });
+
+    it('mostra a conta: 1.000 clientes de hoje + 12 novos por mês × ticket R$ 1.100,00 = R$ 14.229.600,00 no ano', () => {
+        planoFalso.planData = { commercial: { clientes: { totalClientesAtivos: { dez: 1000 } } } };
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(14_000_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Conta: 1\.000 clientes de hoje \+ 12 novos por mês × ticket R\$ 1\.100,00 = R\$ 14\.229\.600,00 no ano\./);
+    });
+
+    it('novos diferentes a cada mês: a conta diz que é a média', () => {
+        planoFalso.planData = { commercial: { clientes: { totalClientesAtivos: { dez: 100 } } } };
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(10_000) },
+            comerciais: { metaNumClientes: { ...todoMes(0), jan: 10, dez: 20 }, metaTicketMedio: 500 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/100 clientes de hoje \+ 2,5 novos por mês \(em média\) × ticket/);
+    });
+
+    it('"Virar OKR" cria pelo hook o objetivo com o título digitado; já virou: mostra "Já é um OKR"', () => {
+        const criar = vi.fn(() => true);
+        planoFalso.criarOkrDoObjetivo = criar;
+        planoFalso.planData = { okrsAndKpis: { okrs: [{ id: 'o', objective: 'Atingir NPS 80', keyResults: [] }] } };
+        planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Expandir para o Sudeste', objective2: '', objective3: ' atingir nps 80' } };
+        render(<GoalSetting />);
+        const botoes = screen.getAllByRole('button', { name: 'Virar OKR' });
+        expect(botoes).toHaveLength(1);
+        expect(screen.getAllByText('Já é um OKR')).toHaveLength(1);
+        fireEvent.click(botoes[0]);
+        expect(criar).toHaveBeenCalledWith('Expandir para o Sudeste');
+        expect(screen.getAllByText('Já é um OKR')).toHaveLength(2);
+        expect(screen.queryByRole('button', { name: 'Virar OKR' })).toBeNull();
+    });
+});
+
 describe('GoalSetting — anos do plano aberto', () => {
     it('no plano 2027, as metas são de 2027, o diagnóstico de 2026, e nada cita 2025', () => {
         const { container } = render(<GoalSetting />);

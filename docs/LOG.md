@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-05 — Metas e OKRs ligados de verdade (o que faltou da entrega 2 de "tudo conectado")
+
+- **O quê:** ramo `feat/metas-okrs-ligados`, sobre `fix/tres-decisoes`, com o `main` (`c305e94`) juntado. Nível
+  Estrutural + Sensível (`usePlanData.tsx`). Nasceu de uma auditoria do desenho contra o `main`, pedida pelo
+  Leonardo ("revisa tudo que te pedi"): a entrega 2 estava pela metade. Aprovação: "temos que fazer ainda o que
+  não tem… executa". Plano `docs/superpowers/plans/2026-12-05-metas-okrs-ligados.md`.
+  - **Metas × funil:** quadro só de comparação nas Metas e na Descida (conversão × produto das três etapas;
+    ticket por cliente por mês × ticket por venda, sem classificar; clientes novos no ano × vendas da descida).
+    Decisão do orquestrador, contada ao Leonardo: sem botão de gravar, porque o funil não tem conversão total
+    gravável e os dois tickets são medidas diferentes.
+  - **OKR avisa quando a meta mudou** (`valorDeOrigem`), com "Atualizar" por resultado e "Atualizar todos".
+    Resultado legado sem origem nunca é adotado; origem que sumiu ganha selo próprio.
+  - **Progresso lê o Lançar o mês** em faturamento, lucro e margem quando "Atual" está vazio; não grava.
+    Resultados acumulados no ano medem atual ÷ alvo (o início vira "Ano passado" na tela).
+  - **Ação ↔ resultado-chave** nos dois sentidos; qualquer ação pode ser ligada; compra de bem escolhe o mês.
+  - **Importar o diagnóstico** preserva ações criadas à mão e as ligadas a resultado-chave; as importadas
+    ganham `origemDoDiagnostico` (chave do conteúdo original) para não duplicar.
+  - **Setores:** Pessoas ganha contratações; Operação ganha margem bruta e custo variável; a tela lista o que
+    não deu para montar e por quê; os três objetivos em texto ganham "Virar OKR".
+  - `num()` (`impostos.ts`) deixou de lançar com valor inconvertível: conta como vazio.
+  - Importação do levantamento: o arquivo exportado pelo Numbers virou teste permanente.
+- **Importação conferida à mão neste dia** (página de conferência, Chrome de verdade, plano falso): o exemplo
+  preenchido salvo por Excel, Numbers, com abas renomeadas e invertidas, linha inserida, números como texto e
+  namespaces do formato estrito leu as 9 abas e gravou igual. **Não conferido:** envio com login no site;
+  arquivo baixado do Google Planilhas.
+- **Verificação:** `tsc` limpo, 109 arquivos / 1626 testes, `vite build` ok (Node 24), com o `main` juntado.
+  - **Não conferido:** telas novas no navegador (computador e celular); `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Base contra o plano: 2 blockers (progresso acumulado em 0%; tela de
+  OKRs não abria com meta malformada) e 4 should-fix, corrigidos em `b6a21c4`. Segurança: nenhum achado.
+  Releitura de `b6a21c4`: 1 P2 (chave de origem com `|` ambíguo), corrigido em `840e23a`, não relido.
+- **Em aberto:** ações do diagnóstico importadas antes desta entrega e ligadas a um resultado: se renomeadas,
+  voltam uma vez na próxima importação. KPIs continuam sem ligação com nada. Commits: `09f61dc`, `ba7dca3`,
+  `ac442ce`, `d680a16`, `81c9850`, `745bc34`, `c9d10a4`, `b6a21c4`, `840e23a`.
+
 ## 2026-12-05 — Claude com a chave do aluno (entrega 6 de "tudo conectado", no lugar de "IA pelo servidor")
 
 - **O quê:** ramo `feat/claude-chave-do-aluno`, sobre `main` (`55e2717`). Nível Estrutural + Sensível
