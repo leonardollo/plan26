@@ -3,6 +3,31 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-03 — Coleta e Cenários: ano inteiro na tela, Tab entre os meses e explicação das linhas
+
+- **O quê:** ramo `feat/coleta-ano-inteiro-na-tela`, sobre `feat/forecast`. Nível Normal (só tela; não toca
+  `usePlanData` nem `services`). Pedido do Leonardo: "tem que aparecer o ano inteiro e não puxar pro lado, e
+  tem que dar pra passar para o próximo apertando tab", com explicação do que é cada linha.
+  - Tabela da Coleta, dos Cenários e das abas Comercial/Pessoas/Marketing: sem a coluna "Instruções" (a dica
+    vai sob o rótulo), meses em 3 letras, sem rolagem lateral a partir de 1280px de janela.
+  - Valor fora do foco sem centavos a partir de mil; a partir de 1 milhão vira "1,23 mi" só quando a tabela
+    não rola e a caixa tem menos de 1150px. Em foco, o valor completo. Nenhuma conta nem dado gravado mudou.
+  - `CurrencyInput` com a prop opcional `modoPlanilha`: seleciona ao focar, Enter desce uma linha, e o blur só
+    grava se houve digitação. Sem a prop, igual a antes.
+  - Bloco "O que é cada coisa?" e dicas novas por linha (`dicasFinanceiras.ts`).
+- **Verificação (em `daa94ee`):** `tsc` limpo · 78 arquivos / 928 testes · `vite build` ok (Node 24).
+  **Vista no navegador** (página de conferência com plano falso, sem login, em `eaf3ba1`/`f1fd124`): a 1280px e
+  1920px o ano cabe; Tab (dez → jan da linha seguinte), Shift+Tab e Enter funcionam. Não conferido: celular
+  real, as abas Comercial/Pessoas/Marketing, a tabela de Cenários, e o commit `daa94ee`.
+- **Revisão:** `/code-review high` em processo novo: 3 importantes, 3 antigos, 4 menores. Corrigidos em `daa94ee`
+  (9 itens, incluindo dois antigos: blur que gravava 0 e "Distribuir → Baseado em" que apagava a linha).
+  **Esse commit não foi relido.**
+- **Rejeitado:** devolver nome/descrição/remover da linha personalizada à ordem do Tab: o pedido do dono é o Tab
+  ir de mês em mês; a linha nova recebe o foco no nome ao ser criada.
+- **Em aberto:** o aviso "meses sem receita" reaparece depois do "Sim" (antigo). Total abaixo de mil mostra
+  "49,9" em vez de "49,90". A página de conferência está fora do repo, em
+  `../PLANEJAMENTO-ESTRATEGICO-PLAN26-MATERIAIS/pagina-de-conferencia/`.
+
 ## 2026-12-03 — Orçamento pela meta, entrega 3: Forecast
 
 - **O quê:** ramo `feat/forecast`, empilhado sobre `feat/orcamento-pela-meta-2`. Plano

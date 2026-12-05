@@ -3,6 +3,7 @@ import React from 'react';
 import { CommercialData2025, Month, MONTHS, MONTH_LABELS } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../../utils/formatters';
 import CurrencyInput from './CurrencyInput';
+import { TotalDaPlanilha, ValorDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
 
 interface CommercialDataSheetProps {
@@ -20,15 +21,18 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
         const total = sumMonthlyData(metricData);
         return (
             <tr className="hover:bg-gray-50">
-                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800">{label}</td>
-                <td className="p-3 text-gray-500 text-xs italic">{hint}</td>
-                <td className="p-3 text-right font-semibold text-gray-600">{formatNumber(total)}</td>
+                <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
+                    {label}
+                    {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
+                </td>
+                <td className="px-1 py-1.5 align-top text-right text-xs font-semibold text-gray-600"><TotalDaPlanilha valor={total} /></td>
                 {MONTHS.map(month => (
-                    <td key={month} className="p-0">
+                    <td key={month} className="relative h-9 p-0">
                         <CurrencyInput
+                            modoPlanilha
                             value={metricData?.[month] ?? null}
                             onChange={(v) => onUpdate(section, metric, month, v)}
-                            className="w-32 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset"
+                            className="h-full w-full px-0.5 text-right text-xs tabular-nums border-none bg-transparent focus:absolute focus:right-0 focus:top-1/2 focus:-translate-y-1/2 focus:z-20 focus:h-8 focus:w-28 focus:bg-white focus:shadow-md focus:ring-2 focus:ring-brand-orange focus:ring-inset"
                             placeholder="0"
                         />
                     </td>
@@ -41,12 +45,14 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
         const formatFn = isPercentage ? formatPercentage : formatNumber;
         return (
              <tr className="bg-gray-50 font-semibold">
-                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800">{label}</td>
-                <td className="p-3 text-gray-500 text-xs italic">{hint}</td>
-                <td className="p-3 text-right text-brand-dark font-bold">{formatFn(totalValue)}</td>
+                <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
+                    {label}
+                    {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
+                </td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{isPercentage ? formatFn(totalValue) : <TotalDaPlanilha valor={totalValue} />}</td>
                 {monthlyValues.map((value, index) => (
-                    <td key={MONTHS[index]} className="p-2 text-right text-sm text-gray-700">
-                        {value !== undefined ? formatFn(value) : '-'}
+                    <td key={MONTHS[index]} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
+                        {value === undefined ? '-' : !isPercentage ? <ValorDaPlanilha valor={value} /> : formatFn(value)}
                     </td>
                 ))}
             </tr>
@@ -74,26 +80,25 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
 
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
-            <table className="min-w-full text-sm">
+        <div className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
+            <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                 <thead className="bg-gray-100 text-gray-600">
                     <tr>
-                        <th className="sticky left-0 bg-gray-100 z-10 p-3 text-left font-semibold" style={{width: '250px'}}>Indicador</th>
-                        <th className="p-3 text-left font-semibold">Instruções</th>
-                        <th className="p-3 text-right font-semibold">Total {anoBase}</th>
-                        {MONTHS.map(m => <th key={`25-${m}`} className="p-2 text-center font-medium">{MONTH_LABELS[m]}</th>)}
+                        <th className="sticky left-0 bg-gray-100 z-10 w-44 px-2 py-3 text-left font-semibold">Indicador</th>
+                        <th className="w-[84px] px-1 py-3 text-right text-xs font-semibold">Total {anoBase}</th>
+                        {MONTHS.map(m => <th key={`25-${m}`} title={MONTH_LABELS[m]} aria-label={MONTH_LABELS[m]} className="px-0 py-3 text-center text-xs font-medium">{MONTH_LABELS[m].slice(0, 3)}</th>)}
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* CLIENTES */}
-                    <tr className="bg-orange-50"><td colSpan={15} className="p-2 font-bold text-orange-800">CLIENTES</td></tr>
+                    <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">CLIENTES</td></tr>
                     {renderInputRow('clientes', 'totalClientesAtivos', 'Nº Total Clientes Ativos', 'Quantos clientes p/ mês')}
                     {renderInputRow('clientes', 'novosClientes', 'Nº Clientes Novos', 'Conquistados no mês')}
                     {renderInputRow('clientes', 'clientesPerdidos', 'Nº Clientes Perdidos', 'Churn')}
                     {renderCalculatedRow('Taxa de Retenção (%)', '(Ficaram / Total) * 100', monthlyRetention, totalRetention, true)}
 
                     {/* FUNIL COMERCIAL */}
-                    <tr className="bg-blue-50"><td colSpan={15} className="p-2 font-bold text-blue-800">FUNIL COMERCIAL</td></tr>
+                    <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">FUNIL COMERCIAL</td></tr>
                     {renderInputRow('funilComercial', 'leadsGerados', 'Nº Leads Gerados', 'Total de leads')}
                     {renderInputRow('funilComercial', 'leadsQualificados', 'Nº Leads Qualificados', 'Leads com fit')}
                     {renderInputRow('funilComercial', 'propostasEnviadas', 'Nº Propostas Enviadas', '')}
@@ -101,7 +106,7 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                     {renderCalculatedRow('Taxa Conversão Lead->Cliente (%)', '(Vendas / Leads) * 100', monthlyConversion, totalConversion, true)}
                     
                     {/* PIPELINE */}
-                    <tr className="bg-yellow-50"><td colSpan={15} className="p-2 font-bold text-yellow-800">PIPELINE</td></tr>
+                    <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">PIPELINE</td></tr>
                     {renderInputRow('pipeline', 'pipelineAtual', 'Pipeline Atual (R$)', 'Valor em aberto')}
                     {renderInputRow('pipeline', 'ticketMedioPipeline', 'Ticket Médio Pipeline (R$)', '')}
                     {renderInputRow('pipeline', 'cicloVendas', 'Ciclo de Vendas (dias)', 'Lead até fechar')}
