@@ -53,7 +53,7 @@ const ListaDeAvisos: React.FC<{ avisos: Problema[]; comoLista?: boolean }> = ({ 
 type Gravacao = 'gravando' | 'gravado' | 'falhou';
 
 const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-  const { aplicarLevantamento, planData, goals2026, taxes, anoBase, anoPlano, saveStatus, motivoDoErroAoSalvar } = usePlan();
+  const { aplicarLevantamento, planData, goals2026, taxes, anoBase, anoPlano, saveStatus, motivoDoErroAoSalvar, anosDisponiveis, trocarAno } = usePlan();
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState('');
   const [impedimentos, setImpedimentos] = useState<Problema[]>([]);
@@ -133,6 +133,13 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
     setGravacao('gravando');
   };
 
+  // Arquivo de outro ano: se o aluno tem o plano daquele ano, um clique leva até ele (depois é só enviar de novo).
+  const anoDoArquivo = impedimentos.find((p) => typeof p.anoBaseDoArquivo === 'number')?.anoBaseDoArquivo;
+  const planoDoArquivo =
+    typeof anoDoArquivo === 'number' && Array.isArray(anosDisponiveis) && anosDisponiveis.includes(anoDoArquivo + 1)
+      ? anoDoArquivo + 1
+      : null;
+
   const avisosDeNumero = previa?.problemas.filter((p) => p.tipo === 'numero') ?? [];
   const outrosAvisos = previa?.problemas.filter((p) => p.tipo !== 'numero') ?? [];
   const porSituacao = (s: Situacao): ItemDaPrevia[] => previa?.resultado.previa.filter((i) => i.situacao === s) ?? [];
@@ -191,6 +198,15 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
               <ul className="list-disc list-inside">
                 {impedimentos.map((p, i) => <li key={i}>{p.mensagem}</li>)}
               </ul>
+              {planoDoArquivo !== null && (
+                <button
+                  type="button"
+                  onClick={() => { void trocarAno(planoDoArquivo); }}
+                  className="mt-2 px-3 py-1.5 bg-white border border-red-300 text-red-800 font-semibold rounded-md hover:bg-red-100"
+                >
+                  Abrir o plano de {planoDoArquivo}
+                </button>
+              )}
             </div>
           )}
         </div>

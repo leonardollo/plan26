@@ -60,6 +60,8 @@ beforeEach(() => {
     goals2026: metasVazias(),
     taxes: impostosVazios(),
     aplicarLevantamento: vi.fn(),
+    anosDisponiveis: [2027],
+    trocarAno: vi.fn().mockResolvedValue(true),
   });
 });
 afterEach(cleanup);
@@ -182,10 +184,25 @@ describe('ImportarLevantamento', () => {
   it('levantamento de outro ano: não deixa confirmar e diz o que fazer', async () => {
     planoFalso.anoBase = 2027;
     planoFalso.anoPlano = 2028;
+    planoFalso.anosDisponiveis = [2028];
     const { container } = render(<ImportarLevantamento />);
     enviar(container, doFixture());
     expect(await screen.findByText(/Este levantamento é de 2026 e o plano aberto usa 2027 como ano base/, {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirmar e gravar' })).toBeNull();
+    // sem o plano daquele ano entre os disponíveis, não há para onde mandar
+    expect(screen.queryByRole('button', { name: /Abrir o plano de/ })).toBeNull();
+  });
+
+  it('levantamento de outro ano, e o aluno tem o plano desse ano: oferece abrir o plano certo', async () => {
+    planoFalso.anoBase = 2027;
+    planoFalso.anoPlano = 2028;
+    planoFalso.anosDisponiveis = [2027, 2028];
+    planoFalso.trocarAno = vi.fn().mockResolvedValue(true);
+    const { container } = render(<ImportarLevantamento />);
+    enviar(container, doFixture());
+    const botao = await screen.findByRole('button', { name: 'Abrir o plano de 2027' }, { timeout: 3000 });
+    fireEvent.click(botao);
+    expect(planoFalso.trocarAno).toHaveBeenCalledWith(2027);
   });
 
   it('com avisos de número, uma faixa logo abaixo dos cartões leva ao bloco "Confira estes valores"', async () => {

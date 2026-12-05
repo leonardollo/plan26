@@ -8,7 +8,8 @@ code, identifiers and commit messages follow the project's conventions.
 ## Project
 
 - **What:** PLAN (Gestão de Impacto): SPA where business owners build next year's strategic,
-  commercial and financial plan (always current year + 1, `anoDoPlanoAtual` in `src/services/planos.ts`;
+  commercial and financial plan (next year from October, the current year from January to September:
+  `anoDoPlanoAtual` and `MES_DA_VIRADA` in `src/services/planos.ts`;
   `*2026`/`*2025` field names are historical: plan year / base year); admins approve sign-ups.
 - **Stack:** React 19 + Vite 7 + TypeScript 5.9 + Tailwind CSS 4; Supabase Auth + Postgres with RLS
   (project PLAN26, `aixjmxfkaziqlxnpudkk`; schema in `supabase/migrations/`); Gemini (`@google/genai`);

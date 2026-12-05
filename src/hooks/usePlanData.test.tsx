@@ -852,8 +852,20 @@ describe('usePlanData — um plano por ano', () => {
     expect(gravarMock).not.toHaveBeenCalled();
   });
 
-  it('em 02/01/2027, com 2026 e 2027 salvos, cria 2028 a partir do 2027', async () => {
+  it('em 02/01/2027, com 2026 e 2027 salvos, continua no 2027 e não cria 2028', async () => {
     vi.setSystemTime(new Date(2027, 0, 2));
+    const docs: Record<number, any> = { 2026: perfil('A'), 2027: perfil('B') };
+    bancoCom(docs);
+    const criados = criacaoSobre(docs);
+    const { result } = await montar();
+    expect(criados).not.toHaveBeenCalled();
+    expect(result.current.anoPlano).toBe(2027);
+    expect(result.current.planData.companyProfile.name).toBe('B');
+    expect(result.current.proximoAnoDisponivel).toBeNull();
+  });
+
+  it('em 02/10/2027, com 2026 e 2027 salvos, cria 2028 a partir do 2027', async () => {
+    vi.setSystemTime(new Date(2027, 9, 2));
     const docs: Record<number, any> = { 2026: perfil('A'), 2027: perfil('B') };
     bancoCom(docs);
     const criados = criacaoSobre(docs);
@@ -879,8 +891,8 @@ describe('usePlanData — um plano por ano', () => {
     expect(gravarMock).not.toHaveBeenCalled();
   });
 
-  it('volta em 2028 só com o 2026 e a criação falha: oferece 2029, não 2027', async () => {
-    vi.setSystemTime(new Date(2028, 2, 1));
+  it('volta em novembro de 2028 só com o 2026 e a criação falha: oferece 2029, não 2027', async () => {
+    vi.setSystemTime(new Date(2028, 10, 1));
     const docs: Record<number, any> = { 2026: perfil('A') };
     bancoCom(docs);
     const criados = criacaoSobre(docs);
