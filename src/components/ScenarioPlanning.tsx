@@ -11,11 +11,12 @@ import { DICAS } from './shared/dicasFinanceiras';
 import PonteDaMeta from './orcamento/PonteDaMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
-const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const raizRef = useRef<HTMLDivElement>(null);
     const pedirFocoNaLinhaNova = useFocoNaLinhaNova(raizRef);
     const { 
@@ -225,6 +226,29 @@ const ScenarioPlanning: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara
                     </button>
                 </div>
             </header>
+
+            {/* O cenário base vai para o resto do plano (usePlanData: financialPlan2026, resumoDoCenario do Acompanhamento,
+                Forecast e Ritmo leem scenarios2026[baseScenario]); nota, bônus, contratações e verba entram na conta do cenário. */}
+            <ComoSeConecta
+                paraQueServe="Três versões do ano. O cenário base é o orçamento que o resto do plano usa."
+                vemDe={[
+                    { texto: 'o ano passado', view: 'data-collection', rotuloDoAtalho: 'Abrir Coleta de Dados' },
+                    { texto: 'a meta', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' },
+                    { texto: 'a nota da estratégia', view: 'strategic-analysis', rotuloDoAtalho: 'Abrir Análise Estratégica' },
+                    { texto: 'o bônus da equipe', view: 'commercial-planning', aba: 'people-analytics', rotuloDoAtalho: 'Abrir a aba Equipe' },
+                    { texto: 'a verba dos canais (no modo meta)', view: 'commercial-planning', aba: 'demand', rotuloDoAtalho: 'Abrir os canais' },
+                    { texto: 'as contratações', view: 'commercial-planning', aba: 'hiring', rotuloDoAtalho: 'Abrir as contratações' },
+                ]}
+                vaiPara={[
+                    { texto: 'o plano financeiro', view: 'financial-planning', rotuloDoAtalho: 'Ver Planejamento Financeiro' },
+                    { texto: 'o lançamento de cada mês', view: 'dre-comparison', rotuloDoAtalho: 'Ver Lançar o mês (DRE)' },
+                    { texto: 'a previsão', view: 'forecast', rotuloDoAtalho: 'Ver Forecast' },
+                    { texto: 'o ritmo por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                ]}
+                onIrPara={onIrPara}
+            >
+                <p>O cenário base é o que você escolhe em Planejamento Financeiro.</p>
+            </ComoSeConecta>
 
             {/* COMPARACAO LADO A LADO DOS 3 CENARIOS */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">

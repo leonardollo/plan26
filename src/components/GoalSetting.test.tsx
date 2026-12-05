@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -27,11 +27,138 @@ Object.assign(planoFalso, {
 // Sem globals no Vitest, o Testing Library não desmonta sozinho entre os testes.
 afterEach(cleanup);
 
+const metasVazias = planoFalso.goals2026;
+const todoMes = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
+const texto = (el: HTMLElement) => (el.textContent ?? '').replace(/\s/g, ' ');
+
+describe('GoalSetting — margem mostrada e conferência das metas comerciais', () => {
+    const comAtivos = (n: number | null) => {
+        planoFalso.planData = { commercial: { clientes: { totalClientesAtivos: n === null ? {} : { jan: n - 50, dez: n } } } };
+    };
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; });
+
+    it('lucro 150.000 sobre meta 1.500.000 mostra margem de 10,0%; 1.000 ativos + 12 novos por mês × 1.100 contra 14.000.000: sobram', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(125_000), metaLucroLiquido: 150_000, metaMargemEbitda: 0 },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: null },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Margem que essa meta dá: 10,0%/);
+        cleanup();
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(14_000_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const r = render(<GoalSetting />);
+        expect(texto(r.container)).toMatch(/Com os 1\.000 clientes de hoje, mais os novos de cada mês, pagando R\$ 1\.100,00 por mês cada \(sem contar clientes perdidos\): R\$ 14\.229\.600,00\. A meta de faturamento é R\$ 14\.000\.000,00; sobram R\$ 229\.600,00\./);
+        expect(texto(r.container)).toMatch(/Clientes novos por mês/);
+    });
+
+    it('meta de faturamento zero: pede a meta antes de conferir', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: {} },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Defina a meta de faturamento para conferir\./);
+        expect(texto(container)).not.toMatch(/sobram/);
+    });
+
+    it('sem clientes ativos do ano base: não afirma faltam nem sobram, pede o dado da Coleta', () => {
+        comAtivos(null);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(100_000) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Informe os clientes ativos de 2026 na Coleta de Dados para conferir\./);
+        expect(texto(container)).not.toMatch(/faltam|sobram/);
+    });
+
+    it('faltam: meta acima do que os clientes dão', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(15_000_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/faltam R\$ 770\.400,00\./);
+    });
+
+    it('sem valor salvo, a margem EBITDA fica recolhida em "Detalhes"', () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(125_000), metaLucroLiquido: 150_000, metaMargemEbitda: 0 },
+            comerciais: { metaNumClientes: {} }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        // Sem valor salvo, a margem EBITDA fica recolhida em "Detalhes".
+        const detalhes = container.querySelector('details');
+        expect(detalhes).not.toBeNull();
+        expect(detalhes!.open).toBe(false);
+        expect(detalhes!.textContent).toMatch(/Meta de Margem EBITDA/);
+    });
+
+    it('plano antigo com margem EBITDA digitada: "Detalhes" abre sozinho e o valor continua lá', () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: {}, metaMargemEbitda: 25 },
+            comerciais: { metaNumClientes: {} }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        const detalhes = container.querySelector('details')!;
+        expect(detalhes.open).toBe(true);
+        expect((detalhes.querySelector('input') as HTMLInputElement).value).toMatch(/25/);
+    });
+
+    it('sem ticket, pede para preencher', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(100_000) },
+            comerciais: { metaNumClientes: todoMes(12) }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Preencha clientes e ticket para conferir com a meta\./);
+    });
+
+    it('diferença abaixo de 1% da meta: as metas batem', () => {
+        comAtivos(1000);
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(14_200_000 / 12) },
+            comerciais: { metaNumClientes: todoMes(12), metaTicketMedio: 1100 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/A meta de faturamento é R\$ 14\.200\.000,00; as metas batem\./);
+    });
+});
+
 describe('GoalSetting — anos do plano aberto', () => {
     it('no plano 2027, as metas são de 2027, o diagnóstico de 2026, e nada cita 2025', () => {
         const { container } = render(<GoalSetting />);
         expect(container.textContent).toMatch(/Metas & Objetivos para 2027/);
         expect(container.textContent).toMatch(/Diagnóstico Rápido 2026/);
         expect(container.textContent).not.toMatch(/2025/);
+    });
+});
+
+describe('GoalSetting — de onde vem e para onde vai', () => {
+    it('diz o que as metas alimentam e de onde vem a inflação, com atalhos', () => {
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(container.textContent).toMatch(/Aqui você diz o que quer do ano\. O orçamento e os OKRs partem daqui\./);
+        expect(container.textContent).toMatch(/inflação que o Calendário e economia sugere, se você aceitar/);
+        expect(container.textContent).toMatch(/a inflação entra nos cenários que não estão em modo manual/);
+        expect(container.textContent).toMatch(/soma ao crescimento dos cenários em modo % de crescimento/);
+        expect(container.textContent).not.toMatch(/todos os cenários/);
+        for (const [nome, view] of [['Abrir Calendário e economia', 'calendario-economia'], ['Ver Cenários', 'scenario-planning'], ['Ver OKRs', 'okrs-kpis'], ['Ver Ritmo diário', 'ritmo-diario']]) {
+            fireEvent.click(screen.getByRole('button', { name: nome }));
+            expect(irPara).toHaveBeenLastCalledWith(view);
+        }
     });
 });

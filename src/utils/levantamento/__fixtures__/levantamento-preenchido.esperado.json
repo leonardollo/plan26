@@ -1,0 +1,2011 @@
+{
+ "versao": "PLAN-LEVANTAMENTO v1",
+ "anoBase": 2026,
+ "abas": {
+  "1-empresa": {
+   "campo/nome-da-empresa": {
+    "B": "Texto 1-5-2"
+   },
+   "campo/cnpj": {
+    "B": "Texto 1-6-2"
+   },
+   "campo/ramo-de-atividade": {
+    "B": "Texto 1-7-2"
+   },
+   "campo/tipo-de-negocio": {
+    "B": "Comércio"
+   },
+   "campo/cidade-e-estado": {
+    "B": "Texto 1-9-2"
+   },
+   "campo/ano-de-fundacao": {
+    "B": 112
+   },
+   "campo/no-de-socios-que-trabalham-na-empresa": {
+    "B": 113
+   },
+   "campo/no-de-unidades-ou-lojas": {
+    "B": 114
+   },
+   "campo/vende-para": {
+    "B": "Governo"
+   },
+   "campo/como-o-cliente-compra": {
+    "B": "Venda avulsa"
+   },
+   "campo/area-de-atuacao": {
+    "B": "Texto 1-15-2"
+   },
+   "campo/regime-tributario": {
+    "B": "Lucro Presumido"
+   },
+   "campo/anexo-do-simples": {
+    "B": "Anexo V"
+   },
+   "campo/aliquota-media-sobre-a-venda-em-ano-base": {
+    "B": 21.2
+   },
+   "campo/total-de-impostos-pagos-em-ano-anterior-r": {
+    "B": 1833.0
+   },
+   "campo/algum-beneficio-ou-mudanca-prevista": {
+    "B": "Texto 1-23-2"
+   },
+   "campo/dias-de-funcionamento-por-semana": {
+    "B": 128
+   },
+   "campo/horas-de-funcionamento-por-dia": {
+    "B": 27.2
+   },
+   "campo/meses-mais-fortes-do-ano": {
+    "B": "Texto 1-28-2"
+   },
+   "campo/meses-mais-fracos-do-ano": {
+    "B": "Texto 1-29-2"
+   },
+   "campo/capacidade-maxima-por-mes": {
+    "B": "Texto 1-30-2"
+   },
+   "campo/uso-da-capacidade-em-ano-base": {
+    "B": 31.2
+   },
+   "campo/sistema-de-gestao-usado": {
+    "B": "Texto 1-32-2"
+   },
+   "campo/maior-dependencia-do-dono": {
+    "B": "Texto 1-33-2"
+   }
+  },
+  "2-financeiro": {
+   "mes/receita-bruta/produto-ou-servico-1": {
+    "A": "Texto 2-6-1",
+    "B": 3093.0,
+    "C": 3094.5,
+    "D": 3096.0,
+    "E": 3097.5,
+    "F": 3099.0,
+    "G": 3100.5,
+    "H": 3102.0,
+    "I": 3103.5,
+    "J": 3105.0,
+    "K": 3106.5,
+    "L": 3108.0,
+    "M": 3109.5
+   },
+   "mes/receita-bruta/produto-ou-servico-2": {
+    "A": "Texto 2-7-1",
+    "B": 3108.0,
+    "C": 3109.5,
+    "D": 3111.0,
+    "E": 3112.5,
+    "F": 3114.0,
+    "G": 3115.5,
+    "H": 3117.0,
+    "I": 3118.5,
+    "J": 3120.0,
+    "K": 3121.5,
+    "L": 3123.0,
+    "M": 3124.5
+   },
+   "mes/receita-bruta/produto-ou-servico-3": {
+    "A": "Texto 2-8-1",
+    "B": 3123.0,
+    "C": 3124.5,
+    "D": 3126.0,
+    "E": 3127.5,
+    "F": 3129.0,
+    "G": 3130.5,
+    "H": 3132.0,
+    "I": 3133.5,
+    "J": 3135.0,
+    "K": 3136.5,
+    "L": 3138.0,
+    "M": 3139.5
+   },
+   "mes/receita-bruta/produto-ou-servico-4": {
+    "A": "Texto 2-9-1",
+    "B": 3138.0,
+    "C": 3139.5,
+    "D": 3141.0,
+    "E": 3142.5,
+    "F": 3144.0,
+    "G": 3145.5,
+    "H": 3147.0,
+    "I": 3148.5,
+    "J": 3150.0,
+    "K": 3151.5,
+    "L": 3153.0,
+    "M": 3154.5
+   },
+   "mes/receita-bruta/produto-ou-servico-5": {
+    "A": "Texto 2-10-1",
+    "B": 3153.0,
+    "C": 3154.5,
+    "D": 3156.0,
+    "E": 3157.5,
+    "F": 3159.0,
+    "G": 3160.5,
+    "H": 3162.0,
+    "I": 3163.5,
+    "J": 3165.0,
+    "K": 3166.5,
+    "L": 3168.0,
+    "M": 3169.5
+   },
+   "mes/receita-bruta/outras-receitas-da-operacao": {
+    "B": 3168.0,
+    "C": 3169.5,
+    "D": 3171.0,
+    "E": 3172.5,
+    "F": 3174.0,
+    "G": 3175.5,
+    "H": 3177.0,
+    "I": 3178.5,
+    "J": 3180.0,
+    "K": 3181.5,
+    "L": 3183.0,
+    "M": 3184.5
+   },
+   "mes/impostos-sobre-a-venda/simples-nacional-das": {
+    "B": 3213.0,
+    "C": 3214.5,
+    "D": 3216.0,
+    "E": 3217.5,
+    "F": 3219.0,
+    "G": 3220.5,
+    "H": 3222.0,
+    "I": 3223.5,
+    "J": 3225.0,
+    "K": 3226.5,
+    "L": 3228.0,
+    "M": 3229.5
+   },
+   "mes/impostos-sobre-a-venda/iss": {
+    "B": 3228.0,
+    "C": 3229.5,
+    "D": 3231.0,
+    "E": 3232.5,
+    "F": 3234.0,
+    "G": 3235.5,
+    "H": 3237.0,
+    "I": 3238.5,
+    "J": 3240.0,
+    "K": 3241.5,
+    "L": 3243.0,
+    "M": 3244.5
+   },
+   "mes/impostos-sobre-a-venda/icms": {
+    "B": 3243.0,
+    "C": 3244.5,
+    "D": 3246.0,
+    "E": 3247.5,
+    "F": 3249.0,
+    "G": 3250.5,
+    "H": 3252.0,
+    "I": 3253.5,
+    "J": 3255.0,
+    "K": 3256.5,
+    "L": 3258.0,
+    "M": 3259.5
+   },
+   "mes/impostos-sobre-a-venda/pis-e-cofins": {
+    "B": 3258.0,
+    "C": 3259.5,
+    "D": 3261.0,
+    "E": 3262.5,
+    "F": 3264.0,
+    "G": 3265.5,
+    "H": 3267.0,
+    "I": 3268.5,
+    "J": 3270.0,
+    "K": 3271.5,
+    "L": 3273.0,
+    "M": 3274.5
+   },
+   "mes/impostos-sobre-a-venda/outros-impostos-sobre-a-venda": {
+    "B": 3273.0,
+    "C": 3274.5,
+    "D": 3276.0,
+    "E": 3277.5,
+    "F": 3279.0,
+    "G": 3280.5,
+    "H": 3282.0,
+    "I": 3283.5,
+    "J": 3285.0,
+    "K": 3286.5,
+    "L": 3288.0,
+    "M": 3289.5
+   },
+   "mes/custo-do-que-foi-vendido/mercadoria-ou-materia-prima": {
+    "B": 3318.0,
+    "C": 3319.5,
+    "D": 3321.0,
+    "E": 3322.5,
+    "F": 3324.0,
+    "G": 3325.5,
+    "H": 3327.0,
+    "I": 3328.5,
+    "J": 3330.0,
+    "K": 3331.5,
+    "L": 3333.0,
+    "M": 3334.5
+   },
+   "mes/custo-do-que-foi-vendido/embalagem-e-insumos": {
+    "B": 3333.0,
+    "C": 3334.5,
+    "D": 3336.0,
+    "E": 3337.5,
+    "F": 3339.0,
+    "G": 3340.5,
+    "H": 3342.0,
+    "I": 3343.5,
+    "J": 3345.0,
+    "K": 3346.5,
+    "L": 3348.0,
+    "M": 3349.5
+   },
+   "mes/custo-do-que-foi-vendido/mao-de-obra-direta": {
+    "B": 3348.0,
+    "C": 3349.5,
+    "D": 3351.0,
+    "E": 3352.5,
+    "F": 3354.0,
+    "G": 3355.5,
+    "H": 3357.0,
+    "I": 3358.5,
+    "J": 3360.0,
+    "K": 3361.5,
+    "L": 3363.0,
+    "M": 3364.5
+   },
+   "mes/custo-do-que-foi-vendido/terceiros-e-subcontratados": {
+    "B": 3363.0,
+    "C": 3364.5,
+    "D": 3366.0,
+    "E": 3367.5,
+    "F": 3369.0,
+    "G": 3370.5,
+    "H": 3372.0,
+    "I": 3373.5,
+    "J": 3375.0,
+    "K": 3376.5,
+    "L": 3378.0,
+    "M": 3379.5
+   },
+   "mes/custo-do-que-foi-vendido/outros-custos-diretos": {
+    "B": 3378.0,
+    "C": 3379.5,
+    "D": 3381.0,
+    "E": 3382.5,
+    "F": 3384.0,
+    "G": 3385.5,
+    "H": 3387.0,
+    "I": 3388.5,
+    "J": 3390.0,
+    "K": 3391.5,
+    "L": 3393.0,
+    "M": 3394.5
+   },
+   "mes/comissoes-e-taxas/comissao-de-vendedores": {
+    "B": 3423.0,
+    "C": 3424.5,
+    "D": 3426.0,
+    "E": 3427.5,
+    "F": 3429.0,
+    "G": 3430.5,
+    "H": 3432.0,
+    "I": 3433.5,
+    "J": 3435.0,
+    "K": 3436.5,
+    "L": 3438.0,
+    "M": 3439.5
+   },
+   "mes/comissoes-e-taxas/comissao-de-parceiros-e-indicacoes": {
+    "B": 3438.0,
+    "C": 3439.5,
+    "D": 3441.0,
+    "E": 3442.5,
+    "F": 3444.0,
+    "G": 3445.5,
+    "H": 3447.0,
+    "I": 3448.5,
+    "J": 3450.0,
+    "K": 3451.5,
+    "L": 3453.0,
+    "M": 3454.5
+   },
+   "mes/comissoes-e-taxas/taxa-de-cartao-e-de-pagamento": {
+    "B": 3453.0,
+    "C": 3454.5,
+    "D": 3456.0,
+    "E": 3457.5,
+    "F": 3459.0,
+    "G": 3460.5,
+    "H": 3462.0,
+    "I": 3463.5,
+    "J": 3465.0,
+    "K": 3466.5,
+    "L": 3468.0,
+    "M": 3469.5
+   },
+   "mes/comissoes-e-taxas/taxa-de-marketplace-ou-plataforma": {
+    "B": 3468.0,
+    "C": 3469.5,
+    "D": 3471.0,
+    "E": 3472.5,
+    "F": 3474.0,
+    "G": 3475.5,
+    "H": 3477.0,
+    "I": 3478.5,
+    "J": 3480.0,
+    "K": 3481.5,
+    "L": 3483.0,
+    "M": 3484.5
+   },
+   "mes/fretes/frete-e-entrega-ao-cliente": {
+    "B": 3513.0,
+    "C": 3514.5,
+    "D": 3516.0,
+    "E": 3517.5,
+    "F": 3519.0,
+    "G": 3520.5,
+    "H": 3522.0,
+    "I": 3523.5,
+    "J": 3525.0,
+    "K": 3526.5,
+    "L": 3528.0,
+    "M": 3529.5
+   },
+   "mes/folha-de-pagamento/salarios": {
+    "B": 3558.0,
+    "C": 3559.5,
+    "D": 3561.0,
+    "E": 3562.5,
+    "F": 3564.0,
+    "G": 3565.5,
+    "H": 3567.0,
+    "I": 3568.5,
+    "J": 3570.0,
+    "K": 3571.5,
+    "L": 3573.0,
+    "M": 3574.5
+   },
+   "mes/folha-de-pagamento/pro-labore-dos-socios": {
+    "B": 3573.0,
+    "C": 3574.5,
+    "D": 3576.0,
+    "E": 3577.5,
+    "F": 3579.0,
+    "G": 3580.5,
+    "H": 3582.0,
+    "I": 3583.5,
+    "J": 3585.0,
+    "K": 3586.5,
+    "L": 3588.0,
+    "M": 3589.5
+   },
+   "mes/folha-de-pagamento/encargos-inss-fgts": {
+    "B": 3588.0,
+    "C": 3589.5,
+    "D": 3591.0,
+    "E": 3592.5,
+    "F": 3594.0,
+    "G": 3595.5,
+    "H": 3597.0,
+    "I": 3598.5,
+    "J": 3600.0,
+    "K": 3601.5,
+    "L": 3603.0,
+    "M": 3604.5
+   },
+   "mes/folha-de-pagamento/beneficios": {
+    "B": 3603.0,
+    "C": 3604.5,
+    "D": 3606.0,
+    "E": 3607.5,
+    "F": 3609.0,
+    "G": 3610.5,
+    "H": 3612.0,
+    "I": 3613.5,
+    "J": 3615.0,
+    "K": 3616.5,
+    "L": 3618.0,
+    "M": 3619.5
+   },
+   "mes/folha-de-pagamento/13o-ferias-e-rescisoes": {
+    "B": 3618.0,
+    "C": 3619.5,
+    "D": 3621.0,
+    "E": 3622.5,
+    "F": 3624.0,
+    "G": 3625.5,
+    "H": 3627.0,
+    "I": 3628.5,
+    "J": 3630.0,
+    "K": 3631.5,
+    "L": 3633.0,
+    "M": 3634.5
+   },
+   "mes/folha-de-pagamento/prestadores-fixos-pj": {
+    "B": 3633.0,
+    "C": 3634.5,
+    "D": 3636.0,
+    "E": 3637.5,
+    "F": 3639.0,
+    "G": 3640.5,
+    "H": 3642.0,
+    "I": 3643.5,
+    "J": 3645.0,
+    "K": 3646.5,
+    "L": 3648.0,
+    "M": 3649.5
+   },
+   "mes/aluguel/aluguel": {
+    "B": 3678.0,
+    "C": 3679.5,
+    "D": 3681.0,
+    "E": 3682.5,
+    "F": 3684.0,
+    "G": 3685.5,
+    "H": 3687.0,
+    "I": 3688.5,
+    "J": 3690.0,
+    "K": 3691.5,
+    "L": 3693.0,
+    "M": 3694.5
+   },
+   "mes/aluguel/condominio-e-iptu": {
+    "B": 3693.0,
+    "C": 3694.5,
+    "D": 3696.0,
+    "E": 3697.5,
+    "F": 3699.0,
+    "G": 3700.5,
+    "H": 3702.0,
+    "I": 3703.5,
+    "J": 3705.0,
+    "K": 3706.5,
+    "L": 3708.0,
+    "M": 3709.5
+   },
+   "mes/despesas-operacionais/energia": {
+    "B": 3738.0,
+    "C": 3739.5,
+    "D": 3741.0,
+    "E": 3742.5,
+    "F": 3744.0,
+    "G": 3745.5,
+    "H": 3747.0,
+    "I": 3748.5,
+    "J": 3750.0,
+    "K": 3751.5,
+    "L": 3753.0,
+    "M": 3754.5
+   },
+   "mes/despesas-operacionais/agua": {
+    "B": 3753.0,
+    "C": 3754.5,
+    "D": 3756.0,
+    "E": 3757.5,
+    "F": 3759.0,
+    "G": 3760.5,
+    "H": 3762.0,
+    "I": 3763.5,
+    "J": 3765.0,
+    "K": 3766.5,
+    "L": 3768.0,
+    "M": 3769.5
+   },
+   "mes/despesas-operacionais/internet-e-telefone": {
+    "B": 3768.0,
+    "C": 3769.5,
+    "D": 3771.0,
+    "E": 3772.5,
+    "F": 3774.0,
+    "G": 3775.5,
+    "H": 3777.0,
+    "I": 3778.5,
+    "J": 3780.0,
+    "K": 3781.5,
+    "L": 3783.0,
+    "M": 3784.5
+   },
+   "mes/despesas-operacionais/sistemas-e-assinaturas": {
+    "B": 3783.0,
+    "C": 3784.5,
+    "D": 3786.0,
+    "E": 3787.5,
+    "F": 3789.0,
+    "G": 3790.5,
+    "H": 3792.0,
+    "I": 3793.5,
+    "J": 3795.0,
+    "K": 3796.5,
+    "L": 3798.0,
+    "M": 3799.5
+   },
+   "mes/despesas-operacionais/manutencao-e-conservacao": {
+    "B": 3798.0,
+    "C": 3799.5,
+    "D": 3801.0,
+    "E": 3802.5,
+    "F": 3804.0,
+    "G": 3805.5,
+    "H": 3807.0,
+    "I": 3808.5,
+    "J": 3810.0,
+    "K": 3811.5,
+    "L": 3813.0,
+    "M": 3814.5
+   },
+   "mes/despesas-operacionais/limpeza-e-seguranca": {
+    "B": 3813.0,
+    "C": 3814.5,
+    "D": 3816.0,
+    "E": 3817.5,
+    "F": 3819.0,
+    "G": 3820.5,
+    "H": 3822.0,
+    "I": 3823.5,
+    "J": 3825.0,
+    "K": 3826.5,
+    "L": 3828.0,
+    "M": 3829.5
+   },
+   "mes/despesas-operacionais/veiculos-e-combustivel": {
+    "B": 3828.0,
+    "C": 3829.5,
+    "D": 3831.0,
+    "E": 3832.5,
+    "F": 3834.0,
+    "G": 3835.5,
+    "H": 3837.0,
+    "I": 3838.5,
+    "J": 3840.0,
+    "K": 3841.5,
+    "L": 3843.0,
+    "M": 3844.5
+   },
+   "mes/despesas-operacionais/material-de-uso-e-consumo": {
+    "B": 3843.0,
+    "C": 3844.5,
+    "D": 3846.0,
+    "E": 3847.5,
+    "F": 3849.0,
+    "G": 3850.5,
+    "H": 3852.0,
+    "I": 3853.5,
+    "J": 3855.0,
+    "K": 3856.5,
+    "L": 3858.0,
+    "M": 3859.5
+   },
+   "mes/marketing/anuncios-midia-paga": {
+    "B": 3888.0,
+    "C": 3889.5,
+    "D": 3891.0,
+    "E": 3892.5,
+    "F": 3894.0,
+    "G": 3895.5,
+    "H": 3897.0,
+    "I": 3898.5,
+    "J": 3900.0,
+    "K": 3901.5,
+    "L": 3903.0,
+    "M": 3904.5
+   },
+   "mes/marketing/agencia-e-freelancers": {
+    "B": 3903.0,
+    "C": 3904.5,
+    "D": 3906.0,
+    "E": 3907.5,
+    "F": 3909.0,
+    "G": 3910.5,
+    "H": 3912.0,
+    "I": 3913.5,
+    "J": 3915.0,
+    "K": 3916.5,
+    "L": 3918.0,
+    "M": 3919.5
+   },
+   "mes/marketing/producao-de-conteudo": {
+    "B": 3918.0,
+    "C": 3919.5,
+    "D": 3921.0,
+    "E": 3922.5,
+    "F": 3924.0,
+    "G": 3925.5,
+    "H": 3927.0,
+    "I": 3928.5,
+    "J": 3930.0,
+    "K": 3931.5,
+    "L": 3933.0,
+    "M": 3934.5
+   },
+   "mes/marketing/eventos-brindes-e-patrocinios": {
+    "B": 3933.0,
+    "C": 3934.5,
+    "D": 3936.0,
+    "E": 3937.5,
+    "F": 3939.0,
+    "G": 3940.5,
+    "H": 3942.0,
+    "I": 3943.5,
+    "J": 3945.0,
+    "K": 3946.5,
+    "L": 3948.0,
+    "M": 3949.5
+   },
+   "mes/marketing/outros-de-marketing": {
+    "B": 3948.0,
+    "C": 3949.5,
+    "D": 3951.0,
+    "E": 3952.5,
+    "F": 3954.0,
+    "G": 3955.5,
+    "H": 3957.0,
+    "I": 3958.5,
+    "J": 3960.0,
+    "K": 3961.5,
+    "L": 3963.0,
+    "M": 3964.5
+   },
+   "mes/administrativo/contabilidade": {
+    "B": 3993.0,
+    "C": 3994.5,
+    "D": 3996.0,
+    "E": 3997.5,
+    "F": 3999.0,
+    "G": 4000.5,
+    "H": 4002.0,
+    "I": 4003.5,
+    "J": 4005.0,
+    "K": 4006.5,
+    "L": 4008.0,
+    "M": 4009.5
+   },
+   "mes/administrativo/juridico-e-consultorias": {
+    "B": 4008.0,
+    "C": 4009.5,
+    "D": 4011.0,
+    "E": 4012.5,
+    "F": 4014.0,
+    "G": 4015.5,
+    "H": 4017.0,
+    "I": 4018.5,
+    "J": 4020.0,
+    "K": 4021.5,
+    "L": 4023.0,
+    "M": 4024.5
+   },
+   "mes/administrativo/tarifas-bancarias": {
+    "B": 4023.0,
+    "C": 4024.5,
+    "D": 4026.0,
+    "E": 4027.5,
+    "F": 4029.0,
+    "G": 4030.5,
+    "H": 4032.0,
+    "I": 4033.5,
+    "J": 4035.0,
+    "K": 4036.5,
+    "L": 4038.0,
+    "M": 4039.5
+   },
+   "mes/administrativo/seguros": {
+    "B": 4038.0,
+    "C": 4039.5,
+    "D": 4041.0,
+    "E": 4042.5,
+    "F": 4044.0,
+    "G": 4045.5,
+    "H": 4047.0,
+    "I": 4048.5,
+    "J": 4050.0,
+    "K": 4051.5,
+    "L": 4053.0,
+    "M": 4054.5
+   },
+   "mes/administrativo/viagens-e-deslocamentos": {
+    "B": 4053.0,
+    "C": 4054.5,
+    "D": 4056.0,
+    "E": 4057.5,
+    "F": 4059.0,
+    "G": 4060.5,
+    "H": 4062.0,
+    "I": 4063.5,
+    "J": 4065.0,
+    "K": 4066.5,
+    "L": 4068.0,
+    "M": 4069.5
+   },
+   "mes/administrativo/treinamentos": {
+    "B": 4068.0,
+    "C": 4069.5,
+    "D": 4071.0,
+    "E": 4072.5,
+    "F": 4074.0,
+    "G": 4075.5,
+    "H": 4077.0,
+    "I": 4078.5,
+    "J": 4080.0,
+    "K": 4081.5,
+    "L": 4083.0,
+    "M": 4084.5
+   },
+   "mes/administrativo/outros-administrativos": {
+    "B": 4083.0,
+    "C": 4084.5,
+    "D": 4086.0,
+    "E": 4087.5,
+    "F": 4089.0,
+    "G": 4090.5,
+    "H": 4092.0,
+    "I": 4093.5,
+    "J": 4095.0,
+    "K": 4096.5,
+    "L": 4098.0,
+    "M": 4099.5
+   },
+   "mes/outros-custos-fixos/outro-custo-fixo-1": {
+    "A": "Texto 2-75-1",
+    "B": 4128.0,
+    "C": 4129.5,
+    "D": 4131.0,
+    "E": 4132.5,
+    "F": 4134.0,
+    "G": 4135.5,
+    "H": 4137.0,
+    "I": 4138.5,
+    "J": 4140.0,
+    "K": 4141.5,
+    "L": 4143.0,
+    "M": 4144.5
+   },
+   "mes/outros-custos-fixos/outro-custo-fixo-2": {
+    "A": "Texto 2-76-1",
+    "B": 4143.0,
+    "C": 4144.5,
+    "D": 4146.0,
+    "E": 4147.5,
+    "F": 4149.0,
+    "G": 4150.5,
+    "H": 4152.0,
+    "I": 4153.5,
+    "J": 4155.0,
+    "K": 4156.5,
+    "L": 4158.0,
+    "M": 4159.5
+   },
+   "mes/outros-custos-fixos/outro-custo-fixo-3": {
+    "A": "Texto 2-77-1",
+    "B": 4158.0,
+    "C": 4159.5,
+    "D": 4161.0,
+    "E": 4162.5,
+    "F": 4164.0,
+    "G": 4165.5,
+    "H": 4167.0,
+    "I": 4168.5,
+    "J": 4170.0,
+    "K": 4171.5,
+    "L": 4173.0,
+    "M": 4174.5
+   },
+   "mes/fora-da-operacao/juros-e-parcelas-de-emprestimos": {
+    "B": 4203.0,
+    "C": 4204.5,
+    "D": 4206.0,
+    "E": 4207.5,
+    "F": 4209.0,
+    "G": 4210.5,
+    "H": 4212.0,
+    "I": 4213.5,
+    "J": 4215.0,
+    "K": 4216.5,
+    "L": 4218.0,
+    "M": 4219.5
+   },
+   "mes/fora-da-operacao/retirada-de-lucros-dos-socios": {
+    "B": 4218.0,
+    "C": 4219.5,
+    "D": 4221.0,
+    "E": 4222.5,
+    "F": 4224.0,
+    "G": 4225.5,
+    "H": 4227.0,
+    "I": 4228.5,
+    "J": 4230.0,
+    "K": 4231.5,
+    "L": 4233.0,
+    "M": 4234.5
+   },
+   "mes/fora-da-operacao/investimentos-pagos-no-mes": {
+    "B": 4233.0,
+    "C": 4234.5,
+    "D": 4236.0,
+    "E": 4237.5,
+    "F": 4239.0,
+    "G": 4240.5,
+    "H": 4242.0,
+    "I": 4243.5,
+    "J": 4245.0,
+    "K": 4246.5,
+    "L": 4248.0,
+    "M": 4249.5
+   },
+   "mes/fora-da-operacao/imposto-de-renda-e-csll": {
+    "B": 4248.0,
+    "C": 4249.5,
+    "D": 4251.0,
+    "E": 4252.5,
+    "F": 4254.0,
+    "G": 4255.5,
+    "H": 4257.0,
+    "I": 4258.5,
+    "J": 4260.0,
+    "K": 4261.5,
+    "L": 4263.0,
+    "M": 4264.5
+   }
+  },
+  "3-produtos-e-clientes": {
+   "lista/produtos": [
+    {
+     "A": "Texto 5-7-1",
+     "B": 7608.0,
+     "C": 7609.5,
+     "D": 511,
+     "H": "Texto 5-7-8"
+    },
+    {
+     "A": "Texto 5-8-1",
+     "B": 7623.0,
+     "C": 7624.5,
+     "D": 512,
+     "H": "Texto 5-8-8"
+    },
+    {
+     "A": "Texto 5-9-1",
+     "B": 7638.0,
+     "C": 7639.5,
+     "D": 513,
+     "H": "Texto 5-9-8"
+    },
+    {
+     "A": "Texto 5-10-1",
+     "B": 7653.0,
+     "C": 7654.5,
+     "D": 514,
+     "H": "Texto 5-10-8"
+    },
+    {
+     "A": "Texto 5-11-1",
+     "B": 7668.0,
+     "C": 7669.5,
+     "D": 515,
+     "H": "Texto 5-11-8"
+    },
+    {
+     "A": "Texto 5-12-1",
+     "B": 7683.0,
+     "C": 7684.5,
+     "D": 516,
+     "H": "Texto 5-12-8"
+    },
+    {
+     "A": "Texto 5-13-1",
+     "B": 7698.0,
+     "C": 7699.5,
+     "D": 517,
+     "H": "Texto 5-13-8"
+    },
+    {
+     "A": "Texto 5-14-1",
+     "B": 7713.0,
+     "C": 7714.5,
+     "D": 518,
+     "H": "Texto 5-14-8"
+    },
+    {
+     "A": "Texto 5-15-1",
+     "B": 7728.0,
+     "C": 7729.5,
+     "D": 519,
+     "H": "Texto 5-15-8"
+    },
+    {
+     "A": "Texto 5-16-1",
+     "B": 7743.0,
+     "C": 7744.5,
+     "D": 520,
+     "H": "Texto 5-16-8"
+    },
+    {
+     "A": "Texto 5-17-1",
+     "B": 7758.0,
+     "C": 7759.5,
+     "D": 521,
+     "H": "Texto 5-17-8"
+    },
+    {
+     "A": "Texto 5-18-1",
+     "B": 7773.0,
+     "C": 7774.5,
+     "D": 522,
+     "H": "Texto 5-18-8"
+    },
+    {
+     "A": "Texto 5-19-1",
+     "B": 7788.0,
+     "C": 7789.5,
+     "D": 523,
+     "H": "Texto 5-19-8"
+    },
+    {
+     "A": "Texto 5-20-1",
+     "B": 7803.0,
+     "C": 7804.5,
+     "D": 524,
+     "H": "Texto 5-20-8"
+    },
+    {
+     "A": "Texto 5-21-1",
+     "B": 7818.0,
+     "C": 7819.5,
+     "D": 525,
+     "H": "Texto 5-21-8"
+    }
+   ],
+   "campo/no-de-clientes-que-compraram-em-ano-base": {
+    "B": 527
+   },
+   "campo/quanto-o-maior-cliente-representa-da-receita": {
+    "B": 26.2
+   },
+   "campo/quanto-os-5-maiores-clientes-representam": {
+    "B": 27.2
+   },
+   "campo/quanto-os-10-maiores-clientes-representam": {
+    "B": 28.2
+   },
+   "campo/de-quanto-em-quanto-tempo-o-cliente-volta-a-comprar": {
+    "B": "Texto 5-29-2"
+   },
+   "campo/quanto-tempo-um-cliente-fica-em-media": {
+    "B": "Texto 5-30-2"
+   },
+   "campo/prazo-medio-que-voce-da-para-o-cliente-pagar-dias": {
+    "B": 533
+   },
+   "campo/inadimplencia": {
+    "B": 32.2
+   },
+   "campo/reajuste-de-preco-feito-em-ano-base": {
+    "B": 35.2
+   },
+   "campo/quando-foi-o-ultimo-reajuste": {
+    "B": "Texto 5-36-2"
+   },
+   "campo/desconto-medio-dado-sobre-a-tabela": {
+    "B": 37.2
+   },
+   "campo/como-o-preco-e-definido-hoje": {
+    "B": "Texto 5-38-2"
+   }
+  },
+  "4-comercial": {
+   "mes/clientes/no-total-clientes-ativos": {
+    "B": 608,
+    "C": 609,
+    "D": 610,
+    "E": 611,
+    "F": 612,
+    "G": 613,
+    "H": 614,
+    "I": 615,
+    "J": 616,
+    "K": 617,
+    "L": 618,
+    "M": 619
+   },
+   "mes/clientes/no-clientes-novos": {
+    "B": 609,
+    "C": 610,
+    "D": 611,
+    "E": 612,
+    "F": 613,
+    "G": 614,
+    "H": 615,
+    "I": 616,
+    "J": 617,
+    "K": 618,
+    "L": 619,
+    "M": 620
+   },
+   "mes/clientes/no-clientes-perdidos": {
+    "B": 610,
+    "C": 611,
+    "D": 612,
+    "E": 613,
+    "F": 614,
+    "G": 615,
+    "H": 616,
+    "I": 617,
+    "J": 618,
+    "K": 619,
+    "L": 620,
+    "M": 621
+   },
+   "mes/funil-comercial/no-leads-gerados": {
+    "B": 612,
+    "C": 613,
+    "D": 614,
+    "E": 615,
+    "F": 616,
+    "G": 617,
+    "H": 618,
+    "I": 619,
+    "J": 620,
+    "K": 621,
+    "L": 622,
+    "M": 623
+   },
+   "mes/funil-comercial/no-leads-qualificados": {
+    "B": 613,
+    "C": 614,
+    "D": 615,
+    "E": 616,
+    "F": 617,
+    "G": 618,
+    "H": 619,
+    "I": 620,
+    "J": 621,
+    "K": 622,
+    "L": 623,
+    "M": 624
+   },
+   "mes/funil-comercial/no-propostas-enviadas": {
+    "B": 614,
+    "C": 615,
+    "D": 616,
+    "E": 617,
+    "F": 618,
+    "G": 619,
+    "H": 620,
+    "I": 621,
+    "J": 622,
+    "K": 623,
+    "L": 624,
+    "M": 625
+   },
+   "mes/funil-comercial/no-vendas-fechadas": {
+    "B": 615,
+    "C": 616,
+    "D": 617,
+    "E": 618,
+    "F": 619,
+    "G": 620,
+    "H": 621,
+    "I": 622,
+    "J": 623,
+    "K": 624,
+    "L": 625,
+    "M": 626
+   },
+   "mes/pipeline/pipeline-atual-r": {
+    "B": 9228.0,
+    "C": 9229.5,
+    "D": 9231.0,
+    "E": 9232.5,
+    "F": 9234.0,
+    "G": 9235.5,
+    "H": 9237.0,
+    "I": 9238.5,
+    "J": 9240.0,
+    "K": 9241.5,
+    "L": 9243.0,
+    "M": 9244.5
+   },
+   "mes/pipeline/ticket-medio-pipeline-r": {
+    "B": 9243.0,
+    "C": 9244.5,
+    "D": 9246.0,
+    "E": 9247.5,
+    "F": 9249.0,
+    "G": 9250.5,
+    "H": 9252.0,
+    "I": 9253.5,
+    "J": 9255.0,
+    "K": 9256.5,
+    "L": 9258.0,
+    "M": 9259.5
+   },
+   "mes/pipeline/ciclo-de-vendas-dias": {
+    "B": 619,
+    "C": 620,
+    "D": 621,
+    "E": 622,
+    "F": 623,
+    "G": 624,
+    "H": 625,
+    "I": 626,
+    "J": 627,
+    "K": 628,
+    "L": 629,
+    "M": 630
+   },
+   "lista/canais": [
+    {
+     "A": "Texto 6-22-1",
+     "B": 9333.0,
+     "C": 625,
+     "D": 626,
+     "E": 9337.5
+    },
+    {
+     "A": "Texto 6-23-1",
+     "B": 9348.0,
+     "C": 626,
+     "D": 627,
+     "E": 9352.5
+    },
+    {
+     "A": "Texto 6-24-1",
+     "B": 9363.0,
+     "C": 627,
+     "D": 628,
+     "E": 9367.5
+    },
+    {
+     "A": "Texto 6-25-1",
+     "B": 9378.0,
+     "C": 628,
+     "D": 629,
+     "E": 9382.5
+    },
+    {
+     "A": "Texto 6-26-1",
+     "B": 9393.0,
+     "C": 629,
+     "D": 630,
+     "E": 9397.5
+    },
+    {
+     "A": "Texto 6-27-1",
+     "B": 9408.0,
+     "C": 630,
+     "D": 631,
+     "E": 9412.5
+    },
+    {
+     "A": "Texto 6-28-1",
+     "B": 9423.0,
+     "C": 631,
+     "D": 632,
+     "E": 9427.5
+    },
+    {
+     "A": "Texto 6-29-1",
+     "B": 9438.0,
+     "C": 632,
+     "D": 633,
+     "E": 9442.5
+    }
+   ],
+   "campo/no-de-vendedores-hoje": {
+    "B": 634
+   },
+   "campo/quanto-o-dono-representa-das-vendas": {
+    "B": 33.2
+   },
+   "campo/vendas-por-vendedor-por-mes-quantidade": {
+    "B": 636
+   },
+   "campo/meta-mensal-por-vendedor-hoje-r": {
+    "B": 9528.0
+   },
+   "campo/como-e-a-comissao": {
+    "B": "Texto 6-36-2"
+   },
+   "campo/tempo-para-um-vendedor-novo-render-meses": {
+    "B": 639
+   },
+   "campo/usa-crm-ou-controle-de-propostas": {
+    "B": "Sim, CRM"
+   }
+  },
+  "5-pessoas": {
+   "mes/equipe/no-total-colaboradores": {
+    "B": 708,
+    "C": 709,
+    "D": 710,
+    "E": 711,
+    "F": 712,
+    "G": 713,
+    "H": 714,
+    "I": 715,
+    "J": 716,
+    "K": 717,
+    "L": 718,
+    "M": 719
+   },
+   "mes/equipe/no-contratacoes": {
+    "B": 709,
+    "C": 710,
+    "D": 711,
+    "E": 712,
+    "F": 713,
+    "G": 714,
+    "H": 715,
+    "I": 716,
+    "J": 717,
+    "K": 718,
+    "L": 719,
+    "M": 720
+   },
+   "mes/equipe/no-desligamentos-voluntarios": {
+    "B": 710,
+    "C": 711,
+    "D": 712,
+    "E": 713,
+    "F": 714,
+    "G": 715,
+    "H": 716,
+    "I": 717,
+    "J": 718,
+    "K": 719,
+    "L": 720,
+    "M": 721
+   },
+   "mes/equipe/no-desligamentos-involuntarios": {
+    "B": 711,
+    "C": 712,
+    "D": 713,
+    "E": 714,
+    "F": 715,
+    "G": 716,
+    "H": 717,
+    "I": 718,
+    "J": 719,
+    "K": 720,
+    "L": 721,
+    "M": 722
+   },
+   "mes/custos/folha-total-r": {
+    "B": 10668.0,
+    "C": 10669.5,
+    "D": 10671.0,
+    "E": 10672.5,
+    "F": 10674.0,
+    "G": 10675.5,
+    "H": 10677.0,
+    "I": 10678.5,
+    "J": 10680.0,
+    "K": 10681.5,
+    "L": 10683.0,
+    "M": 10684.5
+   },
+   "mes/treinamento/investimento-t-d-r": {
+    "B": 10698.0,
+    "C": 10699.5,
+    "D": 10701.0,
+    "E": 10702.5,
+    "F": 10704.0,
+    "G": 10705.5,
+    "H": 10707.0,
+    "I": 10708.5,
+    "J": 10710.0,
+    "K": 10711.5,
+    "L": 10713.0,
+    "M": 10714.5
+   },
+   "mes/treinamento/horas-de-treinamento": {
+    "B": 716,
+    "C": 717,
+    "D": 718,
+    "E": 719,
+    "F": 720,
+    "G": 721,
+    "H": 722,
+    "I": 723,
+    "J": 724,
+    "K": 725,
+    "L": 726,
+    "M": 727
+   },
+   "mes/treinamento/ganho-resultado-do-t-d-r": {
+    "B": 10728.0,
+    "C": 10729.5,
+    "D": 10731.0,
+    "E": 10732.5,
+    "F": 10734.0,
+    "G": 10735.5,
+    "H": 10737.0,
+    "I": 10738.5,
+    "J": 10740.0,
+    "K": 10741.5,
+    "L": 10743.0,
+    "M": 10744.5
+   },
+   "mes/clima/taxa-absenteismo": {
+    "B": 17.2,
+    "C": 17.3,
+    "D": 17.4,
+    "E": 17.5,
+    "F": 17.6,
+    "G": 17.7,
+    "H": 17.8,
+    "I": 17.9,
+    "J": 18.0,
+    "K": 18.1,
+    "L": 18.2,
+    "M": 18.3
+   },
+   "mes/clima/enps": {
+    "B": 720,
+    "C": 721,
+    "D": 722,
+    "E": 723,
+    "F": 724,
+    "G": 725,
+    "H": 726,
+    "I": 727,
+    "J": 728,
+    "K": 729,
+    "L": 730,
+    "M": 731
+   },
+   "lista/setores": [
+    {
+     "A": "Texto 7-23-1",
+     "B": 725,
+     "C": 10849.5,
+     "D": "Texto 7-23-4",
+     "E": "Não",
+     "G": "Texto 7-23-7"
+    },
+    {
+     "A": "Texto 7-24-1",
+     "B": 726,
+     "C": 10864.5,
+     "D": "Texto 7-24-4",
+     "E": "Sobra",
+     "G": "Texto 7-24-7"
+    },
+    {
+     "A": "Texto 7-25-1",
+     "B": 727,
+     "C": 10879.5,
+     "D": "Texto 7-25-4",
+     "E": "Sim",
+     "G": "Texto 7-25-7"
+    },
+    {
+     "A": "Texto 7-26-1",
+     "B": 728,
+     "C": 10894.5,
+     "D": "Texto 7-26-4",
+     "E": "Não",
+     "G": "Texto 7-26-7"
+    },
+    {
+     "A": "Texto 7-27-1",
+     "B": 729,
+     "C": 10909.5,
+     "D": "Texto 7-27-4",
+     "E": "Sobra",
+     "G": "Texto 7-27-7"
+    },
+    {
+     "A": "Texto 7-28-1",
+     "B": 730,
+     "C": 10924.5,
+     "D": "Texto 7-28-4",
+     "E": "Sim",
+     "G": "Texto 7-28-7"
+    },
+    {
+     "A": "Texto 7-29-1",
+     "B": 731,
+     "C": 10939.5,
+     "D": "Texto 7-29-4",
+     "E": "Não",
+     "G": "Texto 7-29-7"
+    },
+    {
+     "A": "Texto 7-30-1",
+     "B": 732,
+     "C": 10954.5,
+     "D": "Texto 7-30-4",
+     "E": "Sobra",
+     "G": "Texto 7-30-7"
+    },
+    {
+     "A": "Texto 7-31-1",
+     "B": 733,
+     "C": 10969.5,
+     "D": "Texto 7-31-4",
+     "E": "Sim",
+     "G": "Texto 7-31-7"
+    },
+    {
+     "A": "Texto 7-32-1",
+     "B": 734,
+     "C": 10984.5,
+     "D": "Texto 7-32-4",
+     "E": "Não",
+     "G": "Texto 7-32-7"
+    }
+   ]
+  },
+  "6-marketing": {
+   "mes/investimentos/investimento-total-r": {
+    "B": 12093.0,
+    "C": 12094.5,
+    "D": 12096.0,
+    "E": 12097.5,
+    "F": 12099.0,
+    "G": 12100.5,
+    "H": 12102.0,
+    "I": 12103.5,
+    "J": 12105.0,
+    "K": 12106.5,
+    "L": 12108.0,
+    "M": 12109.5
+   },
+   "mes/investimentos/midia-paga-r": {
+    "B": 12108.0,
+    "C": 12109.5,
+    "D": 12111.0,
+    "E": 12112.5,
+    "F": 12114.0,
+    "G": 12115.5,
+    "H": 12117.0,
+    "I": 12118.5,
+    "J": 12120.0,
+    "K": 12121.5,
+    "L": 12123.0,
+    "M": 12124.5
+   },
+   "mes/investimentos/conteudo-r": {
+    "B": 12123.0,
+    "C": 12124.5,
+    "D": 12126.0,
+    "E": 12127.5,
+    "F": 12129.0,
+    "G": 12130.5,
+    "H": 12132.0,
+    "I": 12133.5,
+    "J": 12135.0,
+    "K": 12136.5,
+    "L": 12138.0,
+    "M": 12139.5
+   },
+   "mes/anuncios-na-internet/impressoes": {
+    "B": 812,
+    "C": 813,
+    "D": 814,
+    "E": 815,
+    "F": 816,
+    "G": 817,
+    "H": 818,
+    "I": 819,
+    "J": 820,
+    "K": 821,
+    "L": 822,
+    "M": 823
+   },
+   "mes/anuncios-na-internet/cliques": {
+    "B": 813,
+    "C": 814,
+    "D": 815,
+    "E": 816,
+    "F": 817,
+    "G": 818,
+    "H": 819,
+    "I": 820,
+    "J": 821,
+    "K": 822,
+    "L": 823,
+    "M": 824
+   },
+   "mes/anuncios-na-internet/conversoes-leads": {
+    "B": 814,
+    "C": 815,
+    "D": 816,
+    "E": 817,
+    "F": 818,
+    "G": 819,
+    "H": 820,
+    "I": 821,
+    "J": 822,
+    "K": 823,
+    "L": 824,
+    "M": 825
+   },
+   "mes/presenca/seguidores-no-principal-canal": {
+    "B": 816,
+    "C": 817,
+    "D": 818,
+    "E": 819,
+    "F": 820,
+    "G": 821,
+    "H": 822,
+    "I": 823,
+    "J": 824,
+    "K": 825,
+    "L": 826,
+    "M": 827
+   },
+   "mes/presenca/visitas-ao-site": {
+    "B": 817,
+    "C": 818,
+    "D": 819,
+    "E": 820,
+    "F": 821,
+    "G": 822,
+    "H": 823,
+    "I": 824,
+    "J": 825,
+    "K": 826,
+    "L": 827,
+    "M": 828
+   },
+   "mes/presenca/avaliacoes-no-google-nota-media": {
+    "B": 16.2,
+    "C": 16.3,
+    "D": 16.4,
+    "E": 16.5,
+    "F": 16.6,
+    "G": 16.7,
+    "H": 16.8,
+    "I": 16.9,
+    "J": 17.0,
+    "K": 17.1,
+    "L": 17.2,
+    "M": 17.3
+   }
+  },
+  "7-caixa-e-dividas": {
+   "campo/dinheiro-em-caixa-e-bancos-r": {
+    "B": 13578.0
+   },
+   "campo/a-receber-de-clientes-r": {
+    "B": 13593.0
+   },
+   "campo/estoque-r": {
+    "B": 13608.0
+   },
+   "campo/a-pagar-a-fornecedores-r": {
+    "B": 13623.0
+   },
+   "campo/impostos-e-folha-em-atraso-r": {
+    "B": 13638.0
+   },
+   "campo/prazo-medio-de-recebimento-dias": {
+    "B": 912
+   },
+   "campo/prazo-medio-de-estoque-dias": {
+    "B": 913
+   },
+   "campo/prazo-medio-de-pagamento-dias": {
+    "B": 914
+   },
+   "campo/meses-de-custo-fixo-que-o-caixa-cobre": {
+    "B": 13.2
+   },
+   "lista/emprestimos": [
+    {
+     "A": "Texto 9-18-1",
+     "B": 13773.0,
+     "C": 13774.5,
+     "D": 13776.0,
+     "E": 923,
+     "F": "Texto 9-18-6",
+     "G": "Texto 9-18-7"
+    },
+    {
+     "A": "Texto 9-19-1",
+     "B": 13788.0,
+     "C": 13789.5,
+     "D": 13791.0,
+     "E": 924,
+     "F": "Texto 9-19-6",
+     "G": "Texto 9-19-7"
+    },
+    {
+     "A": "Texto 9-20-1",
+     "B": 13803.0,
+     "C": 13804.5,
+     "D": 13806.0,
+     "E": 925,
+     "F": "Texto 9-20-6",
+     "G": "Texto 9-20-7"
+    },
+    {
+     "A": "Texto 9-21-1",
+     "B": 13818.0,
+     "C": 13819.5,
+     "D": 13821.0,
+     "E": 926,
+     "F": "Texto 9-21-6",
+     "G": "Texto 9-21-7"
+    },
+    {
+     "A": "Texto 9-22-1",
+     "B": 13833.0,
+     "C": 13834.5,
+     "D": 13836.0,
+     "E": 927,
+     "F": "Texto 9-22-6",
+     "G": "Texto 9-22-7"
+    },
+    {
+     "A": "Texto 9-23-1",
+     "B": 13848.0,
+     "C": 13849.5,
+     "D": 13851.0,
+     "E": 928,
+     "F": "Texto 9-23-6",
+     "G": "Texto 9-23-7"
+    }
+   ],
+   "lista/none": [
+    {
+     "A": "Texto 9-28-1",
+     "B": 13923.0,
+     "C": "Texto 9-28-3",
+     "D": 932,
+     "E": "Parcelado",
+     "F": "Texto 9-28-6",
+     "G": "Texto 9-28-7"
+    },
+    {
+     "A": "Texto 9-29-1",
+     "B": 13938.0,
+     "C": "Texto 9-29-3",
+     "D": 933,
+     "E": "Financiado",
+     "F": "Texto 9-29-6",
+     "G": "Texto 9-29-7"
+    },
+    {
+     "A": "Texto 9-30-1",
+     "B": 13953.0,
+     "C": "Texto 9-30-3",
+     "D": 934,
+     "E": "Leasing",
+     "F": "Texto 9-30-6",
+     "G": "Texto 9-30-7"
+    },
+    {
+     "A": "Texto 9-31-1",
+     "B": 13968.0,
+     "C": "Texto 9-31-3",
+     "D": 935,
+     "E": "À vista",
+     "F": "Texto 9-31-6",
+     "G": "Texto 9-31-7"
+    },
+    {
+     "A": "Texto 9-32-1",
+     "B": 13983.0,
+     "C": "Texto 9-32-3",
+     "D": 936,
+     "E": "Parcelado",
+     "F": "Texto 9-32-6",
+     "G": "Texto 9-32-7"
+    }
+   ],
+   "lista/investimentos-planejados": [
+    {
+     "A": "Texto 9-37-1",
+     "B": 14058.0,
+     "C": "Texto 9-37-3",
+     "D": 941,
+     "E": "Aporte dos sócios",
+     "F": "Média",
+     "G": "Texto 9-37-7"
+    },
+    {
+     "A": "Texto 9-38-1",
+     "B": 14073.0,
+     "C": "Texto 9-38-3",
+     "D": 942,
+     "E": "Ainda não sei",
+     "F": "Baixa",
+     "G": "Texto 9-38-7"
+    },
+    {
+     "A": "Texto 9-39-1",
+     "B": 14088.0,
+     "C": "Texto 9-39-3",
+     "D": 943,
+     "E": "Caixa próprio",
+     "F": "Alta",
+     "G": "Texto 9-39-7"
+    },
+    {
+     "A": "Texto 9-40-1",
+     "B": 14103.0,
+     "C": "Texto 9-40-3",
+     "D": 944,
+     "E": "Empréstimo",
+     "F": "Média",
+     "G": "Texto 9-40-7"
+    },
+    {
+     "A": "Texto 9-41-1",
+     "B": 14118.0,
+     "C": "Texto 9-41-3",
+     "D": 945,
+     "E": "Aporte dos sócios",
+     "F": "Baixa",
+     "G": "Texto 9-41-7"
+    },
+    {
+     "A": "Texto 9-42-1",
+     "B": 14133.0,
+     "C": "Texto 9-42-3",
+     "D": 946,
+     "E": "Ainda não sei",
+     "F": "Alta",
+     "G": "Texto 9-42-7"
+    },
+    {
+     "A": "Texto 9-43-1",
+     "B": 14148.0,
+     "C": "Texto 9-43-3",
+     "D": 947,
+     "E": "Caixa próprio",
+     "F": "Média",
+     "G": "Texto 9-43-7"
+    },
+    {
+     "A": "Texto 9-44-1",
+     "B": 14163.0,
+     "C": "Texto 9-44-3",
+     "D": 948,
+     "E": "Empréstimo",
+     "F": "Baixa",
+     "G": "Texto 9-44-7"
+    }
+   ]
+  },
+  "8-mercado": {
+   "campo/tamanho-do-mercado-na-sua-area-r-por-ano": {
+    "B": 15078.0
+   },
+   "campo/o-mercado-deve-crescer-ou-cair-em-ano-plano": {
+    "B": 6.2
+   },
+   "campo/sua-fatia-do-mercado-hoje": {
+    "B": 7.2
+   },
+   "campo/no-de-concorrentes-diretos": {
+    "B": 1010
+   },
+   "campo/o-que-mais-pesa-na-decisao-do-seu-cliente": {
+    "B": "Texto 10-9-2"
+   },
+   "campo/seu-principal-diferencial": {
+    "B": "Texto 10-10-2"
+   },
+   "campo/o-que-mudou-no-mercado-em-ano-base": {
+    "B": "Texto 10-11-2"
+   },
+   "campo/onde-voce-ja-usa-inteligencia-artificial": {
+    "B": "Texto 10-12-2"
+   },
+   "lista/concorrentes": [
+    {
+     "A": "Texto 10-17-1",
+     "B": "Parecido",
+     "C": "Texto 10-17-3",
+     "D": "Texto 10-17-4",
+     "E": "Texto 10-17-5"
+    },
+    {
+     "A": "Texto 10-18-1",
+     "B": "Mais caro",
+     "C": "Texto 10-18-3",
+     "D": "Texto 10-18-4",
+     "E": "Texto 10-18-5"
+    },
+    {
+     "A": "Texto 10-19-1",
+     "B": "Mais barato",
+     "C": "Texto 10-19-3",
+     "D": "Texto 10-19-4",
+     "E": "Texto 10-19-5"
+    }
+   ],
+   "lista/swot": [
+    {
+     "A": "Texto 10-24-1",
+     "B": "Texto 10-24-2",
+     "C": "Texto 10-24-3",
+     "D": "Texto 10-24-4"
+    },
+    {
+     "A": "Texto 10-25-1",
+     "B": "Texto 10-25-2",
+     "C": "Texto 10-25-3",
+     "D": "Texto 10-25-4"
+    },
+    {
+     "A": "Texto 10-26-1",
+     "B": "Texto 10-26-2",
+     "C": "Texto 10-26-3",
+     "D": "Texto 10-26-4"
+    },
+    {
+     "A": "Texto 10-27-1",
+     "B": "Texto 10-27-2",
+     "C": "Texto 10-27-3",
+     "D": "Texto 10-27-4"
+    },
+    {
+     "A": "Texto 10-28-1",
+     "B": "Texto 10-28-2",
+     "C": "Texto 10-28-3",
+     "D": "Texto 10-28-4"
+    }
+   ]
+  },
+  "9-metas-2027": {
+   "campo/quanto-quer-faturar-em-ano-plano-r": {
+    "B": 16578.0
+   },
+   "campo/quanto-quer-que-sobre-em-ano-plano-r": {
+    "B": 16593.0
+   },
+   "campo/quantos-clientes-ativos-quer-ter-no-fim-de-ano-plano": {
+    "B": 1109
+   },
+   "campo/ticket-medio-desejado-r": {
+    "B": 16623.0
+   },
+   "campo/reajuste-medio-de-preco-previsto-para-ano-plano": {
+    "B": 9.2
+   },
+   "campo/inflacao-que-voce-espera-para-ano-plano": {
+    "B": 10.2
+   },
+   "campo/quanto-pode-investir-em-marketing-no-ano-r": {
+    "B": 16668.0
+   },
+   "campo/rotatividade-maxima-aceitavel-da-equipe": {
+    "B": 12.2
+   },
+   "campo/quanto-pretende-investir-em-treinamento-r": {
+    "B": 16698.0
+   },
+   "lista/objetivos": [
+    {
+     "B": "Texto 11-17-2"
+    },
+    {
+     "B": "Texto 11-18-2"
+    },
+    {
+     "B": "Texto 11-19-2"
+    }
+   ],
+   "lista/contratacoes": [
+    {
+     "A": "Texto 11-23-1",
+     "B": "Texto 11-23-2",
+     "C": 1126,
+     "D": "Texto 11-23-4",
+     "E": 16852.5,
+     "F": "Texto 11-23-6"
+    },
+    {
+     "A": "Texto 11-24-1",
+     "B": "Texto 11-24-2",
+     "C": 1127,
+     "D": "Texto 11-24-4",
+     "E": 16867.5,
+     "F": "Texto 11-24-6"
+    },
+    {
+     "A": "Texto 11-25-1",
+     "B": "Texto 11-25-2",
+     "C": 1128,
+     "D": "Texto 11-25-4",
+     "E": 16882.5,
+     "F": "Texto 11-25-6"
+    },
+    {
+     "A": "Texto 11-26-1",
+     "B": "Texto 11-26-2",
+     "C": 1129,
+     "D": "Texto 11-26-4",
+     "E": 16897.5,
+     "F": "Texto 11-26-6"
+    },
+    {
+     "A": "Texto 11-27-1",
+     "B": "Texto 11-27-2",
+     "C": 1130,
+     "D": "Texto 11-27-4",
+     "E": 16912.5,
+     "F": "Texto 11-27-6"
+    },
+    {
+     "A": "Texto 11-28-1",
+     "B": "Texto 11-28-2",
+     "C": 1131,
+     "D": "Texto 11-28-4",
+     "E": 16927.5,
+     "F": "Texto 11-28-6"
+    },
+    {
+     "A": "Texto 11-29-1",
+     "B": "Texto 11-29-2",
+     "C": 1132,
+     "D": "Texto 11-29-4",
+     "E": 16942.5,
+     "F": "Texto 11-29-6"
+    },
+    {
+     "A": "Texto 11-30-1",
+     "B": "Texto 11-30-2",
+     "C": 1133,
+     "D": "Texto 11-30-4",
+     "E": 16957.5,
+     "F": "Texto 11-30-6"
+    }
+   ],
+   "lista/riscos": [
+    {
+     "A": "Texto 11-35-1",
+     "B": "Média",
+     "C": "Baixo",
+     "D": "Texto 11-35-4",
+     "E": "Texto 11-35-5",
+     "F": "Texto 11-35-6"
+    },
+    {
+     "A": "Texto 11-36-1",
+     "B": "Baixa",
+     "C": "Alto",
+     "D": "Texto 11-36-4",
+     "E": "Texto 11-36-5",
+     "F": "Texto 11-36-6"
+    },
+    {
+     "A": "Texto 11-37-1",
+     "B": "Alta",
+     "C": "Médio",
+     "D": "Texto 11-37-4",
+     "E": "Texto 11-37-5",
+     "F": "Texto 11-37-6"
+    }
+   ]
+  }
+ }
+}

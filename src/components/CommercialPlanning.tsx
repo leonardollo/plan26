@@ -5,6 +5,9 @@ import { SalesFunnelData, HiringProjectionItem, DriverBasedPlanningData, Month, 
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
+import { efeitoDaProdutividade, linhasDaContaDoBonus } from '../utils/calculos/efeitosNoCenario';
+import { detalheDoBonus } from '../utils/calculos/analise';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -475,8 +478,8 @@ const ExecutionPlanTab: React.FC = () => {
     );
 };
 
-const PeopleAnalyticsDashboard: React.FC = () => {
-    const { planData, goals2026, summary2025, anoPlano, anoBase } = usePlan();
+const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
+    const { planData, goals2026, summary2025, anoPlano, anoBase, baseScenario } = usePlan();
     
     const revenuePerEmployee2025 = summary2025.headcountMedio > 0 ? summary2025.receitaTotal / summary2025.headcountMedio : 0;
     const { productivityGainFactor, projectedRevenue } = planData.analysis.peopleAnalytics;
@@ -523,8 +526,36 @@ const PeopleAnalyticsDashboard: React.FC = () => {
         return current >= target ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200';
     };
 
+    // A conta do bônus é a mesma de analise.ts (a que o cenário usa); a faixa só a conta em frases e em reais.
+    const conta = detalheDoBonus(planData.people, goals2026.pessoas);
+    const efeitoDoBonus = efeitoDaProdutividade(planData, baseScenario, planData.scenariosInputMode, goals2026);
+
     return (
         <div className="space-y-6 mt-6">
+            <ComoSeConecta
+                paraQueServe="Mostra o que a sua equipe muda no resultado. As metas de turnover e de treinamento viram um bônus que soma ao crescimento dos cenários em modo % de crescimento."
+                vemDe={[
+                    { texto: 'a aba Pessoas da Coleta de Dados', view: 'data-collection', aba: 'people', rotuloDoAtalho: 'Abrir Coleta de Dados' },
+                    { texto: 'as metas de pessoas', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' },
+                ]}
+                vaiPara={[
+                    { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'a projeção pela equipe (mais abaixo) é só para comparar com a meta e não muda o orçamento' },
+                ]}
+                onIrPara={onIrPara}
+            >
+                <div>
+                    <p className="font-semibold text-blue-900">A conta do bônus de produtividade:</p>
+                    <ul className="list-disc pl-5">
+                        {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
+                    </ul>
+                    {((conta.turnoverBonus > 0 && !conta.metaTurnover) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
+                        <button type="button" onClick={() => onIrPara('goal-setting')} className="mt-1 text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
+                    )}
+                </div>
+                <LinhaDoEfeito oQue="O bônus" efeito={efeitoDoBonus} />
+            </ComoSeConecta>
+
             {/* SECTION 1: KPI Cards */}
             <div>
                 <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
@@ -591,7 +622,7 @@ const PeopleAnalyticsDashboard: React.FC = () => {
                     <div className="flex items-start gap-3">
                         <svg className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                         <div className="text-sm text-blue-800">
-                            <p><strong>Como funciona:</strong> O bonus de produtividade e calculado com base nas suas metas de redução de turnover, aumento do ROI de treinamento e redução de absenteismo. Menos rotatividade = equipe mais experiente. Mais treinamento = equipe mais eficiente.</p>
+                            <p><strong>Como funciona:</strong> O bônus de produtividade vem de três coisas: redução do turnover, melhora do ROI de treinamento e investimento em treinamento sobre a folha. Menos rotatividade = equipe mais experiente. Mais treinamento = equipe mais eficiente.</p>
                         </div>
                     </div>
                 </div>
@@ -660,7 +691,7 @@ const PeopleAnalyticsDashboard: React.FC = () => {
                                 <p className="text-xl font-bold text-gray-700">{formatPercentage(absenteismoMeta)}</p>
                             </div>
                         </div>
-                        <p className="text-xs text-gray-500 mt-2">Meta de faltas e atrasos</p>
+                        <p className="text-xs text-gray-500 mt-2">Meta de faltas e atrasos. Por enquanto é só uma meta: não entra na conta do bônus.</p>
                     </div>
                 </div>
             </div>
@@ -741,9 +772,12 @@ const PeopleAnalyticsDashboard: React.FC = () => {
 
 
 // --- MAIN COMPONENT ---
-const CommercialPlanning: React.FC = () => {
+const ABAS_DO_COMERCIAL: CommercialPlanningTab[] = ['demand', 'funnel', 'execution', 'hiring', 'driver-based', 'people-analytics'];
+
+const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
     const { planData, goals2026, updateCommercialPlanning, addDemandChannel, removeDemandChannel, updateDemandChannel, generateChannelAnalysis, updateHiringProjectionItem, addHiringProjectionItem, removeHiringProjectionItem, generateFunnelSuggestions, summary2025, updateDriverBasedPlanning, anoPlano, anoBase } = usePlan();
-    const [activeTab, setActiveTab] = useState<CommercialPlanningTab>('demand');
+    // Atalho de outra tela pode pedir uma aba; nome desconhecido abre em Demanda.
+    const [activeTab, setActiveTab] = useState<CommercialPlanningTab>(ABAS_DO_COMERCIAL.find(a => a === abaInicial) ?? 'demand');
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
 
     const { demandPlanning, salesFunnel, driverBasedPlanning } = planData.commercialPlanning || {};
@@ -1085,7 +1119,7 @@ const CommercialPlanning: React.FC = () => {
                     Este valor e <strong>Unitario (por colaborador)</strong> e <strong>Anual</strong>.
                 </p>
                 <p className="mt-1">
-                    O sistema multiplica este valor pelo <strong>Headcount Final (Atuais + Contratações)</strong> para calcular o orcamento total do departamento.
+                    O sistema multiplica este valor <strong>só pelas novas contratações</strong> e soma o resultado na folha do orçamento, a partir do mês de entrada. Quem já trabalha na empresa não entra nessa conta: a folha deles é a de {anoBase} corrigida pela inflação.
                 </p>
                 <p className="mt-2 text-xs text-blue-600">
                     <strong>Como calcular (Estimativa):</strong> (Salario Bruto + Encargos + Beneficios) x 13,3 (inclui 13o e Ferias).
@@ -1147,6 +1181,7 @@ const CommercialPlanning: React.FC = () => {
                 </table>
             </div>
             <p className="mt-2 text-xs text-gray-500">O custo das novas contratações entra na folha a partir deste mês</p>
+            <p className="mt-1 text-xs text-gray-500">Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.</p>
              <div className="mt-4"><button onClick={addHiringProjectionItem} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Departamento</button></div>
         </div>
     );
@@ -1293,9 +1328,97 @@ const CommercialPlanning: React.FC = () => {
         { id: 'funnel', label: '2. Funil de Vendas' },
         { id: 'execution', label: '3. Plano de Execução' },
         { id: 'hiring', label: '4. Contratacoes' },
-        { id: 'people-analytics', label: '5. People Analytics' },
+        { id: 'people-analytics', label: '5. Equipe: o que muda no resultado' },
         { id: 'driver-based', label: '6. Drivers' },
     ];
+
+    // Uma faixa por aba: cada afirmação foi conferida no código (orcamentoPelaMeta, contratacoes, cenario).
+    // A aba da equipe tem a sua dentro do próprio painel, porque a conta do bônus usa dados que só ele lê.
+    // Só leitura: a receita que os canais somam contra a meta de faturamento, quando as duas existem e diferem.
+    const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
+    const linhaCanaisXMeta = metaDeReceita > 0 && Math.abs(demandTotals.totalRevenue - metaDeReceita) >= 1 ? (
+        <p>
+            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}.{' '}
+            {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ver Metas</button>}
+        </p>
+    ) : null;
+
+    const faixaDaAba = () => {
+        switch (activeTab) {
+            case 'demand':
+                return (
+                    <ComoSeConecta
+                        paraQueServe="Quanto cada canal traz de leads e de receita."
+                        vemDe={[{ texto: 'o que você digita nos canais' }]}
+                        vaiPara={[
+                            { texto: 'a verba dos canais vira o marketing do orçamento, no cenário em modo meta', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                            { texto: 'a receita esperada dos canais entra na ponte da meta' },
+                        ]}
+                        onIrPara={onIrPara}
+                    >{linhaCanaisXMeta}</ComoSeConecta>
+                );
+            case 'funnel':
+                return (
+                    <ComoSeConecta
+                        paraQueServe="Quantas vendas, leads e vendedores os canais pedem."
+                        vemDe={[{ texto: 'os canais da aba Demanda e as taxas que você digita aqui' }]}
+                        vaiPara={[
+                            { texto: 'a descida da meta em Orçamento e Cenários (no cenário em modo meta)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                            { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                            { texto: 'as novas contratações do departamento Comercial (aba Contratações)' },
+                        ]}
+                        onIrPara={onIrPara}
+                    >{linhaCanaisXMeta}</ComoSeConecta>
+                );
+            case 'execution':
+                return (
+                    <ComoSeConecta
+                        paraQueServe="O que os canais e o funil planejam, dividido por mês, semana e dia."
+                        vemDe={[{ texto: 'o funil de vendas e os canais' }]}
+                        vaiPara={[{ texto: 'a rotina do time: esta aba só mostra a conta e não muda o orçamento' }]}
+                        onIrPara={onIrPara}
+                    >
+                        {linhaCanaisXMeta}
+                        <p>
+                            A conta usa {salesFunnel?.workingDays || 252} dias úteis no ano, o número que está no Funil de Vendas. O Calendário não muda este número sozinho. Lá você pode aplicar os dias úteis do calendário ao funil.{' '}
+                            <button type="button" onClick={() => setActiveTab('funnel')} className="text-brand-orange font-semibold hover:underline">Mudar os dias úteis no Funil de Vendas</button>
+                            {onIrPara && (
+                                <>
+                                    {' '}
+                                    <button type="button" onClick={() => onIrPara('calendario-economia')} className="text-brand-orange font-semibold hover:underline">Abrir Calendário e economia</button>
+                                </>
+                            )}
+                        </p>
+                    </ComoSeConecta>
+                );
+            case 'hiring':
+                return (
+                    <ComoSeConecta
+                        paraQueServe="Cada contratação entra na folha a partir do mês de entrada."
+                        vemDe={[{ texto: 'o que você digita aqui: quantas pessoas entram, quanto cada uma custa e quando entram' }]}
+                        vaiPara={[
+                            { texto: 'a folha do orçamento de cada cenário que não esteja em modo manual', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                            { texto: 'os vendedores planejados da descida da meta, do Ritmo diário e do Plano de Execução (departamento Comercial)' },
+                        ]}
+                        onIrPara={onIrPara}
+                    >
+                        {/* O useEffect do Funil regrava newHires do Comercial (vendedores necessários − atuais) quando há leads nos canais. */}
+                        <p>No departamento Comercial, as novas contratações vêm do Funil: quando os canais têm leads, o sistema calcula os vendedores necessários (leads ÷ atividades por vendedor) menos os atuais, e esse número substitui o que você digitar. Nos outros departamentos vale o que você digita.</p>
+                    </ComoSeConecta>
+                );
+            case 'driver-based':
+                return (
+                    <ComoSeConecta
+                        paraQueServe="Uma segunda forma de chegar à receita: leads × conversão × ticket médio."
+                        vemDe={[{ texto: 'o que você digita aqui, mês a mês' }]}
+                        vaiPara={[{ texto: 'a ponte da meta, só quando os canais da aba Demanda não têm receita esperada', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' }]}
+                        onIrPara={onIrPara}
+                    />
+                );
+            default:
+                return null;
+        }
+    };
 
     return (
         <div className="space-y-8">
@@ -1325,13 +1448,15 @@ const CommercialPlanning: React.FC = () => {
                 </nav>
             </div>
 
+            {faixaDaAba()}
+
             <div>
                 {activeTab === 'demand' && renderDemandPlanningTab()}
                 {activeTab === 'funnel' && renderFunnelTab()}
                 {activeTab === 'execution' && <ExecutionPlanTab />}
                 {activeTab === 'hiring' && renderHiringTab()}
                 {activeTab === 'driver-based' && renderDriverBasedPlanningTab()}
-                {activeTab === 'people-analytics' && <PeopleAnalyticsDashboard />}
+                {activeTab === 'people-analytics' && <PeopleAnalyticsDashboard onIrPara={onIrPara} />}
             </div>
         </div>
     );

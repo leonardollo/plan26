@@ -27,6 +27,161 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   circular com a linha que o próprio app preenche; CBS; regime vazio; 6ª faixa do Simples).
 - **Em aberto:** `isServicos` (aba Cenário) ainda lê o regime de forma estrita. A regra dos 3,6 milhões do
   Simples é um aviso, não uma conta. Nada disso foi confirmado por um contador.
+## 2026-12-04 — Cada tela diz de onde vêm e para onde vão os números (entrega 5 de "tudo conectado")
+
+- **O quê:** ramo `feat/conexoes-explicadas`, feito em paralelo num worktree sobre
+  `feat/calendario-economia-ritmo` e depois unido a `feat/lancar-o-mes` (um conflito em `AreaDoPlano.tsx`,
+  resolvido à mão). Nível Normal: nenhum arquivo sensível, nenhuma conta mudou. Plano
+  `docs/superpowers/plans/2026-12-03-conexoes-explicadas.md`.
+  - Faixa `ComoSeConecta` no topo de 9 telas (para que serve, de onde vem, para onde vai, com atalhos, inclusive
+    para uma aba específica). Efeito em reais da nota estratégica e do bônus de produtividade no cenário base
+    (`efeitosNoCenario.ts`), dizendo quando não vale (modo manual, modo meta).
+  - CAPEX do ano base (não lido por conta nenhuma) vai para "Detalhes", que abre sozinho quando há valor.
+  - "5. People Analytics" vira "5. Equipe: o que muda no resultado", com a conta do bônus por extenso.
+- **O que o código desmentiu (e a tela passou a dizer certo):** Demanda, Funil e Plano de Execução não leem a
+  meta, só os canais (a tela avisa quando os canais somam diferente da meta); no Comercial, o Funil regrava as
+  novas contratações e substitui o digitado; o bônus não usa absenteísmo; a nota não é "de 0 a 100"; a folha
+  das contratações conta só as novas; o Plano de Execução usa os dias úteis do Funil, não os do Calendário.
+- **Verificação:** `tsc` limpo, 101 arquivos / 1366 testes, `vite build` ok (Node 24), depois da união.
+  **Não conferido:** nenhuma faixa foi vista no navegador; celular.
+- **Revisão:** uma, em processo separado: 7 importantes (afirmações falsas nas faixas, várias vindas do plano),
+  1 antigo, 2 detalhes; corrigidos em `d9b2889`, que não foi relido. O revisor confirmou que o bônus
+  refatorado dá o mesmo resultado e que o efeito em reais bate com o cenário.
+- **Em aberto, para o Leonardo decidir:** (1) meta de turnover em branco vale 0% e soma até 3 pontos de
+  crescimento (turnover 10% → +3 pontos, +R$ 36.000 sobre R$ 1,2 mi) sem ninguém ter definido meta: a conta
+  ficou como está, a tela avisa; (2) ligar o Plano de Execução aos dias úteis do Calendário muda números.
+
+## 2026-12-04 — Lançar o mês em um lugar só, com revisão do resto do ano (entrega 3 de "tudo conectado")
+
+- **O quê:** ramo `feat/lancar-o-mes`, sobre `feat/calendario-economia-ritmo`. Nível Estrutural + Sensível
+  (`usePlanData.tsx`: `updateTracking2026` e `generateMonthlyAnalysis`). Plano
+  `docs/superpowers/plans/2026-12-03-lancar-o-mes.md`.
+  - O Comparativo DRE abre na aba **"Lançar o mês"**: um mês por vez, orçado ao lado do realizado, pelo resumo
+    (3 números) ou linha por linha, com Tab descendo. A tabela do ano continua inteira na aba "Ver o ano".
+  - **Uma leitura só do realizado** (`realizadoDoMes`) no DRE, no Acompanhamento, no Forecast e no que vai para
+    a IA. Campo vazio grava `null`; zero sozinho não é lançamento; sem total simples, vale a soma das linhas.
+  - Cartão **"Rever o resto do ano"**: com a receita lançada mais de 10% fora do orçado, sugere os meses
+    restantes pelo ritmo (fator limitado a 0,5–1,5). Só grava por clique, e só a receita (o Forecast já faz os
+    custos acompanharem). É uma conta, não previsão da IA; a IA entra com a análise em texto.
+- **Números que mudam na aba "Ver o ano"** (EBITDA de janeiro, antes → depois; todos viraram testes). Decisão do
+  agente orquestrador, avisada ao Leonardo, que não respondeu:
+
+  | Caso | Antes | Depois |
+  |---|---|---|
+  | Misto (bruta + impostos + custo total, sem CMV) | 22.000 (imposto em dobro) | 30.000 |
+  | Bruta + detalhe, sem impostos | "-" | 50.000 |
+  | Bruta diferente da informada | 20.000 | 30.000 |
+  | Informada + impostos + CMV | 40.000 | 32.000 |
+  | Sem despesas lançadas | "-" | 62.000 |
+  | Mês com receita 0 | entrava no acumulado | sai do acumulado |
+
+- **Verificação:** `tsc` limpo, 96 arquivos / 1295 testes, `vite build` ok (Node 24), em `b44e679`. As fotos da
+  tabela do ano em 3 planos (Real, Presumido, Simples) não mudaram.
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `bd8dbc4`: janeiro pelo
+    resumo (80.000 − 34.000 − 30.000 = 16.000), fevereiro linha por linha (custos 31.900; resultado 25.600),
+    sugestão de março a dezembro (100.000 → 82.000), "Aplicar" só em março, e os mesmos 164 mil / 42 mil no
+    "Ver o ano" e no Acompanhamento. Nenhuma gravação ao abrir, trocar de mês ou de aba.
+  - **Não conferido:** `b44e679` no navegador; largura de celular (a janela não estreitou); logado; a análise
+    da IA de verdade.
+- **Revisão:** base e segurança em processos separados. Base: 6 importantes, 1 antigo, 3 detalhes; segurança:
+  4 médios e 4 baixos, nenhum crítico. Corrigidos em `b44e679`, que não foi relido. Rejeitado: sugerir com
+  exatamente 10% (a spec diz "mais de 10%"; o plano foi ajustado).
+- **Em aberto:** valor lançado em item personalizado removido do orçamento não entra no total (a tela avisa).
+  Limite de chamadas à IA por usuário continua sem existir (dívida anterior).
+
+## 2026-12-03 — Calendário, economia e ritmo diário (entrega 4 de "tudo conectado")
+
+- **O quê:** ramo `feat/calendario-economia-ritmo`, sobre `feat/metas-okrs-acoes` (feito num worktree em
+  paralelo; traz dois merges desse ramo). Nível Estrutural + Sensível (`usePlanData.tsx`, `src/services/`,
+  chamada a serviço externo). Plano `docs/superpowers/plans/2026-12-03-calendario-economia-ritmo.md`.
+  - `calendario.ts`: feriados nacionais (fixos e móveis pela Páscoa), pontos facultativos opcionais, datas do
+    comércio e dias úteis por mês conforme os dias de funcionamento. `ritmo.ts`: meta por dia, por hora, vendas e
+    leads por dia, por vendedor. `services/bancoCentral.ts`: Selic, IPCA 12 meses, dólar (SGS) e Focus do ano do
+    plano (Olinda, `baseCalculo eq 0`), GET sem credenciais, 10 s, resposta validada.
+  - Telas "Calendário e economia" e "Ritmo: quanto por dia" (menu, depois de Metas). Bloco opcional
+    `planData.calendario` (dias por semana, horas por dia, pontos facultativos, datas do aluno).
+  - **Os números do Banco Central não entram no plano:** ficam em `localStorage` (`plan:economia:<ano>`). Abrir
+    a tela não grava nada. O "252" do funil e a inflação das Metas só mudam por clique.
+- **Verificação:** `tsc` limpo, 92 arquivos / 1218 testes, `vite build` ok (Node 24), em `1483562`.
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `702466c`: os 12 meses de
+    2027 conferidos à mão (254 dias úteis com 5 dias por semana), dados reais do Banco Central chegando (Selic
+    13,75; IPCA 12m 4,63; Focus IPCA 2027 5,19), ritmo de janeiro (120.000 ÷ 20 = 6.000 por dia; 750 por hora),
+    tabela sem rolagem lateral. CORS das duas APIs conferido por `curl` com a origem de produção.
+  - **Não conferido:** `1483562` no navegador; celular; logado; feriados estaduais e municipais (são do aluno).
+- **Revisão:** base e segurança em processos separados. Base: 7 importantes e 2 detalhes; segurança: 1 médio
+  (gravar no plano ao abrir a tela, que regravava o documento inteiro) e 4 baixos. Todos corrigidos em
+  `1483562`, que não foi relido.
+- **Em aberto:** `metaTaxaConversao` não é usada no ritmo (a tela de Metas não diz de quê para quê é a
+  conversão). Sem `connect-src` em CSP: a lista dos dois hosts existe só no código.
+
+## 2026-12-03 — Metas → OKRs por setor → plano de ação (entrega 2 de "tudo conectado")
+
+- **O quê:** ramo `feat/metas-okrs-acoes`, sobre `feat/importar-levantamento`. Nível Estrutural + Sensível
+  (`usePlanData.tsx`, `types.ts`). Spec `docs/superpowers/specs/2026-12-03-tudo-conectado-design.md` (aprovada
+  pelo Leonardo), plano `docs/superpowers/plans/2026-12-03-metas-okrs-plano-de-acao.md`.
+  - **Metas:** a margem é mostrada (lucro ÷ receita, com a do ano base ao lado) em vez de perguntada; o campo
+    antigo fica em "Detalhes". A conferência das metas comerciais diz a conta por extenso: clientes ativos do
+    fim do ano base + clientes novos acumulados, × ticket mensal, contra a meta de faturamento.
+  - **OKRs:** "Montar a partir das metas" cria um objetivo por setor (Comercial, Marketing, Pessoas, Financeiro,
+    Operação) com resultados puxados das metas e da descida da meta. OKR ganha setor e responsável. Mesclar
+    nunca remove nem duplica. **A geração por IA passou a acrescentar** OKRs e KPIs (antes trocava tudo).
+  - **Plano de ação:** ação nasce de um resultado-chave e aponta para ele; ação com custo pode ser levada para
+    `investment2026.investimentos` por clique. Campos novos, todos opcionais: `OKR.setor/responsavel/origem`,
+    `KeyResult.origemDaMeta`, `ActionPlanItem.okrId/keyResultId/investimentoId`.
+  - Na carga, OKR e resultado-chave sem `id` (os da IA antiga) ganham um.
+- **Decisões sem confirmação do Leonardo (perguntadas):** `metaTicketMedio` lido como valor por cliente por mês;
+  `metaNumClientes` lido como clientes novos por mês (é a leitura do resto do app); o custo da ação entra como
+  compra de bem (amortizada), o que é errado para campanha ou treinamento: falta a opção "gasto do ano".
+- **Verificação:** `tsc` limpo, 87 arquivos / 1128 testes, `vite build` ok (Node 24), em `0825aba`.
+  - Vistas no navegador depois (página de conferência, plano falso, sem login, 1280px), em `0825aba`: Metas
+    (margem 240.000 ÷ 1.572.000 = 15,3%; conferência 91 clientes + 3 por mês × R$ 1.100 = R$ 1.458.600,
+    conferida à mão), "Montar a partir das metas" criando os objetivos por setor, e a ação nascida do
+    resultado aparecendo no Plano de Ação com o objetivo. Dois defeitos achados e corrigidos em seguida:
+    rotatividade com o "atual" vazio marcava 100%, e o cartão estreito cortava os valores (4 colunas → 2).
+  **Não conferido:** a correção visual no navegador; celular; logado; `npm run test:db` (sem Docker).
+- **Revisão:** base e segurança em processos separados (`claude -p`, somente leitura). Base: 6 importantes, 1
+  antigo, 3 detalhes; segurança: 6 baixos e 2 observações. Todos corrigidos em `0825aba`, que não foi relido.
+- **Em aberto:** a importação do diagnóstico (DPE) ainda substitui o plano de ação inteiro e solta as ligações
+  com OKRs e investimentos. A conferência das metas comerciais não desconta clientes perdidos.
+
+## 2026-12-03 — Importar o levantamento: o arquivo .xlsx inteiro, sem colar nada
+
+- **O quê:** ramo `feat/importar-levantamento`, sobre `docs/roteiro-conexoes` (que está sobre
+  `feat/coleta-ano-inteiro-na-tela`). Nível Estrutural + Sensível (`usePlanData.tsx`). Pedido do Leonardo: "o
+  arquivo de importação tem que poder ser ele inteiro, não colar nada. E preciso garantir que isso vai tá
+  certo." Plano `docs/superpowers/plans/2026-12-03-importar-levantamento.md`.
+  - A planilha enviada aos alunos em 2026-12-04 é `public/modelos/PLAN-levantamento-2026.xlsx`, gerada por
+    `scripts/levantamento/gerar_modelo.py`. **O formato está congelado**: cada linha de dado tem uma chave fixa
+    na coluna Z (oculta), as abas são protegidas, e `Z1` traz `PLAN-LEVANTAMENTO v1;anoBase=2026`. Mudar o
+    gerador exige versão nova (`v2`) e manter a leitura da `v1`.
+  - `src/utils/levantamento/`: leitor de .xlsx sem biblioteca (`lerXlsx`), leitura por chave (`interpretar`),
+    números que vieram como texto (`lerNumeroDeTexto`), e o que vai para o plano (`paraOPlano`). Tela
+    `ImportarLevantamento` (menu, Coleta e trilha) com prévia; nada grava antes do "Confirmar".
+  - Regras: em branco não apaga; preenchido substitui e a prévia mostra antes → depois; listas somam por nome;
+    tudo o que foi lido fica em `planData.levantamento`, inclusive o que ainda não tem tela.
+  - Decisões tomadas sem o Leonardo (avisado): os canais da aba 4 ficam só guardados (são histórico; como
+    plano, dobravam a receita na ponte da meta); no Lucro Presumido a alíquota do arquivo não é gravada (zeraria
+    IRPJ/CSLL); empréstimos em aberto viram dívida, não empréstimo novo; planilha de outro ano base é recusada.
+- **Verificação:** `tsc` limpo, 83 arquivos / 1058 testes, `vite build` ok (Node 24), em `c9e07ca`.
+  - **Gabarito:** o gerador, em modo `--exemplo`, preenche todas as células e escreve um JSON com o que pôs em
+    cada chave; os testes exigem que a leitura bata com ele, coluna a coluna, no arquivo gerado e no mesmo
+    arquivo regravado pelo Excel (textos em `sharedStrings`).
+  - Vista no navegador (página de conferência, plano falso, sem login, 1280px), em `13a88c5`, com uma planilha
+    preenchida como um aluno faria: totais conferidos à mão (receita 1.300.140,00; impostos 103.452,00), aviso
+    de valor fora da curva (21,50 entre meses de 24 mil) e de número em texto ("4.500,00"), e o "Confirmar"
+    entregando o aluguel certo mês a mês.
+  - No Excel (por AppleScript): o teste de números da aba "Como preencher" responde certo nos três casos.
+  - **Não conferido:** os commits de correção no navegador; celular; logado, com gravação real (a tela de
+    sucesso agora espera o salvamento: se o salvamento automático não disparar, ela fica em "Gravando…");
+    Google Planilhas, Numbers e LibreOffice; a proteção das abas contra digitação manual nos totais.
+- **Revisão:** base e segurança em processos separados (`claude -p`, somente leitura). Base: 10 importantes + 2
+  fora do limite; segurança: 2 médios (descompressão e tamanho sem teto) e 6 baixos. Corrigidos em `9a2ab1a` e
+  `c9e07ca`, que não foram relidos. Não feito: produtos e investimentos renomeados casam só por nome (as linhas
+  de lista compartilham a chave); texto do arquivo continua indo aos prompts da IA como o digitado iria.
+- **Em aberto:** plano antigo sem registro de estimativa e com 12 meses iguais numa linha é tratado como
+  estimativa (regra antiga de `camposEstimados`): importar só parte do ano esvazia os outros meses dessa linha.
+  A grade "Investimentos feitos no ano" saiu com a chave `lista/none` (funciona; não mudar na `v1`). No aviso de
+  número lido errado da planilha, o valor aparece como "001".
 
 ## 2026-12-03 — Coleta e Cenários: ano inteiro na tela, Tab entre os meses e explicação das linhas
 

@@ -46,3 +46,23 @@ describe('FinancialPlanning2026 — anos do plano aberto', () => {
         expect(container.textContent).not.toContain('slice(');
     });
 });
+
+describe('FinancialPlanning2026 — de onde vem e a aba de investimentos', () => {
+    it('a faixa do topo diz de onde vêm a DRE, o caixa e o balanço, sem citar o ano base', () => {
+        const irPara = vi.fn();
+        const { container } = render(<FinancialPlanning2026 onIrPara={irPara} />);
+        expect(container.textContent).toMatch(/o orçamento do cenário escolhido vira DRE/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Cenários' }));
+        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+        expect(container.textContent).not.toMatch(/2025/);
+    });
+
+    it('a aba se chama "Investimentos e financiamentos de 2027" e abre sozinha quando um atalho pede', () => {
+        const { unmount } = render(<FinancialPlanning2026 />);
+        expect(screen.getByRole('button', { name: 'Investimentos e financiamentos de 2027' })).toBeTruthy();
+        expect(screen.getByText(/DRE - Demonstrativo/)).toBeTruthy();
+        unmount();
+        render(<FinancialPlanning2026 abaInicial="investimentos" />);
+        expect(screen.queryByText(/DRE - Demonstrativo/)).toBeNull();
+    });
+});

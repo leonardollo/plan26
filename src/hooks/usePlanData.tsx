@@ -15,11 +15,13 @@ import {
     ActionPlanItem, ScenarioData, DriverBasedPlanningData, MonthlyData, DRE2026, DFC2026, BP2026,
     LiquidityMetrics, FinancialKPIs, SensitivityMatrix, SaveStatus, EstadoDaCarga, PricingItem, FinancialSheetRow, CustomLineItem,
     BlueOceanFactor, BlueOceanFourActions, ScenarioProjectionData, StrategicObjectives, CustomProjectionLineItem,
-    ListaInvestimento2026, ScenarioInputMode
+    ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
-import { mesmaRevisao, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { LIMITE_MENSAL, metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
+import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
+import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
@@ -28,7 +30,10 @@ import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
+import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
+import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
+import { acoesSeguras, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -359,6 +364,8 @@ const traduzirErroDeGravacao = (error: unknown): string => {
     // O erro do Supabase nem sempre é um Error: vem como objeto com `message` e `code`.
     const e = error as { message?: unknown; code?: unknown } | null;
     const bruto = typeof e?.message === 'string' ? e.message : String(error);
+    // 23514: o check de planos.dados (até 1 MB) recusou o plano
+    if (e?.code === '23514') return 'O plano ficou grande demais para gravar.';
     return e?.code === '42501' || /permission|insufficient|row-level security/i.test(bruto)
         ? 'O banco recusou a gravação: seu acesso não está liberado. Fale com a Gestão de Impacto.'
         : /offline|network|unavailable|failed to fetch|load failed/i.test(bruto)
@@ -529,8 +536,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                     }
                 },
                 analysis: { ...(p.analysis ?? initialPlanData.analysis), strategicScore, peopleAnalytics },
+                // OKR, resultado e ação sem id (gravados crus pela IA antiga) ganham id: sem ele, editar um mexeria nos outros.
+                okrsAndKpis: { ...initialPlanData.okrsAndKpis, ...p.okrsAndKpis, okrs: okrsSeguros(p.okrsAndKpis?.okrs, uuidv4) },
+                actionPlan: acoesSeguras(p.actionPlan, uuidv4),
                 // Revisão salva malformada (dado antigo ou importado) abre como "sem revisão", nunca crua.
                 orcamentoRevisado: revisaoSegura(p.orcamentoRevisado),
+                // Calendário salvo malformado abre limpo; plano sem calendário continua sem (undefined).
+                calendario: calendarioComEconomia(p.calendario),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
                 investment2026: recalculado.investment2026,
                 financialPlan2026: recalculado.financialPlan2026
@@ -1509,6 +1521,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
+    // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
+    // daqui (fica no navegador): a de um plano antigo é preservada como estava.
+    const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
+        const { economia: _ignorada, ...doAluno } = mudanca as Partial<CalendarioDoPlano>;
+        setPlanData(prev => {
+            const novo = calendarioComEconomia({ ...calendarioComEconomia(prev.calendario), ...doAluno, economia: prev.calendario?.economia });
+            return JSON.stringify(novo) === JSON.stringify(prev.calendario) ? prev : { ...prev, calendario: novo };
+        });
+    };
+
     const updateScenarioManualValue = (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => {
         // Implementation for manual value update if needed
     };
@@ -1651,11 +1673,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const updateTracking2026 = (month: Month, field: string, value: string) => {
+        // Vazio grava null (zero sozinho não é lançamento); texto, chave desconhecida ou mês inválido não gravam.
+        const lancamento = MONTHS.includes(month) ? valorDoLancamento(field, value) : null;
+        if (!lancamento) return;
         setTracking2026(prev => ({
             ...prev,
             [month]: {
                 ...prev[month],
-                [field]: field === 'analysisText' ? value : (parseFloat(value) || 0)
+                [field]: lancamento.valor
             }
         }));
     };
@@ -1767,6 +1792,27 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }
     };
 
+    /**
+     * Grava o levantamento (.xlsx) que a pessoa conferiu na prévia. As três atualizações saem do mesmo clique
+     * (o React junta numa renderização) e usam as mesmas funções da prévia: o que a tela mostrou é o que grava.
+     * Em branco não apaga e listas somam pelo nome; ver utils/levantamento/paraOPlano.ts.
+     */
+    const aplicarLevantamento = (resultado: ResultadoDoLevantamento, bruto: Levantamento) => {
+        const importadoEm = new Date().toISOString();
+        setPlanData(prev => ({
+            ...juntarNoPlano(prev, resultado),
+            levantamento: {
+                versao: bruto.versao,
+                anoBase: bruto.anoBase,
+                importadoEm,
+                // o guardado também junta: um arquivo só com a aba 5 não apaga as outras (de outro ano, recomeça)
+                abas: juntarAbasGuardadas(prev.levantamento?.anoBase === bruto.anoBase ? prev.levantamento.abas : undefined, bruto.abas),
+            },
+        }));
+        setGoals2026(prev => juntarMetas(prev, resultado));
+        setTaxes(prev => juntarImpostos(prev, resultado));
+    };
+
     // ... (value object definition) ...
     const anosDisponiveis = [...new Set([...anosSalvosState, anoPlano])].sort((a, b) => a - b);
 
@@ -1778,7 +1824,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         planoDeCliente: planoDeCliente ?? null, atualizadoEmNoBanco,
         souAdmin, statusAcesso, motivoDoErroAoSalvar,
         estadoDaCarga, tentarCarregarDeNovo,
-        aplicarImportacaoDpe, confirmarDadosReais,
+        aplicarImportacaoDpe, aplicarLevantamento, confirmarDadosReais,
         planData, goals2026, scenarios2026, tracking2026, taxes, baseScenario, summary2025, subscriptionStatus,
         progressStatus: {} as any, 
         saveStatus, saveDataNow: () => saveToFirebase(true), lastSaved,
@@ -1786,13 +1832,41 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateCompanyProfile, updateSheetValue, updateSheetAllValues, updateCustomItem, updateCustomItemAllValues, addCustomItem, removeCustomItem, importarPlanilhaFinanceira,
         updateCommercialData, updatePeopleData, updateMarketingData, updateInvestmentData, updateProductPortfolioItem, addProductPortfolioItem, removeProductPortfolioItem,
         updateMarketCompetitionData, updateSWOTData, updateSwotImpact, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions, updateBowmanClockProduct, addBowmanClockProduct, removeBowmanClockProduct,
-        generateOkrKpiSuggestions: async () => { const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos); setPlanData(p => ({...p, okrsAndKpis: s})); },
-        addOkr: () => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: '', keyResults: [] }]}})),
+        // A IA acrescenta (nunca substitui): OKRs e KPIs sugeridos vão para o fim, sempre com ids novos, para não
+        // colidir com os das metas nem desligar as ações que apontam para os OKRs que já existem.
+        generateOkrKpiSuggestions: async () => {
+            const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos);
+            const sugeridos = okrsSeguros(s?.okrs, uuidv4).map(o => ({...o, id: uuidv4(), keyResults: o.keyResults.map(k => ({...k, id: uuidv4()}))}));
+            const kpisSugeridos = (dept: keyof OkrsAndKpis['kpis']) => (Array.isArray(s?.kpis?.[dept]) ? s.kpis[dept] : [])
+                .filter(k => typeof k === 'object' && k !== null).map(k => ({...k, id: uuidv4()}));
+            setPlanData(p => ({...p, okrsAndKpis: {
+                ...p.okrsAndKpis,
+                okrs: [...p.okrsAndKpis.okrs, ...sugeridos],
+                kpis: {
+                    financeiro: [...(p.okrsAndKpis.kpis?.financeiro ?? []), ...kpisSugeridos('financeiro')],
+                    comercial: [...(p.okrsAndKpis.kpis?.comercial ?? []), ...kpisSugeridos('comercial')],
+                    pessoas: [...(p.okrsAndKpis.kpis?.pessoas ?? []), ...kpisSugeridos('pessoas')],
+                    operacoes: [...(p.okrsAndKpis.kpis?.operacoes ?? []), ...kpisSugeridos('operacoes')],
+                },
+            }}));
+        },
+        // Com o filtro de setor ligado, o objetivo novo já nasce naquele setor (valor que não é setor, como o evento do clique, é ignorado).
+        addOkr: (setor) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: '', keyResults: [], ...(ehSetorDoOkr(setor) ? { setor } : {}) }]}})),
         updateOkr: (id, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === id ? {...o, objective: val} : o)}})),
         removeOkr: (id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.filter(o => o.id !== id)}})),
         addKeyResult: (okrId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: [...o.keyResults, { id: uuidv4(), name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' }]} : o)}})),
         updateKeyResult: (okrId, krId, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.map(k => k.id === krId ? {...k, [field]: field === 'name' || field === 'unit' ? val : parseFloat(val)} : k)} : o)}})),
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
+        // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
+        mesclarOkrsDasMetas: () => setPlanData(p => {
+            const novos = okrsDasMetas({ planData: p, goals2026 }, anoPlano, totalDoAno(p.financialSheet?.receitaBruta?.values2025), summary2025?.turnoverPercent);
+            if (novos.length === 0) return p;
+            return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
+        }),
+        // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
+        updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => !okrId ? p : ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o?.id !== okrId ? o
+            : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
+            : {...o, responsavel: String(val ?? '').replace(/^\s+/, '').slice(0, 200)})}})),
         addKpi: (dept) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: [...p.okrsAndKpis.kpis[dept], { id: uuidv4(), name: '', value2025: 0, target2026: 0, unit: 'number' }]}}})),
         updateKpi: (dept, id, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].map(k => k.id === id ? {...k, [field]: field === 'name' || field === 'unit' ? val : parseFloat(val)} : k)}}})),
         removeKpi: (dept, id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].filter(k => k.id !== id)}}})),
@@ -1815,20 +1889,61 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addActionPlanItem: () => setPlanData(p => ({...p, actionPlan: [...p.actionPlan, { id: uuidv4(), what: '', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico' as const, priority: 'Média' as const, expectedResult: '' }]})),
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
+        adicionarAcaoDoOkr: (okrId, keyResultId) => {
+            // Sem os dois ids a ação não teria a que se ligar (e undefined === undefined casaria com qualquer um).
+            if (!okrId || !keyResultId) return '';
+            const id = uuidv4();
+            const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : '');
+            setPlanData(p => {
+                const okr = p.okrsAndKpis.okrs.find(o => o?.id === okrId);
+                const kr = Array.isArray(okr?.keyResults) ? okr.keyResults.find(k => k?.id === keyResultId) : undefined;
+                const acao: ActionPlanItem = {
+                    id, what: '', why: texto(kr?.name), who: texto(okr?.responsavel), when: '', where: '', how: '', howMuch: 0,
+                    status: 'Não Iniciado', category: categoriaDoSetor(okr?.setor), priority: 'Média', expectedResult: '',
+                    okrId, keyResultId,
+                };
+                return {...p, actionPlan: [...p.actionPlan, acao]};
+            });
+            return id;
+        },
+        // A ação entra pela lista de investimentos que o plano financeiro já calcula; a ligação pelo id impede
+        // duplicar (levar de novo só atualiza nome e valor) e, se o item foi apagado lá, cria outro.
+        levarAcaoParaInvestimentos: (acaoId) => setPlanData(p => {
+            if (!acaoId) return p;
+            const acao = p.actionPlan.find(a => a?.id === acaoId);
+            const custo = Number(acao?.howMuch);
+            if (!acao || !Number.isFinite(custo) || custo <= 0) return p;
+            // Mesmo teto das contas do orçamento: valor absurdo não entra no plano financeiro.
+            const valor = Math.min(custo, LIMITE_MENSAL);
+            const bloco = normalizarInvestimento2026(p.investment2026);
+            const descricao = String(acao.what || acao.why || 'Ação do plano').trim().slice(0, 200);
+            const existente = acao.investimentoId ? bloco.investimentos.find(i => i?.id === acao.investimentoId) : undefined;
+            if (existente) {
+                return {...p, investment2026: {...bloco, investimentos: bloco.investimentos.map(i => i?.id === existente.id ? {...i, descricao, valor} : i)}};
+            }
+            const novo = { ...novoItemInvestimento2026('investimentos'), descricao, valor } as Investimento2026;
+            return {
+                ...p,
+                investment2026: {...bloco, investimentos: [...bloco.investimentos, novo]},
+                actionPlan: p.actionPlan.map(a => a?.id === acaoId ? {...a, investimentoId: novo.id} : a),
+            };
+        }),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
         generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         generateStrategicSummaryAndActions: async () => { const result = await api.generateComprehensiveStrategicAnalysis(planData, summary2025, goals2026, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result.analysisText}, actionPlan: [...p.actionPlan, ...result.actionPlanItems.map(i => ({...i, id: uuidv4(), status: 'Não Iniciado' as const, category: i.category || 'Estratégico' as const, priority: i.priority || 'Alta' as const, expectedResult: i.expectedResult || ''}))]})); },
-        generateMonthlyAnalysis: async (m) => { const actual = tracking2026[m]; const resumo = resumoDoCenario(scenarios2026[baseScenario]?.projection); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] }; 
+        generateMonthlyAnalysis: async (m) => { const projecaoBase = scenarios2026[baseScenario]?.projection; const resumo = resumoDoCenario(projecaoBase); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] };
+            // O realizado pela mesma leitura das telas: mês lançado linha por linha manda os totais, não zeros.
+            const real = realizadoDoMes(tracking2026[m], idsValidos(projecaoBase?.customCustosVariaveis), idsValidos(projecaoBase?.customCustosFixos)) ?? { receita: 0, custos: 0, despesas: 0 };
             const pMC = (projected.receita||0) - (projected.custos||0);
             const pPE = pMC > 0 ? (projected.despesas||0) / (pMC / (projected.receita||1)) : 0;
-            const aMC = (actual?.receitaRealizada||0) - (actual?.custosRealizados||0);
-            const aPE = aMC > 0 ? (actual?.despesasRealizadas||0) / (aMC / (actual?.receitaRealizada||1)) : 0;
-            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: actual?.receitaRealizada || 0, custosVariaveis: actual?.custosRealizados||0, despesasFixas: actual?.despesasRealizadas||0, margemContribuicao: aMC, pontoEquilibrio: aPE});
+            const aMC = real.receita - real.custos;
+            const aPE = aMC > 0 ? real.despesas / (aMC / (real.receita||1)) : 0;
+            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE});
             updateTracking2026(m, 'analysisText', result);
         },
         generateDiagnosisReport: async () => { const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },

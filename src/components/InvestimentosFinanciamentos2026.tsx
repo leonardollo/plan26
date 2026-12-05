@@ -5,6 +5,7 @@ import { MONTHS, MONTH_LABELS } from '../types';
 import { parcelaPrice } from '../utils/calculos/investimentos';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 
 const CAMPO = 'block w-full min-w-[7rem] rounded-xl border border-gray-300 bg-white p-2 text-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange';
 const TH = 'p-3 text-left font-semibold whitespace-nowrap';
@@ -49,7 +50,7 @@ const BotaoAdicionar: React.FC<{ rotulo: string; onClick: () => void }> = ({ rot
     </div>
 );
 
-export default function InvestimentosFinanciamentos2026(): React.JSX.Element {
+export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara?: IrPara } = {}): React.JSX.Element {
     const {
         planData, updateJurosDividaAtual, addItemInvestimento2026, updateItemInvestimento2026, removeItemInvestimento2026, anoPlano, anoBase,
     } = usePlan();
@@ -60,6 +61,19 @@ export default function InvestimentosFinanciamentos2026(): React.JSX.Element {
 
     return (
         <div className="space-y-6">
+            <h2 className="text-xl font-bold text-gray-900">Investimentos e financiamentos de {anoPlano}</h2>
+            <ComoSeConecta
+                paraQueServe="É aqui que entra tudo o que você vai comprar ou financiar no ano."
+                vemDe={[
+                    { texto: 'as ações do Plano de Ação que têm custo e foram levadas para cá', view: 'action-plan', rotuloDoAtalho: 'Ver Plano de Ação' },
+                    { texto: 'o levantamento, quando você o envia' },
+                    { texto: `o que foi investido em ${anoBase} fica na Coleta de Dados, só como referência`, view: 'data-collection', aba: 'investment', rotuloDoAtalho: 'Ver Coleta de Dados' },
+                ]}
+                vaiPara={[
+                    { texto: 'o resultado (cada investimento vira depreciação) e o caixa (compras, empréstimos e aportes) do Planejamento Financeiro' },
+                ]}
+                onIrPara={onIrPara}
+            />
             <Secao titulo={`Investimentos ${anoPlano}`}>
                 <Tabela cabecalho={['Descrição', 'Valor (R$)', 'Mês', 'Vida útil (anos)']}>
                     {bloco.investimentos.map(item => {

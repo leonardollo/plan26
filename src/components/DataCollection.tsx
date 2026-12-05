@@ -2,13 +2,14 @@
 import React, { useState, useMemo, useRef } from 'react';
 import FinancialDataRow from './shared/FinancialDataRow';
 import { usePlan } from '../hooks/usePlanData';
-import { MONTHS, MONTH_LABELS, Month, MonthlyData } from '../types';
+import { MONTHS, MONTH_LABELS, Month, MonthlyData, View } from '../types';
 import CommercialDataSheet from './shared/CommercialDataSheet';
 import PeopleDataSheet from './shared/PeopleDataSheet';
 import MarketingDataSheet from './shared/MarketingDataSheet';
 import InvestmentDataSheet from './shared/InvestmentDataSheet';
 import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import ExplicacaoDosDados from './shared/ExplicacaoDosDados';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { DICAS } from './shared/dicasFinanceiras';
 import PasteDataModal from './shared/PasteDataModal';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
@@ -17,8 +18,11 @@ import { camposEstimados } from '../utils/estimativaInicial';
 type DataCategory = 'financialSheet' | 'commercial' | 'people' | 'marketing' | 'investment';
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (val || 0), 0) : 0;
 
-const DataCollection: React.FC = () => {
-    const [activeTab, setActiveTab] = useState<DataCategory>('financialSheet');
+const ABAS_DA_COLETA: DataCategory[] = ['financialSheet', 'commercial', 'people', 'marketing', 'investment'];
+
+const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
+    // Atalho de outra tela pode pedir uma aba; nome desconhecido abre nos dados financeiros.
+    const [activeTab, setActiveTab] = useState<DataCategory>(ABAS_DA_COLETA.find(a => a === abaInicial) ?? 'financialSheet');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const tabelaRef = useRef<HTMLDivElement>(null);
     const pedirFocoNaLinhaNova = useFocoNaLinhaNova(tabelaRef);
@@ -226,9 +230,32 @@ const DataCollection: React.FC = () => {
                             Insira os dados historicos de {anoBase}. Esta e a base para a analise estrategica e todo o planejamento de {anoPlano}.
                         </p>
                     </div>
+                    <div className="flex flex-wrap gap-3">
                     {activeTab === 'financialSheet' && <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 px-5 py-2.5 font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm text-sm transition-colors"><svg className='h-4 w-4' fill='none' viewBox='0 0 24 24' stroke='currentColor'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' /></svg>Importar da planilha</button>}
+                    {activeTab === 'financialSheet' && onIrPara && (
+                        <button type="button" onClick={() => onIrPara('importar-levantamento')} className="flex items-center gap-2 px-5 py-2.5 font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 text-sm transition-colors">
+                            Enviar o levantamento (.xlsx)
+                        </button>
+                    )}
+                    </div>
                 </div>
             </header>
+
+            <ComoSeConecta
+                paraQueServe={`É o retrato de ${anoBase}. Tudo o que o plano projeta parte daqui.`}
+                vemDe={[
+                    { texto: 'o que você digita nas abas abaixo' },
+                    { texto: 'o levantamento enviado', view: 'importar-levantamento', rotuloDoAtalho: 'Importar levantamento' },
+                    { texto: 'o Diagnóstico', view: 'import-dpe', rotuloDoAtalho: 'Importar do Diagnóstico' },
+                ]}
+                vaiPara={[
+                    { texto: 'os cenários do orçamento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'a alíquota de imposto sugerida' },
+                    { texto: 'a comparação com as metas' },
+                    { texto: 'a sazonalidade do Calendário' },
+                ]}
+                onIrPara={onIrPara}
+            />
 
             <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div className="border-b border-gray-200 overflow-x-auto">
@@ -276,6 +303,7 @@ const DataCollection: React.FC = () => {
                          <InvestmentDataSheet
                             data={planData.investment}
                             onUpdate={updateInvestmentData}
+                            onIrPara={onIrPara}
                         />
                     )}
                 </div>

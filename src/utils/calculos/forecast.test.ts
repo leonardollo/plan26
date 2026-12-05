@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MONTHS, Month, MonthlyData, MonthlyTrackingData } from '../../types';
-import { calcularForecast, mesmaRevisao, realizadoDoMes, EntradaDoForecast, LinhaDoMes, PorMes } from './forecast';
+import { calcularForecast, mesmaRevisao, origemDosTotais, realizadoDoMes, EntradaDoForecast, LinhaDoMes, PorMes } from './forecast';
 
 const mesesIguais = (valor: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: valor }), {} as MonthlyData);
 const track = (campos: Record<string, number | string | null>): MonthlyTrackingData =>
@@ -48,6 +48,43 @@ describe('realizadoDoMes', () => {
             .toEqual({ receita: 100, custos: 40, despesas: 30 });
         expect(realizadoDoMes(track({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30, custom_v1: 5, custom_f1: 7 }), ['v1'], ['f1']))
             .toEqual({ receita: 100, custos: 40, despesas: 30 });
+    });
+
+    it('lançamento misto (bruta + impostos + custos simples, sem CMV): os impostos contam uma vez só', () => {
+        const t = track({ receitaBruta: 100000, impostos: 8000, custosRealizados: 40000, despesasRealizadas: 30000 });
+        expect(realizadoDoMes(t, [], [])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
+    });
+
+    it('linha por linha sem item principal e sem total simples: soma as linhas (impostos, personalizados)', () => {
+        const servico = track({ receitaBruta: 100000, impostos: 8000, custom_v1: 500, custom_f1: 1200 });
+        expect(realizadoDoMes(servico, ['v1'], ['f1'])).toEqual({ receita: 100000, custos: 8500, despesas: 1200 });
+    });
+
+    it('total simples lançado e sem item principal: vale o total simples, mesmo com impostos ou personalizados', () => {
+        const t = track({ receitaBruta: 100000, impostos: 8000, custom_v1: 500, custosRealizados: 40000, custom_f1: 1200, despesasRealizadas: 30000 });
+        expect(realizadoDoMes(t, ['v1'], ['f1'])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
+    });
+
+    it('zero sozinho não é lançamento: cmv=0 e folha=0 gravados não trocam o resumo', () => {
+        const t = track({ receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, cmv: 0, folha: 0 });
+        expect(realizadoDoMes(t, [], [])).toEqual({ receita: 100000, custos: 40000, despesas: 30000 });
+    });
+
+    it('total simples 0 com linhas lançadas: vale a soma das linhas', () => {
+        const t = track({ receitaBruta: 100000, impostos: 8000, custom_v1: 5000, custosRealizados: 0, despesasRealizadas: 0, custom_f1: 700 });
+        expect(realizadoDoMes(t, ['v1'], ['f1'])).toEqual({ receita: 100000, custos: 13000, despesas: 700 });
+    });
+
+    it('receitaBruta 0 com a receita do Acompanhamento lançada: vale a do Acompanhamento', () => {
+        expect(realizadoDoMes(track({ receitaBruta: 0, receitaRealizada: 100000 }), [], [])?.receita).toBe(100000);
+        expect(realizadoDoMes(track({ receitaBruta: 0, despesasRealizadas: 10 }), [], [])?.receita).toBe(0);
+    });
+
+    it('origem dos totais por grupo: linhas, resumo ou nada', () => {
+        expect(origemDosTotais(track({ custosRealizados: 40000, folha: 25000 }), [], []))
+            .toEqual({ custos: 'resumo', despesas: 'linhas' });
+        expect(origemDosTotais(track({ cmv: 0, custosRealizados: 0 }), [], [])).toEqual({ custos: 'resumo', despesas: 'nada' });
+        expect(origemDosTotais(track({ impostos: 8000, custosRealizados: 0 }), [], [])).toEqual({ custos: 'linhas', despesas: 'nada' });
     });
 
     it('receita, custos e despesas todos zero ou ausentes: mês não lançado (o campo grava 0 ao sair)', () => {

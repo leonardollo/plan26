@@ -1,10 +1,13 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+
+// A ficha de pessoas tem teste próprio; aqui só importa saber qual aba abriu.
+vi.mock('./shared/PeopleDataSheet', () => ({ default: () => <div>ficha-de-pessoas</div> }));
 
 import DataCollection from './DataCollection';
 
@@ -42,6 +45,15 @@ describe('DataCollection — anos do plano aberto', () => {
     });
 });
 
+describe('DataCollection — enviar o levantamento', () => {
+    it('ao lado de "Importar da planilha", o botão leva para a tela do levantamento', () => {
+        const onIrPara = vi.fn();
+        render(<DataCollection onIrPara={onIrPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar o levantamento (.xlsx)' }));
+        expect(onIrPara).toHaveBeenCalledWith('importar-levantamento');
+    });
+});
+
 describe('DataCollection — explicação e dicas', () => {
     it('mostra a explicação em cima e as dicas novas, sem a coluna Instruções', () => {
         const { container } = render(<DataCollection />);
@@ -53,5 +65,29 @@ describe('DataCollection — explicação e dicas', () => {
         expect(container.textContent).not.toMatch(/Instruções/);
         // Meses com 3 letras na tela; nome inteiro no title.
         expect(container.querySelector('th[title="Setembro"]')?.textContent).toBe('Set');
+    });
+});
+
+describe('DataCollection — de onde vem e para onde vai', () => {
+    it('diz que é o retrato do ano que passou e de onde vem e para onde vai, com atalhos', () => {
+        const onIrPara = vi.fn();
+        const { container } = render(<DataCollection onIrPara={onIrPara} />);
+        expect(container.textContent).toMatch(/É o retrato de 2026\. Tudo o que o plano projeta parte daqui\./);
+        expect(container.textContent).toMatch(/cenários/i);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver Cenários' }));
+        expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
+        fireEvent.click(screen.getByRole('button', { name: 'Importar do Diagnóstico' }));
+        expect(onIrPara).toHaveBeenCalledWith('import-dpe');
+    });
+});
+
+describe('DataCollection — aba pedida por atalho', () => {
+    it('abre na aba pedida; nome desconhecido abre nos dados financeiros', () => {
+        const { unmount } = render(<DataCollection abaInicial="people" />);
+        expect(screen.getByText('ficha-de-pessoas')).toBeTruthy();
+        unmount();
+        render(<DataCollection abaInicial="qualquer-coisa" />);
+        expect(screen.queryByText('ficha-de-pessoas')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Importar da planilha' })).toBeTruthy();
     });
 });

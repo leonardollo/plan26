@@ -6,7 +6,7 @@ export const MONTH_LABELS: { [key in Month]: string } = {
     jul: 'Julho', ago: 'Agosto', set: 'Setembro', out: 'Outubro', nov: 'Novembro', dez: 'Dezembro'
 };
 
-export type View = 'dashboard' | 'settings' | 'administracao' | 'import-dpe' | 'data-collection' | 'strategic-analysis' | 'goal-setting' | 'okrs-kpis' | 'commercial-planning' | 'marketing-funnel' | 'action-plan' | 'scenario-planning' | 'financial-planning' | 'plan-summary' | 'monthly-tracking' | 'forecast' | 'dre-comparison' | 'taxes' | 'pricing-calculator' | 'report-generator' | 'liquidity-dashboard' | 'financial-ratios' | 'sensitivity-analysis' | 'help-guide';
+export type View = 'dashboard' | 'settings' | 'administracao' | 'importar-levantamento' | 'import-dpe' | 'data-collection' | 'strategic-analysis' | 'goal-setting' | 'okrs-kpis' | 'commercial-planning' | 'marketing-funnel' | 'action-plan' | 'scenario-planning' | 'financial-planning' | 'plan-summary' | 'monthly-tracking' | 'forecast' | 'calendario-economia' | 'ritmo-diario' | 'dre-comparison' | 'taxes' | 'pricing-calculator' | 'report-generator' | 'liquidity-dashboard' | 'financial-ratios' | 'sensitivity-analysis' | 'help-guide';
 
 // 'verificar_email': admin cujo e-mail ainda não foi verificado; a regra do banco não o reconhece como admin.
 export type SubscriptionStatus = 'loading' | 'active' | 'inactive' | 'expired' | 'not_found' | 'verificar_email';
@@ -40,6 +40,8 @@ export interface CustomLineItem extends FinancialSheetRow {
     id: string;
     name: string;
     hint?: string;
+    /** Chave da linha na planilha de levantamento ("mes/outros-custos-fixos/..."): reimportar com outro nome não duplica */
+    chaveLevantamento?: string;
 }
 
 export interface FinancialSheetData {
@@ -202,6 +204,11 @@ export interface ActionPlanItem {
     category: ActionPlanCategory;
     priority: ActionPlanPriority;
     expectedResult: string;
+    /** OKR e resultado-chave de onde a ação nasceu (podem ter sido apagados depois). */
+    okrId?: string;
+    keyResultId?: string;
+    /** Item de `investment2026.investimentos` criado a partir desta ação. */
+    investimentoId?: string;
 }
 
 export interface KeyResult {
@@ -211,12 +218,19 @@ export interface KeyResult {
     currentValue: number | null; 
     targetValue: number | null;
     unit: 'number' | 'currency' | 'percentage';
+    /** Id estável do número de origem (ex. 'receita', 'leads'): presente só no resultado nascido das metas. */
+    origemDaMeta?: string;
 }
+
+export type SetorDoOkr = 'comercial' | 'marketing' | 'pessoas' | 'financeiro' | 'operacao';
 
 export interface OKR {
     id: string;
     objective: string;
     keyResults: KeyResult[];
+    setor?: SetorDoOkr;
+    responsavel?: string;
+    origem?: 'metas';
 }
 
 export interface KPI {
@@ -402,6 +416,10 @@ export interface PlanData {
     orcamentoPelaMeta?: { reajusteMedioPct: number | null };
     /** Revisão do resto do ano feita no Forecast; o orçamento original fica intacto. Ausente: sem revisão. */
     orcamentoRevisado?: OrcamentoRevisado;
+    /** Tudo o que veio da planilha de levantamento, inclusive o que ainda não tem tela. Ausente: nunca importou. */
+    levantamento?: LevantamentoGuardado;
+    /** Dias e horas de funcionamento, datas do aluno e a última consulta da economia. Ausente: padrão (5 dias, 8 h). */
+    calendario?: CalendarioDoPlano;
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -417,6 +435,38 @@ export interface PlanData {
             projectedRevenue: number;
         };
     };
+}
+
+export interface LevantamentoGuardado {
+    versao: string;
+    anoBase: number;
+    /** ISO 8601 */
+    importadoEm: string;
+    abas: import('./utils/levantamento/interpretar').Levantamento['abas'];
+}
+
+/** Feriado da cidade ou data importante do setor, marcada pelo aluno. */
+export interface DataMarcada { id: string; /** AAAA-MM-DD */ data: string; nome: string; tipo: 'feriado' | 'data' }
+export interface Indicador { valor: number; /** AAAA-MM-DD */ data: string }
+/** Última consulta aos indicadores do Banco Central, guardada para quando a rede falhar. */
+export interface EconomiaGuardada {
+    /** AAAA-MM-DD */
+    consultadoEm: string;
+    selic?: Indicador; ipca12m?: Indicador; dolar?: Indicador;
+    focus?: { ano: number; ipca?: Indicador; selic?: Indicador; pib?: Indicador; cambio?: Indicador };
+    /** Indicadores que não vieram na última consulta ('selic', 'focus.ipca'...): tentados de novo na próxima. */
+    faltaram?: string[];
+}
+export interface CalendarioDoPlano {
+    /** 1..7, padrão 5 (segunda a sexta) */
+    diasPorSemana: number;
+    /** 1..24, padrão 8 */
+    horasPorDia: number;
+    /** Carnaval e Corpus Christi contam como folga. */
+    contarPontosFacultativos: boolean;
+    datas: DataMarcada[];
+    /** Só de planos antigos: a economia hoje fica no navegador. Lida e preservada, nunca escrita. */
+    economia?: EconomiaGuardada;
 }
 
 export interface FinancialGoals {
@@ -725,6 +775,11 @@ export interface PlanContextType {
     confirmarDadosReais: () => void;
     /** Traz para o PLAN o que o cliente respondeu no diagnóstico (DPE-GI). */
     aplicarImportacaoDpe: (patch: import('./services/dpeImport').PatchPlano, metas: Partial<Goals2026>) => void;
+    /** Grava o levantamento (.xlsx) já conferido na prévia: plano, metas e impostos de uma vez. */
+    aplicarLevantamento: (
+        resultado: import('./utils/levantamento/paraOPlano').ResultadoDoLevantamento,
+        bruto: import('./utils/levantamento/interpretar').Levantamento,
+    ) => void;
     planData: PlanData;
     goals2026: Goals2026;
     scenarios2026: Scenarios2026;
@@ -785,12 +840,15 @@ export interface PlanContextType {
     addBowmanClockProduct: () => void;
     removeBowmanClockProduct: (id: string) => void;
     generateOkrKpiSuggestions: () => Promise<void>;
-    addOkr: () => void;
+    addOkr: (setor?: SetorDoOkr) => void;
     updateOkr: (okrId: string, value: string) => void;
     removeOkr: (okrId: string) => void;
     addKeyResult: (okrId: string) => void;
     updateKeyResult: (okrId: string, krId: string, field: keyof Omit<KeyResult, 'id'>, value: string) => void;
     removeKeyResult: (okrId: string, krId: string) => void;
+    /** Acrescenta (ou atualiza o alvo d)os OKRs por setor nascidos das metas; nunca remove. */
+    mesclarOkrsDasMetas: () => void;
+    updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
     updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;
     removeKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string) => void;
@@ -812,6 +870,10 @@ export interface PlanContextType {
     addActionPlanItem: () => void;
     removeActionPlanItem: (id: string) => void;
     updateActionPlanItem: (id: string, field: keyof Omit<ActionPlanItem, 'id'>, value: string) => void;
+    /** Cria a ação ligada ao resultado-chave e devolve o id dela. */
+    adicionarAcaoDoOkr: (okrId: string, keyResultId: string) => string;
+    /** Põe o custo da ação nos investimentos do ano (ou atualiza o item que ela já criou). */
+    levarAcaoParaInvestimentos: (acaoId: string) => void;
     generateGoalSuggestions: () => Promise<void>;
     updateGoal: (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => void;
     updateObjective: (metric: keyof StrategicObjectives, value: string) => void;
@@ -820,6 +882,8 @@ export interface PlanContextType {
     updateScenarioInputMode: (scenario: ScenarioName, mode: ScenarioInputMode) => void;
     updateReajusteMedio: (valor: string) => void;
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
+    /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
+    updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;

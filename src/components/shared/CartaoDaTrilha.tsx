@@ -46,7 +46,14 @@ const CartaoDaTrilha: React.FC<{ onIrPara: (view: View) => void }> = ({ onIrPara
                     <button type="button" onClick={() => onIrPara(proxima.view)} className={clsx(botao, 'bg-brand-orange text-white hover:opacity-90')}>
                         Continuar
                     </button>
-                ) : (
+                ) : null}
+                {proxima?.id === 'numeros' && (
+                    // Atalho: quem tem a planilha de levantamento preenchida não precisa digitar os números.
+                    <button type="button" onClick={() => onIrPara('importar-levantamento')} className={clsx(botao, 'bg-gray-100 text-gray-800 hover:bg-gray-200')}>
+                        Enviar o levantamento (.xlsx)
+                    </button>
+                )}
+                {proxima ? null : (
                     <>
                         <button type="button" onClick={() => onIrPara('financial-planning')} className={clsx(botao, 'bg-brand-orange text-white hover:opacity-90')}>Ver o plano financeiro</button>
                         <button type="button" onClick={() => onIrPara('plan-summary')} className={clsx(botao, 'bg-gray-100 text-gray-800 hover:bg-gray-200')}>Ver o resumo</button>
