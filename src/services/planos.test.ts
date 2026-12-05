@@ -118,12 +118,14 @@ describe('chave local de cada ano', () => {
 
 describe('anoDoPlanoAtual', () => {
   it.each([
-    [new Date(2026, 0, 1), 2027],
-    [new Date(2026, 8, 30), 2027],
+    // De outubro a dezembro planeja-se o ano seguinte; de janeiro a setembro executa-se o plano do próprio ano.
+    [new Date(2026, 9, 1), 2027],
     [new Date(2026, 10, 10), 2027],
     [new Date(2026, 11, 31), 2027],
-    [new Date(2027, 0, 1), 2028],
-    [new Date(2027, 2, 15), 2028],
+    [new Date(2027, 0, 1), 2027],
+    [new Date(2027, 2, 15), 2027],
+    [new Date(2027, 8, 30), 2027],
+    [new Date(2027, 9, 1), 2028],
   ])('em %s vale %i', (hoje, ano) => {
     expect(anoDoPlanoAtual(hoje)).toBe(ano);
   });
@@ -136,8 +138,11 @@ describe('aberturaDoPlano', () => {
     ['só o legado: cria 2027 a partir de 2026', [2026], novembro2026, { abrir: 2027, copiarDe: 2026 }],
     ['2027 já existe: abre sem criar', [2026, 2027], novembro2026, { abrir: 2027, copiarDe: null }],
     ['só 2027: abre sem criar', [2027], novembro2026, { abrir: 2027, copiarDe: null }],
-    ['em 2027, com 2026 e 2027: cria 2028 a partir de 2027', [2026, 2027], new Date(2027, 0, 2), { abrir: 2028, copiarDe: 2027 }],
-    ['em 2028, só com 2026: cria 2029 a partir de 2026', [2026], new Date(2028, 5, 1), { abrir: 2029, copiarDe: 2026 }],
+    ['em janeiro de 2027, com 2026 e 2027: continua no 2027, sem criar', [2026, 2027], new Date(2027, 0, 2), { abrir: 2027, copiarDe: null }],
+    ['conta nova em janeiro de 2027: abre 2027 em branco', [], new Date(2027, 0, 2), { abrir: 2027, copiarDe: null }],
+    ['em outubro de 2027, com 2026 e 2027: cria 2028 a partir de 2027', [2026, 2027], new Date(2027, 9, 2), { abrir: 2028, copiarDe: 2027 }],
+    ['em junho de 2028, só com 2026: cria 2028 a partir de 2026', [2026], new Date(2028, 5, 1), { abrir: 2028, copiarDe: 2026 }],
+    ['em novembro de 2028, só com 2026: cria 2029 a partir de 2026', [2026], new Date(2028, 10, 1), { abrir: 2029, copiarDe: 2026 }],
     ['relógio atrasado, só 2028 salvo: abre 2028 sem criar', [2028], novembro2026, { abrir: 2028, copiarDe: null }],
   ])('%s', (_nome, anos, hoje, esperado) => {
     expect(aberturaDoPlano(anos as number[], hoje as Date)).toEqual(esperado);
@@ -149,11 +154,13 @@ describe('proximoAnoDoPlano', () => {
     [[2026], new Date(2026, 10, 10), 2027],
     [[2026, 2027], new Date(2026, 10, 10), null],
     [[], new Date(2026, 10, 10), null],
-    [[2026, 2027], new Date(2027, 0, 15), 2028],
+    [[2026, 2027], new Date(2027, 0, 15), null],
+    [[2026, 2027], new Date(2027, 9, 15), 2028],
     [[2027], new Date(2026, 10, 10), null],
     // Conta que pulou anos: o oferecido é sempre o ano seguinte ao atual, não o seguinte ao último salvo.
-    [[2026], new Date(2028, 2, 1), 2029],
-    [[2026, 2028], new Date(2028, 2, 1), 2029],
+    [[2026], new Date(2028, 10, 1), 2029],
+    [[2026, 2028], new Date(2028, 10, 1), 2029],
+    [[2026], new Date(2028, 2, 1), 2028],
     [[2030], new Date(2026, 10, 10), null],
   ])('com %j em %s oferece %s', (anos, hoje, esperado) => {
     expect(proximoAnoDoPlano(anos as number[], hoje)).toBe(esperado);
