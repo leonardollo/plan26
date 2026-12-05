@@ -34,7 +34,7 @@ import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativa
 import { juntarAbasGuardadas, juntarImpostos, juntarMetas, juntarNoPlano, type ResultadoDoLevantamento } from '../utils/levantamento/paraOPlano';
 import type { Levantamento } from '../utils/levantamento/interpretar';
 import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analise';
-import { acoesSeguras, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetas, okrsSeguros } from '../utils/calculos/okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
     listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
@@ -1935,9 +1935,15 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
         mesclarOkrsDasMetas: () => setPlanData(p => {
-            const novos = okrsDasMetas({ planData: p, goals2026 }, anoPlano, totalDoAno(p.financialSheet?.receitaBruta?.values2025), summary2025?.turnoverPercent);
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent);
             if (novos.length === 0) return p;
             return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
+        }),
+        // Só por clique: troca o alvo dos resultados cuja meta mudou (sem ids, todos os desatualizados).
+        atualizarResultadosDaMeta: (krIds) => setPlanData(p => {
+            const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent);
+            const okrs = atualizarResultadosDaMeta(p.okrsAndKpis.okrs, novos, krIds);
+            return okrs === p.okrsAndKpis.okrs ? p : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs}};
         }),
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
         updateOkrDetalhe: (okrId, campo, val) => setPlanData(p => !okrId ? p : ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o?.id !== okrId ? o

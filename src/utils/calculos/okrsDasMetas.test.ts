@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData, OKR } from '../../types';
-import { acoesSeguras, mesclarOkrs, okrsDasMetas, okrsSeguros, SETORES_DO_OKR } from './okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, mesclarOkrs, okrsDasMetas, okrsSeguros, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -177,6 +177,89 @@ describe('mesclarOkrs', () => {
         const ids = quatro.flatMap(o => o.keyResults.map(k => k.id));
         expect(ids.filter(i => i === 'meta-pessoas-headcount')).toHaveLength(1);
         expect(kr(quatro, 'meta-pessoas-headcount')!.origemDaMeta).toBe('headcount');
+    });
+});
+
+describe('o OKR avisa quando a meta mudou', () => {
+    const metaDe = (receitaAno: number) => {
+        const p = plano();
+        p.goals2026.financeiras.metaReceita = todoMes(receitaAno / 12);
+        return okrsDasMetas(p, 2027, 1_000_000);
+    };
+    const daReceita = (l: ReturnType<typeof resultadosDesatualizados>) => l.find(d => d.krId === 'meta-comercial-receita');
+
+    it('o resultado nasce com o valor de origem igual ao alvo', () => {
+        const okrs = okrsDasMetas(plano(), 2027, 1_000_000);
+        for (const k of okrs.flatMap(o => o.keyResults)) expect(k.valorDeOrigem).toBe(k.targetValue);
+    });
+
+    it('meta 1.500.000 vira 1.800.000: "era 1.500.000, agora 1.800.000"; atualizar troca alvo e o aviso some', () => {
+        const atuais = mesclarOkrs([], metaDe(1_500_000));
+        const novos = metaDe(1_800_000);
+        const aviso = daReceita(resultadosDesatualizados(atuais, novos))!;
+        expect(aviso.okrId).toBe('meta-comercial');
+        expect(aviso.era).toBeCloseTo(1_500_000, 2);
+        expect(aviso.agora).toBeCloseTo(1_800_000, 2);
+        expect(aviso.digitado).toBeNull();
+        const depois = atualizarResultadosDaMeta(atuais, novos, ['meta-comercial-receita']);
+        expect(kr(depois, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_800_000, 2);
+        expect(kr(depois, 'meta-comercial-receita')!.valorDeOrigem).toBeCloseTo(1_800_000, 2);
+        expect(daReceita(resultadosDesatualizados(depois, novos))).toBeUndefined();
+        // Só o resultado pedido mudou: os outros desatualizados continuam com o aviso.
+        expect(resultadosDesatualizados(depois, novos).length).toBe(resultadosDesatualizados(atuais, novos).length - 1);
+    });
+
+    it('sem mudança na meta, nenhum aviso', () => {
+        const atuais = mesclarOkrs([], metaDe(1_500_000));
+        expect(resultadosDesatualizados(atuais, metaDe(1_500_000))).toEqual([]);
+    });
+
+    it('alvo digitado 1.600.000 e a meta vira 1.800.000: aviso com "você digitou"; Montar de novo não troca; só o clique troca', () => {
+        const uma = mesclarOkrs([], metaDe(1_500_000));
+        const editado = uma.map(o => ({ ...o, keyResults: o.keyResults.map(k => k.id === 'meta-comercial-receita' ? { ...k, targetValue: 1_600_000 } : k) }));
+        const novos = metaDe(1_800_000);
+        const aviso = daReceita(resultadosDesatualizados(editado, novos))!;
+        expect(aviso.digitado).toBe(1_600_000);
+        expect(aviso.agora).toBeCloseTo(1_800_000, 2);
+        const remontado = mesclarOkrs(editado, novos);
+        expect(kr(remontado, 'meta-comercial-receita')!.targetValue).toBe(1_600_000);
+        expect(kr(remontado, 'meta-comercial-receita')!.valorDeOrigem).toBeCloseTo(1_500_000, 2);
+        expect(daReceita(resultadosDesatualizados(remontado, novos))!.digitado).toBe(1_600_000);
+        const atualizado = atualizarResultadosDaMeta(remontado, novos);
+        expect(kr(atualizado, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_800_000, 2);
+        expect(resultadosDesatualizados(atualizado, novos)).toEqual([]);
+    });
+
+    it('plano antigo (sem valor de origem): nenhum aviso falso, nada perdido', () => {
+        const antigo = mesclarOkrs([], metaDe(1_500_000)).map(o => ({
+            ...o, keyResults: o.keyResults.map(({ valorDeOrigem: _v, ...k }) => k),
+        }));
+        const novos = metaDe(1_800_000);
+        expect(resultadosDesatualizados(antigo, novos)).toEqual([]);
+        // Atualizar todos não mexe em quem não tem origem gravada.
+        expect(atualizarResultadosDaMeta(antigo, novos)).toEqual(antigo);
+    });
+
+    it('plano antigo e Montar: o alvo que estava fica; o aviso aparece para o aluno decidir', () => {
+        const antigo = mesclarOkrs([], metaDe(1_500_000)).map(o => ({
+            ...o, keyResults: o.keyResults.map(({ valorDeOrigem: _v, ...k }) => k),
+        }));
+        const novos = metaDe(1_800_000);
+        const remontado = mesclarOkrs(antigo, novos);
+        expect(kr(remontado, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_500_000, 2);
+        expect(daReceita(resultadosDesatualizados(remontado, novos))).toMatchObject({ digitado: null });
+        // Onde o alvo já era o da meta, só grava a origem; nenhum aviso.
+        const igual = mesclarOkrs(antigo, metaDe(1_500_000));
+        expect(resultadosDesatualizados(igual, metaDe(1_500_000))).toEqual([]);
+        expect(kr(igual, 'meta-comercial-receita')!.valorDeOrigem).toBeCloseTo(1_500_000, 2);
+    });
+
+    it('valor de origem estragado no banco é ignorado, sem lançar', () => {
+        const uma = mesclarOkrs([], metaDe(1_500_000));
+        const estragado = uma.map(o => ({ ...o, keyResults: o.keyResults.map(k => ({ ...k, valorDeOrigem: { toString: null } as any })) }));
+        expect(() => resultadosDesatualizados(estragado, metaDe(1_800_000))).not.toThrow();
+        expect(resultadosDesatualizados(estragado, metaDe(1_800_000))).toEqual([]);
+        expect(resultadosDesatualizados(null as any, metaDe(1_800_000))).toEqual([]);
     });
 });
 

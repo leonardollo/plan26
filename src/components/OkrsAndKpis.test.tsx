@@ -160,6 +160,42 @@ describe('OkrsAndKpis — OKRs a partir das metas', () => {
     });
 });
 
+describe('OkrsAndKpis — a meta mudou', () => {
+    // A meta do plano falso é 125.000 × 12 = 1.500.000; o resultado foi montado quando ela era 1.200.000.
+    const comOrigem = (alvo: number) => {
+        planoFalso.atualizarResultadosDaMeta = vi.fn();
+        planoFalso.planData.okrsAndKpis.okrs = [{
+            ...okrComercial,
+            keyResults: [{ ...okrComercial.keyResults[0], targetValue: alvo, valorDeOrigem: 1_200_000 }],
+        }];
+    };
+
+    it('selo "A meta mudou: era X, agora Y", "Atualizar" no resultado e "Atualizar todos (N)" no topo', () => {
+        comOrigem(1_200_000);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/A meta mudou: era R\$\s?1\.200\.000,00, agora R\$\s?1\.500\.000,00/)).toBeTruthy();
+        expect(screen.queryByText(/você digitou/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+        expect(planoFalso.atualizarResultadosDaMeta).toHaveBeenLastCalledWith(['meta-comercial-receita']);
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar todos (1)' }));
+        expect(planoFalso.atualizarResultadosDaMeta).toHaveBeenLastCalledWith();
+    });
+
+    it('alvo digitado à mão: o selo mostra o que foi digitado e o novo; nada muda sem o clique', () => {
+        comOrigem(1_300_000);
+        render(<OkrsAndKpis />);
+        expect(screen.getByText(/você digitou R\$\s?1\.300\.000,00/)).toBeTruthy();
+        expect(planoFalso.atualizarResultadosDaMeta).not.toHaveBeenCalled();
+        expect(planoFalso.mesclarOkrsDasMetas).not.toHaveBeenCalled();
+    });
+
+    it('plano antigo (sem valor de origem): nenhum selo, nenhum "Atualizar todos"', () => {
+        render(<OkrsAndKpis />);
+        expect(screen.queryByText(/A meta mudou/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /Atualizar todos/ })).toBeNull();
+    });
+});
+
 describe('OkrsAndKpis — de onde vem e para onde vai', () => {
     it('diz que é o que cada setor entrega para a meta, de onde vêm os números e para onde vão, com atalhos', () => {
         const irPara = vi.fn();

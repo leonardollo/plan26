@@ -52,6 +52,7 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
             .map(([origem, name, alvo, unit, inicio]) => ({
                 id: `meta-${setor}-${origem}`, name, unit, origemDaMeta: origem,
                 startValue: inicio ?? null, currentValue: null, targetValue: alvo,
+                ...(alvo !== null ? { valorDeOrigem: alvo } : {}),
             })),
     });
 
@@ -90,6 +91,10 @@ export function okrsDasMetas(plano: PlanoParaPonte, anoPlano: number, receitaBas
     ];
 }
 
+/** Os OKRs que as metas dão hoje para este plano: a mesma chamada no botão "Montar" e no aviso da tela. */
+export const okrsDasMetasDoPlano = (plano: PlanoParaPonte, anoPlano: number, turnoverBasePct?: number | null): OKR[] =>
+    okrsDasMetas(plano, anoPlano, totalDoAno(plano.planData?.financialSheet?.receitaBruta?.values2025), turnoverBasePct);
+
 /**
  * Junta os OKRs das metas aos que o aluno já tem. Os atuais ficam na ordem; no OKR de mesmo id, só alvo e início
  * dos resultados de mesma origem mudam (valor atual, nomes e responsável ficam) e os resultados que faltam são
@@ -108,12 +113,21 @@ export function mesclarOkrs(atuais: OKR[], novos: OKR[]): OKR[] {
             const n = novo.keyResults.find(x => !usados.has(x.id) && ((k?.origemDaMeta && x.origemDaMeta === k.origemDaMeta) || x.id === k?.id));
             if (n) {
                 usados.add(n.id);
-                // Meta sem início (ex.: sem ano base) não apaga o início que o aluno digitou.
-                return { ...k, targetValue: n.targetValue, startValue: n.startValue ?? k.startValue, origemDaMeta: n.origemDaMeta };
+                const origem = numeroGravado(k?.valorDeOrigem);
+                // Alvo ainda igual ao número de onde veio (não foi editado): acompanha a meta, como antes.
+                if (origem !== null && mesmoNumero(k?.targetValue, origem)) {
+                    // Meta sem início (ex.: sem ano base) não apaga o início que o aluno digitou.
+                    return { ...k, targetValue: n.targetValue, startValue: n.startValue ?? k.startValue, origemDaMeta: n.origemDaMeta, valorDeOrigem: n.valorDeOrigem };
+                }
+                // Alvo editado à mão, ou plano antigo sem a origem gravada: o alvo fica, e a diferença vira aviso
+                // na tela ("a meta mudou"), que só troca com o clique em "Atualizar". No plano antigo o alvo
+                // atual passa a ser a origem: não dá para saber se foi digitado.
+                const valorDeOrigem = origem ?? numeroGravado(k?.targetValue);
+                return { ...k, origemDaMeta: n.origemDaMeta, ...(valorDeOrigem !== null ? { valorDeOrigem } : {}) };
             }
             if (!k?.origemDaMeta) return k;
             // O número de origem deixou de existir: o resultado fica, com o alvo que tinha, como resultado comum.
-            const { origemDaMeta: _semOrigem, ...comum } = k;
+            const { origemDaMeta: _semOrigem, valorDeOrigem: _semValor, ...comum } = k;
             return comum;
         });
         keyResults.push(...novo.keyResults.filter(n => !usados.has(n.id)));
@@ -122,8 +136,70 @@ export function mesclarOkrs(atuais: OKR[], novos: OKR[]): OKR[] {
     return [...mesclados, ...novos.filter(n => !idsAtuais.has(n.id))];
 }
 
+export interface ResultadoDesatualizado {
+    okrId: string;
+    krId: string;
+    /** Valor da meta quando o resultado foi montado ou atualizado. */
+    era: number;
+    /** Valor que a meta dá hoje. */
+    agora: number;
+    /** Alvo digitado pelo aluno, quando diferente de `era`; senão null. */
+    digitado: number | null;
+}
+
+/**
+ * Resultados das metas cujo número de origem mudou. Só acusa quem tem `valorDeOrigem` gravado: plano antigo
+ * não acusa nada até o próximo "Montar" ou "Atualizar". `novos` é o que okrsDasMetas dá hoje.
+ */
+export function resultadosDesatualizados(okrs: OKR[] | null | undefined, novos: OKR[]): ResultadoDesatualizado[] {
+    if (!Array.isArray(okrs)) return [];
+    return okrs.flatMap(o => {
+        if (!ehObjeto(o) || !Array.isArray(o.keyResults)) return [];
+        const novo = novos.find(n => n.id === o.id);
+        if (!novo) return [];
+        return o.keyResults.flatMap(k => {
+            if (!ehObjeto(k) || !k.origemDaMeta) return [];
+            const era = numeroGravado(k.valorDeOrigem);
+            const n = novo.keyResults.find(x => x.origemDaMeta === k.origemDaMeta);
+            const agora = numeroGravado(n?.targetValue);
+            if (era === null || agora === null || mesmoNumero(era, agora)) return [];
+            const alvo = numeroGravado(k.targetValue);
+            return [{ okrId: o.id, krId: k.id, era, agora, digitado: alvo !== null && !mesmoNumero(alvo, era) ? alvo : null }];
+        });
+    });
+}
+
+/**
+ * O clique em "Atualizar": troca alvo, início e valor de origem dos resultados desatualizados pedidos (todos,
+ * sem `krIds`). Valor atual, nome e o resto ficam. Quem não está desatualizado sai igual.
+ */
+export function atualizarResultadosDaMeta(okrs: OKR[], novos: OKR[], krIds?: string[]): OKR[] {
+    const pedidos = resultadosDesatualizados(okrs, novos).filter(d => !krIds || krIds.includes(d.krId));
+    if (pedidos.length === 0) return okrs;
+    return okrs.map(o => {
+        const doObjetivo = pedidos.filter(d => d.okrId === o.id);
+        if (doObjetivo.length === 0) return o;
+        const novo = novos.find(n => n.id === o.id)!;
+        return {
+            ...o,
+            keyResults: o.keyResults.map(k => {
+                if (!doObjetivo.some(d => d.krId === k.id)) return k;
+                const n = novo.keyResults.find(x => x.origemDaMeta === k.origemDaMeta)!;
+                return { ...k, targetValue: n.targetValue, startValue: n.startValue ?? k.startValue, valorDeOrigem: n.valorDeOrigem };
+            }),
+        };
+    });
+}
+
 const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const idValido = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+// Número gravado no banco: só número finito conta; texto, objeto ou lixo é "sem número".
+const numeroGravado = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+// A meta de receita é a soma de 12 meses: a soma em ponto flutuante não pode virar "a meta mudou".
+const mesmoNumero = (a: unknown, b: number): boolean => {
+    const x = numeroGravado(a);
+    return x !== null && Math.abs(x - b) <= Math.max(1e-6, Math.abs(b) * 1e-9);
+};
 
 /**
  * OKRs lidos do banco ou vindos da IA: descarta o que não é objeto, dá id a quem não tem (sem id, editar um

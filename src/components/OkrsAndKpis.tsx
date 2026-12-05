@@ -1,13 +1,13 @@
 
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import type { OKR, KeyResult, KPI, OkrsAndKpis, View } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta from './shared/ComoSeConecta';
-import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { okrsDasMetasDoPlano, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
@@ -20,6 +20,10 @@ const getUnitFormatter = (unit: KeyResult['unit']) => {
     }
 };
 
+// Valor inteiro no aviso da meta: o formato compacto ("1,5M") esconderia uma mudança de 1.500.000 para 1.540.000.
+const valorPorExtenso = (unit: KeyResult['unit'], v: number) =>
+    unit === 'currency' ? formatCurrency(v) : unit === 'percentage' ? formatPercentage(v, 2) : formatNumber(v);
+
 const KeyResultRow: React.FC<{
     okrId: string;
     kr: KeyResult;
@@ -27,7 +31,9 @@ const KeyResultRow: React.FC<{
     onRemove: (okrId: string, krId: string) => void;
     onIrPara?: (v: View) => void;
     onNovaAcao: (okrId: string, krId: string) => void;
-}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao }) => {
+    aviso?: ResultadoDesatualizado;
+    onAtualizar?: (krId: string) => void;
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar }) => {
     const start = kr.startValue ?? 0;
     const target = kr.targetValue ?? 0;
     const current = kr.currentValue ?? 0;
@@ -61,6 +67,17 @@ const KeyResultRow: React.FC<{
                     <span className="px-2 py-0.5 rounded-full bg-blue-50 text-brand-blue font-semibold">vem da meta</span>
                     {onIrPara && (
                         <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">ver em Metas</button>
+                    )}
+                </div>
+            )}
+            {aviso && (
+                <div className="flex flex-wrap items-center gap-2 text-xs bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                    <span className="text-amber-900">
+                        A meta mudou: era {valorPorExtenso(kr.unit, aviso.era)}, agora {valorPorExtenso(kr.unit, aviso.agora)}
+                        {aviso.digitado !== null && <> (você digitou {valorPorExtenso(kr.unit, aviso.digitado)})</>}
+                    </span>
+                    {onAtualizar && (
+                        <button type="button" onClick={() => onAtualizar(kr.id)} className="text-brand-orange font-semibold hover:underline">Atualizar</button>
                     )}
                 </div>
             )}
@@ -162,10 +179,14 @@ const KpiDashboard: React.FC = () => {
 type FiltroDeSetor = 'todos' | 'sem-setor' | NonNullable<OKR['setor']>;
 
 const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { planData, goals2026, generateOkrKpiSuggestions, mesclarOkrsDasMetas, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
+    const { planData, goals2026, summary2025, generateOkrKpiSuggestions, mesclarOkrsDasMetas, atualizarResultadosDaMeta, updateOkrDetalhe, adicionarAcaoDoOkr, addOkr, updateOkr, removeOkr, addKeyResult, updateKeyResult, removeKeyResult, anoPlano } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
     const [filtro, setFiltro] = useState<FiltroDeSetor>('todos');
     const temMeta = totalDoAno(metaSegura(goals2026?.financeiras?.metaReceita)) > 0;
+    // Só leitura: o aviso compara com o que as metas dão hoje; o alvo só troca no clique em "Atualizar".
+    const desatualizados = useMemo(() => resultadosDesatualizados(planData.okrsAndKpis.okrs,
+        okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent)), [planData, goals2026, anoPlano, summary2025]);
+    const avisoDe = (okrId: string, krId: string) => desatualizados.find(d => d.okrId === okrId && d.krId === krId);
     const okrsVisiveis = planData.okrsAndKpis.okrs.filter(o =>
         filtro === 'todos' ? true : filtro === 'sem-setor' ? !o.setor : o.setor === filtro);
 
@@ -198,6 +219,11 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                         <button type="button" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
                             Montar a partir das metas
                         </button>
+                        {desatualizados.length > 0 && (
+                            <button type="button" onClick={() => atualizarResultadosDaMeta()} className="flex items-center px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-xl hover:bg-amber-100 transition-colors">
+                                Atualizar todos ({desatualizados.length})
+                            </button>
+                        )}
                         <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
                             {isLoading ? 'Gerando...' : 'Gerar Sugestões com IA'}
                         </button>
@@ -248,7 +274,8 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                                 <p className="text-xs text-gray-500">Acrescente um resultado para este setor.</p>
                             )}
                             {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
-                                onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}/>)}
+                                onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}
+                                aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])}/>)}
                             <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
                         </div>
                     ))}
