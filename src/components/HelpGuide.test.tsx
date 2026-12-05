@@ -19,6 +19,20 @@ describe('HelpGuide — ordem recomendada', () => {
     });
 });
 
+describe('HelpGuide — Claude', () => {
+    it('tem a entrada "Como usar o Claude no PLAN" com o passo a passo e o aviso da assinatura', () => {
+        const { container } = render(<HelpGuide />);
+        fireEvent.click(screen.getByRole('button', { name: 'Passo a Passo Detalhado' }));
+        fireEvent.click(screen.getByRole('button', { name: /Como usar o Claude no PLAN/ }));
+        expect(container.textContent).toMatch(/escolha Claude/);
+        expect(container.textContent).toMatch(/Entre em platform\.claude\.com e crie sua conta/);
+        expect(container.textContent).toMatch(/O mínimo é US\$ 5/);
+        expect(container.textContent).toMatch(/Abra API Keys e clique em Create Key/);
+        expect(container.textContent).toMatch(/Ela aparece uma vez só/);
+        expect(container.textContent).toMatch(/A assinatura do Claude \(Pro ou Max\) não vale aqui/);
+    });
+});
+
 describe('HelpGuide — o que a Coleta e a Equipe alimentam', () => {
     it('não manda mais preencher o CAPEX do ano base: explica que é referência e onde investir no ano do plano', () => {
         const { container } = render(<HelpGuide />);

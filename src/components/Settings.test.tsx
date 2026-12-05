@@ -1,10 +1,10 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({
   planoFalso: {
-    planData: { companyProfile: { name: '', cnpj: '', industry: '', geminiApiKey: '' } },
+    planData: { companyProfile: { name: '', cnpj: '', industry: '', geminiApiKey: '' } as Record<string, string> },
     updateCompanyProfile: vi.fn(),
     updateMarketCompetitionData: vi.fn(),
     saveDataNow: vi.fn(),
@@ -21,8 +21,99 @@ vi.mock('../services/geminiService', () => ({
 import Settings from './Settings';
 
 beforeEach(() => {
+  cleanup();
   vi.clearAllMocks();
   localStorage.clear();
+  planoFalso.planData.companyProfile = { name: '', cnpj: '', industry: '', geminiApiKey: '' };
+  planoFalso.saveDataNow.mockResolvedValue(undefined);
+});
+
+const perfil = (campos: Record<string, string>) => {
+  planoFalso.planData.companyProfile = { ...planoFalso.planData.companyProfile, ...campos };
+};
+
+describe('Settings — qual IA usar', () => {
+  it('mostra a pergunta com as duas opções e mantém o bloco do Gemini', () => {
+    render(<Settings />);
+    expect(screen.getByText('Qual IA você quer usar?')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Gemini/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Claude/ })).toBeTruthy();
+    expect(screen.getByText('Configuração de IA (Google Gemini)')).toBeTruthy();
+    expect(screen.getByLabelText('Sua Chave de API (Gemini API Key)')).toBeTruthy();
+  });
+
+  it('plano antigo, sem os campos, abre no Gemini e sem o passo a passo do Claude', () => {
+    render(<Settings />);
+    expect((screen.getByRole('radio', { name: /Gemini/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText(/platform\.claude\.com/)).toBeNull();
+  });
+
+  it('escolher o Claude grava a escolha no plano e no navegador', () => {
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('radio', { name: /Claude/ }));
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('provedorDeIA', 'claude');
+    expect(localStorage.getItem('plan:ia:provedor')).toBe('claude');
+  });
+
+  it('voltar ao Gemini grava a escolha e limpa a do navegador', () => {
+    perfil({ provedorDeIA: 'claude' });
+    localStorage.setItem('plan:ia:provedor', 'claude');
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('radio', { name: /Gemini/ }));
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('provedorDeIA', 'gemini');
+    expect(localStorage.getItem('plan:ia:provedor')).toBeNull();
+  });
+
+  it('com o Claude escolhido mostra o campo da chave, o passo a passo e o aviso da assinatura', () => {
+    perfil({ provedorDeIA: 'claude' });
+    const { container } = render(<Settings />);
+    expect(screen.getByLabelText('Sua chave do Claude')).toBeTruthy();
+    expect(container.textContent).toMatch(/Entre em platform\.claude\.com e crie sua conta/);
+    expect(container.textContent).toMatch(/O mínimo é US\$ 5, no cartão de crédito internacional/);
+    expect(container.textContent).toMatch(/Ela aparece uma vez só/);
+    expect(container.textContent).toMatch(/A assinatura do Claude \(Pro ou Max\) não vale aqui\. A chave usa crédito à parte, cobrado por uso\./);
+  });
+
+  it('salvar grava a chave do Claude e a escolha, e espelha no navegador', async () => {
+    perfil({ provedorDeIA: 'claude', claudeApiKey: '  sk-ant-novo  ' });
+    render(<Settings />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salvar chave do Claude' })); });
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('claudeApiKey', 'sk-ant-novo');
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('provedorDeIA', 'claude');
+    expect(localStorage.getItem('anthropic_claude_api_key')).toBe('sk-ant-novo');
+    expect(localStorage.getItem('plan:ia:provedor')).toBe('claude');
+    expect(planoFalso.saveDataNow).toHaveBeenCalled();
+  });
+
+  it('remover limpa a chave do Claude e volta para o Gemini', async () => {
+    perfil({ provedorDeIA: 'claude', claudeApiKey: 'sk-ant-velho' });
+    localStorage.setItem('anthropic_claude_api_key', 'sk-ant-velho');
+    localStorage.setItem('plan:ia:provedor', 'claude');
+    render(<Settings />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remover chave do Claude' })); });
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('claudeApiKey', '');
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('provedorDeIA', 'gemini');
+    expect(localStorage.getItem('anthropic_claude_api_key')).toBeNull();
+    expect(localStorage.getItem('plan:ia:provedor')).toBeNull();
+  });
+
+  it('a pesquisa de mercado libera com a chave do Claude', () => {
+    perfil({ cnpj: '00.000.000/0001-91', provedorDeIA: 'claude', claudeApiKey: 'sk-ant-x' });
+    render(<Settings />);
+    const botao = screen.getByRole('button', { name: /Pesquisar Mercado/ }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    expect(screen.queryByText(/Configure sua chave/)).toBeNull();
+  });
+
+  it('a pesquisa de mercado continua liberada com a chave do Gemini e travada sem nenhuma', () => {
+    perfil({ cnpj: '00.000.000/0001-91', geminiApiKey: 'kG' });
+    render(<Settings />);
+    expect((screen.getByRole('button', { name: /Pesquisar Mercado/ }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    perfil({ geminiApiKey: '' });
+    render(<Settings />);
+    expect((screen.getByRole('button', { name: /Pesquisar Mercado/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe('Settings — chave do Gemini', () => {

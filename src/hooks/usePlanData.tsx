@@ -43,6 +43,7 @@ import {
 import { semServidor, supabase, usuarioDoSupabase, type UsuarioDoApp } from '../services/supabase';
 import { repositorioDoCliente, repositorioProprio } from '../services/repositorioDoPlano';
 import { situacaoDoAcesso } from '../utils/telaDoApp';
+import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -93,8 +94,8 @@ export const authService = {
         return { user };
     },
     logout: async () => {
-        // O próximo usuário deste navegador não pode herdar a chave de quem saiu.
-        localStorage.removeItem('google_gemini_api_key');
+        // O próximo usuário deste navegador não pode herdar a chave (nem a IA escolhida) de quem saiu.
+        esquecerIaDoNavegador();
         if (!isOfflineMode) {
             semErro(await supabase.auth.signOut());
             return;
@@ -565,7 +566,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         setAnoPedido(ano);
         setEstadoDaCarga('carregando');
         // O navegador só guarda a chave de quem acabou de entrar (no plano de um cliente, a do admin fica como está).
-        if (!modoCliente) localStorage.removeItem('google_gemini_api_key');
+        if (!modoCliente) esquecerIaDoNavegador();
         try {
             let data: any = null;
             let atualizadoEm: Date | null = null;
@@ -617,9 +618,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             setScenarios2026({ ...initialScenarios, ...lido.scenarios2026, ...recalculado.recalculados });
             setBaseScenarioState(cenarioBaseLido);
             // Só depois da leitura: a chave gravada é a do plano de quem entrou, nunca a de um cliente.
-            if (!modoCliente && p.companyProfile?.geminiApiKey) {
-                localStorage.setItem('google_gemini_api_key', p.companyProfile.geminiApiKey);
-            }
+            if (!modoCliente) espelharIaDoPlano(p.companyProfile);
             setGoals2026({ ...initialGoals, ...lido.goals2026 });
             setTracking2026({ ...lido.tracking2026 });
             setTaxes({ ...initialTaxes, ...lido.taxes });
@@ -657,7 +656,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         anoPedidoRef.current = null;
         setAnoPedido(null);
         setEstadoDaCarga('carregando');
-        if (!modoCliente) localStorage.removeItem('google_gemini_api_key');
+        if (!modoCliente) esquecerIaDoNavegador();
         try {
             const lista = usarBanco
                 ? await repositorio.anos()
@@ -2059,7 +2058,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 iss: 0, icms: 0, pis: 0, cofins: 0, irpj: 0, csll: 0, inssPatronal: 0, fgts: 0, ratTerceiros: 0,
                 totalEncargosFolha: 0, totalImpostos2024: 0, totalImpostos2025: 0, cbsEfetiva: null
             });
-            if (!modoCliente) localStorage.removeItem('google_gemini_api_key');
+            if (!modoCliente) esquecerIaDoNavegador();
             try {
                 // Apaga só o ano aberto: os outros anos do cliente ficam intactos.
                 if (usarBanco && anoCarregado !== null) {

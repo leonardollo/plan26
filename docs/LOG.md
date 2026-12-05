@@ -3,6 +3,37 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-05 — Claude com a chave do aluno (entrega 6 de "tudo conectado", no lugar de "IA pelo servidor")
+
+- **O quê:** ramo `feat/claude-chave-do-aluno`, sobre `main` (`55e2717`). Nível Estrutural + Sensível
+  (`src/services/**`, `usePlanData.tsx`). Decisão do Leonardo em 05/12: "claude cada um gera o seu"; nada no
+  servidor. Plano `docs/superpowers/plans/2026-12-05-claude-chave-do-aluno.md`.
+  - Configurações pergunta qual IA usar (Gemini ou Claude), com campo para a chave da Anthropic e o passo a
+    passo para gerá-la; a Ajuda repete o passo a passo. Quem não escolhe nada continua no Gemini, como antes.
+  - `src/services/ia/claude.ts`: chamada direta do navegador por `fetch` (sem dependência nova), modelo
+    `claude-sonnet-5-5`, pesquisa na web nas três funções de pesquisa, saída estruturada conferida contra o
+    esquema, erros em português (401, sem crédito, 403, 429, 529) sem repassar o texto da API.
+  - `geminiService.ts` escolhe o provedor em um ponto só; as assinaturas exportadas não mudaram. Edição de
+    imagem continua só no Gemini.
+  - Fora do plano, por segurança: a análise completa tirava só a chave do Gemini do perfil antes de mandar o
+    prompt; agora tira também a do Claude.
+- **No mesmo dia, antes desta entrega:** os PRs 13 a 26 foram juntados no `main` e o `main` foi publicado na
+  Vercel (`dpl_6qEsrM21o2TkxAWHgs6Bkvar6RCz`), os dois a pedido expresso do Leonardo ("junta tudo e faz o
+  merge", "faz o main você"). Conferido: o domínio serve o pacote novo e `/modelos/PLAN-levantamento-2026.xlsx`
+  responde 200.
+- **Verificação:** `tsc` limpo, 106 arquivos / 1502 testes, `vite build` ok (Node 24), em `d46ed11`.
+  - **Não conferido:** nenhuma chamada com chave real da Anthropic (só `fetch` falso); tela de Configurações no
+    navegador, no computador e no celular; `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Base contra o plano: 1 blocker (resposta estruturada sem campos
+  obrigatórios passava e quebrava a tela) e 1 should-fix (duas pausas seguidas na pesquisa perdiam contexto),
+  os dois corrigidos em `d46ed11`. Segurança contra `docs/SECURITY.md`: nenhum achado. Releitura de `d46ed11`
+  (base e segurança): nenhum achado.
+  - Mantido como está: `getGoalSuggestions` aceita `{}` porque o esquema herdado do Gemini não tem campo
+    obrigatório; não quebra a tela (`{...prev, ...{}}`) e mudar o esquema mudaria o pedido ao Gemini.
+- **Em aberto:** testar com uma chave real (a Anthropic pode barrar a chamada do navegador por regra da conta);
+  ver a tela no computador e no celular; os nomes dos menus do site da Anthropic no passo a passo foram
+  escritos de memória. Commits: `907e572`, `3f1fa61`, `dd147d9`, `6915c31`, `753ad3d`, `5585c6d`, `d46ed11`.
+
 ## 2026-12-03 — Impostos em uma pergunta (entrega 1 de "tudo conectado")
 
 - **O quê:** ramo `feat/impostos-uma-pergunta`, sobre `docs/roteiro-conexoes` (que está sobre

@@ -30,6 +30,9 @@ export interface CompanyProfile {
     cnpj: string;
     industry: string;
     geminiApiKey: string;
+    // Opcionais: plano antigo não tem e abre no Gemini, como sempre.
+    claudeApiKey?: string;
+    provedorDeIA?: 'gemini' | 'claude';
 }
 
 export interface FinancialSheetRow {
