@@ -9,6 +9,7 @@ const { planoFalso } = vi.hoisted(() => ({
     updateMarketCompetitionData: vi.fn(),
     saveDataNow: vi.fn(),
     resetAllData: vi.fn(),
+    updateCalendario: vi.fn(),
   },
 }));
 
@@ -113,6 +114,51 @@ describe('Settings — qual IA usar', () => {
     perfil({ geminiApiKey: '' });
     render(<Settings />);
     expect((screen.getByRole('button', { name: /Pesquisar Mercado/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Settings — funcionamento da empresa (o mesmo dado do Calendário)', () => {
+  const comCalendario = (calendario: unknown) => { (planoFalso.planData as any).calendario = calendario; };
+
+  it('mostra os dias e as horas do calendário do plano; sem calendário, o padrão (5 e 8)', () => {
+    comCalendario({ diasPorSemana: 6, horasPorDia: 10, contarPontosFacultativos: false, datas: [] });
+    render(<Settings />);
+    expect(screen.getByRole('region', { name: 'Funcionamento da empresa' })).toBeTruthy();
+    expect((screen.getByLabelText('Dias de funcionamento por semana') as HTMLSelectElement).value).toBe('6');
+    expect((screen.getByLabelText('Horas de funcionamento por dia') as HTMLInputElement).value).toBe('10');
+    cleanup();
+    comCalendario(undefined);
+    render(<Settings />);
+    expect((screen.getByLabelText('Dias de funcionamento por semana') as HTMLSelectElement).value).toBe('5');
+    expect((screen.getByLabelText('Horas de funcionamento por dia') as HTMLInputElement).value).toBe('8');
+  });
+
+  it('grava pelo mesmo atualizador do Calendário (updateCalendario)', () => {
+    comCalendario(undefined);
+    render(<Settings />);
+    fireEvent.change(screen.getByLabelText('Dias de funcionamento por semana'), { target: { value: '6' } });
+    expect(planoFalso.updateCalendario).toHaveBeenCalledWith({ diasPorSemana: 6 });
+    const horas = screen.getByLabelText('Horas de funcionamento por dia');
+    fireEvent.change(horas, { target: { value: '9.5' } });
+    fireEvent.blur(horas);
+    expect(planoFalso.updateCalendario).toHaveBeenCalledWith({ horasPorDia: 9.5 });
+    fireEvent.change(horas, { target: { value: '30' } });
+    fireEvent.blur(horas);
+    expect(screen.getByText('Use um número de 1 a 24.')).toBeTruthy();
+    expect(planoFalso.updateCalendario).toHaveBeenCalledTimes(2);
+  });
+
+  it('diz onde é usado, com atalho para o Calendário', () => {
+    const irPara = vi.fn();
+    render(<Settings onIrPara={irPara} />);
+    expect(screen.getByText(/Usado no Calendário e no Ritmo diário/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir o Calendário' }));
+    expect(irPara).toHaveBeenCalledWith('calendario-economia');
+  });
+
+  it('abrir as Configurações não grava o calendário', () => {
+    render(<Settings />);
+    expect(planoFalso.updateCalendario).not.toHaveBeenCalled();
   });
 });
 

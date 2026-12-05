@@ -10,11 +10,7 @@ import {
     FAIXA_DA_INFLACAO_SUGERIDA, MENSAGEM_SEM_ECONOMIA, buscarEconomia, guardarEconomia,
     lerEconomiaGuardada, precisaBuscar,
 } from '../services/bancoCentral';
-
-const ROTULO_DOS_DIAS: Record<number, string> = {
-    1: '1 (só segunda)', 2: '2 (segunda e terça)', 3: '3 (segunda a quarta)', 4: '4 (segunda a quinta)',
-    5: '5 (segunda a sexta)', 6: '6 (segunda a sábado)', 7: '7 (todos os dias)',
-};
+import CamposDeFuncionamento, { horasValidas } from './shared/CamposDeFuncionamento';
 
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
 const pct = (v: number) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
@@ -26,7 +22,6 @@ function campoDoLevantamento(planData: Partial<PlanData> | undefined, chave: str
     return campos?.[chave]?.colunas?.B ?? null;
 }
 const diasValidos = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 7 ? v : null);
-const horasValidas = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 24 ? v : null);
 
 /** Junta a busca nova com a guardada: indicador que falhou agora fica com o último valor (e a data dele). */
 function juntarEconomia(anterior: EconomiaGuardada | undefined, nova: EconomiaGuardada, anoPlano: number): EconomiaGuardada {
@@ -81,18 +76,6 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
     const sugestaoDias = diasValidos(campoDoLevantamento(planData, 'campo/dias-de-funcionamento-por-semana'));
     const sugestaoHoras = horasValidas(campoDoLevantamento(planData, 'campo/horas-de-funcionamento-por-dia'));
     const sugestaoDiferente = (sugestaoDias !== null && sugestaoDias !== diasPorSemana) || (sugestaoHoras !== null && sugestaoHoras !== horasPorDia);
-
-    // Horas: o texto fica na tela enquanto a pessoa digita e só grava no Enter ou ao sair do campo.
-    const [horasDigitadas, setHorasDigitadas] = useState<string | null>(null);
-    const [avisoDasHoras, setAvisoDasHoras] = useState('');
-    const confirmarHoras = () => {
-        if (horasDigitadas === null) return;
-        const h = horasValidas(Number(horasDigitadas.replace(',', '.')));
-        setHorasDigitadas(null);
-        if (h === null) { setAvisoDasHoras('Use um número de 1 a 24.'); return; }
-        setAvisoDasHoras('');
-        if (h !== horasPorDia) updateCalendario({ horasPorDia: h });
-    };
 
     // Economia: fica no navegador, nunca no plano (abrir a tela não grava nada). Busca ao abrir, no máximo uma
     // vez por dia, salvo indicador que faltou na última consulta. A do plano (versão antiga) é ignorada.
@@ -188,30 +171,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
             <section className={caixa} aria-label="Como a sua empresa funciona">
                 <h2 className="text-lg font-bold text-gray-900">Como a sua empresa funciona</h2>
                 <div className="flex flex-wrap gap-4 items-end">
-                    <label className="text-sm text-gray-700 flex flex-col gap-1">
-                        Dias de funcionamento por semana
-                        <select
-                            aria-label="Dias de funcionamento por semana"
-                            value={diasPorSemana}
-                            onChange={e => updateCalendario({ diasPorSemana: Number(e.target.value) })}
-                            className={campo}
-                        >
-                            {[1, 2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{ROTULO_DOS_DIAS[n]}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-sm text-gray-700 flex flex-col gap-1">
-                        Horas de funcionamento por dia
-                        <input
-                            aria-label="Horas de funcionamento por dia"
-                            type="number" min={1} max={24} step="0.5"
-                            value={horasDigitadas ?? String(horasPorDia)}
-                            onChange={e => setHorasDigitadas(e.target.value)}
-                            onBlur={confirmarHoras}
-                            onKeyDown={e => { if (e.key === 'Enter') confirmarHoras(); }}
-                            className={`${campo} w-28`}
-                        />
-                        {avisoDasHoras && <span className="text-xs text-red-600">{avisoDasHoras}</span>}
-                    </label>
+                    <CamposDeFuncionamento campo={campo} />
                     <label className="text-sm text-gray-700 flex items-center gap-2">
                         <input
                             type="checkbox"
