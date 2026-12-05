@@ -24,7 +24,7 @@ import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes
 import { calendarioComEconomia } from '../services/bancoCentral';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
-import { custoDaAcao, descricaoDaAcao, gastosDasAcoes } from '../utils/calculos/gastosDasAcoes';
+import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
 import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
@@ -403,9 +403,14 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
     const verbaDeMarketing = verbaDeMarketingDosCanais(lido);
     const gastosDoAno = gastosDasAcoes(lido.actionPlan);
     NOMES_DOS_CENARIOS.forEach(nome => {
-        if (modos?.[nome] === 'manual') return;
-        if (!temReceita && !metaAtiva(modos?.[nome], metaReceita)) return;
         const cenario = cenarios[nome];
+        // Manual e plano sem base não são recalculados, mas as linhas das ações (acao-*) acompanham as ações:
+        // senão um gasto trocado para bem contaria nos dois lugares. Despesa não depende de receita.
+        if (modos?.[nome] === 'manual' || (!temReceita && !metaAtiva(modos?.[nome], metaReceita))) {
+            const sincronizada = sincronizarGastosNaProjecao(cenario?.projection, gastosDoAno);
+            if (sincronizada !== cenario?.projection) recalculados[nome] = { ...cenario, projection: sincronizada };
+            return;
+        }
         const crescimento = (cenario?.growthPercentage || 0) + score + bonus;
         recalculados[nome] = {
             ...cenario,
@@ -899,15 +904,25 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         let hasChanges = false;
         const newScenarios = { ...scenarios2026 };
 
+        const gastosDoAno = gastosDasAcoes(planData.actionPlan);
+        // Projeção que não é recalculada só acerta as linhas das ações (acao-*); plano sem gasto não muda nada.
+        const sincronizarSo = (name: ScenarioName, scenario: Scenarios2026[ScenarioName]) => {
+            const sincronizada = sincronizarGastosNaProjecao(scenario.projection, gastosDoAno);
+            if (JSON.stringify(sincronizada) !== JSON.stringify(scenario.projection)) {
+                newScenarios[name] = { ...scenario, projection: sincronizada };
+                hasChanges = true;
+            }
+        };
+
         NOMES_DOS_CENARIOS.forEach(name => {
-            // O que o cliente digitou no modo manual nunca é sobrescrito pelo recálculo automático.
-            if (planData.scenariosInputMode?.[name] === 'manual') return;
             const scenario = scenarios2026[name];
+            // O que o cliente digitou no modo manual nunca é sobrescrito pelo recálculo automático.
+            if (planData.scenariosInputMode?.[name] === 'manual') return sincronizarSo(name, scenario);
             // Sem receita no ano base só o modo meta (com meta definida) tem de onde projetar. A exceção é a
             // projeção que ainda traz receita (ficou da meta): recalculada, volta a zero. Projeção já zerada
-            // ou vazia não é tocada, para plano antigo sem receita não regravar.
+            // ou vazia não é tocada, para plano antigo sem receita não regravar (salvo as linhas das ações).
             if (!hasData && !metaAtiva(planData.scenariosInputMode?.[name], goals2026.financeiras?.metaReceita)
-                && totalDoAno(scenario.projection?.receitaBruta) === 0) return;
+                && totalDoAno(scenario.projection?.receitaBruta) === 0) return sincronizarSo(name, scenario);
             const growthPct = scenario.growthPercentage || 0;
             const newProjection = calculateScenarioProjection(planData.financialSheet, growthPct, strategicScore, name);
 

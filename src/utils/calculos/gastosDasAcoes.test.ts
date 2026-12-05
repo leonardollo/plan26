@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gastosDasAcoes } from './gastosDasAcoes';
+import { gastosDasAcoes, sincronizarGastosNaProjecao } from './gastosDasAcoes';
 import { projetarCenario } from './cenario';
 import { projetarPelaMeta } from './orcamentoPelaMeta';
 import { MONTHS } from '../../types';
@@ -44,6 +44,65 @@ describe('gastosDasAcoes', () => {
         const [linha] = gastosDasAcoes([acao({ howMuch: 1e300, what: 12345 })] as any);
         expect(linha.values.mar).toBe(1e12);
         expect(linha.name).toBe('12345');
+    });
+});
+
+describe('gastosDasAcoes com dado hostil (roda na carga: nunca pode lançar)', () => {
+    const hostil = () => JSON.parse('{"toString":null,"valueOf":null}');
+
+    it('howMuch objeto, what/why objeto, id objeto, mês objeto: não lança; ação inválida é ignorada', () => {
+        const acoes = [
+            acao({ id: 'h1', howMuch: hostil() }),
+            acao({ id: 'h2', what: hostil(), why: hostil(), mesDoGasto: hostil() }),
+            acao({ id: hostil() }),
+            acao({ id: 'h4', howMuch: [10000] }),
+            acao({ id: 'h5', howMuch: true }),
+            'texto', 42, [acao()],
+        ];
+        let linhas: any[] = [];
+        expect(() => { linhas = gastosDasAcoes(acoes as any); }).not.toThrow();
+        expect(linhas.map(l => l.id)).toEqual(['acao-h2']);
+        expect(linhas[0].name).toBe('Ação do plano');
+        expect(linhas[0].values.jan).toBe(10000);
+    });
+
+    it('howMuch em texto numérico vale; id numérico vira texto', () => {
+        const linhas = gastosDasAcoes([acao({ id: 7, howMuch: '2500' })] as any);
+        expect(linhas).toEqual([expect.objectContaining({ id: 'acao-7' })]);
+        expect(linhas[0].values.mar).toBe(2500);
+    });
+
+    it('actionPlan que não é lista: lista vazia', () => {
+        expect(gastosDasAcoes(hostil())).toEqual([]);
+        expect(gastosDasAcoes('abc' as any)).toEqual([]);
+    });
+});
+
+describe('sincronizarGastosNaProjecao (cenário manual e plano sem receita)', () => {
+    const manual = { id: 'm1', name: 'Manual', values: { jan: 777 } };
+    const projecao = (linhas: any[]) => ({ aluguel: { jan: 555 }, customCustosFixos: linhas }) as any;
+
+    it('sem gasto e sem linha de ação: devolve a mesma projeção (nada muda)', () => {
+        const p = projecao([manual]);
+        expect(sincronizarGastosNaProjecao(p, [])).toBe(p);
+    });
+
+    it('cria, atualiza e remove só as linhas acao-*; a linha manual e o digitado ficam', () => {
+        const [g] = gastosDasAcoes([acao()] as any);
+        const criada = sincronizarGastosNaProjecao(projecao([manual]), [g]);
+        expect(criada.customCustosFixos).toEqual([manual, g]);
+        expect(criada.aluguel).toEqual({ jan: 555 });
+
+        const [g2] = gastosDasAcoes([acao({ howMuch: 15000, mesDoGasto: 'abr' })] as any);
+        expect(sincronizarGastosNaProjecao(criada, [g2]).customCustosFixos).toEqual([manual, g2]);
+
+        expect(sincronizarGastosNaProjecao(criada, []).customCustosFixos).toEqual([manual]);
+    });
+
+    it('projeção ausente ou malformada: não lança', () => {
+        const [g] = gastosDasAcoes([acao()] as any);
+        expect(sincronizarGastosNaProjecao(undefined, [g]).customCustosFixos).toEqual([g]);
+        expect(sincronizarGastosNaProjecao({ customCustosFixos: 'x' } as any, []).customCustosFixos).toBe('x');
     });
 });
 
