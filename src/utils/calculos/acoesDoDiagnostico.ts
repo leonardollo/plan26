@@ -18,8 +18,9 @@ const normalizado = (v: unknown): string =>
  * Identidade estável de uma ação do diagnóstico. O registro do 5W2H não tem id próprio, então ela sai do conteúdo
  * original (o quê, quem, quando), sem diferença de espaços, maiúsculas e acentos.
  */
+// JSON da tupla, não junção com separador: "A|B"+"C" e "A"+"B|C" não podem dar a mesma chave.
 export const chaveDaAcaoDoDiagnostico = (oque: unknown, quem: unknown, quando: unknown): string =>
-    [oque, quem, quando].map(normalizado).join('|');
+    JSON.stringify([oque, quem, quando].map(normalizado));
 
 /** Grava a identidade em cada ação importada; a mesma ação repetida na importação ganha "#2", "#3"… pela ordem. */
 export function comIdentidadeDoDiagnostico(acoes: ActionPlanItem[]): ActionPlanItem[] {

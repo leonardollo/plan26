@@ -41,6 +41,8 @@ describe('mesclarAcoesDoDiagnostico', () => {
     it('a identidade: título, responsável e prazo, sem diferença de espaços, maiúsculas e acentos; repetida na mesma importação ganha #2', () => {
         expect(chaveDaAcaoDoDiagnostico('  Abrir  Canal ', 'JOÃO', 'Mar ')).toBe(chaveDaAcaoDoDiagnostico('abrir canal', 'joao', 'mar'));
         expect(chaveDaAcaoDoDiagnostico('Abrir canal', 'Ana', '')).not.toBe(chaveDaAcaoDoDiagnostico('Abrir canal', 'Bruno', ''));
+        // Separador dentro do texto não pode juntar duas ações diferentes na mesma chave.
+        expect(chaveDaAcaoDoDiagnostico('A|B', 'C', 'D')).not.toBe(chaveDaAcaoDoDiagnostico('A', 'B|C', 'D'));
         const [a, b] = comIdentidadeDoDiagnostico([acao('dpe-acao-0-1', 'X'), acao('dpe-acao-1-2', 'x ')]);
         expect(a.origemDoDiagnostico).toBe(chaveDaAcaoDoDiagnostico('X', '', ''));
         expect(b.origemDoDiagnostico).toBe(`${chaveDaAcaoDoDiagnostico('X', '', '')}#2`);
