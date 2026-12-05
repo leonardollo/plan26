@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bonusDeProdutividade, scoreEstrategico } from './analise';
+import { bonusDeProdutividade, detalheDoBonus, scoreEstrategico } from './analise';
 
 const mercado = (taxaCrescimentoMercado: number) => ({
     marketCompetition: { taxaCrescimentoMercado },
@@ -34,5 +34,42 @@ describe('bonusDeProdutividade', () => {
 
     it('plano antigo sem os blocos de pessoas: bônus 0, sem erro (roda dentro da carga)', () => {
         expect(bonusDeProdutividade({} as any, undefined, undefined as any)).toEqual({ productivityGainFactor: 0, projectedRevenue: 0 });
+    });
+});
+
+describe('detalheDoBonus', () => {
+    // 100 pessoas, 24 desligamentos (turnover 24%), T&D 20 mil com ganho de 20 mil (ROI 1x), folha de 1 mi (T&D = 2%).
+    const people = {
+        headcount: { totalColaboradores: { jan: 100 }, desligamentosVoluntarios: { jan: 14 }, desligamentosInvoluntarios: { jan: 10 } },
+        custos: { folhaTotalAnual: { jan: 1000000 } },
+        treinamento: { investimentoTD: { jan: 20000 }, ganhoTreinamento: { jan: 20000 } },
+    } as any;
+    const meta = { metaHeadcount: 0, metaTurnover: 15, metaRoiTreinamento: 2 } as any;
+
+    it('exemplo: turnover 24% para 15% (+3, no teto), ROI 1x para 2x (+1,5), T&D 2% da folha (+0,5) = 5', () => {
+        const d = detalheDoBonus(people, meta);
+        expect(d).toMatchObject({ turnoverAtual: 24, metaTurnover: 15, roiAtual: 1, metaRoi: 2 });
+        expect(d.turnoverBonus).toBeCloseTo(3);
+        expect(d.treinamentoBonus).toBeCloseTo(1.5);
+        expect(d.investTDBonus).toBeCloseTo(0.5);
+        expect(d.tdPercentFolha).toBeCloseTo(2);
+    });
+
+    it('a soma dos três é o bônus que o cenário usa (mesmo arredondamento)', () => {
+        const d = detalheDoBonus(people, meta);
+        const soma = Math.round((d.turnoverBonus + d.treinamentoBonus + d.investTDBonus) * 10) / 10;
+        expect(soma).toBe(bonusDeProdutividade(people, { jan: 1200000 }, meta).productivityGainFactor);
+        expect(soma).toBe(5);
+    });
+
+    it('ROI que já passou da meta mantém até 2 pontos (ROI x 0,5)', () => {
+        const d = detalheDoBonus(people, { ...meta, metaRoiTreinamento: 0.5 });
+        expect(d.treinamentoBonus).toBeCloseTo(0.5);
+    });
+
+    it('sem dados de pessoas: tudo zero e sem percentual da folha', () => {
+        expect(detalheDoBonus({} as any, undefined as any)).toMatchObject({
+            turnoverBonus: 0, treinamentoBonus: 0, investTDBonus: 0, tdPercentFolha: null,
+        });
     });
 });

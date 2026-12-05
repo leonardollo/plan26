@@ -7,6 +7,7 @@ import { MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import clsx from 'clsx';
 import InvestimentosFinanciamentos2026 from './InvestimentosFinanciamentos2026';
+import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 
 type FinancialStatement = 'dre' | 'dfc' | 'bp' | 'investimentos';
 
@@ -86,15 +87,16 @@ const ExplanationBox: React.FC<{ title: string; children: React.ReactNode }> = (
 );
 
 
-const FinancialPlanning2026: React.FC = () => {
+const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
     const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano } = usePlan();
-    const [activeTab, setActiveTab] = useState<FinancialStatement>('dre');
+    // Atalho de outra tela pode pedir a aba dos investimentos; qualquer outro valor abre na DRE.
+    const [activeTab, setActiveTab] = useState<FinancialStatement>(abaInicial === 'investimentos' ? 'investimentos' : 'dre');
     
     const TABS: { id: FinancialStatement, label: string }[] = [
         { id: 'dre', label: 'DRE (Resultados)' },
         { id: 'dfc', label: 'Fluxo de Caixa (DFC)' },
         { id: 'bp', label: 'Balanço Patrimonial' },
-        { id: 'investimentos', label: 'Investimentos e Financiamentos' },
+        { id: 'investimentos', label: `Investimentos e financiamentos de ${anoPlano}` },
     ];
     
     // FIX: Added explicit types to row definitions for better type safety and to help the generic component.
@@ -153,6 +155,15 @@ const FinancialPlanning2026: React.FC = () => {
                     Gere as projeções financeiras (DRE, DFC, BP) com base no cenário selecionado e nos dados inseridos.
                 </p>
             </header>
+
+            <ComoSeConecta
+                paraQueServe="Aqui o orçamento do cenário escolhido vira DRE (resultado), fluxo de caixa e balanço."
+                vemDe={[
+                    { texto: 'a projeção do cenário escolhido, os impostos e os investimentos e financiamentos', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                ]}
+                vaiPara={[{ texto: 'os relatórios do plano' }]}
+                onIrPara={onIrPara}
+            />
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-4 justify-between items-center">
                 <div>
@@ -225,7 +236,7 @@ const FinancialPlanning2026: React.FC = () => {
                             </ExplanationBox>
                         </>
                     )}
-                    {activeTab === 'investimentos' && <InvestimentosFinanciamentos2026 />}
+                    {activeTab === 'investimentos' && <InvestimentosFinanciamentos2026 onIrPara={onIrPara} />}
                 </div>
             </div>
         </div>

@@ -68,30 +68,42 @@ export const scoreEstrategico = (
     };
 };
 
+const headcountMedioDe = (people: PeopleData2025): number => {
+    const valores = Object.values(people?.headcount?.totalColaboradores || {}).filter(v => v !== undefined && v !== null) as number[];
+    return valores.length > 0 ? valores.reduce((a, b) => a + b, 0) / valores.length : 0;
+};
+
+export interface DetalheDoBonus {
+    turnoverAtual: number;
+    metaTurnover: number;
+    /** Pontos que a redução de turnover soma (até 3). */
+    turnoverBonus: number;
+    roiAtual: number;
+    metaRoi: number;
+    /** Pontos que o ROI de treinamento soma (até 3). */
+    treinamentoBonus: number;
+    /** Investimento em T&D como % da folha; null sem folha ou sem T&D. */
+    tdPercentFolha: number | null;
+    /** Pontos que o investimento em T&D soma (até 2). */
+    investTDBonus: number;
+}
+
 /**
- * Bônus de produtividade (pontos percentuais somados ao crescimento dos cenários):
- * redução de turnover (até 3), ROI de treinamento (até 3) e investimento em T&D sobre a folha (até 2).
+ * As três parcelas do bônus de produtividade, com os números de onde saíram. É a conta do bônus; a soma delas,
+ * arredondada, é o que `bonusDeProdutividade` entrega ao cenário.
  */
-export const bonusDeProdutividade = (
-    people: PeopleData2025,
-    receitaBruta2025: MonthlyData | undefined,
-    metas: PeopleGoals,
-): BonusDeProdutividade => {
+export const detalheDoBonus = (people: PeopleData2025, metas: PeopleGoals): DetalheDoBonus => {
     // Dados de People do ano base (planos antigos podem não ter todos os blocos: roda dentro da carga)
-    const headcountValues = Object.values(people?.headcount?.totalColaboradores || {}).filter(v => v !== undefined && v !== null) as number[];
-    const headcountMedio = headcountValues.length > 0 ? headcountValues.reduce((a, b) => a + b, 0) / headcountValues.length : 0;
+    const headcountMedio = headcountMedioDe(people);
     const totalDesligamentos = somaDosMeses(people?.headcount?.desligamentosVoluntarios) + somaDosMeses(people?.headcount?.desligamentosInvoluntarios);
     const turnoverAtual = headcountMedio > 0 ? (totalDesligamentos / headcountMedio) * 100 : 0;
     const investTD = somaDosMeses(people?.treinamento?.investimentoTD);
     const ganhoTD = somaDosMeses(people?.treinamento?.ganhoTreinamento);
     const roiTreinamentoAtual = investTD > 0 ? ganhoTD / investTD : 0;
-    const receitaTotal = MONTHS.reduce((acc, m) => acc + (Number(receitaBruta2025?.[m]) || 0), 0);
-    const receitaPorColab = headcountMedio > 0 ? receitaTotal / headcountMedio : 0;
 
     // Metas do ano do plano
     const metaTurnover = metas?.metaTurnover || 0;
     const metaRoiTD = metas?.metaRoiTreinamento || 0;
-    const metaHeadcount = metas?.metaHeadcount || 0;
 
     // Componente 1: Redução de Turnover (até 3%)
     // Cada 1pp de redução de turnover = ~0.5% de ganho de produtividade
@@ -114,13 +126,32 @@ export const bonusDeProdutividade = (
     // Componente 3: Investimento em T&D como % da folha (até 2%)
     const folhaTotal = somaDosMeses(people?.custos?.folhaTotalAnual);
     let investTDBonus = 0;
+    let tdPercentFolha: number | null = null;
     if (folhaTotal > 0 && investTD > 0) {
-        const tdPercentFolha = (investTD / folhaTotal) * 100;
+        tdPercentFolha = (investTD / folhaTotal) * 100;
         // Benchmark: empresas top investem 3-5% da folha em T&D
         investTDBonus = tdPercentFolha >= 5 ? 2 : (tdPercentFolha >= 3 ? 1.5 : (tdPercentFolha >= 1 ? 0.5 : 0));
     }
 
-    const productivityGainFactor = Math.round((turnoverBonus + treinamentoBonus + investTDBonus) * 10) / 10;
+    return { turnoverAtual, metaTurnover, turnoverBonus, roiAtual: roiTreinamentoAtual, metaRoi: metaRoiTD, treinamentoBonus, tdPercentFolha, investTDBonus };
+};
+
+/**
+ * Bônus de produtividade (pontos percentuais somados ao crescimento dos cenários):
+ * redução de turnover (até 3), ROI de treinamento (até 3) e investimento em T&D sobre a folha (até 2).
+ */
+export const bonusDeProdutividade = (
+    people: PeopleData2025,
+    receitaBruta2025: MonthlyData | undefined,
+    metas: PeopleGoals,
+): BonusDeProdutividade => {
+    const headcountMedio = headcountMedioDe(people);
+    const receitaTotal = MONTHS.reduce((acc, m) => acc + (Number(receitaBruta2025?.[m]) || 0), 0);
+    const receitaPorColab = headcountMedio > 0 ? receitaTotal / headcountMedio : 0;
+    const metaHeadcount = metas?.metaHeadcount || 0;
+
+    const d = detalheDoBonus(people, metas);
+    const productivityGainFactor = Math.round((d.turnoverBonus + d.treinamentoBonus + d.investTDBonus) * 10) / 10;
     return {
         productivityGainFactor,
         projectedRevenue: receitaPorColab * (1 + productivityGainFactor / 100) * (metaHeadcount || headcountMedio),

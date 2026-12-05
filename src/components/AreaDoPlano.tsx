@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Sidebar from './Sidebar';
 import Dashboard from './Dashboard';
 import DataCollection from './DataCollection';
@@ -46,31 +46,37 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
   const principalRef = useRef<HTMLElement>(null);
   useEffect(() => { if (principalRef.current) principalRef.current.scrollTop = 0; }, [currentView]);
 
+  // Atalho entre telas pode pedir uma aba. Qualquer outra troca (menu, trilha) zera o pedido, para a tela não abrir
+  // numa aba herdada de um atalho antigo.
+  const [abaPedida, setAbaPedida] = useState<string | undefined>(undefined);
+  const trocarDeTela = (v: View) => { setAbaPedida(undefined); setCurrentView(v); };
+  const irPara = (v: View, aba?: string) => { setAbaPedida(aba); setCurrentView(v); };
+
   const renderView = () => {
     switch (currentView) {
-      case 'dashboard': return <Dashboard onIrPara={setCurrentView} />;
+      case 'dashboard': return <Dashboard onIrPara={irPara} />;
       case 'settings': return <Settings />;
       case 'administracao':
         return onAbrirPlano
           ? <Administracao eu={{ uid: user.uid, email: user.email ?? '' }} onAbrirPlano={onAbrirPlano} />
-          : <Dashboard onIrPara={setCurrentView} />;
-      case 'importar-levantamento': return <ImportarLevantamento onIrPara={setCurrentView} />;
+          : <Dashboard onIrPara={irPara} />;
+      case 'importar-levantamento': return <ImportarLevantamento onIrPara={irPara} />;
       case 'import-dpe': return <ImportFromDpe />;
-      case 'data-collection': return <DataCollection onIrPara={setCurrentView} />;
-      case 'strategic-analysis': return <StrategicAnalysis />;
-      case 'goal-setting': return <GoalSetting />;
-      case 'calendario-economia': return <CalendarioEEconomia onIrPara={setCurrentView} />;
-      case 'ritmo-diario': return <RitmoDiario onIrPara={setCurrentView} />;
-      case 'okrs-kpis': return <OkrsAndKpis onIrPara={setCurrentView} />;
-      case 'commercial-planning': return <CommercialPlanning />;
+      case 'data-collection': return <DataCollection abaInicial={abaPedida} onIrPara={irPara} />;
+      case 'strategic-analysis': return <StrategicAnalysis onIrPara={irPara} />;
+      case 'goal-setting': return <GoalSetting onIrPara={irPara} />;
+      case 'calendario-economia': return <CalendarioEEconomia onIrPara={irPara} />;
+      case 'ritmo-diario': return <RitmoDiario onIrPara={irPara} />;
+      case 'okrs-kpis': return <OkrsAndKpis onIrPara={irPara} />;
+      case 'commercial-planning': return <CommercialPlanning abaInicial={abaPedida} onIrPara={irPara} />;
       case 'marketing-funnel': return <MarketingFunnel />;
-      case 'action-plan': return <ActionPlan onIrPara={setCurrentView} />;
-      case 'scenario-planning': return <ScenarioPlanning onIrPara={setCurrentView} />;
-      case 'financial-planning': return <FinancialPlanning2026 />;
+      case 'action-plan': return <ActionPlan onIrPara={irPara} />;
+      case 'scenario-planning': return <ScenarioPlanning onIrPara={irPara} />;
+      case 'financial-planning': return <FinancialPlanning2026 abaInicial={abaPedida} onIrPara={irPara} />;
       case 'plan-summary': return <PlanSummary />;
-      case 'monthly-tracking': return <MonthlyTracking onIrPara={setCurrentView} />;
-      case 'forecast': return <Forecast onIrPara={setCurrentView} />;
-      case 'dre-comparison': return <DreComparison onIrPara={setCurrentView} />;
+      case 'monthly-tracking': return <MonthlyTracking onIrPara={irPara} />;
+      case 'forecast': return <Forecast onIrPara={irPara} />;
+      case 'dre-comparison': return <DreComparison onIrPara={irPara} />;
       case 'taxes': return <Taxes />;
       case 'pricing-calculator': return <PricingCalculator />;
       case 'report-generator': return <ReportGenerator />;
@@ -78,18 +84,18 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
       case 'financial-ratios': return <FinancialRatiosDashboard />;
       case 'sensitivity-analysis': return <SensitivityAnalysis />;
       case 'help-guide': return <HelpGuide />;
-      default: return <Dashboard onIrPara={setCurrentView} />;
+      default: return <Dashboard onIrPara={irPara} />;
     }
   };
 
   return (
     <div className="flex flex-col lg:flex-row flex-1 min-h-0 bg-[#f1f5f9] text-gray-800 relative">
       {children}
-      <Sidebar currentView={currentView} setCurrentView={setCurrentView} user={user} onLogout={onLogout} />
+      <Sidebar currentView={currentView} setCurrentView={trocarDeTela} user={user} onLogout={onLogout} />
       <main ref={principalRef} className="flex-1 min-h-0 min-w-0 p-4 sm:p-6 lg:p-8 xl:p-10 overflow-y-auto">
         <div className="max-w-7xl mx-auto animate-fadeIn">
           {currentView !== 'administracao' && (
-            <AvisoDeEstimativa onPreencher={currentView === 'data-collection' ? undefined : () => setCurrentView('data-collection')} />
+            <AvisoDeEstimativa onPreencher={currentView === 'data-collection' ? undefined : () => irPara('data-collection')} />
           )}
           {renderView()}
         </div>

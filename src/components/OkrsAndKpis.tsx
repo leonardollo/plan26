@@ -6,6 +6,7 @@ import type { OKR, KeyResult, KPI, OkrsAndKpis, View } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
+import ComoSeConecta from './shared/ComoSeConecta';
 import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
@@ -182,7 +183,14 @@ const OkrsAndKpis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =
                     Defina seus Objetivos e Resultados-Chave (OKRs) e monitore seus Indicadores-Chave de Performance (KPIs).
                 </p>
             </header>
-            
+
+            <ComoSeConecta
+                paraQueServe="O que cada setor precisa entregar para a meta acontecer."
+                vemDe={[{ texto: 'a meta de faturamento e a descida da meta (leads, vendas, verba e vendedores)', view: 'goal-setting', rotuloDoAtalho: 'Ver Metas' }]}
+                vaiPara={[{ texto: 'cada resultado-chave pode virar ações', view: 'action-plan', rotuloDoAtalho: 'Ver Plano de Ação' }]}
+                onIrPara={onIrPara}
+            />
+
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                  <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
                     <h2 className="text-lg font-bold text-gray-900">OKRs Estratégicos {anoPlano}</h2>

@@ -8,6 +8,9 @@ import { ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Rada
 import clsx from 'clsx';
 import MarketAnalysis from './MarketAnalysis';
 import ProductPortfolio from './ProductPortfolio';
+import ComoSeConecta, { LinhaDoEfeito } from './shared/ComoSeConecta';
+import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
+import type { View } from '../types';
 
 // Sub-componente para Pontuação Estratégica
 const StrategicScoreSummary: React.FC = () => {
@@ -515,7 +518,9 @@ const ToolComparison: React.FC = () => {
     );
 };
 
-export const StrategicAnalysis: React.FC = () => {
+export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
+  const { planData, baseScenario, goals2026 } = usePlan();
+  const efeito = efeitoDaNotaEstrategica(planData, baseScenario, planData?.scenariosInputMode, goals2026);
   return (
     <div className="space-y-8">
         <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
@@ -525,6 +530,20 @@ export const StrategicAnalysis: React.FC = () => {
                 Cada análise abaixo alimenta automaticamente o <strong>Fator Estratégico</strong> que impacta seus cenários de orçamento.
             </p>
         </header>
+
+        {/* Cada afirmação confere com o código: a nota soma ao crescimento dos cenários em modo % (usePlanData) e o
+            crescimento do mercado entra na ponte da meta (orcamentoPelaMeta). */}
+        <ComoSeConecta
+            paraQueServe="Esta tela dá uma nota à sua posição no mercado. A nota aumenta ou diminui o crescimento dos cenários em modo % de crescimento."
+            vemDe={[{ texto: 'portfólio de produtos, concorrência (Oceano Azul e Bowman), SWOT e o crescimento do mercado' }]}
+            vaiPara={[
+                { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                { texto: 'a ponte da meta, que usa o crescimento do mercado', view: 'scenario-planning' },
+            ]}
+            onIrPara={onIrPara}
+        >
+            <LinhaDoEfeito oQue="A nota" efeito={efeito} />
+        </ComoSeConecta>
 
         {/* Score consolidado no topo */}
         <StrategicScoreSummary />
