@@ -33,6 +33,8 @@ export interface Problema {
   /** linha e mês, em palavras: "Folha de pagamento › Salários, março" */
   onde?: string;
   mensagem: string;
+  /** só no impedimento de ano errado: o ano base que está no arquivo, para a tela oferecer o plano certo */
+  anoBaseDoArquivo?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -244,6 +246,7 @@ export function interpretar(
     problemas.push({
       gravidade: 'impede',
       mensagem: `Este levantamento é de ${anoBase} e o plano aberto usa ${anoBaseDoPlano} como ano base. Abra o plano certo ou use a planilha de ${anoBaseDoPlano}.`,
+      anoBaseDoArquivo: anoBase,
     });
     return { levantamento: null, problemas };
   }

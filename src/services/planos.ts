@@ -24,9 +24,17 @@ export function chaveLocalDoPlano(uid: string, ano: number): string {
     return ano === ANO_DO_PLANO_LEGADO ? `${PREFIXO_LOCAL}${uid}` : `${PREFIXO_LOCAL}${uid}_${ano}`;
 }
 
-// O app é sempre o planejamento do ano seguinte ao atual (decisão do usuário, 11/11/2026). Data local.
+/**
+ * Mês em que o app passa a abrir o plano do ano seguinte (10 = outubro). Data local.
+ * De outubro a dezembro planeja-se o ano seguinte; de janeiro a setembro o plano do próprio ano está em execução
+ * (Lançar o mês, Forecast, Ritmo diário) e é ele que abre. Antes (decisão de 11/11/2026) o app virava em 1º de
+ * janeiro, e quem entrasse em janeiro caía no ano errado e não conseguia enviar o levantamento do ano base.
+ * Decisão do usuário em 05/12/2026.
+ */
+export const MES_DA_VIRADA = 10;
+
 export function anoDoPlanoAtual(hoje: Date): number {
-    return hoje.getFullYear() + 1;
+    return hoje.getMonth() + 1 >= MES_DA_VIRADA ? hoje.getFullYear() + 1 : hoje.getFullYear();
 }
 
 export type AberturaDoPlano = { abrir: number; copiarDe: number | null };
