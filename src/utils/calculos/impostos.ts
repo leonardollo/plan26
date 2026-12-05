@@ -10,7 +10,14 @@ type Regime = 'Simples Nacional' | 'Lucro Presumido' | 'Lucro Real';
 
 /** null, undefined, NaN e string vazia valem 0. */
 export const num = (valor: unknown): number => {
-    const n = typeof valor === 'number' ? valor : parseFloat(String(valor ?? ''));
+    let n: number;
+    if (typeof valor === 'number') n = valor;
+    else if (typeof valor === 'string') n = parseFloat(valor);
+    else {
+        // Objeto gravado no banco sem toString usável ({ toString: null }) fazia o String() lançar e derrubar a tela:
+        // vale vazio. O que já convertia sem lançar continua dando o mesmo número.
+        try { n = parseFloat(String(valor ?? '')); } catch { n = NaN; }
+    }
     return Number.isFinite(n) ? n : 0;
 };
 

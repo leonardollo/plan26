@@ -1832,6 +1832,20 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(okrs[1].setor).toBeUndefined();
   });
 
+  it('apagar o "Atual" (o campo envia texto vazio ao desfocar) grava vazio, não NaN; número continua número', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'currentValue', '300000'));
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'currentValue', ''));
+    const receita = () => result.current.planData.okrsAndKpis.okrs[1].keyResults.find(k => k.id === 'meta-comercial-receita')!;
+    expect(receita().currentValue).toBeNull();
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'targetValue', 'abc'));
+    expect(receita().targetValue).toBeNull();
+    act(() => result.current.updateKeyResult('meta-comercial', 'meta-comercial-receita', 'startValue', '12.5'));
+    expect(receita().startValue).toBe(12.5);
+  });
+
   it('sem meta de receita, montar não faz nada', async () => {
     lerMock.mockResolvedValue(docComMeta(0));
     const { result } = await montar();

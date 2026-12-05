@@ -215,6 +215,8 @@ export interface ActionPlanItem {
     levadaComoGasto?: boolean;
     /** Mês do custo: do gasto, ou da compra do bem ao levar para Investimentos. Vazio vale janeiro. */
     mesDoGasto?: Month;
+    /** Ação importada do diagnóstico: identidade do registro original (o quê, quem, quando), para reconciliar a próxima importação. */
+    origemDoDiagnostico?: string;
 }
 
 export interface KeyResult {

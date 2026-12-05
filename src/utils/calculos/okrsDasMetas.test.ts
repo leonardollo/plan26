@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData, OKR } from '../../types';
-import { acoesSeguras, atualizarResultadosDaMeta, faltasParaMontar, jaEhOkr, vendasEClientesDivergem, mesclarOkrs, okrsDasMetas, okrsSeguros, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
+import { acoesSeguras, atualizarResultadosDaMeta, ehAcumuladoNoAno, faltasParaMontar, okrsDasMetasDoPlano, progressoDoResultado, jaEhOkr, vendasEClientesDivergem, mesclarOkrs, okrsDasMetas, okrsSeguros, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, SETORES_DO_OKR } from './okrsDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -149,16 +149,12 @@ describe('mesclarOkrs', () => {
         expect(kr(r, 'meta-comercial-vendas')!.startValue).toBe(40);
     });
 
-    it('número de origem que sumiu: o resultado fica, com o alvo que tinha, mas deixa de ser "da meta"', () => {
+    it('número de origem que sumiu: Montar não mexe no resultado (alvo e origem ficam, para o aviso continuar)', () => {
         const uma = mesclarOkrs([], okrsDasMetas(plano(), 2027, 1_000_000));
         const p = plano();
         p.goals2026.pessoas.metaHeadcount = null as any;
         const r = mesclarOkrs(uma, okrsDasMetas(p, 2027, 1_000_000));
-        const headcount = kr(r, 'meta-pessoas-headcount')!;
-        expect(headcount.targetValue).toBe(25);
-        expect(headcount.origemDaMeta).toBeUndefined();
-        expect('origemDaMeta' in headcount).toBe(false);
-        // Os outros continuam da meta.
+        expect(kr(r, 'meta-pessoas-headcount')).toEqual(kr(uma, 'meta-pessoas-headcount'));
         expect(kr(r, 'meta-pessoas-turnover')!.origemDaMeta).toBe('turnover');
     });
 
@@ -230,36 +226,105 @@ describe('o OKR avisa quando a meta mudou', () => {
         expect(resultadosDesatualizados(atualizado, novos)).toEqual([]);
     });
 
-    it('plano antigo (sem valor de origem): nenhum aviso falso, nada perdido', () => {
-        const antigo = mesclarOkrs([], metaDe(1_500_000)).map(o => ({
-            ...o, keyResults: o.keyResults.map(({ valorDeOrigem: _v, ...k }) => k),
-        }));
-        const novos = metaDe(1_800_000);
-        expect(resultadosDesatualizados(antigo, novos)).toEqual([]);
-        // Atualizar todos não mexe em quem não tem origem gravada.
-        expect(atualizarResultadosDaMeta(antigo, novos)).toEqual(antigo);
+    const semOrigem = (okrs: OKR[]) => okrs.map(o => ({ ...o, keyResults: o.keyResults.map(({ valorDeOrigem: _v, ...k }) => k) }));
+
+    it('plano antigo (sem valor de origem) com o alvo igual ao da meta de hoje: nenhum aviso, nada muda', () => {
+        const antigo = semOrigem(mesclarOkrs([], metaDe(1_500_000)));
+        expect(resultadosDesatualizados(antigo, metaDe(1_500_000))).toEqual([]);
+        expect(atualizarResultadosDaMeta(antigo, metaDe(1_500_000))).toBe(antigo);
     });
 
-    it('plano antigo e Montar: o alvo que estava fica; o aviso aparece para o aluno decidir', () => {
-        const antigo = mesclarOkrs([], metaDe(1_500_000)).map(o => ({
-            ...o, keyResults: o.keyResults.map(({ valorDeOrigem: _v, ...k }) => k),
-        }));
+    it('plano antigo e duas remontagens seguidas: o alvo (que pode ter sido digitado) fica e a origem continua desconhecida', () => {
+        const antigo = semOrigem(mesclarOkrs([], metaDe(1_500_000)));
         const novos = metaDe(1_800_000);
-        const remontado = mesclarOkrs(antigo, novos);
-        expect(kr(remontado, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_500_000, 2);
-        expect(daReceita(resultadosDesatualizados(remontado, novos))).toMatchObject({ digitado: null });
-        // Onde o alvo já era o da meta, só grava a origem; nenhum aviso.
-        const igual = mesclarOkrs(antigo, metaDe(1_500_000));
-        expect(resultadosDesatualizados(igual, metaDe(1_500_000))).toEqual([]);
-        expect(kr(igual, 'meta-comercial-receita')!.valorDeOrigem).toBeCloseTo(1_500_000, 2);
+        const uma = mesclarOkrs(antigo, novos);
+        const duas = mesclarOkrs(uma, novos);
+        for (const r of [uma, duas]) {
+            expect(kr(r, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_500_000, 2);
+            expect(kr(r, 'meta-comercial-receita')!.valorDeOrigem).toBeUndefined();
+        }
+        // O aviso: "a meta hoje dá Y; este resultado está com Z", com Atualizar.
+        const aviso = daReceita(resultadosDesatualizados(duas, novos))!;
+        expect(aviso).toMatchObject({ tipo: 'semOrigem', era: null, digitado: 1_500_000 });
+        expect(aviso.agora).toBeCloseTo(1_800_000, 2);
+        // Só o clique naquele resultado troca o alvo e passa a gravar a origem.
+        const atualizado = atualizarResultadosDaMeta(duas, novos, ['meta-comercial-receita']);
+        expect(kr(atualizado, 'meta-comercial-receita')!.targetValue).toBeCloseTo(1_800_000, 2);
+        expect(kr(atualizado, 'meta-comercial-receita')!.valorDeOrigem).toBeCloseTo(1_800_000, 2);
+        expect(daReceita(resultadosDesatualizados(atualizado, novos))).toBeUndefined();
     });
 
-    it('valor de origem estragado no banco é ignorado, sem lançar', () => {
+    it('valor de origem estragado no banco conta como origem desconhecida, sem lançar', () => {
         const uma = mesclarOkrs([], metaDe(1_500_000));
         const estragado = uma.map(o => ({ ...o, keyResults: o.keyResults.map(k => ({ ...k, valorDeOrigem: { toString: null } as any })) }));
         expect(() => resultadosDesatualizados(estragado, metaDe(1_800_000))).not.toThrow();
-        expect(resultadosDesatualizados(estragado, metaDe(1_800_000))).toEqual([]);
+        // A meta maior mexe também na descida (vendas, leads…): todos viram origem desconhecida, nenhum "mudou".
+        const l = resultadosDesatualizados(estragado, metaDe(1_800_000));
+        expect(daReceita(l)).toMatchObject({ tipo: 'semOrigem', era: null });
+        expect(l.every(d => d.tipo === 'semOrigem')).toBe(true);
+        expect(resultadosDesatualizados(estragado, metaDe(1_500_000))).toEqual([]);
         expect(resultadosDesatualizados(null as any, metaDe(1_800_000))).toEqual([]);
+    });
+});
+
+describe('a origem do resultado deixou de existir', () => {
+    const comContratacoes = (n: number) => {
+        const p = plano();
+        p.planData.hiringProjection = n > 0 ? [{ id: 'h', department: 'Operação', currentHeadcount: 1, newHires: n, avgAnnualCost: 0 }] : [];
+        return p;
+    };
+    const casos: [string, () => ReturnType<typeof plano>, () => ReturnType<typeof plano>, string, number][] = [
+        ['contratações de 5 para 0', () => comContratacoes(5), () => comContratacoes(0), 'meta-pessoas-contratacoes', 5],
+        ['meta de lucro apagada', plano, () => { const p = plano(); p.goals2026.financeiras.metaLucroLiquido = null as any; return p; }, 'meta-financeiro-lucro', 150_000],
+        ['vendas da descida deixam de existir (funil sem a última taxa)', plano,
+            () => { const p = plano(); p.planData.commercialPlanning.salesFunnel.conversionRateSqlToSale = null; return p; }, 'meta-comercial-vendas', 84],
+    ];
+
+    for (const [nome, antes, depois, id, alvo] of casos) {
+        it(`${nome}: aviso "não existe mais", sem atualizar, e o alvo fica`, () => {
+            const atuais = mesclarOkrs([], okrsDasMetas(antes(), 2027, 1_000_000));
+            const novos = okrsDasMetas(depois(), 2027, 1_000_000);
+            const aviso = resultadosDesatualizados(atuais, novos).find(d => d.krId === id)!;
+            expect(aviso).toMatchObject({ tipo: 'sumiu', agora: null });
+            expect(atualizarResultadosDaMeta(atuais, novos, [id])).toBe(atuais);
+            const remontado = mesclarOkrs(atuais, novos);
+            expect(kr(remontado, id)!.targetValue).toBe(alvo);
+            expect(resultadosDesatualizados(remontado, novos).find(d => d.krId === id)!.tipo).toBe('sumiu');
+        });
+    }
+
+    it('origem inalterada não acusa nada', () => {
+        const atuais = mesclarOkrs([], okrsDasMetas(comContratacoes(5), 2027, 1_000_000));
+        expect(resultadosDesatualizados(atuais, okrsDasMetas(comContratacoes(5), 2027, 1_000_000))).toEqual([]);
+    });
+});
+
+describe('progresso do resultado', () => {
+    it('faturamento gerado de verdade: início = ano base 1.000.000, alvo 1.200.000, realizado 270.000 → 22,5% (acumulado parte do zero)', () => {
+        const p = plano();
+        p.goals2026.financeiras.metaReceita = todoMes(100_000);
+        const receita = kr(okrsDasMetas(p, 2027, 1_000_000), 'meta-comercial-receita')!;
+        expect(receita.startValue).toBe(1_000_000);
+        expect(ehAcumuladoNoAno(receita)).toBe(true);
+        expect(progressoDoResultado(receita, 270_000)).toBeCloseTo(22.5, 9);
+        expect(progressoDoResultado(receita, 2_000_000)).toBe(100);
+    });
+
+    it('acumulados: faturamento, lucro, vendas, leads, contratações, verba e clientes novos; os de nível não', () => {
+        for (const o of ['receita', 'lucro', 'vendas', 'leads', 'contratacoes', 'verba', 'clientes']) expect(ehAcumuladoNoAno({ origemDaMeta: o })).toBe(true);
+        for (const o of ['margem', 'ticket', 'turnover', 'td', 'headcount', 'custoVariavel', 'margemBruta', 'vendedores', undefined]) expect(ehAcumuladoNoAno({ origemDaMeta: o })).toBe(false);
+    });
+
+    it('nível e manual seguem a fórmula de sempre: início → alvo, e "quanto menos, melhor"', () => {
+        expect(progressoDoResultado({ origemDaMeta: 'turnover', startValue: 15, targetValue: 10 }, 12)).toBeCloseTo(60, 9);
+        expect(progressoDoResultado({ origemDaMeta: 'ticket', startValue: 800, targetValue: 1000 }, 900)).toBeCloseTo(50, 9);
+        expect(progressoDoResultado({ startValue: 100, targetValue: 200 }, 150)).toBeCloseTo(50, 9);
+    });
+
+    it('sem atual (vazio, NaN, objeto estranho): 0%', () => {
+        expect(progressoDoResultado({ origemDaMeta: 'receita', targetValue: 100 }, null)).toBe(0);
+        expect(progressoDoResultado({ origemDaMeta: 'receita', targetValue: 100 }, NaN)).toBe(0);
+        expect(progressoDoResultado({ startValue: { toString: null } as any, targetValue: 100 }, 50)).toBe(50);
     });
 });
 
@@ -363,6 +428,37 @@ describe('setores completos e avisos do que falta', () => {
         expect(jaEhOkr(okrs, '  expandir para o sudeste ')).toBe(true);
         expect(jaEhOkr(okrs, 'Lançar produto X')).toBe(false);
         expect(jaEhOkr([null, { objective: { toString: null } }] as any, 'x')).toBe(false);
+    });
+});
+
+describe('dado estragado no banco não derruba a montagem', () => {
+    const estranho = { toString: null } as any;
+    const estragado = () => {
+        const p = plano();
+        p.goals2026.comerciais.metaTicketMedio = estranho;
+        p.goals2026.comerciais.metaNumClientes = { ...todoMes(100), jan: estranho } as any;
+        p.goals2026.financeiras.metaLucroLiquido = estranho;
+        p.goals2026.financeiras.metaReceita = { ...todoMes(125_000), fev: estranho } as any;
+        p.goals2026.pessoas.metaHeadcount = estranho;
+        p.planData.financialSheet.receitaBruta.values2025 = { ...todoMes(1_000_000 / 12), mar: estranho };
+        p.planData.commercialPlanning.salesFunnel.conversionRateLeadToMql = estranho;
+        p.planData.commercialPlanning.demandPlanning.channels[0].leads = estranho;
+        p.planData.hiringProjection = [{ id: 'h', department: estranho, newHires: estranho }];
+        return p;
+    };
+
+    it('metas, funil, contratações e orçamento com objeto estranho: monta o que dá, sem lançar; o campo estragado vale vazio', () => {
+        let okrs: OKR[] = [];
+        expect(() => { okrs = okrsDasMetasDoPlano(estragado(), 2027, estranho, { receitaBruta: { jan: estranho }, cmv: estranho }); }).not.toThrow();
+        expect(kr(okrs, 'meta-comercial-ticket')).toBeUndefined();
+        expect(kr(okrs, 'meta-financeiro-lucro')).toBeUndefined();
+        expect(kr(okrs, 'meta-comercial-receita')!.targetValue).toBeCloseTo(125_000 * 11, 2);
+        expect(() => faltasParaMontar(estragado(), { receitaBruta: { jan: estranho } })).not.toThrow();
+    });
+
+    it('realizadoDoResultado com resultado ou realizado estragados: null, sem lançar', () => {
+        expect(realizadoDoResultado({ origemDaMeta: estranho } as any, { receita: 1, lucroLiquido: 1, ultimoMes: 'jan' })).toBeNull();
+        expect(realizadoDoResultado({ origemDaMeta: 'margem' }, { receita: estranho, lucroLiquido: estranho, ultimoMes: 'jan' })).toBeNull();
     });
 });
 

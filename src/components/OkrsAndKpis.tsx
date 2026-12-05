@@ -8,7 +8,7 @@ import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatt
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta, { type IrPara } from './shared/ComoSeConecta';
-import { faltasParaMontar, vendasEClientesDivergem, okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { ehAcumuladoNoAno, faltasParaMontar, progressoDoResultado, vendasEClientesDivergem, okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
@@ -20,6 +20,8 @@ const getUnitFormatter = (unit: KeyResult['unit']) => {
         default: return (v: number | undefined) => formatNumber(v, true);
     }
 };
+
+const numeroFinito = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // Valor inteiro no aviso da meta: o formato compacto ("1,5M") esconderia uma mudança de 1.500.000 para 1.540.000.
 const valorPorExtenso = (unit: KeyResult['unit'], v: number) =>
@@ -39,24 +41,13 @@ const KeyResultRow: React.FC<{
     /** Ações do Plano de Ação ligadas a este resultado. */
     acoes?: ActionPlanItem[];
 }> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado, acoes = [] }) => {
-    const start = kr.startValue ?? 0;
-    const target = kr.targetValue ?? 0;
+    // Valor gravado que não é número finito (vazio, NaN, objeto estranho) conta como vazio.
+    const atualDigitado = numeroFinito(kr.currentValue);
     // O digitado vence; vazio, vale o realizado lançado só para a barra (não grava no plano).
-    const usaRealizado = kr.currentValue == null && !!realizado;
-    const atualDoProgresso = usaRealizado ? realizado!.valor : kr.currentValue;
-    const current = atualDoProgresso ?? 0;
-    let progress = 0;
-    // Sem o "atual" preenchido não há progresso: num resultado de "quanto menos, melhor" o vazio viraria 100%.
-    if (atualDoProgresso == null) {
-        progress = 0;
-    } else if (target > start) {
-        progress = ((current - start) / (target - start)) * 100;
-    } else if (target < start) { // for metrics where lower is better, e.g., reduce churn
-        progress = ((start - current) / (start - target)) * 100;
-    }
-    progress = Math.max(0, Math.min(100, progress)); // Clamp between 0 and 100
-
-    const formatter = getUnitFormatter(kr.unit);
+    const usaRealizado = atualDigitado === null && !!realizado;
+    const progress = progressoDoResultado(kr, usaRealizado ? realizado!.valor : atualDigitado);
+    const acumulado = ehAcumuladoNoAno(kr);
+    const origemSumiu = aviso?.tipo === 'sumiu';
 
     return (
         <div className="space-y-2 py-3 border-t border-gray-200">
@@ -70,7 +61,7 @@ const KeyResultRow: React.FC<{
                 />
                  <button onClick={() => onRemove(okrId, kr.id)} className="text-red-400 hover:text-red-600 text-lg">&times;</button>
             </div>
-            {kr.origemDaMeta && (
+            {kr.origemDaMeta && !origemSumiu && (
                 <div className="flex items-center gap-2 text-xs">
                     <span className="px-2 py-0.5 rounded-full bg-blue-50 text-brand-blue font-semibold">vem da meta</span>
                     {onIrPara && (
@@ -78,11 +69,17 @@ const KeyResultRow: React.FC<{
                     )}
                 </div>
             )}
-            {aviso && (
+            {/* Origem que sumiu não tem "Atualizar": não há número novo; o aluno edita ou apaga o resultado. */}
+            {origemSumiu && (
+                <p className="text-xs bg-amber-50 border border-amber-200 rounded-md px-2 py-1 text-amber-900">A meta de onde este número veio não existe mais</p>
+            )}
+            {aviso && !origemSumiu && aviso.agora !== null && (
                 <div className="flex flex-wrap items-center gap-2 text-xs bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
                     <span className="text-amber-900">
-                        A meta mudou: era {valorPorExtenso(kr.unit, aviso.era)}, agora {valorPorExtenso(kr.unit, aviso.agora)}
-                        {aviso.digitado !== null && <> (você digitou {valorPorExtenso(kr.unit, aviso.digitado)})</>}
+                        {aviso.tipo === 'semOrigem' || aviso.era === null
+                            ? <>A meta hoje dá {valorPorExtenso(kr.unit, aviso.agora)}; este resultado está com {aviso.digitado !== null ? valorPorExtenso(kr.unit, aviso.digitado) : 'o alvo vazio'}</>
+                            : <>A meta mudou: era {valorPorExtenso(kr.unit, aviso.era)}, agora {valorPorExtenso(kr.unit, aviso.agora)}
+                                {aviso.digitado !== null && <> (você digitou {valorPorExtenso(kr.unit, aviso.digitado)})</>}</>}
                     </span>
                     {onAtualizar && (
                         <button type="button" onClick={() => onAtualizar(kr.id)} className="text-brand-orange font-semibold hover:underline">Atualizar</button>
@@ -122,16 +119,17 @@ const KeyResultRow: React.FC<{
                     </select>
                 </div>
                  <div>
-                    <label className="font-semibold text-gray-500">Início</label>
-                    <CurrencyInput value={kr.startValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'startValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
+                    {/* No acumulado do ano o início gravado é o ano passado: fica à vista, mas o progresso parte do zero. */}
+                    <label className="font-semibold text-gray-500">{acumulado ? 'Ano passado' : 'Início'}</label>
+                    <CurrencyInput value={numeroFinito(kr.startValue)} onChange={(v) => onUpdate(okrId, kr.id, 'startValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
                  <div>
                     <label className="font-semibold text-gray-500">Atual</label>
-                    <CurrencyInput value={kr.currentValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'currentValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
+                    <CurrencyInput value={atualDigitado} onChange={(v) => onUpdate(okrId, kr.id, 'currentValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
                  <div>
                     <label className="font-semibold text-gray-500">Meta</label>
-                     <CurrencyInput value={kr.targetValue ?? null} onChange={(v) => onUpdate(okrId, kr.id, 'targetValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
+                     <CurrencyInput value={numeroFinito(kr.targetValue)} onChange={(v) => onUpdate(okrId, kr.id, 'targetValue', v)} className="w-full p-1 border border-gray-300 rounded-md text-sm"/>
                  </div>
             </div>
             {acoes.length > 0 && (
@@ -224,6 +222,8 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         okrsDasMetasDoPlano({ planData, goals2026 }, anoPlano, summary2025?.turnoverPercent, projecaoBase)), [planData, goals2026, anoPlano, summary2025, projecaoBase]);
     const faltas = useMemo(() => faltasParaMontar({ planData, goals2026 }, projecaoBase), [planData, goals2026, projecaoBase]);
     const avisoDe = (okrId: string, krId: string) => desatualizados.find(d => d.okrId === okrId && d.krId === krId);
+    // "Atualizar todos" conta só quem tem número novo: origem que sumiu não atualiza.
+    const atualizaveis = desatualizados.filter(d => d.tipo !== 'sumiu').length;
     // Lista gravada pode ter item nulo: só entra ação com id e ligada a um resultado.
     const acoesLigadas = (Array.isArray(planData.actionPlan) ? planData.actionPlan : [])
         .filter((a): a is ActionPlanItem => !!a && typeof a === 'object' && typeof a.id === 'string' && typeof a.keyResultId === 'string');
@@ -265,9 +265,9 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         <button type="button" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
                             Montar a partir das metas
                         </button>
-                        {desatualizados.length > 0 && (
+                        {atualizaveis > 0 && (
                             <button type="button" onClick={() => atualizarResultadosDaMeta()} className="flex items-center px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-xl hover:bg-amber-100 transition-colors">
-                                Atualizar todos ({desatualizados.length})
+                                Atualizar todos ({atualizaveis})
                             </button>
                         )}
                         <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">

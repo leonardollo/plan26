@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ActionPlanItem } from '../../types';
-import { acoesQueAImportacaoTroca, mesclarAcoesDoDiagnostico } from './acoesDoDiagnostico';
+import { acoesQueAImportacaoTroca, chaveDaAcaoDoDiagnostico, comIdentidadeDoDiagnostico, mesclarAcoesDoDiagnostico } from './acoesDoDiagnostico';
 
 const acao = (id: string, what: string, extra: Partial<ActionPlanItem> = {}): ActionPlanItem => ({
     id, what, why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado',
@@ -19,9 +19,32 @@ describe('mesclarAcoesDoDiagnostico', () => {
         expect(r.map(a => a.id)).toEqual(['dpe-acao-1-222', '8f1c-uuid', '9a2d-uuid', 'dpe-acao-0-333', 'dpe-acao-1-444']);
     });
 
-    it('a importada ligada não volta duplicada: a nova com o mesmo "o quê" fica de fora', () => {
-        const r = mesclarAcoesDoDiagnostico([importadaLigada], [acao('dpe-acao-0-555', ' Abrir canal ')]);
+    it('importada antes desta entrega (sem identidade) e ligada: não volta duplicada quando o conteúdo é o mesmo', () => {
+        const nova = acao('dpe-acao-0-555', ' Abrir canal ', { origemDoDiagnostico: chaveDaAcaoDoDiagnostico('Abrir canal', '', '') });
+        const r = mesclarAcoesDoDiagnostico([importadaLigada], [nova]);
         expect(r.map(a => a.id)).toEqual(['dpe-acao-1-222']);
+    });
+
+    it('ação manual com o mesmo título de uma do diagnóstico não a suprime (a da Ana não apaga a do Bruno)', () => {
+        const daAna = acao('uuid-ana', 'Contratar vendedor', { who: 'Ana' });
+        const doBruno = acao('dpe-acao-0-9', 'Contratar vendedor', { who: 'Bruno', origemDoDiagnostico: chaveDaAcaoDoDiagnostico('Contratar vendedor', 'Bruno', '') });
+        expect(mesclarAcoesDoDiagnostico([daAna], [doBruno]).map(a => a.id)).toEqual(['uuid-ana', 'dpe-acao-0-9']);
+    });
+
+    it('importada ligada e renomeada pelo aluno: a próxima importação não traz a original de novo', () => {
+        const chave = chaveDaAcaoDoDiagnostico('Abrir canal', 'Bruno', 'mar/2027');
+        const renomeada = acao('dpe-acao-1-222', 'Abrir canal no Instagram', { who: 'Bruno', okrId: 'o1', keyResultId: 'k1', origemDoDiagnostico: chave });
+        const deNovo = acao('dpe-acao-0-777', 'Abrir canal', { who: 'Bruno', when: 'mar/2027', origemDoDiagnostico: chave });
+        expect(mesclarAcoesDoDiagnostico([renomeada], [deNovo]).map(a => a.id)).toEqual(['dpe-acao-1-222']);
+    });
+
+    it('a identidade: título, responsável e prazo, sem diferença de espaços, maiúsculas e acentos; repetida na mesma importação ganha #2', () => {
+        expect(chaveDaAcaoDoDiagnostico('  Abrir  Canal ', 'JOÃO', 'Mar ')).toBe(chaveDaAcaoDoDiagnostico('abrir canal', 'joao', 'mar'));
+        expect(chaveDaAcaoDoDiagnostico('Abrir canal', 'Ana', '')).not.toBe(chaveDaAcaoDoDiagnostico('Abrir canal', 'Bruno', ''));
+        const [a, b] = comIdentidadeDoDiagnostico([acao('dpe-acao-0-1', 'X'), acao('dpe-acao-1-2', 'x ')]);
+        expect(a.origemDoDiagnostico).toBe(chaveDaAcaoDoDiagnostico('X', '', ''));
+        expect(b.origemDoDiagnostico).toBe(`${chaveDaAcaoDoDiagnostico('X', '', '')}#2`);
+        expect(chaveDaAcaoDoDiagnostico({ toString: null } as any, null as any, 5 as any)).toBe(chaveDaAcaoDoDiagnostico('', '', '5'));
     });
 
     it('lista atual estragada ou vazia: descarta o que não é ação, não apaga o que é, sem lançar', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { importarDoDiagnostico, type FotoDpe } from './dpeImport';
+import { chaveDaAcaoDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
 
 const mm = (n: number) => String(n).padStart(2, '0');
 
@@ -14,6 +15,23 @@ function foto(): FotoDpe {
 
 const anotacao = (r: ReturnType<typeof importarDoDiagnostico>, inicio: string) =>
   r.relatorio.find(i => i.destino.startsWith(inicio));
+
+describe('importarDoDiagnostico — identidade das ações', () => {
+  it('cada ação do 5W2H leva uma identidade estável do conteúdo original (o quê, quem, quando), igual entre importações', () => {
+    const comAcoes = (): FotoDpe => ({ ...foto(), g: { ...foto().g, w5h2: [
+      { oque: 'Contratar vendedor', quem: 'Bruno', quando: 'mar/2027' },
+      { oque: 'Contratar vendedor', quem: 'Bruno', quando: 'mar/2027' },
+    ] } });
+    const uma = importarDoDiagnostico(comAcoes(), 2026).patch.actionPlan!;
+    const outra = importarDoDiagnostico(comAcoes(), 2026).patch.actionPlan!;
+    expect(uma.map(a => a.origemDoDiagnostico)).toEqual([
+      chaveDaAcaoDoDiagnostico('Contratar vendedor', 'Bruno', 'mar/2027'),
+      `${chaveDaAcaoDoDiagnostico('Contratar vendedor', 'Bruno', 'mar/2027')}#2`,
+    ]);
+    expect(outra.map(a => a.origemDoDiagnostico)).toEqual(uma.map(a => a.origemDoDiagnostico));
+    expect(outra[0].id).not.toBe(uma[0].id);
+  });
+});
 
 describe('importarDoDiagnostico — ano base do plano aberto', () => {
   it('plano 2027 importa 2026', () => {

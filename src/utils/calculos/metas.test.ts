@@ -117,6 +117,17 @@ describe('contaDasMetasComerciais (a conta por extenso)', () => {
     });
 });
 
+describe('dado estragado no banco (objeto sem toString usável)', () => {
+    const estranho = { toString: null } as any;
+    it('compararMetasComFunil e conferirMetas não lançam; o campo estragado vale vazio', () => {
+        const g = { ...metas({ receita: 1_200_000, ticket: estranho, clientes: { ...todoMes(10), jan: estranho } }), comerciais: { metaNumClientes: { jan: estranho }, metaTicketMedio: estranho, metaTaxaConversao: estranho } };
+        const plano = { goals2026: g, planData: { financialSheet: { receitaBruta: { values2025: { jan: estranho } } }, commercialPlanning: { salesFunnel: { conversionRateLeadToMql: estranho }, demandPlanning: { channels: [{ leads: estranho, expectedRevenue: estranho }] } } } } as any;
+        expect(() => compararMetasComFunil(plano)).not.toThrow();
+        expect(compararMetasComFunil(plano).find(l => l.campo === 'ticket')!.nasMetas).toBeNull();
+        expect(() => conferirMetas(g as any, { receitaBrutaTotal: estranho }, 10)).not.toThrow();
+    });
+});
+
 describe('compararMetasComFunil', () => {
     it('três linhas, na ordem: conversão, ticket, clientes novos', () => {
         expect(compararMetasComFunil(planoDoFunil()).map(l => l.campo)).toEqual(['conversao', 'ticket', 'clientesNovos']);

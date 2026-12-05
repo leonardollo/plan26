@@ -23,6 +23,7 @@
  *    informação; ausência é outra coisa. Confundir os dois destrói a projeção.
  */
 
+import { comIdentidadeDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
 import {
   MONTHS,
   Month,
@@ -506,7 +507,8 @@ export function importarDoDiagnostico(foto: FotoDpe, anoBase: number): Resultado
     const idx = frentes.findIndex((fr) => texto(fr.nome) === frente);
     return idx >= 0 && idx < 2 ? 'Alta' : 'Média';
   };
-  const actionPlan: ActionPlanItem[] = (g.w5h2 || [])
+  // Identidade estável (o quê, quem, quando originais): a próxima importação reconhece a ação mesmo renomeada.
+  const actionPlan: ActionPlanItem[] = comIdentidadeDoDiagnostico((g.w5h2 || [])
     .filter((a) => texto(a.oque))
     .map((a, i) => {
       const frente = texto(a.frente);
@@ -525,7 +527,7 @@ export function importarDoDiagnostico(foto: FotoDpe, anoBase: number): Resultado
         priority: prioridadePor(frente),
         expectedResult: impacto ? texto(impacto.impacto) : '',
       };
-    });
+    }));
   if (actionPlan.length) {
     anota(
       `Plano de ação (${actionPlan.length} ações)`,
