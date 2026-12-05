@@ -223,6 +223,13 @@ describe('Sidebar — trilha', () => {
     expect(setCurrentView).toHaveBeenCalledWith('forecast');
   });
 
+  it('o Comparativo DRE aparece como "Lançar o mês (DRE)" e abre a mesma tela', () => {
+    const setCurrentView = vi.fn();
+    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    fireEvent.click(screen.getByText('Lançar o mês (DRE)'));
+    expect(setCurrentView).toHaveBeenCalledWith('dre-comparison');
+  });
+
   it('Calendário e economia e Ritmo vêm logo depois de Metas e abrem as telas', () => {
     const setCurrentView = vi.fn();
     render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
