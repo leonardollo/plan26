@@ -606,6 +606,89 @@ describe('perfil completo da empresa nos prompts', () => {
   });
 });
 
+describe('relatório de planos com o perfil novo', () => {
+  const planoAntigo = {
+    companyProfile: { name: 'Empresa X', cnpj: '', industry: 'Varejo', geminiApiKey: '' },
+    marketAnalysis: { swot: { strengths: 'Atendimento', weaknesses: 'Estoque', threats: 'Concorrência', opportunities: 'Online' } },
+    analysis: { strategicScore: { total: 4.5 } },
+  } as any;
+  const metas = {
+    financeiras: { metaReceita: {} }, comerciais: { metaNumClientes: {} },
+    objetivosEstrategicos: { objective1: 'Crescer', objective2: 'Lucrar' },
+  } as any;
+  const cenario = { projection: { receitaBruta: {} }, growthPercentage: 0, receitaProjetada: {} };
+  const cenarios = { Otimista: cenario, Conservador: cenario, Disruptivo: cenario } as any;
+  const prompt = () => String(generateContent.mock.calls[0][0].contents);
+
+  beforeEach(() => { generateContent.mockResolvedValue({ text: 'ok' }); });
+
+  it('com os campos novos: o contexto da empresa entra, como nos outros prompts', async () => {
+    const comPerfil = { ...planoAntigo, companyProfile: { ...planoAntigo.companyProfile, cidade: 'Canela', paraQuemVende: 'Noivas' } };
+    await generatePlanReportAnalysis(comPerfil, metas, cenarios, 'Conservador', ANOS_2027);
+    expect(prompt()).toContain('Sobre a empresa (contado pelo dono):');
+    expect(prompt()).toContain('- Cidade: Canela');
+    expect(prompt()).toContain('- Para quem vende: Noivas');
+  });
+
+  // Capturado antes da mudança: plano sem os campos novos manda o mesmo prompt de antes.
+  it('plano antigo: o mesmo prompt de antes', async () => {
+    await generatePlanReportAnalysis(planoAntigo, metas, cenarios, 'Conservador', ANOS_2027);
+    expect(prompt()).toMatchInlineSnapshot(`
+      "
+              Você é um **Chief Strategy Officer (CSO)** de classe mundial. Sua missão é criar um **"Relatório de Plano de Jogo"** definitivo para 2027 da empresa "Empresa X", que parte dos resultados de 2026.
+              
+              Este não é um resumo comum. É uma análise crítica e profunda que deve conectar todos os pontos do planejamento para validar se a estratégia é vencedora.
+
+              **DADOS ESTRATÉGICOS E OPERACIONAIS:**
+              1. **Contexto de Mercado (SWOT & Oceano Azul):**
+                 - Forças: Atendimento
+                 - Fraquezas: Estoque
+                 - Ameaças: Concorrência
+                 - Oportunidades: Online
+                 - Fator Estratégico (Score): 4,5%
+
+              2. **O Alvo (Metas 2027):**
+                 - Receita Alvo: R$ 0,00
+                 - Novos Clientes: 0
+                 - Objetivos Qualitativos: Crescer, Lucrar.
+
+              3. **A Realidade Projetada (Cenário Conservador):**
+                 - Receita Projetada: R$ 0,00
+                 - EBITDA Projetado: R$ 0,00 (0,0% de margem)
+                 - Capacidade de Caixa (Liquidez): Baseado no plano, a empresa está saudável?
+
+              4. **A Máquina de Vendas (Comercial):**
+                 - Funil de Vendas: Taxa de conversão atual projetada.
+                 - Investimento em Marketing: Orçamento alocado nos canais.
+
+              **SUA TAREFA - ESTRUTURA DO RELATÓRIO (MARKDOWN):**
+
+              Gere um relatório em Markdown bem formatado (use **negrito**, listas, títulos h3 \`###\` e h4 \`####\`).
+
+              **1. Tese de Crescimento 2027 (Executive Summary)**
+              Resuma em 1 parágrafo poderoso: Qual é a "Grande Aposta" deste plano? Ex: "Em 2027, a [Empresa] deixará de ser generalista para dominar o nicho X, alavancando sua força em Y para crescer 30% com margem saudável."
+
+              **2. Diagnóstico de Riscos Ocultos (Pre-Mortem)**
+              Analise a coerência entre as Metas (Desejo) e a Projeção Financeira (Realidade).
+              - Existe um "GAP" financeiro? O orçamento de marketing suporta a meta de vendas?
+              - A estrutura de custos fixos está inchada para o tamanho da receita?
+              - Aponte o "Elo Mais Fraco" do plano.
+
+              **3. Alinhamento Organizacional (Pessoas & Processos)**
+              Baseado nas metas de RH e Operações, a empresa tem o time certo para executar? O plano de contratações faz sentido com o crescimento?
+
+              **4. "Game-Changing Moves" (Plano de Ação de Elite)**
+              Liste 3 a 5 ações de altíssimo impacto que mudarão o jogo. Não use clichês como "melhorar o marketing". Seja cirúrgico baseado nos dados (Ex: "Eliminar a linha de produtos C (Curva ABC) que drena 20% do caixa e realocar verba para o Canal Digital X que tem ROI de 5x").
+
+              **5. Veredito do CSO**
+              Uma frase final: O plano é "Conservador", "Arriscado" ou "Transformador"? Dê uma nota de 0 a 10 para a robustez da estratégia.
+
+              Seja direto, profissional, crítico e inspirador. Fale a língua de negócios de alto nível.
+          "
+    `);
+  });
+});
+
 describe('pesquisa guardada na análise estratégica', () => {
   const planoAntigo = {
     companyProfile: { name: 'Empresa X', cnpj: '', industry: 'Varejo', geminiApiKey: '' },

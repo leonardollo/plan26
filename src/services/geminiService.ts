@@ -1324,7 +1324,7 @@ export const generatePlanReportAnalysis = async (planData: PlanData, goals2026: 
     const ebitdaProjetado = sumMonthlyData(resumo.ebitda);
     
     const prompt = `
-        Você é um **Chief Strategy Officer (CSO)** de classe mundial. Sua missão é criar um **"Relatório de Plano de Jogo"** definitivo para ${anos.anoPlano} da empresa "${planData.companyProfile.name}", que parte dos resultados de ${anos.anoBase}.
+        Você é um **Chief Strategy Officer (CSO)** de classe mundial. Sua missão é criar um **"Relatório de Plano de Jogo"** definitivo para ${anos.anoPlano} da empresa "${planData.companyProfile.name}", que parte dos resultados de ${anos.anoBase}.${blocoDoContexto(planData.companyProfile, '        ')}
         
         Este não é um resumo comum. É uma análise crítica e profunda que deve conectar todos os pontos do planejamento para validar se a estratégia é vencedora.
 
