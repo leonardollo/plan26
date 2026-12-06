@@ -4,7 +4,7 @@ import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
     irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda, compararRegimes, LIMITE_DO_SIMPLES,
-    totalDeImpostosSobreAReceita,
+    totalDeImpostosSobreAReceita, irpjCsllPresumido,
 } from './impostos';
 import { calcularPlanoFinanceiro2026 } from './planoFinanceiro';
 
@@ -550,5 +550,71 @@ describe('plano antigo: responder "Sim" à pergunta do IR não muda nenhum núme
         expect(depois).toEqual(antes);
         expect(soma(irpjCsllMensal(antigo, mesesIguais(150000), mesesIguais(0)))).toBe(0);
         expect(aliquotaDoAnoDoPlano(antigo, 2026, {})).toBe(8);
+    });
+});
+
+describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
+    const conta = (receitaAnual: number, acrescimo: 0.1 | 0.2 = 0.1, tipo: 'servicos' | 'comercio' = 'servicos') =>
+        irpjCsllPresumido({ receitaAnual, tipo, acrescimo });
+
+    it('serviços, 26.000.000: base 1.600.000 + 7.392.000; IRPJ 1.348.800 + adicional 875.200 (8,55%); CSLL 809.280 (3,11%); soma 11,67%', () => {
+        const c = conta(26000000)!;
+        expect(c.baseAteOLimite).toBeCloseTo(1600000, 4);
+        expect(c.baseAcimaDoLimite).toBeCloseTo(7392000, 4);
+        expect(c.baseIrpj).toBeCloseTo(8992000, 4);
+        expect(c.irpjNormal).toBeCloseTo(1348800, 4);
+        expect(c.adicional).toBeCloseTo(875200, 4);
+        expect(c.irpj).toBeCloseTo(2224000, 4);
+        expect(c.csll).toBeCloseTo(809280, 4);
+        expect(c.total).toBeCloseTo(3033280, 4);
+        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([8.55, 3.11, 11.67]);
+    });
+
+    it('serviços, 20.000.000: base 6.880.000; IRPJ 1.032.000 + 664.000 = 1.696.000 (8,48%); CSLL 619.200 (3,10%)', () => {
+        const c = conta(20000000)!;
+        expect(c.baseIrpj).toBeCloseTo(6880000, 4);
+        expect(c.irpj).toBeCloseTo(1696000, 4);
+        expect(c.csll).toBeCloseTo(619200, 4);
+        expect([c.irpjPct, c.csllPct]).toEqual([8.48, 3.1]);
+    });
+
+    it('serviços, 600.000: base 192.000, sem adicional: 4,8% e 2,88%', () => {
+        const c = conta(600000)!;
+        expect(c.baseIrpj).toBeCloseTo(192000, 4);
+        expect(c.adicional).toBe(0);
+        expect([c.irpjPct, c.csllPct]).toEqual([4.8, 2.88]);
+    });
+
+    it('exatamente 5.000.000: sem acréscimo na presunção', () => {
+        const c = conta(5000000)!;
+        expect(c.baseAcimaDoLimite).toBe(0);
+        expect(c.baseIrpj).toBeCloseTo(1600000, 4);
+    });
+
+    it('receita 0, negativa ou texto: sem número', () => {
+        expect(conta(0)).toBeNull();
+        expect(conta(-1)).toBeNull();
+        expect(irpjCsllPresumido({ receitaAnual: 'abc' as any, tipo: 'servicos', acrescimo: 0.1 })).toBeNull();
+    });
+
+    it('PLP 299/2026 (acréscimo de 20%), serviços, 26.000.000: base 9.664.000; IRPJ 2.392.000 (9,20%); CSLL 869.760 (3,35%); soma 12,55%', () => {
+        const c = conta(26000000, 0.2)!;
+        expect(c.baseAcimaDoLimite).toBeCloseTo(8064000, 4);
+        expect(c.baseIrpj).toBeCloseTo(9664000, 4);
+        expect(c.irpjNormal).toBeCloseTo(1449600, 4);
+        expect(c.adicional).toBeCloseTo(942400, 4);
+        expect(c.csll).toBeCloseTo(869760, 4);
+        expect(c.total).toBeCloseTo(3261760, 4);
+        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([9.2, 3.35, 12.55]);
+    });
+
+    it('comércio, 10.000.000: IRPJ sobre 8% (8,8% acima de 5 milhões), CSLL sobre 12% (13,2%)', () => {
+        const c = conta(10000000, 0.1, 'comercio')!;
+        // IRPJ: base 400.000 + 440.000 = 840.000; 126.000 + 60.000 = 186.000. CSLL: base 600.000 + 660.000 = 1.260.000; 113.400.
+        expect(c.baseIrpj).toBeCloseTo(840000, 4);
+        expect(c.irpj).toBeCloseTo(186000, 4);
+        expect(c.baseCsll).toBeCloseTo(1260000, 4);
+        expect(c.csll).toBeCloseTo(113400, 4);
+        expect([c.irpjPct, c.csllPct]).toEqual([1.86, 1.13]);
     });
 });

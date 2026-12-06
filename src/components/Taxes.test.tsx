@@ -1121,19 +1121,60 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
     });
 
-    it('"Não": mostra os dois campos, os botões da regra geral e a nota do contador', () => {
+    it('"Não": mostra os dois campos, o botão da regra do governo e o aviso de imposto zerado', () => {
         presumido({ aliquotaIncluiIrpjCsll: false, irpj: 0, csll: 0 });
         const { container } = render(<Taxes />);
         expect(screen.getByLabelText('IRPJ (% sobre a receita)')).toBeTruthy();
         expect(screen.getByLabelText('CSLL (% sobre a receita)')).toBeTruthy();
-        expect(container.textContent).toMatch(/Sem o adicional de 10% do IRPJ\. Confirme com o contador\./);
         expect(container.textContent).toMatch(/Sem esses dois percentuais o imposto de renda fica zerado no resultado\./);
-        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de serviços (4,8% e 2,88%)' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '4.8');
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '2.88');
-        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de comércio e indústria (1,2% e 1,08%)' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '1.2');
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '1.08');
+        expect(screen.getByRole('button', { name: 'Calcular pela regra do governo' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Regra geral/ })).toBeNull();
+    });
+
+    describe('"Calcular pela regra do governo" (LC 224/2025 e PLP 299/2026), meta de 26.000.000', () => {
+        const abrir = (meta: Record<string, number> | null = { jan: 26000000 }) => {
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 0, csll: 0 });
+            planoFalso.anoPlano = 2027;
+            planoFalso.goals2026 = meta ? { financeiras: { metaReceita: meta } } : undefined;
+            render(<Taxes />);
+            fireEvent.click(screen.getByRole('button', { name: 'Calcular pela regra do governo' }));
+            return screen.getByTestId('regra-do-governo');
+        };
+
+        it('serviços: a conta linha a linha nos dois resultados; nada grava sem o clique em "Usar"', () => {
+            const quadro = abrir();
+            const lei = within(quadro).getByTestId('conta-lei');
+            expect(lei.textContent).toContain('Lei em vigor (LC 224/2025, acréscimo de 10%)');
+            expect(lei.textContent).toMatch(/Base até R\$\s5\.000\.000: 32% de R\$\s5\.000\.000 = R\$\s1\.600\.000/);
+            expect(lei.textContent).toMatch(/Base acima de R\$\s5\.000\.000: 35,2% de R\$\s21\.000\.000 = R\$\s7\.392\.000/);
+            expect(lei.textContent).toMatch(/IRPJ \(15% da base de R\$\s8\.992\.000\): R\$\s1\.348\.800/);
+            expect(lei.textContent).toMatch(/Adicional de 10% sobre o que passa de R\$\s240\.000: R\$\s875\.200/);
+            expect(lei.textContent).toMatch(/CSLL \(9% da base de R\$\s8\.992\.000\): R\$\s809\.280/);
+            expect(lei.textContent).toMatch(/Total: R\$\s3\.033\.280 \(11,67% da receita\)/);
+            const projeto = within(quadro).getByTestId('conta-projeto');
+            expect(projeto.textContent).toContain('Projeto aprovado no Congresso, aguardando sanção (PLP 299/2026, acréscimo de 20%)');
+            expect(projeto.textContent).toMatch(/Total: R\$\s3\.261\.760 \(12,55% da receita\)/);
+            expect(quadro.textContent).toContain('Confirme com o contador qual vale para 2027.');
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+            fireEvent.click(within(lei).getByRole('button', { name: 'Usar IRPJ 8,55% e CSLL 3,11%' }));
+            expect(planoFalso.updateTaxes.mock.calls).toEqual([['irpj', '8.55'], ['csll', '3.11']]);
+            fireEvent.click(within(projeto).getByRole('button', { name: 'Usar IRPJ 9,2% e CSLL 3,35%' }));
+            expect(planoFalso.updateTaxes.mock.calls.slice(2)).toEqual([['irpj', '9.2'], ['csll', '3.35']]);
+        });
+
+        it('comércio e indústria: IRPJ sobre 8% e CSLL sobre 12%', () => {
+            const quadro = abrir({ jan: 10000000 });
+            fireEvent.click(within(quadro).getByRole('radio', { name: 'Comércio e indústria' }));
+            expect(within(quadro).getByRole('button', { name: 'Usar IRPJ 1,86% e CSLL 1,13%' })).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        });
+
+        it('sem meta de receita: pede a meta, sem número e sem NaN', () => {
+            const quadro = abrir(null);
+            expect(quadro.textContent).toMatch(/Defina a meta de receita de 2027 em Metas para calcular\./);
+            expect(within(quadro).queryByRole('button', { name: /^Usar/ })).toBeNull();
+            expect(quadro.textContent).not.toMatch(/NaN/);
+        });
     });
 
     it('"Não" com os percentuais preenchidos: sem o aviso de imposto zerado', () => {

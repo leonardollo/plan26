@@ -259,6 +259,68 @@ export const totalDeImpostosSobreAReceita = (
     return pronto((irpjCsllAnual(taxes, receita, num(entrada.lucroDoCenario)) / receita) * 100, 'nao');
 };
 
+// Lucro Presumido: presunção do lucro sobre a receita (Lei 9.249/95, art. 15 e 20): serviços 32% para IRPJ e CSLL;
+// comércio e indústria 8% para o IRPJ e 12% para a CSLL.
+const PRESUNCAO: Record<AtividadeDoPresumido, { irpj: number; csll: number }> = {
+    servicos: { irpj: 0.32, csll: 0.32 },
+    comercio: { irpj: 0.08, csll: 0.12 },
+};
+// LC 224/2025: a parte da receita do ano acima de R$ 5 milhões tem a presunção acrescida de 10%.
+export const LIMITE_DA_PRESUNCAO_MAIOR = 5_000_000;
+export const ACRESCIMO_DA_PRESUNCAO = 0.10;
+// PLP 299/2026 (aprovado no Congresso, aguardando sanção em 06/12): sobe o acréscimo para 20%.
+export const ACRESCIMO_DO_PROJETO = 0.20;
+// Adicional do IRPJ: 10% sobre a base que passar de R$ 20 mil por mês (Lei 9.249/95), R$ 240 mil no ano.
+export const IRPJ_ADICIONAL_LIMITE_ANUAL =IRPJ_ADICIONAL_LIMITE_MENSAL * 12;
+
+export type AtividadeDoPresumido = 'servicos' | 'comercio';
+
+export interface ContaDoPresumido {
+    receita: number;
+    /** Presunção do IRPJ até o limite e acima dele (0,32 e 0,352 em serviços). */
+    presuncaoIrpj: number; presuncaoIrpjAcima: number;
+    presuncaoCsll: number; presuncaoCsllAcima: number;
+    receitaAteOLimite: number; receitaAcimaDoLimite: number;
+    /** Base do IRPJ: a parte até o limite e a parte acima, em reais. */
+    baseAteOLimite: number; baseAcimaDoLimite: number; baseIrpj: number;
+    baseCsll: number;
+    irpjNormal: number; adicional: number; irpj: number; csll: number; total: number;
+    /** Em % da receita, com duas casas: é o que o botão "Usar" grava. */
+    irpjPct: number; csllPct: number; totalPct: number;
+}
+
+const duasCasas = (valor: number) => Math.round(valor * 100) / 100;
+
+/**
+ * IRPJ e CSLL do Lucro Presumido pela lei, sobre a receita do ano: presunção (com o acréscimo sobre o que passa de
+ * R$ 5 milhões), IRPJ de 15% com o adicional de 10% acima de R$ 240 mil, CSLL de 9%. null sem receita.
+ */
+export function irpjCsllPresumido(entrada: {
+    receitaAnual: unknown; tipo: AtividadeDoPresumido; acrescimo: typeof ACRESCIMO_DA_PRESUNCAO | typeof ACRESCIMO_DO_PROJETO;
+}): ContaDoPresumido | null {
+    const receita = num(entrada.receitaAnual);
+    if (!(receita > 0)) return null;
+    const { irpj: presuncaoIrpj, csll: presuncaoCsll } = PRESUNCAO[entrada.tipo];
+    const presuncaoIrpjAcima = presuncaoIrpj * (1 + entrada.acrescimo);
+    const presuncaoCsllAcima = presuncaoCsll * (1 + entrada.acrescimo);
+    const receitaAteOLimite = Math.min(receita, LIMITE_DA_PRESUNCAO_MAIOR);
+    const receitaAcimaDoLimite = Math.max(0, receita - LIMITE_DA_PRESUNCAO_MAIOR);
+    const baseAteOLimite = receitaAteOLimite * presuncaoIrpj;
+    const baseAcimaDoLimite = receitaAcimaDoLimite * presuncaoIrpjAcima;
+    const baseIrpj = baseAteOLimite + baseAcimaDoLimite;
+    const baseCsll = receitaAteOLimite * presuncaoCsll + receitaAcimaDoLimite * presuncaoCsllAcima;
+    const irpjNormal = IRPJ_ALIQUOTA * baseIrpj;
+    const adicional = IRPJ_ADICIONAL_ALIQUOTA * Math.max(0, baseIrpj - IRPJ_ADICIONAL_LIMITE_ANUAL);
+    const irpj = irpjNormal + adicional;
+    const csll = CSLL_ALIQUOTA * baseCsll;
+    const total = irpj + csll;
+    return {
+        receita, presuncaoIrpj, presuncaoIrpjAcima, presuncaoCsll, presuncaoCsllAcima, receitaAteOLimite, receitaAcimaDoLimite,
+        baseAteOLimite, baseAcimaDoLimite, baseIrpj, baseCsll, irpjNormal, adicional, irpj, csll, total,
+        irpjPct: duasCasas((irpj / receita) * 100), csllPct: duasCasas((csll / receita) * 100), totalPct: duasCasas((total / receita) * 100),
+    };
+}
+
 // Linha "Imposto de renda e CSLL" da aba 2 do levantamento (fora da operação); colunas B a M = janeiro a dezembro.
 const ABA_FINANCEIRO = ABA.financeiro;
 const LINHA_IRPJ_CSLL = `${SECAO_FORA_DA_OPERACAO}imposto-de-renda-e-csll`;
