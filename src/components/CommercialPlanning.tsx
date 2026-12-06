@@ -9,6 +9,8 @@ import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaProdutividade, linhasDaContaDoBonus } from '../utils/calculos/efeitosNoCenario';
 import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
+import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
+import { porPessoa } from '../utils/calculos/indicadores';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -867,8 +869,21 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             const headcount2026 = (item.currentHeadcount || 0) + (item.newHires || 0);
             return sum + (headcount2026 * (item.avgAnnualCost || 0));
         }, 0);
-        return { totalCurrent, totalNew, totalBudget };
+        // O que vai para o orçamento: só as novas, só os meses trabalhados (o mesmo que a folha soma).
+        const totalNovasNoAno = hiringProjection.reduce((sum, item) => sum + custoDasNovasNoAno(item), 0);
+        const custoMensal = custoContratacoesMensal(hiringProjection);
+        const aMaisNaFolha = MONTHS.reduce((sum, m) => sum + (custoMensal[m] || 0), 0);
+        return { totalCurrent, totalNew, totalBudget, totalNovasNoAno, aMaisNaFolha };
     }, [planData.hiringProjection]);
+
+    // Produtividade: faturamento por pessoa hoje (ano base) e no plano (meta de receita ÷ equipe no fim do ano).
+    const produtividade = useMemo(() => {
+        const hoje = summary2025?.faturamentoPorPessoa ?? null;
+        const metaDoAno = MONTHS.reduce((s, m) => s + (Number(goals2026?.financeiras?.metaReceita?.[m]) || 0), 0);
+        const noPlano = metaDoAno > 0 ? porPessoa(metaDoAno, hiringTotals.totalCurrent + hiringTotals.totalNew) : null;
+        const variacao = hoje && hoje > 0 && noPlano !== null ? (noPlano / hoje - 1) * 100 : null;
+        return { hoje, noPlano, variacao };
+    }, [summary2025?.faturamentoPorPessoa, goals2026?.financeiras?.metaReceita, hiringTotals]);
 
     // --- Driver-Based Planning Calculations ---
     const driverCalculations = useMemo(() => {
@@ -1117,87 +1132,131 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         );
     }
 
-    const renderHiringTab = () => (
+    const renderHiringTab = () => {
+        const CAMPO_DA_TABELA = 'w-32 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md';
+        const TH_DIREITA = 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider';
+        const custoMensalReferencia = (summary2025.custoColaboradorAno || 0) / 12;
+        const variacao = produtividade.variacao;
+        return (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mt-6">
-            <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Projeção de Contratações e Orçamento de Pessoal {anoPlano}</h2>
-            
-            <div className="mb-4 p-4 bg-blue-50 border-l-4 border-blue-400 text-blue-800 text-sm rounded-r-lg">
-                <h4 className="font-bold flex items-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                    </svg>
-                    O que e o Custo Medio?
-                </h4>
-                <p className="mt-2">
-                    Este valor e <strong>Unitario (por colaborador)</strong> e <strong>Anual</strong>.
-                </p>
-                <p className="mt-1">
-                    O sistema multiplica este valor <strong>só pelas novas contratações</strong> e soma o resultado na folha do orçamento, a partir do mês de entrada. Quem já trabalha na empresa não entra nessa conta: a folha deles é a de {anoBase} corrigida pela inflação.
-                </p>
-                <p className="mt-2 text-xs text-blue-600">
-                    <strong>Como calcular (Estimativa):</strong> (Salario Bruto + Encargos + Beneficios) x 13,3 (inclui 13o e Ferias).
-                </p>
-                <div className="mt-3 pt-3 border-t border-blue-200 text-blue-900 font-medium">
-                    Referencia {anoBase}: O custo medio geral da sua empresa foi de {formatCurrency(summary2025.custoColaboradorAno)}/ano.
+            <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Contratações de {anoPlano}</h2>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                {[
+                    { rotulo: 'Pessoas hoje', valor: formatNumber(hiringTotals.totalCurrent) },
+                    { rotulo: `Vai contratar em ${anoPlano}`, valor: formatNumber(hiringTotals.totalNew) },
+                    { rotulo: `Equipe no fim de ${anoPlano}`, valor: formatNumber(hiringTotals.totalCurrent + hiringTotals.totalNew) },
+                    { rotulo: `Quanto entra a mais na folha em ${anoPlano}`, valor: formatCurrency(hiringTotals.aMaisNaFolha) },
+                ].map(({ rotulo, valor }) => (
+                    <div key={rotulo} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                        <p className="text-xs font-medium text-gray-500">{rotulo}</p>
+                        <p className="text-xl font-extrabold text-gray-900 mt-1">{valor}</p>
+                    </div>
+                ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <div className="rounded-xl border border-gray-200 bg-white p-3">
+                    <p className="text-xs font-medium text-gray-500">Faturamento por pessoa hoje</p>
+                    {produtividade.hoje === null ? (
+                        <p className="text-sm text-amber-700 mt-1">Não informado: informe a equipe em Coleta › Pessoas</p>
+                    ) : (
+                        <>
+                            <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(produtividade.hoje)}</p>
+                            <p className="text-xs text-gray-500">{`${formatCurrency(produtividade.hoje / 12)} por mês, em ${anoBase}`}</p>
+                        </>
+                    )}
                 </div>
+                <div className="rounded-xl border border-gray-200 bg-white p-3">
+                    <p className="text-xs font-medium text-gray-500">Faturamento por pessoa no plano</p>
+                    {produtividade.noPlano === null ? (
+                        <p className="text-sm text-amber-700 mt-1">Não informado: defina a meta de receita e a equipe</p>
+                    ) : (
+                        <>
+                            <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(produtividade.noPlano)}</p>
+                            <p className="text-xs text-gray-500">
+                                {`meta de receita de ${anoPlano} ÷ equipe no fim do ano`}
+                                {variacao !== null && (
+                                    <span className={clsx('ml-1 font-semibold', variacao >= 0 ? 'text-green-700' : 'text-red-700')}>
+                                        {`${variacao >= 0 ? '+' : ''}${formatPercentage(variacao)} em relação a hoje`}
+                                    </span>
+                                )}
+                            </p>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className="mb-4 p-4 bg-blue-50 border-l-4 border-blue-400 text-blue-800 text-sm rounded-r-lg space-y-1">
+                <p>Digite o custo de uma pessoa por mês: salário + encargos + benefícios.</p>
+                <p>{`O sistema soma na folha só as novas contratações, a partir do mês de entrada; quem já trabalha entra pela folha de ${anoBase} corrigida.`}</p>
+                <p className="font-medium text-blue-900">{`Em ${anoBase}, cada pessoa custou em média ${formatCurrency(custoMensalReferencia)} por mês (${formatCurrency(summary2025.custoColaboradorAno || 0)} por ano).`}</p>
             </div>
 
             <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
                      <thead className="bg-gray-100">
                         <tr>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Departamento</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Headcount Atual</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Novas Contratações</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Setor</th>
+                            <th className={TH_DIREITA}>Pessoas hoje</th>
+                            <th className={TH_DIREITA}>Vai contratar</th>
                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mês de entrada</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Headcount {anoPlano}</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Custo Medio Unitario (R$/ano)</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Budget Total R$</th>
+                            <th className={clsx(TH_DIREITA, 'font-bold text-gray-700')}>Custo por pessoa por mês (R$)</th>
+                            <th className={TH_DIREITA}>Custo por pessoa por ano (R$)</th>
+                            <th className={clsx(TH_DIREITA, 'font-bold text-gray-700')}>{`Custo das novas em ${anoPlano}`}</th>
+                            <th className={TH_DIREITA}>Equipe no fim do ano</th>
+                            <th className={TH_DIREITA}>Custo da equipe inteira em um ano cheio (referência)</th>
                             <th className="px-2 py-3"></th>
                         </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                         {(planData.hiringProjection || []).map(item => {
-                            const headcount2026 = (item.currentHeadcount || 0) + (item.newHires || 0);
-                            const budgetTotal = headcount2026 * (item.avgAnnualCost || 0);
+                            const equipeNoFim = (item.currentHeadcount || 0) + (item.newHires || 0);
+                            const equipeInteiraNoAno = equipeNoFim * (item.avgAnnualCost || 0);
                             return (
                                 <tr key={item.id} className="hover:bg-gray-50">
-                                    <td className="px-4 py-2"><input type="text" value={item.department} onChange={(e) => updateHiringProjectionItem(item.id, 'department', e.target.value)} className="w-full bg-transparent border-b border-transparent focus:border-brand-orange focus:outline-none" /></td>
-                                    <td className="px-4 py-2"><CurrencyInput value={item.currentHeadcount ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'currentHeadcount', v)} className="w-28 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md" /></td>
-                                    <td className="px-4 py-2"><CurrencyInput value={item.newHires ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'newHires', v)} className="w-28 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md" /></td>
+                                    <td className="px-4 py-2"><input type="text" aria-label="Setor" value={item.department} onChange={(e) => updateHiringProjectionItem(item.id, 'department', e.target.value)} className="w-full bg-transparent border-b border-transparent focus:border-brand-orange focus:outline-none" /></td>
+                                    <td className="px-4 py-2"><CurrencyInput aria-label="Pessoas hoje" value={item.currentHeadcount ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'currentHeadcount', v)} className="w-28 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md" /></td>
+                                    <td className="px-4 py-2"><CurrencyInput aria-label="Vai contratar" value={item.newHires ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'newHires', v)} className="w-28 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md" /></td>
                                     <td className="px-4 py-2">
                                         {/* Item antigo sem mesEntrada vale janeiro, como no cálculo da folha. */}
                                         <select aria-label="Mês de entrada" value={item.mesEntrada ?? 'jan'} onChange={(e) => updateHiringProjectionItem(item.id, 'mesEntrada', e.target.value)} className="p-2 bg-transparent border-none focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md">
                                             {MONTHS.map(m => <option key={m} value={m}>{MONTH_LABELS[m].substring(0, 3)}</option>)}
                                         </select>
                                     </td>
-                                    <td className="px-4 py-2 text-right font-semibold text-gray-700">{formatNumber(headcount2026)}</td>
-                                    <td className="px-4 py-2"><CurrencyInput value={item.avgAnnualCost ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'avgAnnualCost', v)} className="w-32 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md" /></td>
-                                    <td className="px-4 py-2 text-right font-semibold text-gray-900">{formatCurrency(budgetTotal, true)}</td>
-                                    <td className="px-2 py-2 text-center"><button onClick={() => removeHiringProjectionItem(item.id)} className="text-red-400 hover:text-red-600 font-bold text-lg">&times;</button></td>
+                                    {/* Mensal e anual são o mesmo dado (avgAnnualCost = mensal × 12): mudar um muda o outro. */}
+                                    <td className="px-4 py-2"><CurrencyInput aria-label="Custo por pessoa por mês (R$)" value={custoMensalPorPessoa(item.avgAnnualCost)} onChange={(v) => updateHiringProjectionItem(item.id, 'avgAnnualCost', anualDoMensal(v))} className={clsx(CAMPO_DA_TABELA, 'font-semibold')} /></td>
+                                    <td className="px-4 py-2"><CurrencyInput aria-label="Custo por pessoa por ano (R$)" value={item.avgAnnualCost ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'avgAnnualCost', v)} className={CAMPO_DA_TABELA} /></td>
+                                    <td className="px-4 py-2 text-right font-bold text-gray-900">{formatCurrency(custoDasNovasNoAno(item))}</td>
+                                    <td className="px-4 py-2 text-right font-semibold text-gray-700">{formatNumber(equipeNoFim)}</td>
+                                    <td className="px-4 py-2 text-right text-gray-500">{formatCurrency(equipeInteiraNoAno)}</td>
+                                    <td className="px-2 py-2 text-center"><button aria-label="Remover setor" onClick={() => removeHiringProjectionItem(item.id)} className="text-red-400 hover:text-red-600 font-bold text-lg">&times;</button></td>
                                 </tr>
                             );
                         })}
                     </tbody>
                     <tfoot className="bg-gray-100">
                         <tr className="font-bold text-sm text-gray-800">
-                            <td className="px-4 py-3">TOTAL</td>
+                            <td className="px-4 py-3">Total</td>
                             <td className="px-4 py-3 text-right">{formatNumber(hiringTotals.totalCurrent)}</td>
                             <td className="px-4 py-3 text-right">{formatNumber(hiringTotals.totalNew)}</td>
                             <td className="px-4 py-3"></td>
-                            <td className="px-4 py-3 text-right">{formatNumber(hiringTotals.totalCurrent + hiringTotals.totalNew)}</td>
                             <td className="px-4 py-3"></td>
-                            <td className="px-4 py-3 text-right">{formatCurrency(hiringTotals.totalBudget, true)}</td>
+                            <td className="px-4 py-3"></td>
+                            <td className="px-4 py-3 text-right">{formatCurrency(hiringTotals.totalNovasNoAno)}</td>
+                            <td className="px-4 py-3 text-right">{formatNumber(hiringTotals.totalCurrent + hiringTotals.totalNew)}</td>
+                            <td className="px-4 py-3 text-right">{formatCurrency(hiringTotals.totalBudget)}</td>
                             <td></td>
                         </tr>
                     </tfoot>
                 </table>
             </div>
             <p className="mt-2 text-xs text-gray-500">O custo das novas contratações entra na folha a partir deste mês</p>
+            <p className="mt-1 text-xs font-semibold text-gray-700">{`"Custo das novas em ${anoPlano}" conta só os meses trabalhados. É este número que vai para o orçamento.`}</p>
             <p className="mt-1 text-xs text-gray-500">Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.</p>
-             <div className="mt-4"><button onClick={addHiringProjectionItem} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Departamento</button></div>
+             <div className="mt-4"><button onClick={addHiringProjectionItem} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar setor</button></div>
         </div>
-    );
+        );
+    };
     
     const renderDriverBasedPlanningTab = () => {
         const metaReceita = goals2026.financeiras?.metaReceita || {};
@@ -1340,7 +1399,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         { id: 'demand', label: '1. Demanda' },
         { id: 'funnel', label: '2. Funil de Vendas' },
         { id: 'execution', label: '3. Plano de Execução' },
-        { id: 'hiring', label: '4. Contratacoes' },
+        { id: 'hiring', label: '4. Contratações' },
         { id: 'people-analytics', label: '5. Equipe: o que muda no resultado' },
         { id: 'driver-based', label: '6. Drivers' },
     ];

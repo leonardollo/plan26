@@ -13,3 +13,21 @@ export const custoContratacoesMensal = (itens: HiringProjectionItem[] | undefine
     });
     return custo;
 };
+
+// Mês vazio ou desconhecido (plano antigo) vale janeiro, como na folha.
+const mesesTrabalhados = (item: HiringProjectionItem | undefined): number =>
+    MONTHS.length - Math.max(0, MONTHS.indexOf(item?.mesEntrada ?? 'jan'));
+
+/** Custo das novas contratações no ano do plano: só os meses trabalhados. É o que entra no orçamento. */
+export const custoDasNovasNoAno = (item: HiringProjectionItem | undefined): number =>
+    num(item?.newHires) * num(item?.avgAnnualCost) / 12 * mesesTrabalhados(item);
+
+/** Custo de uma pessoa por mês, lido do anual gravado (`avgAnnualCost`). Vazio: null. */
+export const custoMensalPorPessoa = (avgAnnualCost: number | null | undefined): number | null =>
+    avgAnnualCost === null || avgAnnualCost === undefined ? null : num(avgAnnualCost) / 12;
+
+/** O mensal digitado vira o anual gravado (× 12). Vazio ou texto: '' (apaga, como no campo anual). */
+export const anualDoMensal = (mensalDigitado: string): string => {
+    const n = parseFloat(mensalDigitado);
+    return Number.isFinite(n) ? String(n * 12) : '';
+};
