@@ -152,6 +152,23 @@ describe('lerXlsx', () => {
     }
   });
 
+  // Arquivo enviado ao Google Drive, convertido em Planilha Google e baixado de volta como .xlsx (06/12/2026).
+  it('o arquivo que passou pelo Google Planilhas dá o mesmo levantamento, aba por aba, sem problema nenhum', async () => {
+    const gerado = await lerXlsx(abrir('levantamento-preenchido.xlsx'));
+    const google = await lerXlsx(abrir('levantamento-salvo-pelo-google-planilhas.xlsx'));
+    const ano = Number(/anoBase=(\d{4})/.exec(String(gerado[1].celulas.get('Z1')))?.[1]);
+    const doGerado = interpretar(gerado, ano);
+    const doGoogle = interpretar(google, ano);
+    expect(doGoogle.problemas).toEqual(doGerado.problemas);
+    expect(doGoogle.levantamento).not.toBeNull();
+    const abasG = doGerado.levantamento!.abas;
+    const abasS = doGoogle.levantamento!.abas;
+    expect(Object.keys(abasS).sort()).toEqual(Object.keys(abasG).sort());
+    for (const aba of Object.keys(abasG)) {
+      expect(JSON.stringify(abasS[aba]), `aba ${aba}`).toBe(JSON.stringify(abasG[aba]));
+    }
+  });
+
   it('cada tipo de célula: sharedString com partes, inline, str, booleano, erro, número', async () => {
     const abas = await lerXlsx(
       xlsxDeUmaAba(

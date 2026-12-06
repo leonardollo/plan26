@@ -98,7 +98,7 @@ describe('linhasDaContaDoBonus', () => {
     it('exemplo: com os números do plano, uma linha por parcela e o total', () => {
         expect(linhasDaContaDoBonus(d(), 5)).toEqual([
             'Turnover: de 24% para a meta de 15%: soma 3 pontos (cada ponto a menos vale 0,5, até 3).',
-            'ROI de treinamento: de 1x para a meta de 2x: soma 1,5 pontos (cada 1x a mais vale 1,5, até 3).',
+            'ROI de treinamento: de 1x para a meta de 2x: soma 1,5 pontos (cada 1x a mais vale 1,5, até 3; nunca menos que metade do ROI de hoje, até 2).',
             'Investimento em treinamento: 2% da folha: soma 0,5 ponto (1% soma 0,5; 3% soma 1,5; 5% ou mais soma 2).',
             'Total: 5 pontos no crescimento dos cenários em modo % de crescimento.',
         ]);

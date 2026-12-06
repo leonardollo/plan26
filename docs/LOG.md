@@ -3,6 +3,35 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Decisões finais: bônus do treinamento, ações da IA com aceite, pesquisa na análise
+
+- **O quê:** ramo `feat/decisoes-finais`, sobre `main` (`fc1b294`). Nível Estrutural + Sensível
+  (`geminiService.ts`, `usePlanData.tsx`). Fecha os "Em aberto" das duas entradas abaixo. Leonardo, 06/12,
+  depois de ler a lista com as decisões: "faz tudo". Plano `docs/superpowers/plans/2026-12-06-decisoes-finais.md`.
+  - **Bônus do treinamento (`analise.ts`):** com meta acima do retorno de hoje, vale o maior entre o bônus da
+    meta e o de "manter". Retorno 4x: meta 4,5 dá 2,0 (era 0,75). **Muda número de cenário** só para quem
+    preencheu a meta pouco acima do retorno de hoje (o campo existe desde 06/12). Frase do campo e a linha da
+    conta em `efeitosNoCenario.ts` atualizadas.
+  - **Ações da análise estratégica com aceite:** `generateStrategicSummaryAndActions` não grava mais as ações;
+    elas viram propostas em `PlanSummary.tsx` ("Adicionar ao plano de ação", "Ignorar", "Adicionar todas"),
+    com os 10 campos que serão gravados à vista (`CAMPOS_DA_ACAO_SUGERIDA`, `src/utils/acoesSugeridas.ts`).
+    Resposta atrasada (segundo pedido, troca de ano) é descartada inteira, texto da análise incluído.
+  - **Pesquisa guardada volta ao prompt** da análise estratégica: grupo, título e resumo, sem URL, em bloco
+    marcado como informação. Plano sem itens guardados manda o mesmo prompt de antes (snapshot).
+  - **Relatório de planos** (`generatePlanReportAnalysis`) passa a usar `contextoDaEmpresa`.
+  - **Levantamento:** arquivo enviado ao Google Drive, convertido em Planilha Google e baixado como `.xlsx`
+    lê idêntico ao original, nas 9 abas; virou teste permanente (`levantamento-salvo-pelo-google-planilhas.xlsx`).
+    O arquivo de teste no Drive do Leonardo foi para a lixeira.
+- **Verificação:** `tsc` limpo, 113 arquivos / 1782 testes, `vite build` ok (Node 24), em `321e9cc`.
+  - **Não conferido:** telas no navegador (computador e celular); IA de verdade; `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Base: nenhum blocker nem should-fix. Segurança: 2 P2.
+  - Corrigido em `321e9cc`: a proposta mostrava só parte dos campos e gravava todos; agora mostra todos, e
+    campo fora da lista fechada não é gravado.
+  - Rejeitado: tirar "Adicionar todas". Motivo: é um clique explícito do aluno com todos os campos à vista,
+    igual ao "Usar todos" das outras sugestões de IA. `321e9cc` não toca caminho sensível; não relido.
+- **Em aberto:** o aviso antigo "Plano de Ação Criado!" virou "Plano de Ação atualizado! Você adicionou N
+  ações", só depois do clique. Commits: `59b20ba`, `2dbc633`, `cdd5fd2`, `f1ca703`, `46cee16`, `b73616a`, `321e9cc`.
+
 ## 2026-12-06 — IA que preenche (impostos, revisão do ano, perfil da empresa, pesquisa do negócio)
 
 - **O quê:** ramo `feat/ia-que-preenche`, sobre `main` (`978002c`). Nível Estrutural + Sensível

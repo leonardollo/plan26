@@ -82,6 +82,29 @@ describe('detalheDoBonus', () => {
         expect(d.treinamentoBonus).toBeCloseTo(0.5);
     });
 
+    describe('meta de retorno do treinamento nunca rende menos que o campo vazio (retorno de hoje 4x)', () => {
+        // Ganho 80 mil sobre 20 mil investidos: retorno de hoje 4x.
+        const quatro = { treinamento: { investimentoTD: { jan: 20000 }, ganhoTreinamento: { jan: 80000 } } } as any;
+        const bonusCom = (metaRoiTreinamento: unknown) => detalheDoBonus(quatro, { metaRoiTreinamento } as any).treinamentoBonus;
+
+        it('meta vazia: 2,0 (metade de 4, no teto de 2)', () => {
+            expect(bonusCom(undefined)).toBeCloseTo(2);
+            expect(bonusCom(0)).toBeCloseTo(2);
+        });
+        it('meta 4,5: 2,0 (antes dava 0,75, menos que o vazio)', () => {
+            expect(bonusCom(4.5)).toBeCloseTo(2);
+        });
+        it('meta 6: 3,0 (teto)', () => {
+            expect(bonusCom(6)).toBeCloseTo(3);
+        });
+        it('meta 3, abaixo do retorno de hoje: 2,0', () => {
+            expect(bonusCom(3)).toBeCloseTo(2);
+        });
+        it('retorno de hoje 0 e meta 1: 1,5', () => {
+            expect(detalheDoBonus({} as any, { metaRoiTreinamento: 1 } as any).treinamentoBonus).toBeCloseTo(1.5);
+        });
+    });
+
     describe('meta de rotatividade: vazia ou 0 é "sem meta" e não soma (rotatividade de hoje 20%)', () => {
         // 100 pessoas, 20 desligamentos: 20%.
         const vinte = {

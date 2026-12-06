@@ -1,7 +1,9 @@
 
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
+import type { AcaoSugerida } from '../types';
+import { CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from 'recharts';
@@ -40,8 +42,21 @@ const ComparisonCard: React.FC<{
 
 
 const PlanSummary: React.FC = () => {
-    const { planData, summary2025, goals2026, scenarios2026, baseScenario, generateStrategicSummaryAndActions, anoPlano, anoBase } = usePlan();
+    const { planData, summary2025, goals2026, scenarios2026, baseScenario, generateStrategicSummaryAndActions, adicionarAcoesSugeridas, anoPlano, anoBase } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
+    // Propostas da IA vivem só na tela: nada entra no plano de ação sem o clique, item a item.
+    const [propostas, setPropostas] = useState<{ chave: string; acao: AcaoSugerida }[]>([]);
+    const [adicionadas, setAdicionadas] = useState(0);
+    const [erroDaIa, setErroDaIa] = useState('');
+    // Trocar de ano descarta as propostas e a resposta que ainda estava a caminho (geração, como no ImportarLevantamento).
+    const geracao = useRef(0);
+    useEffect(() => {
+        geracao.current += 1;
+        setPropostas([]);
+        setAdicionadas(0);
+        setErroDaIa('');
+        setIsLoading(false);
+    }, [anoPlano]);
 
     const sumMonthlyData = (data: { [key: string]: number | null }): number => 
         Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
@@ -82,10 +97,32 @@ const PlanSummary: React.FC = () => {
     ];
 
     const handleGenerateAnalysis = async () => {
+        const minha = ++geracao.current;
         setIsLoading(true);
-        await generateStrategicSummaryAndActions();
-        setIsLoading(false);
+        setErroDaIa('');
+        setPropostas([]);
+        setAdicionadas(0);
+        try {
+            const acoes = await generateStrategicSummaryAndActions();
+            if (minha !== geracao.current) return;
+            // Validada de novo aqui: o que fica na tela (e vai para o clique) são só os campos que o quadro mostra.
+            setPropostas(validarAcoesSugeridas(acoes).map((acao, i) => ({ chave: `${minha}-${i}`, acao })));
+        } catch (error) {
+            if (minha !== geracao.current) return;
+            setErroDaIa(error instanceof Error ? error.message : 'Não foi possível gerar a análise agora.');
+        } finally {
+            if (minha === geracao.current) setIsLoading(false);
+        }
     };
+
+    const adicionar = (chaves: string[]) => {
+        const escolhidas = propostas.filter(p => chaves.includes(p.chave));
+        if (!escolhidas.length) return;
+        adicionarAcoesSugeridas(escolhidas.map(p => p.acao));
+        setAdicionadas(n => n + escolhidas.length);
+        setPropostas(lista => lista.filter(p => !chaves.includes(p.chave)));
+    };
+    const ignorar = (chave: string) => setPropostas(lista => lista.filter(p => p.chave !== chave));
 
 
     return (
@@ -196,13 +233,60 @@ const PlanSummary: React.FC = () => {
                     </button>
                 </div>
                 <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[200px] font-sans leading-relaxed">
-                    {planData.analysis.strategicSummary || "Clique no botão acima para a IA analisar todos os seus dados (SWOT, Portfólio, Custos, Metas, etc.), gerar um diagnóstico e criar um plano de ação inicial para você na Aba 7."}
+                    {planData.analysis.strategicSummary || "Clique no botão acima para a IA analisar todos os seus dados (SWOT, Portfólio, Custos, Metas, etc.), gerar um diagnóstico e sugerir ações para a Aba 7. Você escolhe uma a uma quais entram no plano de ação."}
                 </div>
-                 {planData.analysis.strategicSummary && (
+                {erroDaIa && (
+                    <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erroDaIa}</p>
+                )}
+                {propostas.length > 0 && (
+                    <section aria-label="Ações sugeridas pela IA" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
+                        <div className="flex flex-wrap gap-3 justify-between items-center">
+                            <h3 className="text-lg font-bold text-gray-900">Ações sugeridas pela IA</h3>
+                            <button type="button" onClick={() => adicionar(propostas.map(p => p.chave))}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors">
+                                Adicionar todas
+                            </button>
+                        </div>
+                        <p className="text-sm text-gray-600">
+                            Nada entra no seu plano de ação sem o seu clique. Adicione as que fazem sentido; o que você ignorar não muda nada.
+                        </p>
+                        <ul className="space-y-3">
+                            {propostas.map(({ chave, acao }) => (
+                                <li key={chave} className="p-3 bg-white border border-gray-200 rounded-lg space-y-1">
+                                    {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
+                                    <p className="font-semibold text-gray-900 break-words">{acao.what}</p>
+                                    {/* Todos os campos que o aceite grava, com rótulo: nada escondido do aluno. */}
+                                    {CAMPOS_DA_ACAO_SUGERIDA.filter(([campo]) => campo !== 'what').map(([campo, rotulo]) => {
+                                        const valor = acao[campo];
+                                        const escrito = campo === 'howMuch'
+                                            ? (valor === null ? 'não informado' : formatCurrency(valor as number))
+                                            : (valor ? String(valor) : 'não informado');
+                                        return (
+                                            <p key={campo} className="text-sm text-gray-700 break-words">
+                                                <span className="font-medium">{rotulo}:</span> {escrito}
+                                            </p>
+                                        );
+                                    })}
+                                    <div className="flex flex-wrap gap-2 pt-2">
+                                        <button type="button" onClick={() => adicionar([chave])}
+                                            className="px-3 py-2 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">
+                                            Adicionar ao plano de ação
+                                        </button>
+                                        <button type="button" onClick={() => ignorar(chave)}
+                                            className="px-3 py-2 text-sm font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
+                                            Ignorar
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {adicionadas > 0 && (
                     <div className="p-4 bg-green-50 border-l-4 border-green-500 text-green-800 rounded-r-lg">
-                        <p className="font-bold">Plano de Ação Criado!</p>
+                        <p className="font-bold">Plano de Ação atualizado!</p>
                         <p className="text-sm mt-1">
-                            A IA adicionou as ações recomendadas na sua <strong>Aba 7 - Plano de Ação</strong>. Visite a aba para revisar, detalhar e atribuir responsáveis.
+                            Você adicionou {adicionadas === 1 ? '1 ação' : `${adicionadas} ações`} na sua <strong>Aba 7 - Plano de Ação</strong>. Visite a aba para revisar, detalhar e atribuir responsáveis.
                         </p>
                     </div>
                 )}

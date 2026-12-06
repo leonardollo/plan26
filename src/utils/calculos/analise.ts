@@ -120,11 +120,13 @@ export const detalheDoBonus = (people: PeopleData2025, metas: PeopleGoals): Deta
     // Componente 2: ROI de Treinamento (até 3%)
     // Se ROI de treinamento melhora, indica equipe mais capacitada
     let treinamentoBonus = 0;
+    const manterRoi = roiTreinamentoAtual > 0 ? Math.min(roiTreinamentoAtual * 0.5, 2) : 0; // Mantém ROI positivo = até 2%
     if (metaRoiTD > roiTreinamentoAtual) {
         const melhoria = metaRoiTD - roiTreinamentoAtual;
-        treinamentoBonus = Math.min(melhoria * 1.5, 3); // Máximo 3%
-    } else if (roiTreinamentoAtual > 0) {
-        treinamentoBonus = Math.min(roiTreinamentoAtual * 0.5, 2); // Mantém ROI positivo = até 2%
+        // Decisão do Leonardo (06/12/2026): preencher a meta nunca rende menos que deixar o campo vazio.
+        treinamentoBonus = Math.max(Math.min(melhoria * 1.5, 3), manterRoi); // Máximo 3%
+    } else {
+        treinamentoBonus = manterRoi;
     }
 
     // Componente 3: Investimento em T&D como % da folha (até 2%)

@@ -216,9 +216,9 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 />
                 <p className="text-xs text-gray-500 mt-1">
                     2 quer dizer que cada R$ 1 investido em treinamento volta R$ 2 de ganho. Ele entra no bônus de produtividade da equipe,
-                    que soma ao crescimento dos cenários. Vazio, o bônus vem do retorno de hoje: metade dele, até 2 pontos. Preenchido acima
-                    do retorno de hoje, o bônus passa a ser 1,5 ponto para cada 1x de diferença entre a meta e o retorno de hoje, até 3 pontos.
-                    Por isso uma meta só um pouco acima do retorno de hoje rende menos bônus do que deixar vazio.
+                    que soma ao crescimento dos cenários. Vazio, o bônus vem do retorno de hoje: metade dele, até 2 pontos. Preencher a meta
+                    nunca diminui o bônus: ele sobe quando a meta fica bem acima do retorno de hoje, a 1,5 ponto para cada 1x de diferença
+                    entre a meta e o retorno de hoje, até 3 pontos.
                 </p>
             </div>
         </div>

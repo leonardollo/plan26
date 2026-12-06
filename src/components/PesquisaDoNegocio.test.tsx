@@ -45,11 +45,11 @@ describe('Pesquisa sobre o seu negócio', () => {
         expect(planoFalso.guardarPesquisaDoNegocio).not.toHaveBeenCalled();
     });
 
-    it('a tela não promete que os guardados entram na análise', () => {
+    it('a tela diz que os guardados entram na análise como informação e que as ações são aprovadas uma a uma', () => {
         montar();
         render(<PesquisaDoNegocio />);
-        expect(screen.getByText(/Ficam guardados no plano para consulta\./)).toBeTruthy();
-        expect(document.body.textContent).not.toMatch(/ajuda a análise/);
+        expect(screen.getByText(/Ficam guardados no plano e entram na análise estratégica como informação\. As ações que a IA sugerir você aprova uma a uma\./)).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/Ficam guardados no plano para consulta\./);
     });
 
     it('fonte com query: o endereço escrito vai sem a query', async () => {

@@ -230,6 +230,10 @@ export interface ActionPlanItem {
     origemDoDiagnostico?: string;
 }
 
+/** Ação proposta pela IA na análise estratégica: só os campos 5W2H, até o aluno aceitar (utils/acoesSugeridas.ts). */
+export type AcaoSugerida = Pick<ActionPlanItem,
+    'what' | 'why' | 'who' | 'when' | 'where' | 'how' | 'howMuch' | 'category' | 'priority' | 'expectedResult'>;
+
 export interface KeyResult {
     id: string;
     name: string;
@@ -944,7 +948,10 @@ export interface PlanContextType {
     updateTracking2026: (month: Month, field: keyof Tracking2026['jan'] | string, value: string) => void;
     updateTaxes: (field: keyof TaxesData, value: string) => void;
     generateBenchmarkAnalysis: () => Promise<void>;
-    generateStrategicSummaryAndActions: () => Promise<void>;
+    /** Grava o texto da análise e devolve as ações propostas pela IA, sem gravá-las (resposta antiga: lista vazia). */
+    generateStrategicSummaryAndActions: () => Promise<AcaoSugerida[]>;
+    /** Grava no plano de ação só as propostas que o aluno escolheu, validadas de novo. */
+    adicionarAcoesSugeridas: (acoes: AcaoSugerida[]) => void;
     generateMonthlyAnalysis: (month: Month) => Promise<void>;
     generateDiagnosisReport: () => Promise<void>;
     generatePlanReport: () => Promise<void>;

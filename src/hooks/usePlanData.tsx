@@ -46,6 +46,7 @@ import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
 import type { ItemDaPesquisa } from '../types';
+import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -507,6 +508,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const [criandoAno, setCriandoAno] = useState(false);
     // Ref além do estado: duas chamadas no mesmo tique ainda não veem o estado novo.
     const criandoAnoRef = useRef(false);
+    // Número do pedido mais recente da análise estratégica: resposta de pedido anterior é descartada.
+    const analiseEstrategicaAtual = useRef(0);
 
     const definirAnosSalvos = (anos: number[]) => {
         const lista = [...new Set(anos)].sort((a, b) => a - b);
@@ -2048,7 +2051,21 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
         generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
-        generateStrategicSummaryAndActions: async () => { const result = await api.generateComprehensiveStrategicAnalysis(planData, summary2025, goals2026, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result.analysisText}, actionPlan: [...p.actionPlan, ...result.actionPlanItems.map(i => ({...i, id: uuidv4(), status: 'Não Iniciado' as const, category: i.category || 'Estratégico' as const, priority: i.priority || 'Alta' as const, expectedResult: i.expectedResult || ''}))]})); },
+        // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).
+        generateStrategicSummaryAndActions: async () => {
+            const pedido = ++analiseEstrategicaAtual.current;
+            const carga = cargaAtual.current;
+            const result = await api.generateComprehensiveStrategicAnalysis(planData, summary2025, goals2026, anosAbertos);
+            // Pedido mais novo, ou outro ano carregado no meio do caminho: nada desta resposta é gravado nem proposto.
+            if (pedido !== analiseEstrategicaAtual.current || carga !== cargaAtual.current) return [];
+            setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result.analysisText}}));
+            return validarAcoesSugeridas(result.actionPlanItems);
+        },
+        adicionarAcoesSugeridas: (acoes) => {
+            const validas = validarAcoesSugeridas(acoes);
+            if (!validas.length) return;
+            setPlanData(p => ({...p, actionPlan: [...p.actionPlan, ...validas.map(a => acaoDoPlano(a, uuidv4()))]}));
+        },
         generateMonthlyAnalysis: async (m) => { const projecaoBase = scenarios2026[baseScenario]?.projection; const resumo = resumoDoCenario(projecaoBase); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] };
             // O realizado pela mesma leitura das telas: mês lançado linha por linha manda os totais, não zeros.
             const real = realizadoDoMes(tracking2026[m], idsValidos(projecaoBase?.customCustosVariaveis), idsValidos(projecaoBase?.customCustosFixos)) ?? { receita: 0, custos: 0, despesas: 0 };

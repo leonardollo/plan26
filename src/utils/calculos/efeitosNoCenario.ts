@@ -63,7 +63,7 @@ export function linhasDaContaDoBonus(d: DetalheDoBonus, total: number): string[]
             ? `Turnover: não soma (a meta de ${n(d.metaTurnover)}% não é menor que os ${n(d.turnoverAtual)}% de hoje).`
             : 'Turnover: não soma (não há desligamentos lançados na Coleta de Dados).';
     const roi = d.metaRoi > d.roiAtual
-        ? `ROI de treinamento: de ${n(d.roiAtual)}x para a meta de ${n(d.metaRoi)}x: soma ${pontos(d.treinamentoBonus)} (cada 1x a mais vale 1,5, até 3).`
+        ? `ROI de treinamento: de ${n(d.roiAtual)}x para a meta de ${n(d.metaRoi)}x: soma ${pontos(d.treinamentoBonus)} (cada 1x a mais vale 1,5, até 3; nunca menos que metade do ROI de hoje, até 2).`
         : d.roiAtual > 0 && !d.metaRoi
             ? `Você ainda não definiu a meta de ROI. A conta trata como meta 0x: o ROI de hoje (${n(d.roiAtual)}x) soma ${pontos(d.treinamentoBonus)} (metade do ROI, até 2).`
         : d.roiAtual > 0
