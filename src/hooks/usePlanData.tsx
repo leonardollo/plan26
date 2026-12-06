@@ -15,13 +15,14 @@ import {
     ActionPlanItem, ScenarioData, DriverBasedPlanningData, MonthlyData, DRE2026, DFC2026, BP2026,
     LiquidityMetrics, FinancialKPIs, SensitivityMatrix, SaveStatus, EstadoDaCarga, PricingItem, FinancialSheetRow, CustomLineItem,
     BlueOceanFactor, BlueOceanFourActions, ScenarioProjectionData, StrategicObjectives, CustomProjectionLineItem,
-    ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano
+    ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano, FotoDaEconomia
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
+import { fotoDaEconomiaSegura } from '../utils/economiaDoPlano';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
@@ -619,6 +620,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 orcamentoRevisado: revisaoSegura(p.orcamentoRevisado),
                 // Calendário salvo malformado abre limpo; plano sem calendário continua sem (undefined).
                 calendario: calendarioComEconomia(p.calendario),
+                // Foto da economia estragada (texto, objeto, NaN) abre como "não buscado".
+                economia: fotoDaEconomiaSegura(p.economia),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
                 investment2026: recalculado.investment2026,
                 financialPlan2026: recalculado.financialPlan2026
@@ -1645,6 +1648,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
+    // Foto da economia: gravada só no clique em "Atualizar" (abrir a tela e a busca automática não gravam).
+    // Validada antes de entrar; foto inválida não apaga a que já está no plano.
+    const guardarFotoDaEconomia = (foto: FotoDaEconomia) => {
+        const segura = fotoDaEconomiaSegura(foto);
+        if (!segura) return;
+        setPlanData(prev => (JSON.stringify(segura) === JSON.stringify(prev.economia) ? prev : { ...prev, economia: segura }));
+    };
+
     const updateScenarioManualValue = (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => {
         // Implementation for manual value update if needed
     };
@@ -2082,7 +2093,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,

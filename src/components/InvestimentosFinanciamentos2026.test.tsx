@@ -39,6 +39,25 @@ describe('InvestimentosFinanciamentos2026', () => {
         expect(screen.getByText(/240\.000,00/)).toBeTruthy();
     });
 
+    it('juros do empréstimo novo: a Selic prevista vira referência em texto, sem preencher nada', () => {
+        montarPlano({ emprestimos: [{ ...emprestimo, jurosMensalPct: null }] });
+        planoFalso.planData.economia = {
+            buscadoEm: '2025-12-06T15:00:00.000Z', selicHoje: 15, ipca12m: null, dolar: null,
+            focus: { ano: 2026, ipca: null, selic: 12, pib: null, cambio: null },
+        };
+        render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.getByText('Referência: a Selic prevista para 2026 é 12% ao ano (0,95% ao mês). Bancos cobram acima disso.')).toBeTruthy();
+        expect((screen.getByLabelText('Juros a.m. do empréstimo (%)') as HTMLInputElement).value).toBe('');
+        expect(planoFalso.updateItemInvestimento2026).not.toHaveBeenCalled();
+    });
+
+    it('sem foto da economia (ou foto estragada): sem a frase da Selic', () => {
+        montarPlano();
+        planoFalso.planData.economia = 'abc';
+        render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.queryByText(/Selic prevista/)).toBeNull();
+    });
+
     it('adicionar chama a função de cada lista', () => {
         montarPlano();
         render(<InvestimentosFinanciamentos2026 />);

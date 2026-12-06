@@ -230,6 +230,13 @@ describe('montarPlanoDoAnoSeguinte', () => {
     expect(novo.taxes.regimeTributario).toBe(origemCheia().taxes.regimeTributario);
   });
 
+  it('não copia a foto da economia: a previsão do Focus é do ano do plano de origem', () => {
+    const cheia = origemCheia();
+    const foto = { buscadoEm: '2026-12-06T15:00:00.000Z', selicHoje: 15, ipca12m: 4.5, dolar: 5.4, focus: { ano: 2027, ipca: 4.2, selic: 12, pib: 1.8, cambio: 5.5 } };
+    const novo = montarPlanoDoAnoSeguinte({ ...cheia, planData: { ...cheia.planData, economia: foto } as any }, iniciais(), 1);
+    expect('economia' in novo.planData).toBe(false);
+  });
+
   it('não copia a CBS digitada; a alíquota efetiva segue', () => {
     const cheia = origemCheia();
     const origem = { ...cheia, taxes: { ...cheia.taxes, cbsEfetiva: 8, aliquotaEfetiva: 15 } };

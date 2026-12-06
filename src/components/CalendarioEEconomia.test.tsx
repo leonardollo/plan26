@@ -19,7 +19,7 @@ const economiaDeHoje = {
 };
 
 /** `economia`: o que está guardado no navegador (padrão: a consulta de hoje, completa); null = nada guardado. */
-function usar(o: { calendario?: any; levantamento?: any; workingDays?: number; receitaBase?: Record<string, number>; economia?: any; inflacao?: number | null; planoDeCliente?: any } = {}) {
+function usar(o: { calendario?: any; levantamento?: any; workingDays?: number; receitaBase?: Record<string, number>; economia?: any; inflacao?: number | null; planoDeCliente?: any; foto?: any } = {}) {
     Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
     localStorage.clear();
     if (o.economia !== null) localStorage.setItem('plan:economia:2027', JSON.stringify(o.economia ?? economiaDeHoje));
@@ -31,11 +31,13 @@ function usar(o: { calendario?: any; levantamento?: any; workingDays?: number; r
             levantamento: o.levantamento,
             commercialPlanning: { salesFunnel: { workingDays: o.workingDays ?? 252 } },
             financialSheet: { receitaBruta: { values2025: o.receitaBase ?? {} } },
+            economia: o.foto,
         },
         goals2026: { inflacaoPrevista: o.inflacao === undefined ? 4.5 : o.inflacao },
         updateCalendario: vi.fn(),
         updateCommercialPlanning: vi.fn(),
         updateInflation: vi.fn(),
+        guardarFotoDaEconomia: vi.fn(),
     });
 }
 
@@ -169,6 +171,7 @@ describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () =
         expect(economia.getByText('R$ 5,43')).toBeTruthy();
         expect(economia.getByText('5,19%')).toBeTruthy();
         expect(gravacoes()).toBe(0);
+        expect(planoFalso.guardarFotoDaEconomia).not.toHaveBeenCalled();
         expect(guardada().selic).toEqual({ valor: 13.75, data: '2026-12-02' });
         fireEvent.click(screen.getByRole('button', { name: 'Usar 5,19% como inflação prevista nas Metas' }));
         expect(planoFalso.updateInflation).toHaveBeenCalledTimes(1);
@@ -200,7 +203,7 @@ describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () =
         usar({ economia: { ...economiaDeHoje, consultadoEm: '2026-11-20' } });
         await montar(fetchFalso([]));
         expect(screen.getByText('15,00% ao ano')).toBeTruthy();
-        expect(screen.getByText(/Números de 20\/11\/2026/)).toBeTruthy();
+        expect(screen.getByText(/Buscado em 20\/11\/2026/)).toBeTruthy();
     });
 
     it('falha parcial: o que veio aparece, avisa, e a próxima abertura tenta de novo', async () => {
@@ -226,6 +229,42 @@ describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () =
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })); });
         expect(buscar).toHaveBeenCalledTimes(7);
         expect(gravacoes()).toBe(0);
+        // O clique grava a foto no plano (é a que a IA lê), com os números desta busca.
+        expect(planoFalso.guardarFotoDaEconomia).toHaveBeenCalledTimes(1);
+        expect(planoFalso.guardarFotoDaEconomia.mock.calls[0][0]).toMatchObject({
+            selicHoje: 13.75, ipca12m: 4.68, dolar: 5.4321,
+            focus: { ano: 2027, ipca: 5.1885, selic: 12.5, pib: 1.9, cambio: 5.6 },
+        });
+    });
+
+    it('"Atualizar" que falha não grava foto', async () => {
+        usar();
+        await montar(fetchFalso([]));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })); });
+        expect(planoFalso.guardarFotoDaEconomia).not.toHaveBeenCalled();
+    });
+
+    it('diz a fonte e a data, e para que serve cada número no plano', async () => {
+        usar();
+        await montar();
+        const economia = within(screen.getByRole('region', { name: 'Economia' }));
+        expect(economia.getByText('Fonte: Banco Central do Brasil (Selic, IPCA, dólar e a pesquisa Focus). Buscado em 03/12/2026. Não é a IA que gera estes números.')).toBeTruthy();
+        expect(economia.getByText(/Para que serve no plano: inflação das despesas fixas/)).toBeTruthy();
+        expect(economia.getByText(/Para que serve no plano: referência para o juro de empréstimo novo/)).toBeTruthy();
+        expect(economia.getByText(/Para que serve no plano: comparar com o crescimento da sua meta/)).toBeTruthy();
+        expect(economia.getAllByText(/Para que serve no plano: só para quem importa ou exporta/).length).toBe(2);
+        expect(economia.getByText('Estes números ainda não estão no plano. Clique em Atualizar para guardar; só então a IA do plano passa a usá-los.')).toBeTruthy();
+    });
+
+    it('foto do plano com mais de 30 dias: avisa para atualizar; recente: diz que é a que a IA usa', async () => {
+        usar({ foto: { buscadoEm: '2026-10-20T12:00:00.000Z', selicHoje: 15, ipca12m: null, dolar: null, focus: { ano: 2027, ipca: 4, selic: null, pib: null, cambio: null } } });
+        await montar();
+        expect(screen.getByText('Dados de 20/10; atualize.')).toBeTruthy();
+        cleanup();
+        usar({ foto: { buscadoEm: '2026-12-01T12:00:00.000Z', selicHoje: 15, ipca12m: null, dolar: null, focus: { ano: 2027, ipca: 4, selic: null, pib: null, cambio: null } } });
+        await montar();
+        expect(screen.queryByText(/atualize\./)).toBeNull();
+        expect(screen.getByText('Guardados no plano em 01/12/2026: são estes que a IA do plano usa.')).toBeTruthy();
     });
 
     it('IPCA esperado fora de 0 a 30: sem botão de inflação', async () => {

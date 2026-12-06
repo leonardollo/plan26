@@ -10,6 +10,7 @@ import {
     FAIXA_DA_INFLACAO_SUGERIDA, MENSAGEM_SEM_ECONOMIA, buscarEconomia, guardarEconomia,
     lerEconomiaGuardada, precisaBuscar,
 } from '../services/bancoCentral';
+import { dataDaFoto, fotoDaConsulta, fotoDaEconomiaSegura, fotoVelha } from '../utils/economiaDoPlano';
 import CamposDeFuncionamento, { horasValidas } from './shared/CamposDeFuncionamento';
 
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
@@ -36,7 +37,7 @@ function juntarEconomia(anterior: EconomiaGuardada | undefined, nova: EconomiaGu
     };
 }
 
-const LinhaDaEconomia: React.FC<{ rotulo: string; indicador?: Indicador; formato: (v: number) => string; frase?: string }> = ({ rotulo, indicador, formato, frase }) => (
+const LinhaDaEconomia: React.FC<{ rotulo: string; indicador?: Indicador; formato: (v: number) => string; frase?: string; paraQueServe?: string }> = ({ rotulo, indicador, formato, frase, paraQueServe }) => (
     <div className="py-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-sm text-gray-700 sm:w-72">{rotulo}</span>
         {indicador ? (
@@ -48,6 +49,7 @@ const LinhaDaEconomia: React.FC<{ rotulo: string; indicador?: Indicador; formato
             <span className="text-sm text-gray-400">sem dado</span>
         )}
         {frase && <p className="w-full text-xs text-gray-500">{frase}</p>}
+        {paraQueServe && <p className="w-full text-xs text-brand-blue">{`Para que serve no plano: ${paraQueServe}`}</p>}
     </div>
 );
 
@@ -60,7 +62,7 @@ interface Props {
 
 /** Calendário do ano (dias úteis, feriados e datas do comércio), economia do Banco Central e sazonalidade. */
 const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTeste }) => {
-    const { planData, anoPlano, goals2026, updateCalendario, updateCommercialPlanning, updateInflation } = usePlan();
+    const { planData, anoPlano, goals2026, updateCalendario, updateCommercialPlanning, updateInflation, guardarFotoDaEconomia } = usePlan();
     const [hoje] = useState(() => hojeDoTeste ?? new Date());
     const cal = calendarioSeguro(planData?.calendario);
     const diasPorSemana = cal?.diasPorSemana ?? DIAS_POR_SEMANA_PADRAO;
@@ -77,20 +79,24 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
     const sugestaoHoras = horasValidas(campoDoLevantamento(planData, 'campo/horas-de-funcionamento-por-dia'));
     const sugestaoDiferente = (sugestaoDias !== null && sugestaoDias !== diasPorSemana) || (sugestaoHoras !== null && sugestaoHoras !== horasPorDia);
 
-    // Economia: fica no navegador, nunca no plano (abrir a tela não grava nada). Busca ao abrir, no máximo uma
-    // vez por dia, salvo indicador que faltou na última consulta. A do plano (versão antiga) é ignorada.
+    // Economia: a consulta fica no navegador (abrir a tela não grava nada). Busca ao abrir, no máximo uma
+    // vez por dia, salvo indicador que faltou na última consulta. A do calendário (versão antiga) é ignorada.
+    // Só o clique em "Atualizar" grava a foto em planData.economia, que é a que a IA lê.
     const [economia, setEconomia] = useState<EconomiaGuardada | undefined>(() => lerEconomiaGuardada(anoPlano));
     const [estado, setEstado] = useState<'parado' | 'buscando' | 'falhou'>('parado');
     const montado = useRef(true);
     const jaBuscouAoAbrir = useRef(false);
 
-    const atualizar = async () => {
+    // `noClique`: só o clique em "Atualizar" grava a foto no plano (é a que a IA lê). A busca ao abrir não grava.
+    const atualizar = async (noClique = false) => {
         setEstado('buscando');
         try {
             const nova = await buscarEconomia(anoPlano, buscar);
             if (!montado.current) return;
             const junta = juntarEconomia(lerEconomiaGuardada(anoPlano), nova, anoPlano);
             guardarEconomia(anoPlano, junta);
+            // A foto leva só o que veio nesta busca: número antigo guardado não ganha a data de hoje.
+            if (noClique) guardarFotoDaEconomia(fotoDaConsulta(nova, new Date()));
             setEconomia(junta);
             setEstado('parado');
         } catch {
@@ -109,6 +115,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
     }, []);
 
     const focus = economia?.focus?.ano === anoPlano ? economia.focus : undefined;
+    const fotoDoPlano = fotoDaEconomiaSegura(planData?.economia);
     const [infMin, infMax] = FAIXA_DA_INFLACAO_SUGERIDA;
     const inflacaoSugerida = focus?.ipca && focus.ipca.valor >= infMin && focus.ipca.valor <= infMax
         ? Math.round(focus.ipca.valor * 100) / 100 : null;
@@ -284,13 +291,22 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
             <section className={caixa} aria-label="Economia">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <h2 className="text-lg font-bold text-gray-900">Economia</h2>
-                    <button type="button" onClick={() => void atualizar()} disabled={estado === 'buscando'} className={botao}>
+                    <button type="button" onClick={() => void atualizar(true)} disabled={estado === 'buscando'} className={botao}>
                         {estado === 'buscando' ? 'Buscando...' : 'Atualizar'}
                     </button>
                 </div>
                 <p className="text-xs text-gray-500">
-                    {`Números públicos do Banco Central.${economia ? ` Números de ${dataBr(economia.consultadoEm)}.` : ''}`}
+                    {`Fonte: Banco Central do Brasil (Selic, IPCA, dólar e a pesquisa Focus).${economia ? ` Buscado em ${dataBr(economia.consultadoEm)}.` : ''} Não é a IA que gera estes números.`}
                 </p>
+                {fotoDoPlano ? (
+                    fotoVelha(fotoDoPlano, hoje) ? (
+                        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{`Dados de ${dataDaFoto(fotoDoPlano).slice(0, 5)}; atualize.`}</p>
+                    ) : (
+                        <p className="text-xs text-gray-500">{`Guardados no plano em ${dataDaFoto(fotoDoPlano)}: são estes que a IA do plano usa.`}</p>
+                    )
+                ) : (
+                    <p className="text-xs text-gray-500">Estes números ainda não estão no plano. Clique em Atualizar para guardar; só então a IA do plano passa a usá-los.</p>
+                )}
                 {estado === 'falhou' && (
                     <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
                         {economia ? 'Não foi possível atualizar agora. Estes são os últimos números guardados.' : `${MENSAGEM_SEM_ECONOMIA} A inflação prevista fica em Metas.`}
@@ -304,16 +320,20 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         frase="Juro alto encarece empréstimo e parcelamento, para você e para o seu cliente." />
                     <LinhaDaEconomia rotulo="Inflação dos últimos 12 meses (IPCA)" indicador={economia?.ipca12m} formato={pct} />
                     <LinhaDaEconomia rotulo="Dólar hoje" indicador={economia?.dolar} formato={v => formatCurrency(v)}
-                        frase="Dólar alto encarece o que é importado ou cotado em dólar." />
+                        frase="Dólar alto encarece o que é importado ou cotado em dólar." paraQueServe="só para quem importa ou exporta." />
                 </div>
                 <h3 className="text-sm font-bold text-gray-900 pt-2">{`O que o mercado espera para ${anoPlano} (boletim Focus)`}</h3>
                 <div className="divide-y divide-gray-100">
                     <LinhaDaEconomia rotulo="Inflação esperada (IPCA)" indicador={focus?.ipca} formato={pct}
-                        frase="A inflação esperada é o piso do seu reajuste de preço." />
-                    <LinhaDaEconomia rotulo="Selic no fim do ano" indicador={focus?.selic} formato={v => `${pct(v)} ao ano`} />
+                        frase="A inflação esperada é o piso do seu reajuste de preço."
+                        paraQueServe="inflação das despesas fixas (o botão abaixo leva para as Metas)." />
+                    <LinhaDaEconomia rotulo="Selic no fim do ano" indicador={focus?.selic} formato={v => `${pct(v)} ao ano`}
+                        paraQueServe="referência para o juro de empréstimo novo (Planejamento Financeiro)." />
                     <LinhaDaEconomia rotulo="Crescimento da economia (PIB)" indicador={focus?.pib} formato={pct}
-                        frase="Economia crescendo ajuda a vender; parada pede cuidado com a meta." />
-                    <LinhaDaEconomia rotulo="Dólar no fim do ano" indicador={focus?.cambio} formato={v => formatCurrency(v)} />
+                        frase="Economia crescendo ajuda a vender; parada pede cuidado com a meta."
+                        paraQueServe="comparar com o crescimento da sua meta (Metas)." />
+                    <LinhaDaEconomia rotulo="Dólar no fim do ano" indicador={focus?.cambio} formato={v => formatCurrency(v)}
+                        paraQueServe="só para quem importa ou exporta." />
                 </div>
                 {inflacaoSugerida !== null && (
                     <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">

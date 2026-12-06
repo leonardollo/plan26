@@ -469,6 +469,8 @@ export interface PlanData {
     levantamento?: LevantamentoGuardado;
     /** Dias e horas de funcionamento, datas do aluno e a última consulta da economia. Ausente: padrão (5 dias, 8 h). */
     calendario?: CalendarioDoPlano;
+    /** Foto dos números do Banco Central gravada no clique em "Atualizar"; é a que a IA lê. Ausente: não buscado. */
+    economia?: FotoDaEconomia;
     analysis: {
         benchmarkAnalysis: string;
         strategicSummary: string;
@@ -507,6 +509,18 @@ export interface EconomiaGuardada {
     focus?: { ano: number; ipca?: Indicador; selic?: Indicador; pib?: Indicador; cambio?: Indicador };
     /** Indicadores que não vieram na última consulta ('selic', 'focus.ipca'...): tentados de novo na próxima. */
     faltaram?: string[];
+}
+/**
+ * Foto da economia guardada no plano (Banco Central: Selic, IPCA, dólar e a pesquisa Focus). Número que não veio: null.
+ * `focus.ano` é o ano a que a previsão se refere; previsão de outro ano não vale para o plano aberto.
+ */
+export interface FotoDaEconomia {
+    /** ISO 8601, a hora do clique em "Atualizar". */
+    buscadoEm: string;
+    selicHoje: number | null;
+    ipca12m: number | null;
+    dolar: number | null;
+    focus: { ano: number | null; ipca: number | null; selic: number | null; pib: number | null; cambio: number | null };
 }
 export interface CalendarioDoPlano {
     /** 1..7, padrão 5 (segunda a sexta) */
@@ -979,6 +993,8 @@ export interface PlanContextType {
     removerPesquisaDoNegocio: (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
+    /** Grava no plano a foto da economia (só no clique em "Atualizar"); foto inválida é ignorada. */
+    guardarFotoDaEconomia: (foto: FotoDaEconomia) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;
     updateScenarioProjectionValue: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, month: Month, value: string) => void;
     updateScenarioProjectionAllValues: (scenario: ScenarioName, rowKey: keyof ScenarioProjectionData, newValues: MonthlyData) => void;
