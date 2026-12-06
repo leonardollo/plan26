@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { DecisaoDaMeta, MONTHS, MONTH_LABELS } from '../types';
+import { DecisaoDaMeta, MONTHS, MONTH_LABELS, View } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import { entradaDaPonte, IdDaAlavanca, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import {
     casoDaMeta, decisaoValida, fechamentoSeguro, LIMITE_DO_MOTIVO, motivoLimpo, propostaDaMeta, propostaDosCanais,
 } from '../utils/calculos/fecharAMeta';
 import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
-import { CampoPercentual } from './orcamento/PonteDaMeta';
 import type { IrPara } from './shared/ComoSeConecta';
 
 const Opcao: React.FC<{ numero: number; titulo: string; children: React.ReactNode }> = ({ numero, titulo, children }) => (
@@ -19,12 +18,66 @@ const Opcao: React.FC<{ numero: number; titulo: string; children: React.ReactNod
 
 const botao = 'px-3 py-2 bg-brand-orange text-white text-sm font-semibold rounded-lg hover:bg-orange-600 no-print';
 
+interface Atalho { view: View; aba?: string; rotulo: string }
 // Onde se informa cada alavanca que falta (a de preço se digita aqui mesmo).
-const ONDE_INFORMAR: Record<Exclude<IdDaAlavanca, 'preco'>, { texto: (anoBase: number) => string; aba?: string; atalho: string }> = {
-    mercado: { texto: () => 'o crescimento do mercado ao ano, em Análise Estratégica', atalho: 'Abrir a Análise Estratégica' },
-    clientesNovos: { texto: () => 'a receita esperada de cada canal, em Comercial e RH › aba 1', aba: 'demand', atalho: 'Abrir os canais' },
-    clientesPerdidos: { texto: anoBase => `os clientes ativos e os perdidos de ${anoBase}, em Coleta de Dados`, atalho: 'Abrir a Coleta de Dados' },
-    produtividade: { texto: () => 'o bônus de produtividade da equipe, em Comercial e RH › aba Equipe', aba: 'people-analytics', atalho: 'Abrir a aba Equipe' },
+const ONDE_INFORMAR: Record<Exclude<IdDaAlavanca, 'preco'>, { frase: (anoBase: number) => string; atalhos: Atalho[] }> = {
+    mercado: { frase: () => 'Mercado: falta informar o crescimento do mercado ao ano, em Análise Estratégica.', atalhos: [{ view: 'strategic-analysis', rotulo: 'Abrir a Análise Estratégica' }] },
+    clientesNovos: { frase: () => 'Clientes novos: falta informar a receita esperada de cada canal, em Comercial e RH › aba 1.', atalhos: [{ view: 'commercial-planning', aba: 'demand', rotulo: 'Abrir os canais' }] },
+    clientesPerdidos: { frase: anoBase => `Clientes perdidos: falta informar os clientes ativos e os perdidos de ${anoBase}, em Coleta de Dados.`, atalhos: [{ view: 'data-collection', aba: 'commercial', rotulo: 'Abrir a Coleta de Dados' }] },
+    // A aba Equipe só mostra o bônus: ele sai das metas de pessoas e dos dados de pessoas (bonusDeProdutividade).
+    produtividade: {
+        frase: () => 'O bônus de produtividade é calculado: depende das metas de pessoas (rotatividade e retorno do treinamento), em Metas e Objetivos, e dos dados de pessoas, na Coleta de Dados.',
+        atalhos: [{ view: 'goal-setting', rotulo: 'Abrir Metas e Objetivos' }, { view: 'data-collection', aba: 'people', rotulo: 'Abrir os dados de pessoas' }],
+    },
+};
+
+// Mesmos limites da ponte (pctSeguro): fora deles a ponte corta o número, então a tela recusa em vez de gravar.
+const REAJUSTE_MIN = -100;
+const REAJUSTE_MAX = 1000;
+const paraTexto = (n: number | null | undefined) =>
+    n === null || n === undefined || !Number.isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+/** "5,5" → 5.5; vazio ou inválido → null. */
+const lerNumero = (texto: string): number | null => {
+    const limpo = texto.trim().replace(/\./g, '').replace(',', '.');
+    if (limpo === '') return null;
+    const n = parseFloat(limpo);
+    return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Reajuste médio digitável aqui: o efeito ao lado é a linha Preço da ponte calculada com o número digitado
+ * (antes de gravar). Grava ao sair do campo, só se mudou e só dentro dos limites.
+ */
+const CampoDoReajuste: React.FC<{ valor: number | null; efeitoDe: (pct: number) => number; onGravar: (v: string) => void }> = ({ valor, efeitoDe, onGravar }) => {
+    const [texto, setTexto] = useState(paraTexto(valor));
+    const [focado, setFocado] = useState(false);
+    useEffect(() => { if (!focado) setTexto(paraTexto(valor)); }, [valor, focado]);
+    const lido = lerNumero(texto);
+    const fora = lido !== null && (lido < REAJUSTE_MIN || lido > REAJUSTE_MAX);
+    const efeito = lido !== null && !fora ? efeitoDe(lido) : null;
+    return (
+        <>
+            <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Reajuste médio (%)"
+                value={texto}
+                placeholder="reajuste"
+                onFocus={() => setFocado(true)}
+                onChange={e => setTexto(e.target.value.replace(/[^0-9.,-]/g, ''))}
+                onBlur={() => {
+                    setFocado(false);
+                    if (texto === paraTexto(valor) || fora) return;
+                    onGravar(lido === null ? '' : String(lido));
+                }}
+                className="w-20 p-1 text-right border border-gray-300 rounded-lg bg-white text-gray-900"
+            />
+            <span>%</span>
+            {fora
+                ? <span className="font-semibold text-red-600">número fora do limite</span>
+                : efeito !== null && <span className="font-semibold">{`${efeito >= 0 ? '+ ' : ''}${formatCurrency(efeito)} na receita`}</span>}
+        </>
+    );
 };
 
 const NOME_DA_DECISAO: Record<DecisaoDaMeta, string> = {
@@ -98,25 +151,25 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     );
 
     const reajuste = planData.orcamentoPelaMeta?.reajusteMedioPct;
-    const efeitoDoReajuste = typeof reajuste === 'number' && Number.isFinite(reajuste) ? ponte.receitaBase * reajuste / 100 : null;
+    // O efeito é o que a ponte calcula com o reajuste digitado: a linha Preço, sem conta própria.
+    const entrada = entradaDaPonte(plano);
+    const efeitoDoReajuste = (pct: number) => ponteDaMeta({ ...entrada, reajusteMedioPct: pct }).linhas.find(l => l.id === 'preco')?.valor ?? 0;
     const semDado = ponte.linhas.filter(l => !l.temDado && l.id !== 'preco');
     const opcaoDeOndeVem = caso === 'falta' && (
         <Opcao numero={++numero} titulo="Dizer de onde vem o que falta">
             <ul className="text-sm text-gray-700 space-y-2">
                 <li className="flex flex-wrap items-center gap-2">
                     <span>Reajuste médio de preço:</span>
-                    <CampoPercentual rotulo="Reajuste médio (%)" valor={reajuste ?? null} onGravar={updateReajusteMedio} />
-                    <span>%</span>
-                    {efeitoDoReajuste !== null && <span className="font-semibold">{`${efeitoDoReajuste >= 0 ? '+ ' : ''}${formatCurrency(efeitoDoReajuste)} na receita`}</span>}
+                    <CampoDoReajuste valor={typeof reajuste === 'number' ? reajuste : null} efeitoDe={efeitoDoReajuste} onGravar={updateReajusteMedio} />
                 </li>
                 {semDado.map(l => {
                     const onde = ONDE_INFORMAR[l.id as Exclude<IdDaAlavanca, 'preco'>];
                     return (
                         <li key={l.id} className="flex flex-wrap items-center gap-2">
-                            <span>{`${l.rotulo}: falta informar ${onde.texto(anoBase)}.`}</span>
-                            {onIrPara && (
-                                <button type="button" onClick={() => onIrPara(l.view, onde.aba)} className="text-brand-orange font-semibold hover:underline no-print">{onde.atalho}</button>
-                            )}
+                            <span>{onde.frase(anoBase)}</span>
+                            {onIrPara && onde.atalhos.map(a => (
+                                <button key={a.rotulo} type="button" onClick={() => onIrPara(a.view, a.aba)} className="text-brand-orange font-semibold hover:underline no-print">{a.rotulo}</button>
+                            ))}
                         </li>
                     );
                 })}

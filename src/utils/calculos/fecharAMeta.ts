@@ -19,17 +19,28 @@ export const casoDaMeta = (ponte: Ponte): CasoDaMeta =>
 const centavos = (v: number) => Math.round(v * 100) / 100;
 const ponteDe = (plano: PlanoParaPonte) => ponteDaMeta(entradaDaPonte(plano));
 
-/** A meta do ano pelos meses (desenho do ano base), em centavos; dezembro leva o arredondamento: a soma é o total. */
+/**
+ * Reparte um total em centavos pelos pesos, pelo método dos maiores restos: cada parte é o piso da sua fatia e os
+ * centavos que sobram vão às maiores frações (empate: maior peso, depois a ordem). Soma exata, nenhuma parte negativa.
+ */
+export function ratearEmCentavos(totalCentavos: number, pesos: number[]): number[] {
+    const total = Math.max(0, Math.round(totalCentavos));
+    const limpos = pesos.map(p => (Number.isFinite(p) && p > 0 ? p : 0));
+    const soma = limpos.reduce((s, p) => s + p, 0);
+    if (!(soma > 0) || pesos.length === 0) return pesos.map(() => 0);
+    const brutos = limpos.map(p => total * p / soma);
+    const partes = brutos.map(Math.floor);
+    let resto = total - partes.reduce((s, v) => s + v, 0);
+    const ordem = brutos.map((b, i) => i).sort((a, b) => (brutos[b] - partes[b]) - (brutos[a] - partes[a]) || limpos[b] - limpos[a] || a - b);
+    for (let k = 0; resto > 0 && k < ordem.length; k++, resto--) partes[ordem[k]] += 1;
+    return partes;
+}
+
+/** A meta do ano pelos meses (desenho do ano base), em centavos pelos maiores restos: a soma é o total, sem mês negativo. */
 export function metaEmMeses(total: number, receitaBase: MonthlyData | undefined): MonthlyData {
     const desenho = distribuirMeta(total, receitaBase);
-    const meses = {} as MonthlyData;
-    let soma = 0;
-    MONTHS.forEach((m, i) => {
-        const v = i < MONTHS.length - 1 ? centavos(desenho[m] || 0) : centavos(total - soma);
-        meses[m] = v;
-        soma += v;
-    });
-    return meses;
+    const partes = ratearEmCentavos(total * 100, MONTHS.map(m => desenho[m] || 0));
+    return MONTHS.reduce((acc, m, i) => ({ ...acc, [m]: partes[i] / 100 }), {} as MonthlyData);
 }
 
 export interface PropostaDaMeta { total: number; meses: MonthlyData; totalAtual: number; mesesAtuais: MonthlyData }
@@ -91,12 +102,10 @@ export function propostaDosCanais(plano: PlanoParaPonte): PropostaDosCanais | nu
         .map((c, indice) => ({ indice, canal: c, antes: receitaQueConta(c) }))
         .filter((c): c is { indice: number; canal: any; antes: number } => c.antes !== null);
     if (contados.length === 0) return null;
-    const fator = total / totalAntes;
-    let resto = total;
-    // O último canal leva o arredondamento: a soma nova é exatamente o total proposto.
+    // Mesma proporção para todos, em centavos pelos maiores restos: a soma nova é exatamente o total proposto.
+    const partes = ratearEmCentavos(total * 100, contados.map(c => c.antes));
     const canais = contados.map((c, k) => {
-        const depois = k === contados.length - 1 ? Math.max(0, centavos(resto)) : centavos(c.antes * fator);
-        resto -= depois;
+        const depois = partes[k] / 100;
         const nome = typeof c.canal?.name === 'string' && c.canal.name.trim() !== '' ? c.canal.name : `Canal ${c.indice + 1}`;
         return { indice: c.indice, nome, antes: c.antes, depois };
     });
@@ -109,9 +118,27 @@ export const LIMITE_DO_MOTIVO = 300;
 const DECISOES: DecisaoDaMeta[] = ['subir-meta', 'baixar-meta', 'baixar-canais', 'manter'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
-/** Motivo como texto puro: sem marcação HTML (e sem < ou > soltos), sem espaço nas pontas, até 300 caracteres. */
-export const motivoLimpo = (texto: string): string =>
-    texto.replace(/<\/?[a-zA-Z!][^>]*>/g, '').replace(/[<>]/g, '').trim().slice(0, LIMITE_DO_MOTIVO);
+// Motivo maior que isto, gravado fora da tela, é descartado antes de qualquer limpeza (a tela grava no máximo 300).
+const MOTIVO_GRANDE_DEMAIS = 2000;
+
+/**
+ * Motivo como texto puro, até 300 caracteres: corta primeiro, depois tira as marcações (<b>, </b>, <!-- …) e os < e >
+ * soltos numa passada só, de custo linear (regex de marcação sobre texto gigante trava a tela).
+ */
+export function motivoLimpo(texto: string): string {
+    const curto = texto.slice(0, LIMITE_DO_MOTIVO);
+    // Posição do próximo '>' a partir de cada ponto, de trás para frente: uma passada.
+    const proximoFecha: number[] = new Array(curto.length + 1).fill(-1);
+    for (let i = curto.length - 1; i >= 0; i--) proximoFecha[i] = curto[i] === '>' ? i : proximoFecha[i + 1];
+    let saida = '';
+    for (let i = 0; i < curto.length; i++) {
+        const c = curto[i];
+        if (c === '<' && /[a-zA-Z/!]/.test(curto[i + 1] ?? '') && proximoFecha[i] !== -1) { i = proximoFecha[i]; continue; }
+        if (c === '<' || c === '>') continue;
+        saida += c;
+    }
+    return saida.trim();
+}
 
 const numeroFinito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -123,9 +150,8 @@ export function fechamentoSeguro(v: unknown): FechamentoDaMetaGravado | undefine
     if (typeof f.em !== 'string' || !ISO.test(f.em) || !Number.isFinite(Date.parse(f.em))) return undefined;
     const r = f.retrato as Record<string, unknown> | null | undefined;
     if (typeof r !== 'object' || r === null || !numeroFinito(r.meta) || !numeroFinito(r.entregue) || r.meta <= 0) return undefined;
-    if (f.motivo !== undefined && typeof f.motivo !== 'string') return undefined;
-    const motivo = typeof f.motivo === 'string' ? motivoLimpo(f.motivo) : '';
-    if (f.decisao === 'manter' && motivo === '') return undefined;
+    // Motivo que não é texto, gigante ou vazio sai; a decisão continua (quem exige motivo é a gravação, manterAMeta).
+    const motivo = typeof f.motivo === 'string' && f.motivo.length <= MOTIVO_GRANDE_DEMAIS ? motivoLimpo(f.motivo) : '';
     return {
         decisao: f.decisao as DecisaoDaMeta,
         ...(motivo !== '' ? { motivo } : {}),

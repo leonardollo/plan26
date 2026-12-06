@@ -3221,7 +3221,8 @@ describe('usePlanData — fechar a meta', () => {
     const f = result.current.planData.fechamentoDaMeta!;
     expect(f.decisao).toBe('manter');
     expect(f.motivo!.startsWith('Meta do conselho x')).toBe(true);
-    expect(f.motivo).toHaveLength(300);
+    // Corta em 300 antes de tirar a marcação (custo linear): sobram 300 − 7 caracteres de <b></b>.
+    expect(f.motivo).toHaveLength(293);
     expect(f.retrato).toEqual({ meta: ponteDe(result.current).meta, entregue: ponteDe(result.current).entregue });
     act(() => { result.current.aplicarFechamentoDaMeta('meta'); });
     const antes = result.current.planData;

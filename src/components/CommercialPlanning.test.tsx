@@ -732,7 +732,7 @@ describe('CommercialPlanning — resumo que conecta', () => {
         // (1.000 leads + 50 SQL) ÷ (10,5 × 20) = 5 vendedores; tem 2 hoje.
         expect(cartao('Vendedores: tem / precisa')).toMatch(/2\s*\/\s*5/);
         fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver de onde vem a receita' }));
-        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 });
 
@@ -755,7 +755,7 @@ describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita'
         expect(cartaoMeta('Passa da meta')).toMatch(/R\$\s?9\.000\.000,00/);
         expect(cartaoMeta('Passa da meta')).toMatch(/os canais trazem mais do que a meta precisa/);
         fireEvent.click(screen.getByRole('button', { name: 'Ver de onde vem a receita' }));
-        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
         // O quadro mora em Fechar a meta: aqui fica só a linha com o resultado e o atalho.
         expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
         const resultado = within(screen.getByRole('region', { name: 'Resultado da meta' }));

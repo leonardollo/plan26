@@ -352,7 +352,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </div>
 
             {/* O quadro "De onde vem a receita" mora em Fechar a meta; aqui fica o resultado, em qualquer modo. */}
-            <ResultadoDaMeta onIrPara={onIrPara} />
+            <ResultadoDaMeta onIrPara={onIrPara} comFaixa />
 
             {(['Otimista', 'Conservador', 'Disruptivo'] as ScenarioName[]).map(scenarioName => (
                 <div key={scenarioName} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">

@@ -1541,7 +1541,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         ? valor('Meta explicada')
                         : valor(formatCurrency(Math.abs(ponte.faltaExplicar)))}
                     <p className="text-xs text-gray-500">{metaEstaExplicada(ponte) ? 'a soma bate com a meta' : ponte.faltaExplicar < 0 ? 'os canais trazem mais do que a meta precisa' : 'falta para a meta'}</p>
-                    {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver de onde vem a receita</button>}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('fechar-a-meta')} className="text-xs text-brand-orange font-semibold hover:underline">Ver de onde vem a receita</button>}
                 </> },
             { rotulo: 'Vendedores: tem / precisa', corpo: vendedoresHoje === null || precisa === null
                 ? falta(vendedoresHoje === null ? 'o setor Comercial, na aba 3' : (funnelCalculations.faltaDaConta ?? 'os leads dos canais e as atividades por dia do funil'))

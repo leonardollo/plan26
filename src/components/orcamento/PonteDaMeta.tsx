@@ -25,7 +25,7 @@ const mesmaDistribuicao = (a: MonthlyData | undefined, b: MonthlyData) =>
     MONTHS.every(m => Math.abs((Number(a?.[m]) || 0) - (b[m] || 0)) < 0.01);
 
 /** Campo de % que só grava quando o texto muda: entrar e sair não apaga um 0 gravado. */
-export const CampoPercentual: React.FC<{ valor: number | null; onGravar: (v: string) => void; rotulo: string }> = ({ valor, onGravar, rotulo }) => {
+const CampoPercentual: React.FC<{ valor: number | null; onGravar: (v: string) => void; rotulo: string }> = ({ valor, onGravar, rotulo }) => {
     const [texto, setTexto] = useState(paraTexto(valor));
     const [focado, setFocado] = useState(false);
     useEffect(() => { if (!focado) setTexto(paraTexto(valor)); }, [valor, focado]);

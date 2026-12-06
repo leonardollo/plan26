@@ -108,6 +108,55 @@ describe('baixar a receita dos canais', () => {
     });
 });
 
+describe('revisão: motivo estragado, centavos da meta e dos canais', () => {
+    const boa = { decisao: 'manter', motivo: 'ok', em: '2026-12-06T15:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_380_000 } };
+    const { motivo: _semMotivo, ...semMotivo } = boa;
+
+    it('motivo gigante gravado direto no banco: volta em milissegundos e sem motivo; a decisão continua', () => {
+        const inicio = performance.now();
+        const f = fechamentoSeguro({ ...boa, motivo: '<a'.repeat(80_000) });
+        expect(performance.now() - inicio).toBeLessThan(50);
+        expect(f).toEqual(semMotivo);
+    });
+
+    it('motivo que não é texto, vazio ou só marcação: sai o motivo, fica a decisão', () => {
+        for (const m of [7, null, {}, '', '   ', '<b></b>', 'a'.repeat(2001)]) expect(fechamentoSeguro({ ...boa, motivo: m })).toEqual(semMotivo);
+    });
+
+    it('marcação sai em custo linear: <b>oi</b> vira "oi"; < e > soltos saem; corte em 300 antes', () => {
+        expect(motivoLimpo('<b>oi</b>')).toBe('oi');
+        expect(motivoLimpo('1 < 2 > 0')).toBe('1  2  0');
+        expect(motivoLimpo('<a'.repeat(1000)).length).toBeLessThanOrEqual(300);
+        const inicio = performance.now();
+        motivoLimpo('<a'.repeat(80_000));
+        expect(performance.now() - inicio).toBeLessThan(50);
+    });
+
+    it('meta por mês: nenhum mês negativo, e a meta lida pela ponte depois é exatamente a anunciada (12.000.000,06)', () => {
+        // Base de 1 milhão de janeiro a novembro e 0,01 em dezembro; canais 1.000.000,05; meta 15 milhões (falta).
+        const p = plano([canal('a', 1_000_000.05)], 15_000_000, 0, 0);
+        p.planData.financialSheet.receitaBruta.values2025 = { ...doze(1_000_000), dez: 0.01 };
+        const proposta = propostaDaMeta(p)!;
+        expect(proposta.total).toBe(12_000_000.06);
+        for (const m of MONTHS) expect(proposta.meses[m]).toBeGreaterThanOrEqual(0);
+        const lida = ponte(comMeta(p, proposta.meses)).meta;
+        expect(Math.round(lida * 100)).toBe(1_200_000_006);
+        expect(Math.abs(lida - proposta.total)).toBeLessThan(1e-6);
+    });
+
+    it('canais pelos maiores restos: base 100, meta 100,02 e quatro canais de 1,00 anunciam e gravam 0,02', () => {
+        const p = plano(['a', 'b', 'c', 'd'].map(id => canal(id, 1)), 100.02, 0, 0);
+        p.planData.financialSheet.receitaBruta.values2025 = { jan: 100 };
+        const proposta = propostaDosCanais(p)!;
+        expect(proposta.total).toBe(0.02);
+        const depois = proposta.canais.map(c => c.depois);
+        expect(depois.every(v => v >= 0)).toBe(true);
+        expect(Math.round(depois.reduce((s, v) => s + v, 0) * 100)).toBe(2);
+        const gravados = comCanais(p, proposta).planData.commercialPlanning.demandPlanning.channels.map((c: any) => c.expectedRevenue);
+        expect(Math.round(gravados.reduce((s: number, v: number) => s + v, 0) * 100)).toBe(2);
+    });
+});
+
 describe('decisão gravada (fechamentoDaMeta)', () => {
     const boa = { decisao: 'manter', motivo: 'A meta é do dono', em: '2026-12-06T15:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_380_000 } };
 
@@ -116,7 +165,7 @@ describe('decisão gravada (fechamentoDaMeta)', () => {
         for (const ruim of [
             'manter', 3, null, [], {}, { ...boa, decisao: 'outra' }, { ...boa, em: 'ontem' }, { ...boa, em: 5 },
             { ...boa, retrato: null }, { ...boa, retrato: { meta: 'x', entregue: 1 } }, { ...boa, retrato: { meta: 1, entregue: NaN } },
-            { ...boa, retrato: { meta: 0, entregue: 1 } }, { ...boa, motivo: 7 }, { ...boa, motivo: '' }, { ...boa, motivo: '<b></b>' },
+            { ...boa, retrato: { meta: 0, entregue: 1 } },
         ]) expect(fechamentoSeguro(ruim)).toBeUndefined();
     });
 
@@ -125,7 +174,7 @@ describe('decisão gravada (fechamentoDaMeta)', () => {
         expect(fechamentoSeguro({ ...boa, motivo: '<script>x()</script>A meta <b>fica</b>' })!.motivo).toBe('x()A meta fica');
         expect(fechamentoSeguro({ ...boa, motivo: 'a'.repeat(400) })!.motivo).toHaveLength(300);
         expect(motivoLimpo('  1 < 2 > 0  ')).toBe('1  2  0');
-        // Subir a meta não precisa de motivo; motivo de outro tipo derruba a decisão inteira.
+        // Subir a meta não precisa de motivo.
         const { motivo: _m, ...semMotivo } = { ...boa, decisao: 'subir-meta' };
         expect(fechamentoSeguro(semMotivo)).toEqual(semMotivo);
     });

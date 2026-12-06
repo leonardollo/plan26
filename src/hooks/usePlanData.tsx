@@ -1653,8 +1653,11 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const ponte = ponteDaMeta(entradaDaPonte({ planData, goals2026 }));
         const caso = casoDaMeta(ponte);
         if (caso !== 'passa' && caso !== 'falta') return false;
+        // A carga aceita decisão sem motivo (motivo estragado sai); a gravação de "manter" exige motivo.
+        const limpo = typeof motivo === 'string' && motivo.length <= 2000 ? motivoLimpo(motivo) : '';
+        if (limpo === '') return false;
         const decisao = fechamentoSeguro({
-            decisao: 'manter', motivo: motivoLimpo(String(motivo ?? '')), em: new Date().toISOString(),
+            decisao: 'manter', motivo: limpo, em: new Date().toISOString(),
             retrato: { meta: ponte.meta, entregue: ponte.entregue },
         });
         if (!decisao) return false;

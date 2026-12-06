@@ -450,7 +450,9 @@ describe('progressoDoPlano — fechar a meta', () => {
         const comDecisao = (canais: number, f: unknown) => com(plano(canais), { planData: { fechamentoDaMeta: f } });
         expect(etapa(comDecisao(15_000_000, decisao)).estado).toBe('feita');
         expect(etapa(comDecisao(12_000_000, decisao)).estado).toBe('comecada');
-        expect(etapa(comDecisao(15_000_000, { ...decisao, motivo: 3 })).estado).toBe('comecada');
+        // Motivo estragado sai na leitura; a decisão continua valendo (revisão de 06/12).
+        expect(etapa(comDecisao(15_000_000, { ...decisao, motivo: 3 })).estado).toBe('feita');
+        expect(etapa(comDecisao(15_000_000, { ...decisao, em: 'ontem' })).estado).toBe('comecada');
         expect(etapa(comDecisao(15_000_000, 'manter')).estado).toBe('comecada');
     });
 

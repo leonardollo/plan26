@@ -207,3 +207,43 @@ describe('FecharAMeta — deixar como está e a decisão gravada', () => {
         expect(screen.getByRole('region', { name: 'Como você quer fechar?' })).toBeTruthy();
     });
 });
+
+describe('FecharAMeta — revisão: reajuste pela ponte e de onde vem o bônus', () => {
+    it('reajuste digitado: o efeito é a linha Preço da ponte com o número digitado, antes de gravar', () => {
+        usar({ canais: [] });
+        planoFalso.updateReajusteMedio = vi.fn();
+        render(<FecharAMeta />);
+        const campo = opcoes().getByRole('textbox', { name: 'Reajuste médio (%)' });
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '8' } });
+        expect(tela()).toContain(`+ ${formatCurrency(1_600_000)} na receita`);
+        expect(planoFalso.updateReajusteMedio).not.toHaveBeenCalled();
+    });
+
+    it('reajuste fora de −100% a 1.000%: "número fora do limite" e não grava', () => {
+        usar({ canais: [] });
+        planoFalso.updateReajusteMedio = vi.fn();
+        render(<FecharAMeta />);
+        const campo = opcoes().getByRole('textbox', { name: 'Reajuste médio (%)' });
+        for (const v of ['2000', '-150']) {
+            fireEvent.focus(campo);
+            fireEvent.change(campo, { target: { value: v } });
+            expect(opcoes().getByText('número fora do limite')).toBeTruthy();
+            fireEvent.blur(campo);
+            expect(planoFalso.updateReajusteMedio).not.toHaveBeenCalled();
+        }
+    });
+
+    it('produtividade sem dado: diz que o bônus é calculado e leva a Metas e à Coleta (pessoas)', () => {
+        usar({ canais: [] });
+        planoFalso.planData.analysis = { strategicScore: { total: 0, components: [] }, peopleAnalytics: { productivityGainFactor: 0, projectedRevenue: 0 } };
+        const irPara = vi.fn();
+        render(<FecharAMeta onIrPara={irPara} />);
+        expect(tela()).toContain('O bônus de produtividade é calculado: depende das metas de pessoas (rotatividade e retorno do treinamento), em Metas e Objetivos, e dos dados de pessoas, na Coleta de Dados.');
+        expect(tela()).not.toContain('aba Equipe');
+        fireEvent.click(opcoes().getByRole('button', { name: 'Abrir Metas e Objetivos' }));
+        expect(irPara).toHaveBeenCalledWith('goal-setting', undefined);
+        fireEvent.click(opcoes().getByRole('button', { name: 'Abrir os dados de pessoas' }));
+        expect(irPara).toHaveBeenCalledWith('data-collection', 'people');
+    });
+});

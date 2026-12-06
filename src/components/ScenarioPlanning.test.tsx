@@ -43,7 +43,8 @@ describe('ScenarioPlanning — modo de projeção', () => {
         render(<ScenarioPlanning onIrPara={irPara} />);
         expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
         expect(screen.getAllByRole('region', { name: 'Resultado da meta' })).toHaveLength(1);
-        fireEvent.click(within(screen.getByRole('region', { name: 'Resultado da meta' })).getByRole('button', { name: 'Fechar a meta' }));
+        // A meta do plano de teste não fecha: o botão está na faixa, não na linha do resultado.
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
         expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 
@@ -51,6 +52,11 @@ describe('ScenarioPlanning — modo de projeção', () => {
         usar(todosEmPercentual);
         render(<ScenarioPlanning />);
         expect(screen.getByText('A meta ainda não fecha com o que você planejou. Decida como fechar.')).toBeTruthy();
+        // Com a faixa na tela, a linha do resultado não repete o botão.
+        cleanup();
+        render(<ScenarioPlanning onIrPara={vi.fn()} />);
+        expect(screen.getAllByRole('button', { name: 'Fechar a meta' })).toHaveLength(1);
+        expect(within(screen.getByRole('region', { name: 'Resultado da meta' })).queryByRole('button', { name: 'Fechar a meta' })).toBeNull();
     });
 
     it('cenário em modo meta mostra a ajuda, a ponte e o "fecha?"', () => {
