@@ -430,3 +430,88 @@ describe('CommercialPlanning — aba da equipe', () => {
         expect(screen.getByText(/Turnover: de 24%/)).toBeTruthy();
     });
 });
+
+describe('CommercialPlanning — números sem vírgula perdida e sem número inventado', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const abrirDrivers = () => {
+        render(<CommercialPlanning abaInicial="driver-based" />);
+    };
+
+    it('Importar do Funil grava 0,75% e R$ 1.234,56 com ponto decimal (antes "0,75" virava 0 e "1234,56" virava 1234)', () => {
+        montarPlano();
+        // 1.200 leads × 50% × 30% × 5% = 9 vendas; 11.111,04 ÷ 9 = 1.234,56 por venda.
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1200, expectedRevenue: 11111.04 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 50, conversionRateMqlToSql: 30, conversionRateSqlToSale: 5 };
+        abrirDrivers();
+        fireEvent.click(screen.getByRole('button', { name: /Importar do Funil/ }));
+        const chamadas = planoFalso.updateDriverBasedPlanning.mock.calls;
+        expect(chamadas).toContainEqual(['taxaConversao', 'jan', '0.75']);
+        expect(chamadas).toContainEqual(['ticketMedio', 'jan', '1234.56']);
+        expect(chamadas).toContainEqual(['leadsQualificados', 'jan', '100']);
+        expect(chamadas.every(([, , v]: string[]) => !v.includes(','))).toBe(true);
+    });
+
+    it('Importar do Funil sem taxas, sem ticket e sem ano base: não grava conversão nem clientes inventados e diz o que falta', () => {
+        montarPlano();
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1200, expectedRevenue: 0 }];
+        abrirDrivers();
+        fireEvent.click(screen.getByRole('button', { name: /Importar do Funil/ }));
+        const metricas = planoFalso.updateDriverBasedPlanning.mock.calls.map((c: string[]) => c[0]);
+        expect(metricas).not.toContain('taxaConversao');
+        expect(metricas).not.toContain('clientesRecorrentes');
+        expect(metricas).not.toContain('ticketMedio');
+        expect(document.body.textContent).toMatch(/Falta informar: .*taxas de conversão do funil/);
+    });
+
+    it('Carregar o ano base grava a conversão de 0,75% e o ticket de R$ 2,50 sem perder decimais', () => {
+        montarPlano();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, temBaseConversao: true, taxaConversaoLeadCliente: 0.75, ticketMedio: 2.5, monthlySummary: [] };
+        abrirDrivers();
+        fireEvent.click(screen.getByRole('button', { name: /Carregar/ }));
+        const chamadas = planoFalso.updateDriverBasedPlanning.mock.calls;
+        expect(chamadas).toContainEqual(['taxaConversao', 'jan', '0.75']);
+        expect(chamadas).toContainEqual(['ticketMedio', 'jan', '2.5']);
+    });
+
+    it('Plano de Execução: LTV é o do ano base (pela retenção); sem ele, "falta informar" e nada de ticket × 12', () => {
+        montarPlano();
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 1000, leads: 100, expectedRevenue: 10000 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 100, conversionRateMqlToSql: 100, conversionRateSqlToSale: 10 };
+        planoFalso.summary2025 = { ...planoFalso.summary2025, ltv: null };
+        const { unmount } = render(<CommercialPlanning abaInicial="execution" />);
+        const cartaoLtv = () => screen.getAllByText(/^LTV/)[0].parentElement!.textContent!;
+        // ticket 1.000 × 12 = 12.000 seria o número inventado.
+        expect(cartaoLtv()).not.toMatch(/12\s?mil|12k|12\.000/);
+        expect(cartaoLtv()).toMatch(/falta informar/i);
+        unmount();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, ltv: 5000 };
+        render(<CommercialPlanning abaInicial="execution" />);
+        expect(cartaoLtv()).toMatch(/5\s?mil|5k|5\.000/);
+    });
+
+    it('Plano de Execução: sem a taxa Lead > MQL, reuniões por dia diz "falta informar" (antes usava 30%)', () => {
+        montarPlano();
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 12000, expectedRevenue: 0 }];
+        render(<CommercialPlanning abaInicial="execution" />);
+        const reunioes = screen.getByText(/reuniões\/dia|reunioes\/dia/).parentElement!.textContent!;
+        expect(reunioes).toMatch(/falta informar/i);
+    });
+
+    it('Funil sem atividades por vendedor: vendedores necessários diz "falta informar" e não zera o "Vai contratar" do Comercial', () => {
+        montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 2, newHires: 4 });
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1000, expectedRevenue: 0 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: 252 };
+        render(<CommercialPlanning abaInicial="funnel" />);
+        expect(planoFalso.updateHiringProjectionItem).not.toHaveBeenCalled();
+        expect(document.body.textContent).toMatch(/Vendedores necessários[\s\S]*falta informar/i);
+    });
+
+    it('canais sem leads: o "Vai contratar" digitado no Comercial não é zerado', () => {
+        montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 2, newHires: 4 });
+        planoFalso.planData.commercialPlanning.salesFunnel = { activitiesPerRep: 10, workingDays: 20 };
+        render(<CommercialPlanning />);
+        expect(planoFalso.updateHiringProjectionItem).not.toHaveBeenCalled();
+    });
+});

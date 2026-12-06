@@ -11,6 +11,8 @@ import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
 import { porPessoa } from '../utils/calculos/indicadores';
+import { driversDoFunilEDemanda, paraGravar } from '../utils/calculos/comercial';
+import { num } from '../utils/calculos/impostos';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -89,7 +91,6 @@ const ExecutionPlanTab: React.FC = () => {
         const salesNeeded = totalLeads * fullConversion;
         const avgTicket = salesNeeded > 0 ? totalRevenue / salesNeeded : (summary2025.ticketMedio || 0);
         const workingDays = diasDoPlano;
-        const activitiesPerRep = salesFunnel?.activitiesPerRep || 10;
 
         // Monthly breakdown
         const monthlyLeads = totalLeads / 12;
@@ -109,8 +110,9 @@ const ExecutionPlanTab: React.FC = () => {
 
         // CAC
         const cac = salesNeeded > 0 ? totalBudget / salesNeeded : 0;
-        const ltv = avgTicket * 12; // Simplified LTV (1 year)
-        const ltvCacRatio = cac > 0 ? ltv / cac : 0;
+        // LTV do ano base (pela retenção). Sem ele, "falta informar": ticket × 12 era um número inventado.
+        const ltv = typeof summary2025.ltv === 'number' && Number.isFinite(summary2025.ltv) && summary2025.ltv > 0 ? summary2025.ltv : null;
+        const ltvCacRatio = ltv !== null && cac > 0 ? ltv / cac : null;
 
         // Scorecard metrics
         const metaReceita = goals2026.financeiras?.metaReceita || {};
@@ -145,7 +147,7 @@ const ExecutionPlanTab: React.FC = () => {
 
         return {
             totalLeads, totalRevenue, totalBudget, salesNeeded, avgTicket,
-            workingDays, activitiesPerRep, fullConversion,
+            workingDays, fullConversion,
             monthlyLeads, monthlySales, monthlyRevenue,
             weeklyLeads, dailyLeads, dailySales, dailyRevenue,
             totalReps, leadsPerRep, salesPerRep, revenuePerRep,
@@ -161,14 +163,13 @@ const ExecutionPlanTab: React.FC = () => {
         const maxConv = 100;
         const maxTicket = executionData.avgTicket * 2 || 1;
         const maxReps = executionData.totalReps * 1.5 || 1;
-        const maxLtv = executionData.ltv * 1.5 || 1;
 
         return [
             { subject: 'Volume Leads', A: Math.min(100, (executionData.totalLeads / maxLeads) * 100), fullMark: 100 },
             { subject: 'Conversao', A: Math.min(100, executionData.fullConversion * 100 * 10), fullMark: 100 },
             { subject: 'Ticket Medio', A: Math.min(100, (executionData.avgTicket / maxTicket) * 100), fullMark: 100 },
             { subject: 'Equipe', A: Math.min(100, (executionData.totalReps / maxReps) * 100), fullMark: 100 },
-            { subject: 'LTV/CAC', A: Math.min(100, (executionData.ltvCacRatio / 5) * 100), fullMark: 100 },
+            { subject: 'LTV/CAC', A: Math.min(100, ((executionData.ltvCacRatio ?? 0) / 5) * 100), fullMark: 100 },
         ];
     }, [executionData]);
 
@@ -194,14 +195,25 @@ const ExecutionPlanTab: React.FC = () => {
                     <p className="text-xl font-extrabold text-red-600 mt-1">{formatCurrency(executionData.cac, true)}</p>
                 </div>
                 <div className="bg-white p-4 rounded-2xl shadow-sm border">
-                    <p className="text-xs font-medium text-gray-500 uppercase">LTV (12m)</p>
-                    <p className="text-xl font-extrabold text-green-600 mt-1">{formatCurrency(executionData.ltv, true)}</p>
+                    <p className="text-xs font-medium text-gray-500 uppercase">LTV (valor do cliente)</p>
+                    {executionData.ltv === null ? (
+                        <p className="text-sm text-amber-700 mt-1">Falta informar os clientes perdidos do ano base, na Coleta</p>
+                    ) : (
+                        <p className="text-xl font-extrabold text-green-600 mt-1">{formatCurrency(executionData.ltv, true)}</p>
+                    )}
                 </div>
-                <div className={clsx("p-4 rounded-2xl shadow-sm border", executionData.ltvCacRatio >= 3 ? "bg-green-50 border-green-200" : executionData.ltvCacRatio >= 1 ? "bg-yellow-50 border-yellow-200" : "bg-red-50 border-red-200")}>
-                    <p className="text-xs font-medium text-gray-500 uppercase">LTV/CAC</p>
-                    <p className={clsx("text-xl font-extrabold mt-1", executionData.ltvCacRatio >= 3 ? "text-green-700" : executionData.ltvCacRatio >= 1 ? "text-yellow-700" : "text-red-700")}>{formatNumber(executionData.ltvCacRatio)}x</p>
-                    <p className="text-[10px] text-gray-500">{executionData.ltvCacRatio >= 3 ? 'Saudavel' : executionData.ltvCacRatio >= 1 ? 'Atencao' : 'Critico'}</p>
-                </div>
+                {executionData.ltvCacRatio === null ? (
+                    <div className="p-4 rounded-2xl shadow-sm border bg-white">
+                        <p className="text-xs font-medium text-gray-500 uppercase">LTV/CAC</p>
+                        <p className="text-sm text-amber-700 mt-1">Falta informar o LTV e a verba dos canais</p>
+                    </div>
+                ) : (
+                    <div className={clsx("p-4 rounded-2xl shadow-sm border", executionData.ltvCacRatio >= 3 ? "bg-green-50 border-green-200" : executionData.ltvCacRatio >= 1 ? "bg-yellow-50 border-yellow-200" : "bg-red-50 border-red-200")}>
+                        <p className="text-xs font-medium text-gray-500 uppercase">LTV/CAC</p>
+                        <p className={clsx("text-xl font-extrabold mt-1", executionData.ltvCacRatio >= 3 ? "text-green-700" : executionData.ltvCacRatio >= 1 ? "text-yellow-700" : "text-red-700")}>{formatNumber(executionData.ltvCacRatio)}x</p>
+                        <p className="text-[10px] text-gray-500">{executionData.ltvCacRatio >= 3 ? 'Saudável' : executionData.ltvCacRatio >= 1 ? 'Atenção' : 'Crítico'}</p>
+                    </div>
+                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -239,8 +251,13 @@ const ExecutionPlanTab: React.FC = () => {
                                 </div>
                             </div>
                             <div className="text-right">
-                                <p className="text-2xl font-extrabold text-purple-700">{formatNumber(Math.ceil(executionData.leadsPerRep * (salesFunnel?.conversionRateLeadToMql || 30) / 100))}</p>
-                                <p className="text-[10px] text-gray-500">reunioes/dia</p>
+                                {/* Sem a taxa Lead > MQL não há conta: antes usava 30% sem avisar. */}
+                                {(salesFunnel?.conversionRateLeadToMql ?? 0) > 0 ? (
+                                    <p className="text-2xl font-extrabold text-purple-700">{formatNumber(Math.ceil(executionData.leadsPerRep * (salesFunnel?.conversionRateLeadToMql ?? 0) / 100))}</p>
+                                ) : (
+                                    <p className="text-sm font-semibold text-amber-700">Falta informar a taxa Lead &gt; MQL do funil</p>
+                                )}
+                                <p className="text-[10px] text-gray-500">reuniões/dia</p>
                             </div>
                         </div>
 
@@ -811,6 +828,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     // Atalho de outra tela pode pedir uma aba; nome desconhecido abre em Demanda.
     const [activeTab, setActiveTab] = useState<CommercialPlanningTab>(ABAS_DO_COMERCIAL.find(a => a === abaInicial) ?? 'demand');
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
+    // O que faltou na última importação para os Drivers: sem o dado, o driver não é gravado.
+    const [faltasDaImportacao, setFaltasDaImportacao] = useState<string[]>([]);
 
     const { demandPlanning, salesFunnel, driverBasedPlanning } = planData.commercialPlanning || {};
 
@@ -827,7 +846,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
     // --- Sales Funnel Tab Calculations ---
     const funnelCalculations = useMemo(() => {
-        if (!salesFunnel) return { totalLeadsGoal: 0, totalRevenueGoal: 0, mqlsNeeded: 0, sqlsNeeded: 0, salesNeeded: 0, dailyActivitiesNeeded: 0, repsNeeded: 0, avgTicket: 0 };
+        if (!salesFunnel) return { totalLeadsGoal: 0, totalRevenueGoal: 0, mqlsNeeded: 0, sqlsNeeded: 0, salesNeeded: 0, dailyActivitiesNeeded: 0, repsNeeded: null as number | null, avgTicket: 0 };
         
         const totalLeadsGoal = demandTotals.totalLeads;
         const totalRevenueGoal = demandTotals.totalRevenue;
@@ -860,12 +879,17 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             newRepsNeeded = activityDeficit / activitiesPerNewbie;
         }
 
-        return { totalLeadsGoal, totalRevenueGoal, mqlsNeeded, sqlsNeeded, salesNeeded, dailyActivitiesNeeded, repsNeeded: newRepsNeeded + currentReps, avgTicket };
+        // Sem leads nos canais ou sem atividades por dia e dias úteis não há conta: null ("falta informar"),
+        // e o ajuste do "Vai contratar" não roda (antes zerava o número digitado).
+        const temConta = totalLeadsGoal > 0 && activitiesPerSenior > 0;
+        const repsNeeded: number | null = temConta ? newRepsNeeded + currentReps : null;
+        return { totalLeadsGoal, totalRevenueGoal, mqlsNeeded, sqlsNeeded, salesNeeded, dailyActivitiesNeeded, repsNeeded, avgTicket };
     }, [demandTotals, salesFunnel, planData.hiringProjection]);
 
      // Suggest sales headcount in hiring projection
     // Sem laço: repsNeeded vem de canais, funil e headcount atual, nunca da folha/projeção que newHires altera.
     useEffect(() => {
+        if (funnelCalculations.repsNeeded === null) return;
         const repsNeeded = Math.ceil(funnelCalculations.repsNeeded);
         const commercialDept = (planData.hiringProjection || []).find(d => (d.department || '').toLowerCase() === 'comercial');
         if (commercialDept && repsNeeded > 0) {
@@ -958,8 +982,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
      * errado ela usa.
      */
     const handlePrefillDrivers = () => {
-        const leadsMedidos = Object.values(planData.commercial.funilComercial.leadsGerados || {})
-            .reduce<number>((a, v) => a + (v || 0), 0);
+        const leadsMedidos = Object.values(planData.commercial?.funilComercial?.leadsGerados || {})
+            .reduce<number>((a, v) => a + num(v), 0);
         const conversao = summary2025.temBaseConversao ? summary2025.taxaConversaoLeadCliente : null;
         const ticket = summary2025.ticketMedio || null;
         const clientesFim = summary2025.monthlySummary[11]?.receita && ticket
@@ -967,45 +991,35 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             : null;
 
         MONTHS.forEach(m => {
-            if (leadsMedidos > 0) updateDriverBasedPlanning('leadsQualificados', m, (leadsMedidos / 12).toFixed(0));
-            if (conversao !== null) updateDriverBasedPlanning('taxaConversao', m, conversao.toFixed(1).replace('.', ','));
-            if (ticket !== null) updateDriverBasedPlanning('ticketMedio', m, ticket.toFixed(2).replace('.', ','));
-            if (clientesFim !== null) updateDriverBasedPlanning('clientesRecorrentes', m, clientesFim.toFixed(0));
+            if (leadsMedidos > 0) updateDriverBasedPlanning('leadsQualificados', m, paraGravar(leadsMedidos / 12, 0));
+            if (conversao !== null) updateDriverBasedPlanning('taxaConversao', m, paraGravar(conversao, 2));
+            if (ticket !== null) updateDriverBasedPlanning('ticketMedio', m, paraGravar(ticket, 2));
+            if (clientesFim !== null) updateDriverBasedPlanning('clientesRecorrentes', m, paraGravar(clientesFim, 0));
         });
     };
 
     const handleImportFromFunnel = () => {
-        const annualLeads = demandTotals.totalLeads || 0;
-        const monthlyLeads = annualLeads / 12;
-
-        let aggregateRate = 0;
         const funnel = planData.commercialPlanning.salesFunnel;
-        if (funnel) {
-            const r1 = (funnel.conversionRateLeadToMql || 0) / 100;
-            const r2 = (funnel.conversionRateMqlToSql || 0) / 100;
-            const r3 = (funnel.conversionRateSqlToSale || 0) / 100;
-            aggregateRate = (r1 * r2 * r3) * 100;
-        }
-        if (aggregateRate === 0) {
-             aggregateRate = summary2025.taxaConversaoLeadCliente || 1;
-        }
-
-        const ticket = funnelCalculations.avgTicket || summary2025.ticketMedio || 0;
-
-        const estimatedActiveClients = summary2025.receitaTotal > 0 && (summary2025.ticketMedio || 1) > 0 
-            ? (summary2025.receitaTotal / 12) / (summary2025.ticketMedio || 1)
-            : 0;
+        const proposta = driversDoFunilEDemanda({
+            leadsDoAno: demandTotals.totalLeads,
+            taxas: [funnel?.conversionRateLeadToMql, funnel?.conversionRateMqlToSql, funnel?.conversionRateSqlToSale],
+            conversaoDoAnoBase: summary2025.temBaseConversao ? summary2025.taxaConversaoLeadCliente : null,
+            ticketDoFunil: funnelCalculations.avgTicket,
+            ticketDoAnoBase: summary2025.ticketMedio,
+            receitaDoAnoBase: summary2025.receitaTotal,
+        });
 
         MONTHS.forEach(m => {
-            updateDriverBasedPlanning('leadsQualificados', m, monthlyLeads.toFixed(0));
-            updateDriverBasedPlanning('taxaConversao', m, aggregateRate.toFixed(2).replace('.', ','));
-            updateDriverBasedPlanning('ticketMedio', m, ticket.toFixed(2).replace('.', ','));
-            
+            if (proposta.leadsQualificados !== null) updateDriverBasedPlanning('leadsQualificados', m, paraGravar(proposta.leadsQualificados, 0));
+            if (proposta.taxaConversao !== null) updateDriverBasedPlanning('taxaConversao', m, paraGravar(proposta.taxaConversao, 2));
+            if (proposta.ticketMedio !== null) updateDriverBasedPlanning('ticketMedio', m, paraGravar(proposta.ticketMedio, 2));
+
             const currentRecurrent = driverBasedPlanning?.clientesRecorrentes[m];
-            if (currentRecurrent === undefined || currentRecurrent === null || Number(currentRecurrent) === 0) {
-                 updateDriverBasedPlanning('clientesRecorrentes', m, estimatedActiveClients.toFixed(0));
+            if (proposta.clientesRecorrentes !== null && (currentRecurrent === undefined || currentRecurrent === null || Number(currentRecurrent) === 0)) {
+                 updateDriverBasedPlanning('clientesRecorrentes', m, paraGravar(proposta.clientesRecorrentes, 0));
             }
         });
+        setFaltasDaImportacao(proposta.faltas);
     };
 
     // --- RENDER FUNCTIONS FOR TABS ---
@@ -1136,13 +1150,17 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         <h3 className="text-lg font-bold text-brand-blue">Meta de Comportamento</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                              <InfoBox label="Leads Necessarios / Dia" value={formatNumber(funnelCalculations.dailyActivitiesNeeded)} hint="Para alimentar o funil" />
-                             <InfoBox label="Atividades de Vendas / Dia" value={formatNumber((funnelCalculations.repsNeeded || 0) * (salesFunnel.activitiesPerRep || 0))} hint="Total da equipe" />
+                             <InfoBox label="Atividades de Vendas / Dia" value={funnelCalculations.repsNeeded === null ? 'Falta informar' : formatNumber(funnelCalculations.repsNeeded * (salesFunnel.activitiesPerRep || 0))} hint="Total da equipe" />
                         </div>
                     </div>
                     <div className="bg-brand-blue text-white p-6 rounded-2xl shadow-sm border">
-                        <h3 className="text-lg font-bold">Headcount de Vendas Necessario</h3>
-                         <p className="text-5xl font-extrabold my-2 text-center">{formatNumber(Math.ceil(funnelCalculations.repsNeeded))}</p>
-                         <p className="text-sm text-center opacity-80">Vendedores necessarios para gerar o volume de leads diarios.</p>
+                        <h3 className="text-lg font-bold">Vendedores necessários</h3>
+                        {funnelCalculations.repsNeeded === null ? (
+                            <p className="text-lg font-semibold my-2 text-center">Falta informar os leads dos canais, as atividades por dia de um vendedor e os dias úteis</p>
+                        ) : (
+                            <p className="text-5xl font-extrabold my-2 text-center">{formatNumber(Math.ceil(funnelCalculations.repsNeeded))}</p>
+                        )}
+                         <p className="text-sm text-center opacity-80">Vendedores necessários para dar conta dos leads do ano.</p>
                     </div>
                 </div>
             </div>
@@ -1325,6 +1343,10 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         </button>
                     </div>
                 </div>
+
+                {faltasDaImportacao.length > 0 && (
+                    <p className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-sm">{`Falta informar: ${faltasDaImportacao.join('; ')}. Esses campos não foram preenchidos.`}</p>
+                )}
 
                 <div className="p-4 bg-blue-50 border border-blue-200 text-blue-800 rounded-2xl">
                     <p className="font-bold">Como funciona a correlacao?</p>
