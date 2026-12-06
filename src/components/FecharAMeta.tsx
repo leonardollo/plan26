@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { MONTHS, MONTH_LABELS } from '../types';
+import { DecisaoDaMeta, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import { entradaDaPonte, IdDaAlavanca, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
-import { casoDaMeta, propostaDaMeta, propostaDosCanais } from '../utils/calculos/fecharAMeta';
+import {
+    casoDaMeta, decisaoValida, fechamentoSeguro, LIMITE_DO_MOTIVO, motivoLimpo, propostaDaMeta, propostaDosCanais,
+} from '../utils/calculos/fecharAMeta';
 import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
 import { CampoPercentual } from './orcamento/PonteDaMeta';
 import type { IrPara } from './shared/ComoSeConecta';
@@ -25,18 +27,27 @@ const ONDE_INFORMAR: Record<Exclude<IdDaAlavanca, 'preco'>, { texto: (anoBase: n
     produtividade: { texto: () => 'o bônus de produtividade da equipe, em Comercial e RH › aba Equipe', aba: 'people-analytics', atalho: 'Abrir a aba Equipe' },
 };
 
+const NOME_DA_DECISAO: Record<DecisaoDaMeta, string> = {
+    'subir-meta': 'subir a meta', 'baixar-meta': 'baixar a meta', 'baixar-canais': 'baixar a receita dos canais', manter: 'deixar como está',
+};
+const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+
 /**
  * Fechar a meta: o quadro "De onde vem a receita" e as formas de a soma bater com a meta. Cada opção mostra o antes
  * e o depois; nada grava sem clique, e o sistema não escolhe pela pessoa.
  */
 const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { planData, goals2026, anoPlano, anoBase, aplicarFechamentoDaMeta, updateReajusteMedio } = usePlan();
+    const { planData, goals2026, anoPlano, anoBase, aplicarFechamentoDaMeta, manterAMeta, updateReajusteMedio } = usePlan();
+    const [motivo, setMotivo] = useState('');
     const plano = { planData, goals2026 };
     const ponte = ponteDaMeta(entradaDaPonte(plano));
     const caso = casoDaMeta(ponte);
     // Recalculadas a cada mudança do plano: o que a tela anuncia é o que o clique grava.
     const daMeta = propostaDaMeta(plano);
     const dosCanais = propostaDosCanais(plano);
+    // Decisão gravada: vale enquanto meta e soma forem as do momento dela; senão vira histórico e a tela pede de novo.
+    const decisao = fechamentoSeguro(planData.fechamentoDaMeta);
+    const valida = decisaoValida(decisao, ponte);
     let numero = 0;
 
     const opcaoDaMeta = daMeta && (
@@ -116,6 +127,34 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         </Opcao>
     );
 
+    const opcaoManter = (caso === 'passa' || caso === 'falta') && (
+        <Opcao numero={++numero} titulo="Deixar como está">
+            <p className="text-sm text-gray-700">A meta e os números ficam como estão. Escreva por quê: fica gravado no plano.</p>
+            <label className="block text-sm">
+                <span className="text-gray-600">{`Motivo (até ${LIMITE_DO_MOTIVO} caracteres)`}</span>
+                <textarea
+                    value={motivo}
+                    maxLength={LIMITE_DO_MOTIVO}
+                    onChange={e => setMotivo(e.target.value)}
+                    rows={3}
+                    className="mt-1 w-full p-2 border border-gray-300 rounded-lg bg-white text-gray-900"
+                />
+            </label>
+            <button
+                type="button"
+                className={`${botao} disabled:opacity-50 disabled:cursor-not-allowed`}
+                disabled={motivoLimpo(motivo) === ''}
+                onClick={() => { if (manterAMeta(motivo)) setMotivo(''); }}
+            >
+                Gravar a decisão
+            </button>
+        </Opcao>
+    );
+
+    const textoDaDecisao = decisao && (
+        `${dataCurta(decisao.em)}: você decidiu ${NOME_DA_DECISAO[decisao.decisao]}${decisao.motivo ? `. Motivo: ${decisao.motivo}` : ''}.`
+    );
+
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
@@ -127,6 +166,17 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
             <DeOndeVemAReceita onIrPara={onIrPara} />
 
+            {decisao && (valida ? (
+                <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3" aria-label="Decisão gravada">
+                    {`Decisão gravada em ${textoDaDecisao}`}
+                </p>
+            ) : (
+                <div className="text-sm bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1" aria-label="Decisão anterior">
+                    {(caso === 'passa' || caso === 'falta') && <p className="font-semibold text-amber-800">Os números mudaram desde a sua última decisão. Decida de novo.</p>}
+                    <p className="text-gray-600">{`Decisão anterior, em ${textoDaDecisao}`}</p>
+                </div>
+            ))}
+
             {(caso === 'passa' || caso === 'falta') && (
                 <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label="Como você quer fechar?">
                     <h2 className="text-lg font-bold text-gray-900">Como você quer fechar?</h2>
@@ -135,6 +185,7 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         {opcaoDaMeta}
                         {opcaoDosCanais}
                         {opcaoDeOndeVem}
+                        {opcaoManter}
                     </ol>
                 </section>
             )}

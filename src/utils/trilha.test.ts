@@ -445,6 +445,15 @@ describe('progressoDoPlano — fechar a meta', () => {
         expect(etapa(plano(0, 26_000_000, 0)).oQueFalta).toBe('lançar a receita de 2026 para comparar com a meta');
     });
 
+    it('decisão gravada que ainda bate com a ponte: feita; números mudaram ou decisão estragada: volta a pedir', () => {
+        const decisao = { decisao: 'manter', motivo: 'meta do conselho', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_000_000 } };
+        const comDecisao = (canais: number, f: unknown) => com(plano(canais), { planData: { fechamentoDaMeta: f } });
+        expect(etapa(comDecisao(15_000_000, decisao)).estado).toBe('feita');
+        expect(etapa(comDecisao(12_000_000, decisao)).estado).toBe('comecada');
+        expect(etapa(comDecisao(15_000_000, { ...decisao, motivo: 3 })).estado).toBe('comecada');
+        expect(etapa(comDecisao(15_000_000, 'manter')).estado).toBe('comecada');
+    });
+
     it('quem já tinha a meta explicada não perde etapa feita: a nova também conta como feita', () => {
         const p = progressoDoPlano(plano(6_000_000), ANO);
         const semANova = p.etapas.filter(e => e.id !== 'fechar' && e.estado === 'feita').length;

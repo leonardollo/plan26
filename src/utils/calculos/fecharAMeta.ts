@@ -1,4 +1,4 @@
-import { MONTHS, MonthlyData } from '../../types';
+import { DecisaoDaMeta, FechamentoDaMetaGravado, MONTHS, MonthlyData } from '../../types';
 import {
     distribuirMeta, entradaDaPonte, metaEstaExplicada, Ponte, PlanoParaPonte, ponteDaMeta, receitaEsperadaDosCanais,
 } from './orcamentoPelaMeta';
@@ -103,4 +103,43 @@ export function propostaDosCanais(plano: PlanoParaPonte): PropostaDosCanais | nu
     const proposta = { totalAntes, total, canais };
     if (!metaEstaExplicada(ponteDe(comCanais(plano, proposta)))) return null;
     return proposta;
+}
+
+export const LIMITE_DO_MOTIVO = 300;
+const DECISOES: DecisaoDaMeta[] = ['subir-meta', 'baixar-meta', 'baixar-canais', 'manter'];
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+/** Motivo como texto puro: sem marcação HTML (e sem < ou > soltos), sem espaço nas pontas, até 300 caracteres. */
+export const motivoLimpo = (texto: string): string =>
+    texto.replace(/<\/?[a-zA-Z!][^>]*>/g, '').replace(/[<>]/g, '').trim().slice(0, LIMITE_DO_MOTIVO);
+
+const numeroFinito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** A decisão gravada como o plano a aceita; qualquer coisa fora do formato vale ausente (nunca derruba a tela). */
+export function fechamentoSeguro(v: unknown): FechamentoDaMetaGravado | undefined {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+    const f = v as Record<string, unknown>;
+    if (!DECISOES.includes(f.decisao as DecisaoDaMeta)) return undefined;
+    if (typeof f.em !== 'string' || !ISO.test(f.em) || !Number.isFinite(Date.parse(f.em))) return undefined;
+    const r = f.retrato as Record<string, unknown> | null | undefined;
+    if (typeof r !== 'object' || r === null || !numeroFinito(r.meta) || !numeroFinito(r.entregue) || r.meta <= 0) return undefined;
+    if (f.motivo !== undefined && typeof f.motivo !== 'string') return undefined;
+    const motivo = typeof f.motivo === 'string' ? motivoLimpo(f.motivo) : '';
+    if (f.decisao === 'manter' && motivo === '') return undefined;
+    return {
+        decisao: f.decisao as DecisaoDaMeta,
+        ...(motivo !== '' ? { motivo } : {}),
+        em: f.em,
+        retrato: { meta: r.meta, entregue: r.entregue },
+    };
+}
+
+/**
+ * A decisão ainda vale: meta e soma de hoje iguais às do retrato, com a tolerância de metaEstaExplicada
+ * (diferença abaixo de 0,5% da meta). Se os números mudaram, a pessoa decide de novo.
+ */
+export function decisaoValida(f: FechamentoDaMetaGravado | undefined, ponte: Ponte): boolean {
+    if (!f || ponte.meta <= 0) return false;
+    const igual = (diferenca: number) => metaEstaExplicada({ ...ponte, faltaExplicar: diferenca });
+    return igual(ponte.meta - f.retrato.meta) && igual(ponte.entregue - f.retrato.entregue);
 }

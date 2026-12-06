@@ -157,3 +157,53 @@ describe('FecharAMeta — sem opções', () => {
         expect(screen.queryByRole('region', { name: 'Como você quer fechar?' })).toBeNull();
     });
 });
+
+describe('FecharAMeta — deixar como está e a decisão gravada', () => {
+    const manter = { decisao: 'manter', motivo: 'Meta do conselho', em: '2026-12-06T15:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_380_000 } };
+
+    it('"Deixar como está" aparece nos dois casos; só grava com motivo, e manda o texto digitado', () => {
+        for (const canais of [undefined, []]) {
+            usar(canais ? { canais } : {});
+            planoFalso.manterAMeta = vi.fn(() => true);
+            render(<FecharAMeta />);
+            const opcao = within(screen.getByRole('listitem', { name: 'Deixar como está' }));
+            const gravar = opcao.getByRole('button', { name: 'Gravar a decisão' }) as HTMLButtonElement;
+            expect(gravar.disabled).toBe(true);
+            fireEvent.change(opcao.getByRole('textbox'), { target: { value: '   ' } });
+            expect(gravar.disabled).toBe(true);
+            fireEvent.change(opcao.getByRole('textbox'), { target: { value: 'Meta do conselho' } });
+            expect(gravar.disabled).toBe(false);
+            fireEvent.click(gravar);
+            expect(planoFalso.manterAMeta).toHaveBeenCalledWith('Meta do conselho');
+            expect((opcao.getByRole('textbox') as HTMLTextAreaElement).maxLength).toBe(300);
+            cleanup();
+        }
+    });
+
+    it('decisão que ainda bate com a ponte: aparece como gravada, com a data e o motivo', () => {
+        usar();
+        planoFalso.planData.fechamentoDaMeta = manter;
+        render(<FecharAMeta />);
+        expect(screen.getByLabelText('Decisão gravada').textContent).toBe('Decisão gravada em 06/12/2026: você decidiu deixar como está. Motivo: Meta do conselho.');
+    });
+
+    it('números mudaram depois da decisão: pede decidir de novo e mostra a antiga como histórico', () => {
+        usar({ canais: [{ id: 'a', name: 'Site', budget: 0, leads: 1, expectedRevenue: 12_000_000 }] });
+        planoFalso.planData.fechamentoDaMeta = manter;
+        render(<FecharAMeta />);
+        expect(screen.queryByLabelText('Decisão gravada')).toBeNull();
+        const anterior = screen.getByLabelText('Decisão anterior').textContent!;
+        expect(anterior).toContain('Os números mudaram desde a sua última decisão. Decida de novo.');
+        expect(anterior).toContain('Decisão anterior, em 06/12/2026: você decidiu deixar como está. Motivo: Meta do conselho.');
+        expect(screen.getByRole('region', { name: 'Como você quer fechar?' })).toBeTruthy();
+    });
+
+    it('decisão estragada: a tela abre como se não houvesse decisão', () => {
+        usar();
+        planoFalso.planData.fechamentoDaMeta = { decisao: 'manter', em: 'ontem', retrato: 'x' };
+        render(<FecharAMeta />);
+        expect(screen.queryByLabelText('Decisão gravada')).toBeNull();
+        expect(screen.queryByLabelText('Decisão anterior')).toBeNull();
+        expect(screen.getByRole('region', { name: 'Como você quer fechar?' })).toBeTruthy();
+    });
+});

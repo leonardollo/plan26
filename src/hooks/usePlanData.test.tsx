@@ -3197,4 +3197,56 @@ describe('usePlanData — fechar a meta', () => {
     expect(canais.map(c => c.expectedRevenue)).toEqual([4_000_000, 0, 2_000_000]);
     expect(metaEstaExplicada(ponteDe(result.current))).toBe(true);
   });
+
+  it('o clique grava a decisão com o retrato da ponte depois dele', async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    act(() => { result.current.aplicarFechamentoDaMeta('meta'); });
+    const f = result.current.planData.fechamentoDaMeta!;
+    expect(f.decisao).toBe('subir-meta');
+    expect(f.em).toBe(new Date(2026, 10, 10).toISOString());
+    expect(f.retrato.meta).toBeCloseTo(ponteDe(result.current).meta, 2);
+    expect(f.retrato.entregue).toBeCloseTo(ponteDe(result.current).entregue, 2);
+  });
+
+  it("'manter' exige motivo; grava sem HTML e cortado em 300; meta explicada não grava", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    let gravou = true;
+    act(() => { gravou = result.current.manterAMeta('   '); });
+    expect(gravou).toBe(false);
+    expect(result.current.planData.fechamentoDaMeta).toBeUndefined();
+    act(() => { gravou = result.current.manterAMeta(`<b>Meta do conselho</b> ${'x'.repeat(400)}`); });
+    expect(gravou).toBe(true);
+    const f = result.current.planData.fechamentoDaMeta!;
+    expect(f.decisao).toBe('manter');
+    expect(f.motivo!.startsWith('Meta do conselho x')).toBe(true);
+    expect(f.motivo).toHaveLength(300);
+    expect(f.retrato).toEqual({ meta: ponteDe(result.current).meta, entregue: ponteDe(result.current).entregue });
+    act(() => { result.current.aplicarFechamentoDaMeta('meta'); });
+    const antes = result.current.planData;
+    act(() => { gravou = result.current.manterAMeta('outro'); });
+    expect(gravou).toBe(false);
+    expect(result.current.planData).toBe(antes);
+  });
+
+  it('decisão estragada no banco (texto, número, objeto errado): a tela abre e o campo fica ausente; a boa abre igual', async () => {
+    for (const ruim of ['manter', 42, { decisao: 'manter', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 'x', entregue: 1 } }, { decisao: 'nada' }]) {
+      lerMock.mockResolvedValue({ ...docDaMeta(), planData: { ...docDaMeta().planData, fechamentoDaMeta: ruim } });
+      const { result, unmount } = await montar();
+      expect(result.current.estadoDaCarga).toBe('carregado');
+      expect(result.current.planData.fechamentoDaMeta).toBeUndefined();
+      unmount();
+    }
+    const boa = { decisao: 'manter', motivo: 'ok', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_000_000 } };
+    lerMock.mockResolvedValue({ ...docDaMeta(), planData: { ...docDaMeta().planData, fechamentoDaMeta: boa } });
+    const { result } = await montar();
+    expect(result.current.planData.fechamentoDaMeta).toEqual(boa);
+  });
+
+  it('não segue na virada de ano', () => {
+    const origem = { planData: { ...docDaMeta().planData, fechamentoDaMeta: { decisao: 'manter', motivo: 'ok', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 1, entregue: 1 } } } } as any;
+    const iniciais = { planData: { companyProfile: {}, marketAnalysis: {}, productPortfolio: [] }, goals2026: {}, scenarios2026: {}, tracking2026: {}, taxes: {}, pricingItems: [] } as any;
+    expect('fechamentoDaMeta' in montarPlanoDoAnoSeguinte(origem, iniciais, 1).planData).toBe(false);
+  });
 });

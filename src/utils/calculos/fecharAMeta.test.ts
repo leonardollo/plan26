@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS } from '../../types';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno } from './orcamentoPelaMeta';
-import { casoDaMeta, comCanais, comMeta, metaEmMeses, propostaDaMeta, propostaDosCanais } from './fecharAMeta';
+import {
+    casoDaMeta, comCanais, comMeta, decisaoValida, fechamentoSeguro, metaEmMeses, motivoLimpo, propostaDaMeta, propostaDosCanais,
+} from './fecharAMeta';
 
 const doze = (v: number) => Object.fromEntries(MONTHS.map(m => [m, v]));
 const canal = (id: string, expectedRevenue: unknown, nome = id) => ({ id, name: nome, budget: 0, leads: 10, expectedRevenue });
@@ -103,5 +105,39 @@ describe('baixar a receita dos canais', () => {
         const p = plano([canal('a', 15_000_000)], 20_380_000);
         p.planData.commercialPlanning.driverBasedPlanning = { leadsQualificados: { jan: 100 }, taxaConversao: { jan: 10 }, ticketMedio: { jan: 1_000_000 } };
         expect(propostaDosCanais(p)).toBeNull();
+    });
+});
+
+describe('decisão gravada (fechamentoDaMeta)', () => {
+    const boa = { decisao: 'manter', motivo: 'A meta é do dono', em: '2026-12-06T15:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_380_000 } };
+
+    it('só o formato exato vale; qualquer outra coisa é ausente', () => {
+        expect(fechamentoSeguro(boa)).toEqual(boa);
+        for (const ruim of [
+            'manter', 3, null, [], {}, { ...boa, decisao: 'outra' }, { ...boa, em: 'ontem' }, { ...boa, em: 5 },
+            { ...boa, retrato: null }, { ...boa, retrato: { meta: 'x', entregue: 1 } }, { ...boa, retrato: { meta: 1, entregue: NaN } },
+            { ...boa, retrato: { meta: 0, entregue: 1 } }, { ...boa, motivo: 7 }, { ...boa, motivo: '' }, { ...boa, motivo: '<b></b>' },
+        ]) expect(fechamentoSeguro(ruim)).toBeUndefined();
+    });
+
+    it('sobra campo: sai; motivo sem HTML e com até 300 caracteres', () => {
+        expect(fechamentoSeguro({ ...boa, extra: 1, retrato: { ...boa.retrato, x: 2 } })).toEqual(boa);
+        expect(fechamentoSeguro({ ...boa, motivo: '<script>x()</script>A meta <b>fica</b>' })!.motivo).toBe('x()A meta fica');
+        expect(fechamentoSeguro({ ...boa, motivo: 'a'.repeat(400) })!.motivo).toHaveLength(300);
+        expect(motivoLimpo('  1 < 2 > 0  ')).toBe('1  2  0');
+        // Subir a meta não precisa de motivo; motivo de outro tipo derruba a decisão inteira.
+        const { motivo: _m, ...semMotivo } = { ...boa, decisao: 'subir-meta' };
+        expect(fechamentoSeguro(semMotivo)).toEqual(semMotivo);
+    });
+
+    it('vale enquanto o retrato bate com a ponte (tolerância de 0,5% da meta); números mudaram: não vale', () => {
+        const p = ponte(plano([canal('a', 10_000_000), canal('b', 5_000_000)]));
+        const f = fechamentoSeguro(boa)!;
+        expect(decisaoValida(f, p)).toBe(true);
+        expect(decisaoValida({ ...f, retrato: { meta: 26_000_000, entregue: 35_380_000 + 100_000 } }, p)).toBe(true);
+        expect(decisaoValida({ ...f, retrato: { meta: 26_000_000, entregue: 35_380_000 + 200_000 } }, p)).toBe(false);
+        expect(decisaoValida(f, ponte(plano([canal('a', 12_000_000)])))).toBe(false);
+        expect(decisaoValida(f, ponte(plano([canal('a', 10_000_000), canal('b', 5_000_000)], 30_000_000)))).toBe(false);
+        expect(decisaoValida(undefined, p)).toBe(false);
     });
 });

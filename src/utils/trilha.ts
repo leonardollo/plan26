@@ -2,6 +2,7 @@ import { MONTHS } from '../types';
 import type { Goals2026, MonthlyData, PlanData, Scenarios2026, TaxesData, View } from '../types';
 import { camposEstimados } from './estimativaInicial';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from './calculos/orcamentoPelaMeta';
+import { decisaoValida, fechamentoSeguro } from './calculos/fecharAMeta';
 
 /**
  * A trilha lê o plano como ele é salvo e diz o que a pessoa já fez. Não grava nada: "feita" quer
@@ -152,11 +153,12 @@ function orcamento(plano: PlanoParaTrilha, numerosFeita: boolean, anoBase: numbe
 
 function fechar(plano: PlanoParaTrilha, anoBase: number): Avaliacao {
     // Mesma conta e mesma tolerância do quadro "De onde vem a receita" (metaEstaExplicada). Sobra não fecha:
-    // a pessoa decide se sobe a meta, baixa os canais ou deixa como está.
+    // a pessoa decide se sobe a meta, baixa os canais ou deixa como está (com motivo).
     const ponte = ponteDaMeta(entradaDaPonte(plano));
     if (ponte.meta <= 0) return avaliacao('em-branco', 'definir a meta de receita do ano');
     if (ponte.semHistorico) return avaliacao('em-branco', `lançar a receita de ${anoBase} para comparar com a meta`);
-    if (metaEstaExplicada(ponte)) return avaliacao('feita', '');
+    // Ou a pessoa decidiu (Fechar a meta) e meta e soma continuam as do momento da decisão.
+    if (metaEstaExplicada(ponte) || decisaoValida(fechamentoSeguro(plano.planData?.fechamentoDaMeta), ponte)) return avaliacao('feita', '');
     return avaliacao('comecada', 'decidir como a soma das áreas fecha com a meta');
 }
 
