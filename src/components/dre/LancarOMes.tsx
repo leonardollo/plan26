@@ -325,6 +325,9 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                     // A análise é do mês aberto, se já lançado; senão, do último lançado.
                     mesDaAnalise={realizado[mes] ? mes : (ultimoLancado as Month)}
                     onIrPara={onIrPara}
+                    realizado={realizado}
+                    // A sugestão aparece só com algum mês lançado; o último deles fecha o período.
+                    mesFechado={ultimoLancado}
                 />
             )}
         </div>

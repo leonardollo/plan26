@@ -5,6 +5,9 @@ import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatt
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
 import { num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
+import { MONTHS, MONTH_LABELS, type Month } from '../types';
+import type { LinhaDoMes, PorMes } from '../utils/calculos/forecast';
+import { LIMITE_MENSAL } from '../utils/calculos/orcamentoPelaMeta';
 import type { AnosDoPlano } from './planos';
 import { provedorAtual, temChaveDeIA } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
@@ -464,6 +467,113 @@ Regras:
         console.error("Error calling AI for tax suggestions:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
         throw new Error(`Falha ao pedir a sugestão de impostos: ${errorMessage}`);
+    }
+};
+
+// --- A IA SUGERE A REVISÃO DO RESTO DO ANO (Lançar o mês) ---
+// Só meses depois do mês fechado, com receita, custos e despesas finitos e ≥ 0; mês repetido sai inteiro.
+
+export interface MesRevisadoPelaIa { mes: Month; receita: number; custos: number; despesas: number; motivo: string }
+export interface RevisaoDoAnoPelaIa { meses: MesRevisadoPelaIa[]; avisos: string[] }
+
+const valorDeRevisaoValido = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= LIMITE_MENSAL;
+
+export const validarRevisaoDoAno = (resposta: unknown, mesFechado: Month): RevisaoDoAnoPelaIa => {
+    const meses: MesRevisadoPelaIa[] = [];
+    const avisos: string[] = [];
+    const lista = resposta && typeof resposta === 'object' ? (resposta as { meses?: unknown }).meses : undefined;
+    if (!Array.isArray(lista)) return { meses, avisos };
+    const depoisDoFechado = MONTHS.slice(MONTHS.indexOf(mesFechado) + 1);
+    const vezes = new Map<unknown, number>();
+    lista.forEach(item => {
+        const mes = item && typeof item === 'object' ? (item as { mes?: unknown }).mes : undefined;
+        vezes.set(mes, (vezes.get(mes) ?? 0) + 1);
+    });
+    const aviso = (mes: unknown) => avisos.push(MONTHS.includes(mes as Month)
+        ? `A IA devolveu uma sugestão fora do esperado para ${MONTH_LABELS[mes as Month]}; não usei.`
+        : 'A IA devolveu um mês que não existe; não usei.');
+    const repetidosAvisados = new Set<unknown>();
+    for (const item of lista) {
+        const i = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        if (vezes.get(i.mes)! > 1) {
+            if (!repetidosAvisados.has(i.mes)) { repetidosAvisados.add(i.mes); aviso(i.mes); }
+            continue;
+        }
+        if (!depoisDoFechado.includes(i.mes as Month)
+            || !valorDeRevisaoValido(i.receita) || !valorDeRevisaoValido(i.custos) || !valorDeRevisaoValido(i.despesas)) {
+            aviso(i.mes);
+            continue;
+        }
+        meses.push({ mes: i.mes as Month, receita: i.receita, custos: i.custos, despesas: i.despesas, motivo: linhaCurta(i.motivo) });
+    }
+    meses.sort((a, b) => MONTHS.indexOf(a.mes) - MONTHS.indexOf(b.mes));
+    return { meses, avisos };
+};
+
+export interface EntradaDaRevisaoDoAno {
+    orcamento: PorMes<LinhaDoMes>;
+    realizado: PorMes<LinhaDoMes | null>;
+    mesFechado: Month;
+    anos: AnosDoPlano;
+    perfil?: Partial<CompanyProfile>;
+}
+
+export const sugerirRevisaoDoAno = async (entrada: EntradaDaRevisaoDoAno): Promise<RevisaoDoAnoPelaIa> => {
+    const { orcamento, realizado, mesFechado, anos } = entrada;
+    const fechados = MONTHS.slice(0, MONTHS.indexOf(mesFechado) + 1);
+    const restantes = MONTHS.slice(MONTHS.indexOf(mesFechado) + 1);
+    const tres = (l: LinhaDoMes | null | undefined) =>
+        `receita ${formatCurrency(num(l?.receita))}, custos ${formatCurrency(num(l?.custos))}, despesas ${formatCurrency(num(l?.despesas))}`;
+    const linhasFechadas = fechados.map(m => {
+        const r = realizado?.[m];
+        return `- ${MONTH_LABELS[m]}: orçado ${tres(orcamento?.[m])}; ${r ? `realizado ${tres(r)}` : 'não lançado'}`;
+    }).join('\n');
+    const linhasRestantes = restantes.map(m => `- ${MONTH_LABELS[m]}: orçado ${tres(orcamento?.[m])}`).join('\n');
+
+    const prompt = `
+Voce e um consultor financeiro de pequenas e medias empresas. O plano de ${anos.anoPlano} desta empresa esta com a
+receita lancada mais de 10% fora do orcado. Sugira a revisao dos meses que faltam. Responda so com o JSON pedido.
+
+${linhaCurta(entrada.perfil?.industry) ? `Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry)}\n` : ''}MESES ATE ${MONTH_LABELS[mesFechado].toUpperCase()} (FECHADO):
+${linhasFechadas}
+
+MESES QUE FALTAM (ORCADO ORIGINAL):
+${linhasRestantes}
+
+Regras:
+- Devolva um item por mes, so para: ${restantes.join(', ')}.
+- Cada item: mes (a sigla acima), receita, custos (variaveis e impostos), despesas (fixas), em reais, numeros >= 0, e motivo (uma frase curta em portugues simples).
+- Custos acompanham a venda; despesas fixas so mudam com motivo claro.
+`;
+
+    const esquema = {
+        type: Type.OBJECT,
+        properties: {
+            meses: {
+                type: Type.ARRAY,
+                items: {
+                    type: Type.OBJECT,
+                    properties: {
+                        mes: { type: Type.STRING, enum: [...restantes] },
+                        receita: { type: Type.NUMBER },
+                        custos: { type: Type.NUMBER },
+                        despesas: { type: Type.NUMBER },
+                        motivo: { type: Type.STRING },
+                    },
+                    required: ['mes', 'receita', 'custos', 'despesas', 'motivo'],
+                },
+            },
+        },
+        required: ['meses'],
+    };
+
+    try {
+        return validarRevisaoDoAno(await gerarJson<unknown>(prompt, esquema), mesFechado);
+    } catch (error) {
+        console.error("Error calling AI for year revision:", error);
+        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
+        throw new Error(`Falha ao pedir a revisão do ano: ${errorMessage}`);
     }
 };
 

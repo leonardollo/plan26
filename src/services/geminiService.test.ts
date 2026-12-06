@@ -13,6 +13,7 @@ vi.mock('@google/genai', () => ({
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
+  sugerirRevisaoDoAno,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -292,5 +293,55 @@ describe('sugerirImpostos', () => {
     const config = generateContent.mock.calls[0][0].config;
     expect(config.responseMimeType).toBe('application/json');
     expect(Object.keys(config.responseSchema.properties)).toEqual(expect.arrayContaining(['aliquotaEfetiva', 'regimeTributario', 'ratTerceiros']));
+  });
+});
+
+describe('sugerirRevisaoDoAno', () => {
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const;
+  const orcamento = Object.fromEntries(MESES.map(m => [m, { receita: 100000, custos: 40000, despesas: 30000 }])) as any;
+  const realizado = {
+    jan: { receita: 80000, custos: 35000, despesas: 30000 },
+    fev: { receita: 82000, custos: 36000, despesas: 30000 },
+    mar: { receita: 78000, custos: 34000, despesas: 31000 },
+  } as any;
+  const entrada = { orcamento, realizado, mesFechado: 'mar' as const, anos: ANOS_2027 };
+  const mes = (m: string, receita = 85000) => ({ mes: m, receita, custos: 36000, despesas: 30000, motivo: `ritmo de ${m}` });
+  const responder = (objeto: unknown) => generateContent.mockResolvedValue({ text: JSON.stringify(objeto) });
+  const promptEnviado = () => String(generateContent.mock.calls[0][0].contents);
+
+  it('fechado março: abril a dezembro ficam; fevereiro é descartado', async () => {
+    responder({ meses: [...MESES.slice(3).map(m => mes(m)), mes('fev')] });
+    const { meses, avisos } = await sugerirRevisaoDoAno(entrada);
+    expect(meses.map(m => m.mes)).toEqual(MESES.slice(3));
+    expect(meses[0]).toEqual({ mes: 'abr', receita: 85000, custos: 36000, despesas: 30000, motivo: 'ritmo de abr' });
+    expect(avisos).toEqual(['A IA devolveu uma sugestão fora do esperado para Fevereiro; não usei.']);
+  });
+
+  it('mês repetido, mês inexistente, valor negativo, texto ou infinito: descartados', async () => {
+    responder({
+      meses: [
+        mes('abr'), mes('abr', 90000), mes('xyz'), mes('mai', -1),
+        { ...mes('jun'), custos: '36000' }, { ...mes('jul'), despesas: 1e309 }, mes('ago'),
+      ],
+    });
+    const { meses, avisos } = await sugerirRevisaoDoAno(entrada);
+    expect(meses.map(m => m.mes)).toEqual(['ago']);
+    expect(avisos).toHaveLength(5);
+  });
+
+  it('resposta sem a lista: nenhuma sugestão', async () => {
+    responder({ outra: 1 });
+    const { meses } = await sugerirRevisaoDoAno(entrada);
+    expect(meses).toEqual([]);
+  });
+
+  it('o prompt leva orçado e realizado até o mês fechado e pede só os meses seguintes', async () => {
+    responder({ meses: [] });
+    await sugerirRevisaoDoAno(entrada);
+    const prompt = promptEnviado().replace(/ /g, ' ');
+    expect(prompt).toContain('Março: orçado receita R$ 100.000,00');
+    expect(prompt).toContain('realizado receita R$ 78.000,00');
+    expect(prompt).toContain('abr, mai, jun, jul, ago, set, out, nov, dez');
+    expect(prompt).toContain('2027');
   });
 });
