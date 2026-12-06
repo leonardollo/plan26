@@ -179,6 +179,53 @@ describe('GoalSetting — conta por extenso e "Virar OKR"', () => {
     });
 });
 
+describe('GoalSetting — retorno esperado do treinamento', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; planoFalso.updateGoal.mockClear(); });
+
+    it('tem o campo, em vezes o investido, ao lado de T&D, e diz o que faz no bônus da equipe', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)');
+        expect(screen.getByText(/2 quer dizer que cada R\$ 1 investido em treinamento volta R\$ 2/)).toBeTruthy();
+        expect(screen.getByText(/bônus de produtividade da equipe/)).toBeTruthy();
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '2,5' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('pessoas', 'metaRoiTreinamento', '2.5');
+    });
+
+    it('"2.5" é 2,5 (ponto com 1 ou 2 casas é decimal), não 25', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '2.5' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenLastCalledWith('pessoas', 'metaRoiTreinamento', '2.5');
+    });
+
+    it('negativo grava 0', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '-3' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenLastCalledWith('pessoas', 'metaRoiTreinamento', '0');
+    });
+
+    it('a frase diz o que acontece vazio e preenchido, sem prometer mais bônus', () => {
+        const { container } = render(<GoalSetting />);
+        const t = texto(container);
+        expect(t).toMatch(/Vazio, o bônus vem do retorno de hoje: metade dele, até 2 pontos/);
+        expect(t).toMatch(/1,5 ponto para cada 1x de diferença entre a meta e o retorno de hoje, até 3 pontos/);
+        expect(t).toMatch(/uma meta só um pouco acima do retorno de hoje rende menos bônus do que deixar vazio/);
+    });
+
+    it('mostra o valor salvo', () => {
+        planoFalso.goals2026 = { ...metasVazias, pessoas: { metaRoiTreinamento: 3 } };
+        render(<GoalSetting />);
+        expect((screen.getByLabelText('Retorno esperado do treinamento (vezes o investido)') as HTMLInputElement).value).toBe('3');
+    });
+});
+
 describe('GoalSetting — anos do plano aberto', () => {
     it('no plano 2027, as metas são de 2027, o diagnóstico de 2026, e nada cita 2025', () => {
         const { container } = render(<GoalSetting />);

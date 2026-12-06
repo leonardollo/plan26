@@ -55,7 +55,7 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
   const renderView = () => {
     switch (currentView) {
       case 'dashboard': return <Dashboard onIrPara={irPara} />;
-      case 'settings': return <Settings />;
+      case 'settings': return <Settings onIrPara={irPara} />;
       case 'administracao':
         return onAbrirPlano
           ? <Administracao eu={{ uid: user.uid, email: user.email ?? '' }} onAbrirPlano={onAbrirPlano} />

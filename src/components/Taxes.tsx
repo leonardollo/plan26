@@ -60,7 +60,9 @@ const Taxes: React.FC = () => {
                 taxes.regimeTributario || 'Não informado',
                 calculatedRate,
                 receitaBruta2025,
-                { anoPlano, anoBase }
+                { anoPlano, anoBase },
+                // Os "valores pagos" dos Detalhes: a tela diz que servem para a análise da IA.
+                { anoBase: taxes.totalImpostos2025, anoAnterior: taxes.totalImpostos2024 },
             );
             setTaxRecommendation(result);
         } catch (error) {
@@ -214,6 +216,23 @@ const Taxes: React.FC = () => {
 
     const renderConfigTab = () => (
         <div className="space-y-8">
+            {/* A pergunta única vem primeiro: é o número que o plano usa; o resumo mostra o efeito dele. */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Quanto de imposto você paga sobre cada R$ 100 que vende?</h2>
+                <div className="max-w-sm">
+                    {renderPercentInput('aliquotaEfetiva', 'Imposto sobre a venda (%)', 'Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
+                </div>
+                <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>
+                {num(taxes.aliquotaEfetiva) > 40 && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de 40% é raro. Confira com o contador.</p>
+                )}
+                {temCbs && foraDoSimples && efetivaPreenchida && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
+                    </p>
+                )}
+            </div>
+
             {/* Resumo Visual */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border-2 border-brand-orange space-y-4">
                 <h2 className="text-xl font-bold text-brand-orange">Resumo do Impacto Tributário</h2>
@@ -241,23 +260,6 @@ const Taxes: React.FC = () => {
                         <strong>Aplicação automática:</strong> Ao alterar as alíquotas, os valores de impostos na aba "Coleta de Dados {anoBase}" são recalculados automaticamente.
                     </p>
                 </div>
-            </div>
-
-            {/* A pergunta única */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                <h2 className="text-lg font-bold text-gray-900 border-b pb-2">Quanto de imposto você paga sobre cada R$ 100 que vende?</h2>
-                <div className="max-w-sm">
-                    {renderPercentInput('aliquotaEfetiva', 'Imposto sobre a venda (%)', 'Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
-                </div>
-                <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>
-                {num(taxes.aliquotaEfetiva) > 40 && (
-                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de 40% é raro. Confira com o contador.</p>
-                )}
-                {temCbs && foraDoSimples && efetivaPreenchida && (
-                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                        {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
-                    </p>
-                )}
             </div>
 
             {/* Três jeitos de chegar ao número */}
@@ -1185,7 +1187,8 @@ const Taxes: React.FC = () => {
                         </button>
                     </div>
                     <div className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-p:text-gray-700 prose-strong:text-gray-900 prose-li:text-gray-700 prose-a:text-brand-orange">
-                        <ReactMarkdown>{taxRecommendation}</ReactMarkdown>
+                        {/* Sem <img>: imagem de outro site na resposta da IA levaria os números do plano na URL. */}
+                        <ReactMarkdown disallowedElements={['img']}>{taxRecommendation}</ReactMarkdown>
                     </div>
                 </div>
             )}

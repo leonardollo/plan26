@@ -103,7 +103,41 @@ describe('RitmoDiario — tabela', () => {
         expect(onIrPara).toHaveBeenCalledWith('commercial-planning');
         fireEvent.click(screen.getByRole('button', { name: 'Informar o time comercial' }));
         expect(onIrPara).toHaveBeenCalledTimes(2);
-        expect(linha('Abril').getAllByText('—').length).toBe(3);
+        // Vendas, leads, R$ por vendedor e atendimentos por vendedor.
+        expect(linha('Abril').getAllByText('—').length).toBe(4);
+    });
+
+    it('atendimentos por vendedor por dia: leads do dia ÷ vendedores (31,43 ÷ 3 = 10,48)', () => {
+        usar({ vendedores: 3 });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(screen.getByRole('columnheader', { name: 'Atendimentos por vendedor por dia' })).toBeTruthy();
+        expect(linha('Abril').getByText('10,48')).toBeTruthy();
+    });
+
+    it('linha "Ano": atendimentos por vendedor = leads do ano por dia ÷ vendedores (348.000 ÷ 61 ÷ 1.000 ÷ 20% ÷ 3 = 9,51)', () => {
+        usar({ vendedores: 3 });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        const ano = linha('Ano');
+        expect(ano.getByText('28,52')).toBeTruthy();
+        expect(ano.getByText('9,51')).toBeTruthy();
+    });
+
+    it('sem vendedores: coluna vazia com o motivo e atalho para Comercial e RH', () => {
+        usar();
+        const onIrPara = vi.fn();
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} onIrPara={onIrPara} />);
+        expect(screen.getByText(/Para ver os atendimentos por vendedor por dia, informe os vendedores em Comercial e RH/)).toBeTruthy();
+        // O atalho é o mesmo do aviso do time comercial: um botão só para o mesmo lugar.
+        fireEvent.click(screen.getByRole('button', { name: 'Informar o time comercial' }));
+        expect(onIrPara).toHaveBeenCalledWith('commercial-planning');
+        expect(screen.queryByText(/NaN|Infinity/)).toBeNull();
+    });
+
+    it('com vendedores e sem leads: diz que a coluna depende dos leads', () => {
+        usar({ vendedores: 3, conversao: null });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(screen.getByText(/Sem leads por dia, não há atendimentos por vendedor/)).toBeTruthy();
+        expect(screen.queryByText(/informe os vendedores em Comercial e RH/)).toBeNull();
     });
 
     it('segue as horas e os dias do calendário do plano', () => {

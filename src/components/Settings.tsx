@@ -1,7 +1,8 @@
 
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { CompanyProfile } from '../types';
+import { CompanyProfile, View } from '../types';
+import CamposDeFuncionamento from './shared/CamposDeFuncionamento';
 import { getIndustryFromCnpj, getMarketResearchFromCnpj, CnpjData } from '../services/geminiService';
 import { markdownSeguro } from '../utils/markdownSeguro';
 import { CHAVE_DO_CLAUDE_NO_NAVEGADOR, PROVEDOR_NO_NAVEGADOR, temChaveDeIA, type ProvedorDeIA } from '../services/ia/provedor';
@@ -12,7 +13,7 @@ const OPCOES_DE_IA: { valor: ProvedorDeIA; nome: string; descricao: string }[] =
     { valor: 'claude', nome: 'Claude (Anthropic)', descricao: 'Usa a sua própria chave da Anthropic, com crédito cobrado por uso.' },
 ];
 
-const Settings: React.FC = () => {
+const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { planData, updateCompanyProfile, updateMarketCompetitionData, saveDataNow, resetAllData, anoPlano, anoBase } = usePlan();
     const [isSearching, setIsSearching] = useState(false);
     const [isResearching, setIsResearching] = useState(false);
@@ -349,6 +350,21 @@ const Settings: React.FC = () => {
                     </p>
                 </div>
             </div>
+
+            <section aria-label="Funcionamento da empresa" className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Funcionamento da empresa</h2>
+                <div className="flex flex-wrap gap-4 items-end">
+                    <CamposDeFuncionamento campo="p-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm" />
+                </div>
+                <p className="text-sm text-gray-500 flex flex-wrap items-center gap-2">
+                    <span>Usado no Calendário e no Ritmo diário.</span>
+                    {onIrPara && (
+                        <button type="button" onClick={() => onIrPara('calendario-economia')} className="font-semibold text-brand-orange hover:underline">
+                            Abrir o Calendário
+                        </button>
+                    )}
+                </p>
+            </section>
 
             {/* MARKET RESEARCH SECTION */}
             <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">

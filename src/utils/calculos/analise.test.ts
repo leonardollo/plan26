@@ -69,6 +69,14 @@ describe('detalheDoBonus', () => {
         expect(soma).toBe(5);
     });
 
+    it('meta de retorno vazia (como a tela grava: 0) dá o mesmo bônus que sem meta (null, undefined)', () => {
+        const semMeta = detalheDoBonus(people, { ...meta, metaRoiTreinamento: null }).treinamentoBonus;
+        expect(semMeta).toBeCloseTo(0.5);
+        for (const v of [undefined, 0]) {
+            expect(detalheDoBonus(people, { ...meta, metaRoiTreinamento: v }).treinamentoBonus).toBe(semMeta);
+        }
+    });
+
     it('ROI que já passou da meta mantém até 2 pontos (ROI x 0,5)', () => {
         const d = detalheDoBonus(people, { ...meta, metaRoiTreinamento: 0.5 });
         expect(d.treinamentoBonus).toBeCloseTo(0.5);

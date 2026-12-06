@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { formatCurrency } from '../../utils/formatters';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -98,6 +98,57 @@ describe('ReportPreview — números do relatório do plano', () => {
         expect(texto).toMatch(/PLAN 2027/);
         expect(texto).toMatch(/2026/);
         expect(texto).not.toMatch(/2025/);
+    });
+
+    describe('margem das metas: a mesma da tela de Metas', () => {
+        const metasCom = (lucro: number | null, margemDigitada: number | null) => {
+            planoFalso.goals2026 = {
+                ...planoFalso.goals2026,
+                financeiras: { metaReceita: mesesIguais(125000), metaLucroLiquido: lucro, metaMargemEbitda: margemDigitada },
+            };
+        };
+        // "Margem EBITDA" também aparece no diagnóstico do ano base: procura só na seção das metas.
+        const cartao = (rotulo: string) => within(document.getElementById('report-section-goals-plano')!)
+            .getByText(rotulo).parentElement!.textContent ?? '';
+
+        it('receita 1.500.000, lucro 225.000, digitada antiga 20: mostra 15,0%', () => {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(225000, 20);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            const texto = cartao('Margem da meta');
+            expect(texto).toContain('15,0%');
+            expect(texto).toContain('lucro ÷ receita das metas');
+            // A digitada diferente continua à vista, ao lado (acrescentar, nunca remover).
+            expect(texto).toContain('margem informada: 20,0%');
+        });
+
+        it('digitada igual à calculada, ou 0: sem a nota da informada', () => {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(225000, 15);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            expect(cartao('Margem da meta')).not.toContain('margem informada');
+            cleanup();
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(225000, 0);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            expect(cartao('Margem da meta')).not.toContain('margem informada');
+        });
+
+        it('plano antigo sem meta de lucro: a digitada, rotulada "margem informada"', () => {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(null, 20);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            const texto = cartao('Margem EBITDA');
+            expect(texto).toContain('20,0%');
+            expect(texto).toContain('margem informada');
+        });
+
+        it('sem nada: "não definida"', () => {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(null, null);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            expect(cartao('Margem EBITDA')).toContain('não definida');
+        });
     });
 
     it('Lucro Real: EBITDA de 50 mil/mês em 2025 dá lucro líquido de 420 mil', () => {

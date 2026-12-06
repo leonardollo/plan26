@@ -201,6 +201,26 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     placeholder="Ex: 50.000"
                 />
             </div>
+            <div>
+                <label className="block text-sm font-medium text-gray-700">Retorno esperado do treinamento (vezes o investido)</label>
+                {/* Mesma unidade de analise.ts: ganho do treinamento ÷ investimento em T&D (2 = "2x"). */}
+                <CurrencyInput
+                    value={goals.metaRoiTreinamento ?? null}
+                    // Retorno não é negativo: abaixo de 0 grava 0, que a conta lê como "sem meta".
+                    onChange={(v) => updateGoal('pessoas', 'metaRoiTreinamento', parseFloat(v) < 0 ? '0' : v)}
+                    className={inputClass}
+                    placeholder="Ex: 2"
+                    aria-label="Retorno esperado do treinamento (vezes o investido)"
+                    // "2.5" é 2,5 vezes, não 25: aqui o ponto com 1 ou 2 casas é decimal.
+                    percentual
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                    2 quer dizer que cada R$ 1 investido em treinamento volta R$ 2 de ganho. Ele entra no bônus de produtividade da equipe,
+                    que soma ao crescimento dos cenários. Vazio, o bônus vem do retorno de hoje: metade dele, até 2 pontos. Preenchido acima
+                    do retorno de hoje, o bônus passa a ser 1,5 ponto para cada 1x de diferença entre a meta e o retorno de hoje, até 3 pontos.
+                    Por isso uma meta só um pouco acima do retorno de hoje rende menos bônus do que deixar vazio.
+                </p>
+            </div>
         </div>
     );
     

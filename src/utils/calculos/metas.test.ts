@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData } from '../../types';
-import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas, contaDasMetasComerciais } from './metas';
+import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas, contaDasMetasComerciais, margemDasMetas } from './metas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
 
@@ -10,6 +10,40 @@ const metas = (o: { receita?: number; lucro?: number | null; clientes?: MonthlyD
     comerciais: { metaNumClientes: o.clientes ?? {}, metaTicketMedio: o.ticket ?? null, metaTaxaConversao: null },
     pessoas: { metaHeadcount: null, metaTurnover: null, metaInvestimentoTD: null, metaRoiTreinamento: null, metaAbsenteismo: null },
     objetivosEstrategicos: { objective1: '', objective2: '', objective3: '' },
+});
+
+describe('margemDasMetas', () => {
+    const comDigitada = (m: ReturnType<typeof metas>, digitada: unknown) =>
+        ({ ...m, financeiras: { ...m.financeiras, metaMargemEbitda: digitada } }) as any;
+
+    it('receita 1.500.000 e lucro 225.000, digitada antiga 20: 15% calculada (a da tela de Metas)', () => {
+        const g = comDigitada(metas({ receita: 1_500_000, lucro: 225_000 }), 20);
+        expect(margemDasMetas(g)).toEqual({ pct: 15, origem: 'calculada' });
+        expect(margemDasMetas(g).pct).toBe(conferirMetas(g, { receitaBrutaTotal: 0 }, null).margemPct);
+    });
+
+    it('sem meta de lucro ou sem meta de receita: a digitada, como informada', () => {
+        expect(margemDasMetas(comDigitada(metas({ receita: 1_500_000 }), 20))).toEqual({ pct: 20, origem: 'informada' });
+        expect(margemDasMetas(comDigitada(metas({ lucro: 225_000 }), '18'))).toEqual({ pct: 18, origem: 'informada' });
+        expect(margemDasMetas(comDigitada(metas({ lucro: 225_000 }), '12.5'))).toEqual({ pct: 12.5, origem: 'informada' });
+    });
+
+    it('sem nada, ou digitada estragada: nenhuma, sem NaN', () => {
+        for (const v of [null, undefined, '', 'abc', NaN, {}]) {
+            expect(margemDasMetas(comDigitada(metas(), v))).toEqual({ pct: null, origem: 'nenhuma' });
+        }
+        expect(margemDasMetas(null)).toEqual({ pct: null, origem: 'nenhuma' });
+    });
+
+    it('digitada 0 (padrão do plano novo) ou negativa: nenhuma', () => {
+        for (const v of [0, -5, '0', '-5']) {
+            expect(margemDasMetas(comDigitada(metas(), v))).toEqual({ pct: null, origem: 'nenhuma' });
+        }
+    });
+
+    it('digitada enorme: limitada a 1000, como a calculada', () => {
+        expect(margemDasMetas(comDigitada(metas(), 1e300))).toEqual({ pct: 1000, origem: 'informada' });
+    });
 });
 
 describe('conferirMetas', () => {

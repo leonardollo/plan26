@@ -12,7 +12,7 @@ vi.mock('@google/genai', () => ({
 
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
-  getGoalSuggestions, getScenarioAnalysis, getTaxRecommendation,
+  getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -41,6 +41,49 @@ describe('generateComprehensiveStrategicAnalysis', () => {
     const prompt = String(generateContent.mock.calls[0][0].contents);
     expect(prompt).toContain('Empresa X');
     expect(prompt).not.toContain('kA-segredo');
+  });
+});
+
+describe('margem nos prompts: a mesma da tela de Metas (lucro ÷ receita)', () => {
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const planData = {
+    companyProfile: { name: 'Empresa X', cnpj: '', industry: 'Varejo' },
+    marketAnalysis: {},
+    commercialPlanning: { demandPlanning: { channels: [] } },
+    hiringProjection: [],
+  } as any;
+  const resumo = { receitaTotal: 0, novosClientesTotal: 0, margemEbitda: 0, cmvTotal: 0, custosVariaveisTotal: 0, custosFixosTotal: 0 } as any;
+  // Receita 1.500.000 (125.000 por mês), lucro 225.000, margem digitada antiga 20: a IA recebe 15,0%.
+  const metas = (lucro: number | null) => ({
+    financeiras: { metaReceita: Object.fromEntries(MESES.map(m => [m, 125000])), metaMargemEbitda: 20, metaLucroLiquido: lucro },
+    comerciais: { metaNumClientes: {} }, pessoas: { metaHeadcount: 0 },
+  }) as any;
+  const promptEnviado = () => String(generateContent.mock.calls[0][0].contents);
+
+  it('análise estratégica: 15,0%, não os 20 digitados', async () => {
+    await generateComprehensiveStrategicAnalysis(planData, resumo, metas(225000), ANOS_2026);
+    expect(promptEnviado()).toContain('15,0% de margem (lucro ÷ receita das metas)');
+    expect(promptEnviado()).not.toContain('20,0% de margem EBITDA');
+  });
+
+  it('OKRs e KPIs: 15,0%', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ okrs: [], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } }) });
+    await getOkrKpiSuggestions(planData, metas(225000), resumo, ANOS_2026);
+    expect(promptEnviado()).toContain('Atingir 15,0% de margem (lucro ÷ receita das metas)');
+  });
+
+  it('OKRs sem margem nenhuma: a linha da margem some, sem "margem não definida"', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ okrs: [], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } }) });
+    const semMargem = { ...metas(null), financeiras: { ...metas(null).financeiras, metaMargemEbitda: null } };
+    await getOkrKpiSuggestions(planData, semMargem, resumo, ANOS_2026);
+    expect(promptEnviado()).not.toMatch(/Atingir/);
+    expect(promptEnviado()).not.toContain('não definida');
+    expect(promptEnviado()).toContain('Aumentar a Receita para');
+  });
+
+  it('sem meta de lucro: a digitada, dita como informada', async () => {
+    await generateComprehensiveStrategicAnalysis(planData, resumo, metas(null), ANOS_2026);
+    expect(promptEnviado()).toContain('20,0% de margem EBITDA (margem informada)');
   });
 });
 
@@ -123,5 +166,35 @@ describe('prompts com os anos do plano aberto (plano 2027, base 2026)', () => {
     expect(prompt).toContain('2033: Sistema completo');
     expect(prompt).not.toContain('setembro/2026');
     expect(prompt).not.toContain('CONTEXTO 2026-2027');
+  });
+
+  it('getTaxRecommendation leva os valores pagos só quando preenchidos', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ razao_social: 'X' }) })));
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: 120000, anoAnterior: 90000 });
+    const prompt = promptEnviado().replace(/ /g, ' ');
+    expect(prompt).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(prompt).toContain('Impostos pagos em 2025: R$ 90.000,00');
+
+    generateContent.mockClear();
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: 120000, anoAnterior: 0 });
+    const soBase = promptEnviado().replace(/ /g, ' ');
+    expect(soBase).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(soBase).not.toContain('Impostos pagos em 2025');
+
+    generateContent.mockClear();
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027);
+    vi.unstubAllGlobals();
+    expect(promptEnviado()).not.toContain('Impostos pagos');
+  });
+
+  it('getTaxRecommendation aceita valor pago gravado como texto ("120000")', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ razao_social: 'X' }) })));
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: '120000', anoAnterior: 'abc' });
+    vi.unstubAllGlobals();
+    const prompt = promptEnviado().replace(/ /g, ' ');
+    expect(prompt).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(prompt).not.toContain('Impostos pagos em 2025');
   });
 });

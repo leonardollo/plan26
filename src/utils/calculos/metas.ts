@@ -25,6 +25,38 @@ const margemSegura = (lucro: number, receita: number): number | null => {
     return Number.isFinite(m) ? Math.min(1000, Math.max(-1000, m)) : null;
 };
 
+export interface MargemDasMetas {
+    pct: number | null;
+    /** calculada = lucro ÷ receita das metas (a da tela de Metas); informada = o campo antigo digitado; nenhuma = nem uma nem outra. */
+    origem: 'calculada' | 'informada' | 'nenhuma';
+}
+
+/**
+ * A margem que relatório e IA usam: a mesma da tela de Metas (lucro ÷ receita das metas). Plano antigo, sem meta
+ * de receita ou de lucro, cai na margem digitada, e quem mostra diz que ela foi informada.
+ */
+export function margemDasMetas(goals: Partial<Goals2026> | null | undefined): MargemDasMetas {
+    const receitaMeta = totalDoAno(metaSegura(goals?.financeiras?.metaReceita));
+    const lucroMeta = finitoPositivo(goals?.financeiras?.metaLucroLiquido);
+    const calculada = lucroMeta !== null && receitaMeta > 0 ? margemSegura(lucroMeta, receitaMeta) : null;
+    if (calculada !== null) return { pct: calculada, origem: 'calculada' };
+    const digitada = margemDigitada(goals);
+    return digitada !== null ? { pct: digitada, origem: 'informada' } : { pct: null, origem: 'nenhuma' };
+}
+
+/**
+ * A margem EBITDA digitada no campo antigo, ou null. Só número ou texto numérico acima de 0 vale (0 é o padrão do
+ * plano novo, não uma margem; vazio, objeto ou "abc" também não), limitada a 1000 como a calculada.
+ */
+export function margemDigitada(goals: Partial<Goals2026> | null | undefined): number | null {
+    const digitada: unknown = goals?.financeiras?.metaMargemEbitda;
+    const valida = (typeof digitada === 'number' && Number.isFinite(digitada))
+        || (typeof digitada === 'string' && Number.isFinite(parseFloat(digitada)));
+    if (!valida) return null;
+    const n = num(digitada);
+    return n > 0 ? Math.min(1000, n) : null;
+}
+
 /** Clientes ativos no fim do ano base: o último mês preenchido (> 0) da Coleta. */
 export function clientesAtivosNoFimDoAnoBase(planData: Partial<PlanData> | null | undefined): number | null {
     const ativos = planData?.commercial?.clientes?.totalClientesAtivos;

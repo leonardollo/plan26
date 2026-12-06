@@ -3,9 +3,19 @@ import { GoogleGenAI, Modality, Type } from "@google/genai";
 import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, SalesFunnelData, ScenarioName, Scenarios2026, ScenarioData, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
+import { margemDasMetas } from '../utils/calculos/metas';
+import { num } from '../utils/calculos/impostos';
 import type { AnosDoPlano } from './planos';
 import { provedorAtual } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
+
+/** A margem das metas no texto do prompt: a mesma da tela de Metas; plano antigo cai na digitada, dita como informada. */
+const textoDaMargem = (goals: Goals2026): string => {
+    const m = margemDasMetas(goals);
+    if (m.origem === 'calculada') return `${formatPercentage(m.pct)} de margem (lucro ÷ receita das metas)`;
+    if (m.origem === 'informada') return `${formatPercentage(m.pct)} de margem EBITDA (margem informada)`;
+    return 'margem não definida';
+};
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((sum, val) => sum + (Number(val) || 0), 0) : 0;
 
@@ -249,8 +259,18 @@ Escreva em portugues brasileiro.
 };
 
 
-export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano): Promise<string> => {
+/** Total de impostos pago no ano base e no anterior, como o aluno digitou em Impostos (Detalhes → Valores pagos). */
+export interface ImpostosPagos { anoBase?: unknown; anoAnterior?: unknown }
+
+export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
+    // Só valor preenchido (número finito > 0) entra no prompt: campo vazio grava 0, e 0 não é "não pagou nada".
+    // num() aceita o valor gravado como texto ("120000") e dá 0 para o que não é número.
+    const pago = (v: unknown) => (num(v) > 0 ? num(v) : null);
+    const linhasDosPagos = [
+        pago(pagos?.anoBase) !== null ? `- Impostos pagos em ${anos.anoBase}: ${formatCurrency(pago(pagos?.anoBase)!)}` : null,
+        pago(pagos?.anoAnterior) !== null ? `- Impostos pagos em ${anos.anoBase - 1}: ${formatCurrency(pago(pagos?.anoAnterior)!)}` : null,
+    ].filter(Boolean).join('\n');
 
     // Calendário da Reforma Tributária: são os anos da lei, que não seguem o ano do plano.
     // ano-real:início
@@ -280,7 +300,7 @@ DADOS DA EMPRESA:
 DADOS TRIBUTARIOS ATUAIS:
 - Regime Tributario: ${regimeTributario}
 - Aliquota Efetiva Atual: ${aliquotaEfetiva.toFixed(2).replace('.', ',')}%
-- Receita Bruta Anual Estimada: R$ ${receitaBruta.toLocaleString('pt-BR')}
+- Receita Bruta Anual Estimada: R$ ${receitaBruta.toLocaleString('pt-BR')}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}
 
 PLANO DE ${anos.anoPlano}: as recomendacoes sao para o planejamento de ${anos.anoPlano}.
 
@@ -402,8 +422,9 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
         - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
 
         Principais Metas para ${anos.anoPlano}:
-        - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.
-        - Atingir ${formatPercentage(financeiras.metaMargemEbitda)} de Margem EBITDA.
+        - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.${
+            // Sem margem nenhuma, a linha some: "Atingir margem não definida" não é meta.
+            margemDasMetas(goals).origem === 'nenhuma' ? '' : `\n        - Atingir ${textoDaMargem(goals)}.`}
         - Conquistar ${formatNumber(sumMonthlyData(comerciais.metaNumClientes))} novos clientes.
         - Aumentar o headcount para ${formatNumber(pessoas.metaHeadcount)} colaboradores.
 
@@ -699,7 +720,7 @@ export const generateComprehensiveStrategicAnalysis = async (
 
         **DADOS DA EMPRESA:**
         - **Perfil:** ${serialize(perfilParaPrompt)}
-        - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${formatPercentage(goals2026.financeiras.metaMargemEbitda)} de margem EBITDA.
+        - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${textoDaMargem(goals2026)}.
         - **Resumo ${anos.anoBase}:** Receita de ${formatCurrency(summary2025.receitaTotal)}, ${summary2025.novosClientesTotal} novos clientes, ${formatPercentage(summary2025.margemEbitda)} margem EBITDA.
         - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}
         - **Custos ${anos.anoBase}:** CMV Total de ${formatCurrency(summary2025.cmvTotal)}, Custos Variáveis de ${formatCurrency(summary2025.custosVariaveisTotal)}, Custos Fixos de ${formatCurrency(summary2025.custosFixosTotal)}.

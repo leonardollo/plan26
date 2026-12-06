@@ -64,6 +64,31 @@ describe('ritmoDoAno', () => {
     });
 });
 
+describe('ritmoDoAno — atendimentos por vendedor por dia', () => {
+    // 21 dias, meta 21.000 → 1.000 por dia; ticket 100 → 10 vendas; conversão 25% → 40 leads por dia.
+    const base = { meta: todos(21000), ticketMedio: 100, taxaConversaoPct: 25 };
+
+    it('40 leads por dia, 4 vendedores → 10', () => {
+        const r = ritmoDoAno(entrada({ ...base, vendedores: 4 }));
+        expect(r[0].leadsPorDia).toBe(40);
+        expect(r[0].atendimentosPorVendedorPorDia).toBe(10);
+        // A coluna de R$ por vendedor continua.
+        expect(r[0].porVendedorPorDia).toBe(250);
+    });
+
+    it('0 vendedores ou sem vendedores: null, sem dividir por zero', () => {
+        expect(ritmoDoAno(entrada({ ...base, vendedores: 0 }))[0].atendimentosPorVendedorPorDia).toBeNull();
+        expect(ritmoDoAno(entrada({ ...base, vendedores: null }))[0].atendimentosPorVendedorPorDia).toBeNull();
+        expect(ritmoDoAno(entrada({ ...base, vendedores: NaN }))[0].atendimentosPorVendedorPorDia).toBeNull();
+    });
+
+    it('sem leads (sem conversão, sem ticket ou mês sem alvo): null', () => {
+        expect(ritmoDoAno(entrada({ ...base, taxaConversaoPct: null, vendedores: 4 }))[0].atendimentosPorVendedorPorDia).toBeNull();
+        expect(ritmoDoAno(entrada({ ...base, ticketMedio: null, vendedores: 4 }))[0].atendimentosPorVendedorPorDia).toBeNull();
+        expect(ritmoDoAno(entrada({ ticketMedio: 100, taxaConversaoPct: 25, vendedores: 4 }))[0].atendimentosPorVendedorPorDia).toBeNull();
+    });
+});
+
 describe('ritmoDoQueFalta', () => {
     it('alvo 132.000, realizado 80.000, 6 dias: 52.000 e 8.666,67 por dia', () => {
         const r = ritmoDoQueFalta(132000, 80000, 6);

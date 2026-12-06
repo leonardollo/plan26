@@ -3,6 +3,45 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Pontas soltas do "tudo conectado" (ritmo, treinamento, margem, funcionamento, impostos)
+
+- **O quê:** ramo `feat/pontas-soltas`, sobre `main` (`220847a`). Nível Normal + Sensível
+  (`src/services/geminiService.ts`). Mesma auditoria e mesma aprovação da entrega de Metas e OKRs
+  ("temos que fazer ainda o que não tem… executa"). Plano `docs/superpowers/plans/2026-12-05-pontas-soltas.md`.
+  - **Ritmo diário:** coluna "Atendimentos por vendedor por dia" (leads do dia ÷ vendedores), ao lado da de R$.
+  - **Metas:** campo "Retorno esperado do treinamento (vezes o investido)". Vazio grava 0 e dá o mesmo bônus
+    de antes; "2.5" e "2,5" valem 2,5; negativo vira 0.
+  - **Margem:** `margemDasMetas` (lucro ÷ receita das metas) no relatório e nos prompts de OKRs e da análise
+    estratégica. Sem meta de receita ou de lucro, vale a digitada, rotulada "margem informada"; digitada ≤ 0
+    é "não definida". Com as duas, o cartão mostra a calculada e, embaixo, "margem informada: X%".
+  - **Configurações:** bloco "Funcionamento da empresa" com os mesmos dias e horas do Calendário
+    (`shared/CamposDeFuncionamento.tsx`, um dado só, gravado por `updateCalendario`).
+  - **Impostos:** a pergunta única vem antes do Resumo; os valores pagos (ano base e anterior) passam a ir de
+    verdade para a IA, só quando maiores que zero e sempre como número formatado.
+- **Verificação:** `tsc` limpo, 109 arquivos / 1670 testes, `vite build` ok (Node 24), em `c79bc0a`.
+  - A primeira rodada, com a máquina sobrecarregada por dois revisores, parou em 98 arquivos com 3 falhas
+    (`Settings.test.tsx` "qual IA usar", `FinancialDataRow.test.tsx` teclado, `PonteDaMeta.test.tsx` confirmação);
+    a segunda, sem mudança no código, passou inteira em 38 s. Tratado como lentidão, não como defeito.
+  - **Não conferido:** telas novas no navegador (computador e celular); `npm run test:db` (sem Docker).
+- **Revisão:** o Codex ficou mais de 20 min sem responder nas duas revisões (processos encerrados, saída vazia).
+  Caiu para o mesmo modelo em processo novo: segurança por `claude -p`; a base, depois de `claude -p` também
+  travar por 2 h, por um subagente novo, só leitura.
+  - Segurança: 1 baixa (a resposta da IA nos Impostos desenhava imagem de URL de terceiro, por onde os valores
+    pagos poderiam sair) e 2 nits. Base: nenhum blocker, 4 should-fix, 5 nits. Corrigidos em `c79bc0a`:
+    imagem bloqueada no `ReactMarkdown`; "2.5" virava 25; negativo; frase do campo de treinamento era falsa;
+    margem digitada 0 saía como "informada" e sem limite; margem digitada sumia do relatório; valor pago em
+    texto ficava fora do prompt; "Atingir margem não definida" no prompt; teste da linha "Ano" do Ritmo.
+  - Rejeitado: "12,5" em texto virar 12 em `metas.ts` (comportamento antigo do `num()`, só dado legado).
+  - Releitura de `c79bc0a` com a lente de segurança (subagente novo): nenhum blocker. Dois achados ficam abaixo.
+- **Em aberto:**
+  - Links na resposta da IA dos Impostos continuam clicáveis: um link plantado por página de terceiro pode
+    levar os números na URL se o aluno clicar. Trocar `disallowedElements` por `allowedElements` sem `a`.
+  - `regimeTributario` vai cru para o prompt de impostos (anterior a esta entrega; só o dono grava no plano).
+  - **Decisão do Leonardo:** na conta do bônus de treinamento (`analise.ts`, anterior), meta só um pouco acima
+    do retorno de hoje rende menos que o campo vazio (retorno 4x: vazio 2,0; meta 4,5 dá 0,75). A conta não
+    foi mexida; a frase da tela passou a dizer isso.
+  - Commits: `ab80524`, `8ef01e5`, `9748d76`, `8b83980`, `d3ef0da`, `b2ee6a0`, `c79bc0a`.
+
 ## 2026-12-05 — Metas e OKRs ligados de verdade (o que faltou da entrega 2 de "tudo conectado")
 
 - **O quê:** ramo `feat/metas-okrs-ligados`, sobre `fix/tres-decisoes`, com o `main` (`c305e94`) juntado. Nível

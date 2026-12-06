@@ -7,6 +7,7 @@ import { formatCurrency, formatPercentage, formatNumber } from '../../utils/form
 import { markdownSeguro } from '../../utils/markdownSeguro';
 import { custosVariaveisDaDre, despesasFixasDaDre } from '../../utils/calculos/planoFinanceiro';
 import { lucroLiquidoMensal } from '../../utils/calculos/impostos';
+import { margemDasMetas, margemDigitada } from '../../utils/calculos/metas';
 import clsx from 'clsx';
 import type { ActionPlanCategory, ActionPlanPriority, DRE2026, DFC2026, BP2026, MonthlyData } from '../../types';
 
@@ -73,6 +74,13 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
     const somaMeses = (m?: Record<string, number | null> | null): number =>
         m ? Object.values(m).reduce<number>((a, v) => a + (v || 0), 0) : 0;
     const metaReceitaAnual = somaMeses(goals2026.financeiras?.metaReceita);
+    const margemDaMeta = margemDasMetas(goals2026);
+    // A digitada diferente da calculada continua à vista no cartão: acrescentar, nunca remover.
+    const digitada = margemDigitada(goals2026);
+    const notaDaMargemCalculada = digitada !== null && margemDaMeta.pct !== null
+        && formatPercentage(digitada) !== formatPercentage(margemDaMeta.pct)
+        ? `lucro ÷ receita das metas; margem informada: ${formatPercentage(digitada)}`
+        : 'lucro ÷ receita das metas';
     const metaClientesAnual = (() => {
         const vals = Object.values(goals2026.comerciais?.metaNumClientes || {}).filter(v => v != null) as number[];
         return vals.length ? vals[vals.length - 1] : 0;
@@ -461,7 +469,9 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
                                             <MetricCard label={`Receita ${anoPlano}`} value={formatCurrency(metaReceitaAnual)} highlight />
                                             <MetricCard label={`Crescimento vs. ${anoBase}`} value={summary2025.receitaTotal > 0 && metaReceitaAnual > 0 ? formatPercentage((metaReceitaAnual / summary2025.receitaTotal - 1) * 100) : 'não definida'} />
-                                            <MetricCard label="Margem EBITDA" value={goals2026.financeiras.metaMargemEbitda != null ? formatPercentage(goals2026.financeiras.metaMargemEbitda) : 'não definida'} />
+                                            {margemDaMeta.origem === 'calculada'
+                                                ? <MetricCard label="Margem da meta" value={formatPercentage(margemDaMeta.pct)} sublabel={notaDaMargemCalculada} />
+                                                : <MetricCard label="Margem EBITDA" value={margemDaMeta.pct !== null ? formatPercentage(margemDaMeta.pct) : 'não definida'} sublabel={margemDaMeta.origem === 'informada' ? 'margem informada' : undefined} />}
                                             <MetricCard label="Lucro Líquido" value={goals2026.financeiras.metaLucroLiquido != null ? formatCurrency(goals2026.financeiras.metaLucroLiquido) : 'não definida'} />
                                         </div>
                                     </div>

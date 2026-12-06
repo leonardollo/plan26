@@ -12,6 +12,8 @@ export interface RitmoDoMes {
     vendasPorDia: number | null;
     leadsPorDia: number | null;
     porVendedorPorDia: number | null;
+    /** Leads do dia ÷ vendedores: quantos atendimentos cada vendedor faz por dia. */
+    atendimentosPorVendedorPorDia: number | null;
 }
 
 export interface EntradaDoRitmo {
@@ -47,12 +49,14 @@ export function ritmoDoAno(e: EntradaDoRitmo): RitmoDoMes[] {
         const porDia = origem === 'nenhuma' ? null : dividir(alvo, diasUteis);
         const vendasPorDia = dividir(porDia, e.ticketMedio);
         const conversao = positivo(e.taxaConversaoPct);
+        const leadsPorDia = conversao === null ? null : dividir(vendasPorDia, conversao / 100);
         return {
             mes, alvo, origem, diasUteis, porDia,
             porHora: dividir(porDia, e.horasPorDia),
             vendasPorDia,
-            leadsPorDia: conversao === null ? null : dividir(vendasPorDia, conversao / 100),
+            leadsPorDia,
             porVendedorPorDia: dividir(porDia, e.vendedores),
+            atendimentosPorVendedorPorDia: dividir(leadsPorDia, e.vendedores),
         };
     });
 }
