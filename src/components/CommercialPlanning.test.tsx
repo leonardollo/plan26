@@ -771,6 +771,13 @@ describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita'
         expect(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getAllByText('Meta explicada').length).toBeGreaterThan(0);
     });
 
+    it('diferença de 50 mil (menos de 0,5% da meta): cartão e quadro dizem explicada', () => {
+        plano(6_050_000);
+        render(<CommercialPlanning />);
+        expect(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getAllByText('Meta explicada').length).toBeGreaterThan(0);
+        expect(screen.getByText('A meta está explicada.')).toBeTruthy();
+    });
+
     it('aba 1 tem o complemento e a nota para quem não prospecta', () => {
         plano(15_000_000);
         render(<CommercialPlanning />);

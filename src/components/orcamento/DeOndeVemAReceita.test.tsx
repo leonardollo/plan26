@@ -45,7 +45,8 @@ describe('DeOndeVemAReceita', () => {
         const irPara = vi.fn();
         render(<DeOndeVemAReceita onIrPara={irPara} />);
         expect(screen.getByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeTruthy();
-        for (const r of ['Mercado', 'Preço', 'Clientes perdidos']) {
+        expect(within(linhaDe('Preço')).getByText(/falta informar o reajuste médio de preço \(campo que aparece no cenário em modo Partir da meta\)/)).toBeTruthy();
+        for (const r of ['Mercado', 'Clientes perdidos']) {
             expect(within(linhaDe(r)).getByText('falta informar')).toBeTruthy();
             expect(within(linhaDe(r)).queryByText(/R\$/)).toBeNull();
         }
@@ -69,10 +70,16 @@ describe('DeOndeVemAReceita', () => {
         expect(screen.getByText('A meta está explicada.')).toBeTruthy();
     });
 
+    it('diferença de 50 mil numa meta de 26 mi (menos de 0,5%) está explicada, como na ponte', () => {
+        usar({ canais: 6_050_000, planData: { analysis: { strategicScore: { total: 0, components: [] }, peopleAnalytics: { productivityGainFactor: 0, projectedRevenue: 0 } } } });
+        render(<DeOndeVemAReceita />);
+        expect(screen.getByText('A meta está explicada.')).toBeTruthy();
+    });
+
     it('sem meta e sem ano base: as frases da ponte, sem tabela', () => {
         usar({ meta: 0 });
         const { unmount } = render(<DeOndeVemAReceita />);
-        expect(screen.getByText('Defina a meta para o orçamento partir dela. Enquanto isso, este cenário usa o crescimento em %.')).toBeTruthy();
+        expect(screen.getByText('Falta a meta de receita, em Metas e Objetivos.')).toBeTruthy();
         expect(screen.queryByText('Soma')).toBeNull();
         unmount();
         usar({ base: 0 });

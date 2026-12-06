@@ -16,7 +16,7 @@ import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensal
 import { porPessoa } from '../utils/calculos/indicadores';
 import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
-import { entradaDaPonte, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
+import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
@@ -1532,15 +1532,15 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             { rotulo: 'O funil entrega', corpo: demandTotals.totalRevenue > 0
                 ? <>{valor(formatCurrency(demandTotals.totalRevenue))}<p className="text-xs text-gray-500">receita esperada dos canais</p></>
                 : falta('a receita esperada dos canais, na aba 1') },
-            { rotulo: ponte.meta > 0 && !ponte.semHistorico && ponte.faltaExplicar < -1 ? 'Passa da meta'
-                : ponte.meta > 0 && !ponte.semHistorico && ponte.faltaExplicar <= 1 ? 'Meta explicada' : 'Falta explicar',
+            { rotulo: ponte.meta > 0 && !ponte.semHistorico && metaEstaExplicada(ponte) ? 'Meta explicada'
+                : ponte.meta > 0 && !ponte.semHistorico && ponte.faltaExplicar < 0 ? 'Passa da meta' : 'Falta explicar',
               corpo: !(ponte.meta > 0) ? falta('a meta de receita, em Metas')
                 : ponte.semHistorico ? falta('a receita do ano base, na Coleta de Dados')
                 : <>
-                    {Math.abs(ponte.faltaExplicar) <= 1
+                    {metaEstaExplicada(ponte)
                         ? valor('Meta explicada')
                         : valor(formatCurrency(Math.abs(ponte.faltaExplicar)))}
-                    <p className="text-xs text-gray-500">{ponte.faltaExplicar < -1 ? 'os canais trazem mais do que a meta precisa' : ponte.faltaExplicar > 1 ? 'falta para a meta' : 'a soma bate com a meta'}</p>
+                    <p className="text-xs text-gray-500">{metaEstaExplicada(ponte) ? 'a soma bate com a meta' : ponte.faltaExplicar < 0 ? 'os canais trazem mais do que a meta precisa' : 'falta para a meta'}</p>
                     {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver de onde vem a receita</button>}
                 </> },
             { rotulo: 'Vendedores: tem / precisa', corpo: vendedoresHoje === null || precisa === null

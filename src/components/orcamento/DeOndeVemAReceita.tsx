@@ -3,10 +3,9 @@ import clsx from 'clsx';
 import { usePlan } from '../../hooks/usePlanData';
 import { View } from '../../types';
 import { formatCurrency, formatNumber } from '../../utils/formatters';
-import { entradaDaPonte, ponteDaMeta, totalDoAno } from '../../utils/calculos/orcamentoPelaMeta';
+import { entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno } from '../../utils/calculos/orcamentoPelaMeta';
 import { pessoasDoAnoDoPlano, pessoasHojeEContratacoes, receitaPelaEquipe } from '../../utils/calculos/equipe';
 import { ultimoLancado } from '../../utils/calculos/sugestoesDeMetas';
-import { num } from '../../utils/calculos/impostos';
 
 interface Props { onIrPara?: (v: View) => void }
 
@@ -37,13 +36,18 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
     const aviso = (texto: string) => (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{texto}</p>
     );
-    const falta = faltaDaMeta(ponte.faltaExplicar);
+    // Mesma tolerância da ponte e da trilha (metaEstaExplicada): diferença abaixo de 0,5% da meta está explicada.
+    const falta: 'explicada' | 'falta' | 'passa' = metaEstaExplicada(ponte) ? 'explicada' : ponte.faltaExplicar > 0 ? 'falta' : 'passa';
 
     return (
         <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a receita de ${anoPlano}`}>
             <h3 className="text-lg font-bold text-gray-900">{`De onde vem a receita de ${anoPlano}`}</h3>
 
-            {ponte.meta <= 0 ? aviso('Defina a meta para o orçamento partir dela. Enquanto isso, este cenário usa o crescimento em %.')
+            {ponte.meta <= 0 ? (
+                <div className="space-y-1">
+                    {aviso('Falta a meta de receita, em Metas e Objetivos.')}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-sm text-brand-orange font-semibold hover:underline no-print">Abrir Metas</button>}
+                </div>)
                 : ponte.semHistorico ? aviso(`Não há receita de ${anoBase} para comparar. A receita do orçamento é a própria meta.`)
                 : (
                     <>
@@ -59,7 +63,9 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
                                         <tr key={l.id}>
                                             <td className="py-2 pr-3 text-gray-700">{l.rotulo}</td>
                                             <td className="py-2 pr-3 text-gray-500">
-                                                {l.temDado ? l.explicacao : (
+                                                {l.temDado ? l.explicacao : l.id === 'preco' ? (
+                                                    <span className="text-amber-700">falta informar o reajuste médio de preço (campo que aparece no cenário em modo Partir da meta)</span>
+                                                ) : (
                                                     <>
                                                         <span className="text-amber-700">falta informar</span>
                                                         {onIrPara && (
@@ -114,11 +120,5 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
         </section>
     );
 };
-
-/** Até R$ 1 de diferença é arredondamento: a meta está explicada. */
-function faltaDaMeta(faltaExplicar: number): 'explicada' | 'falta' | 'passa' {
-    if (Math.abs(num(faltaExplicar)) <= 1) return 'explicada';
-    return faltaExplicar > 0 ? 'falta' : 'passa';
-}
 
 export default DeOndeVemAReceita;
