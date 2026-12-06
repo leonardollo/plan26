@@ -389,7 +389,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
 
                             <PageBreak />
                             <div id="report-section-commercial-kpis">
-                                <SectionHeader number="06" title="Indicadores Comerciais" subtitle={`Performance de vendas e marketing em ${anoBase}`} />
+                                <SectionHeader number="06" title="Indicadores Comerciais" subtitle={`Resultado de vendas e marketing em ${anoBase}`} />
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
                                     <MetricCard label="Novos Clientes" value={formatNumber(summary2025.novosClientesTotal)} />
                                     <MetricCard label="Ticket Médio" value={formatCurrency(summary2025.ticketMedio)} highlight />
@@ -406,7 +406,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                             <div id="report-section-people-kpis">
                                 <SectionHeader number="07" title="Indicadores de Pessoas" subtitle={`Equipe e capital humano em ${anoBase}`} />
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-                                    <MetricCard label="Headcount Final" value={formatNumber(summary2025.headcountFinal)} />
+                                    <MetricCard label="Pessoas no fim do ano" value={formatNumber(summary2025.headcountFinal)} />
                                     <MetricCard label="Salário Médio Mensal" value={formatCurrency(summary2025.salarioMedioMensal)} />
                                     <MetricCard label="Custo/Colaborador/Ano" value={formatCurrency(summary2025.custoColaboradorAno)} />
                                     <MetricCard
@@ -514,7 +514,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                     <div>
                                         <h3 className="text-lg font-bold text-gray-800 mb-3">Metas de Pessoas</h3>
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-                                            <MetricCard label="Headcount" value={goals2026.pessoas.metaHeadcount != null ? formatNumber(goals2026.pessoas.metaHeadcount) : 'não definida'} />
+                                            <MetricCard label="Pessoas na equipe" value={goals2026.pessoas.metaHeadcount != null ? formatNumber(goals2026.pessoas.metaHeadcount) : 'não definida'} />
                                             <MetricCard label="Turnover" value={goals2026.pessoas.metaTurnover != null ? formatPercentage(goals2026.pessoas.metaTurnover) : 'não definida'} />
                                             <MetricCard label="Investimento em T&D" value={goals2026.pessoas.metaInvestimentoTD != null ? formatCurrency(goals2026.pessoas.metaInvestimentoTD) : 'não definida'} />
                                             <MetricCard label="Absenteísmo" value={goals2026.pessoas.metaAbsenteismo != null ? formatPercentage(goals2026.pessoas.metaAbsenteismo) : 'não definida'} />

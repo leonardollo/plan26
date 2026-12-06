@@ -532,6 +532,8 @@ export interface ParcelaDaEstimativa {
     percentual: number | null;
     conta: string;
     origem: string;
+    /** As partes da conta, sem o resultado ("ISS 3% + CBS 9,1%"); só quando há número. */
+    composicao?: string;
     /** O dado que falta, em texto para a tela ("Falta informar ..."). */
     falta?: string;
     /** O campo dos Detalhes que resolve a falta. */
@@ -559,7 +561,8 @@ const PIS_CUMULATIVO = 0.65;
 const COFINS_CUMULATIVA = 3;
 // ano-real:fim
 
-const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}%`;
+// Na tela, duas casas; o número que o "Usar" grava (percentual, irpj, csll) segue com quatro.
+const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 const reaisTexto = (valor: number) =>
     valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
@@ -617,7 +620,7 @@ export function estimativaDeImpostosDoAno(entrada: {
         }
         const percentual = quatroCasas(efetiva);
         return pronto([{
-            chave: 'simples', nome, percentual, gravavel: true,
+            chave: 'simples', nome, percentual, gravavel: true, composicao: `Simples Nacional, anexo ${anexo}, faixa ${faixa.faixa}`,
             conta: `Anexo ${anexo}, faixa ${faixa.faixa}: (${reaisTexto(receita)} × ${pctTexto(faixa.nominal)} − ${reaisTexto(faixa.parcela)}) ÷ ${reaisTexto(receita)} = ${pctTexto(percentual)}`,
             origem: 'Tabela do Simples (LC 123/2006, tabelas da LC 155/2016), sobre a meta de receita',
         }]);
@@ -697,6 +700,7 @@ export function estimativaDeImpostosDoAno(entrada: {
         const percentual = falta ? null : quatroCasas(soma);
         return {
             chave: 'venda', nome, percentual, gravavel: true, falta, campoQueFalta,
+            ...(percentual === null ? {} : { composicao: partes.join(' + ') }),
             conta: percentual === null ? partes.join(' + ') : `${partes.join(' + ')} = ${pctTexto(percentual)}`,
             origem: origens.join('. '),
         };

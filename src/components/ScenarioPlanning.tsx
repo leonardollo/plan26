@@ -308,7 +308,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             {/* COMPARACAO LADO A LADO DOS 3 CENARIOS */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                 <h2 className="text-lg font-bold text-gray-900 mb-1">Comparativo de Cenários</h2>
-                <p className="text-xs text-gray-400 mb-5">Visão rapida dos 3 cenários lado a lado</p>
+                <p className="text-xs text-gray-400 mb-5">Visão rápida dos 3 cenários lado a lado</p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {scenarioSummary.map(s => {
                         const colors = scenarioColors[s.name] || scenarioColors['Conservador'];
@@ -322,7 +322,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                 </div>
                                 <div className="space-y-3">
                                     <div>
-                                        <p className="text-xs text-gray-500">Receita Liquida Projetada</p>
+                                        <p className="text-xs text-gray-500">Receita Líquida Projetada</p>
                                         <p className="text-xl font-extrabold text-gray-900">{formatCurrency(s.receita, true)}</p>
                                     </div>
                                     <div className="flex gap-4">

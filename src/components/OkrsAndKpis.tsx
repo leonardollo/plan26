@@ -384,7 +384,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </div>
 
              <div>
-                <h2 className="text-lg font-bold text-gray-900 mb-4">Dashboard de KPIs {anoPlano}</h2>
+                <h2 className="text-lg font-bold text-gray-900 mb-4">Painel de KPIs {anoPlano}</h2>
                 <KpiDashboard realizadoDoAno={realizadoDoAno} />
              </div>
         </div>

@@ -377,7 +377,7 @@ const ActionCard: React.FC<{
                             <label className="block text-xs font-bold text-green-600 uppercase mb-1">Resultado Esperado</label>
                             <textarea value={item.expectedResult} onChange={(e) => updateItem(item.id, 'expectedResult', e.target.value)}
                                 className="w-full p-3 bg-green-50 border border-green-200 rounded-xl focus:ring-2 focus:ring-green-400 focus:border-green-400 text-sm resize-y min-h-[70px]"
-                                placeholder="Ex: Aumentar conversao de 2% para 5% em 3 meses..." rows={2} />
+                                placeholder="Ex: Aumentar conversão de 2% para 5% em 3 meses..." rows={2} />
                         </div>
                     </div>
 
@@ -810,7 +810,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-blue-700">
                     <div>
                         <p className="font-bold mb-1">1. Priorize</p>
-                        <p>Comece pelas ações de prioridade <strong>Alta</strong> (borda vermelha). Sao as que trazem mais resultado no menor tempo.</p>
+                        <p>Comece pelas ações de prioridade <strong>Alta</strong> (borda vermelha). São as que trazem mais resultado no menor tempo.</p>
                     </div>
                     <div>
                         <p className="font-bold mb-1">2. Execute</p>

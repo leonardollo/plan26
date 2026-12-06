@@ -3,6 +3,37 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Limpeza de textos, conta de vendedores com atendimento e o imposto de 2027 ao lado do campo
+
+- **O quê:** ramo `feat/limpeza-e-vendedores`, sobre `main` (`7d7c13a`). Nível Normal + Sensível (linha do
+  prompt em `geminiService.ts`). Sem plano escrito: três pedidos diretos do dono, com exemplo.
+- **Por quê:** Leonardo, 06/12: atividades do vendedor são "atendimento e prospecção"; "tem o 8% ali, não tá
+  errado?" (campo do imposto sobre a venda); "sim faz uma limpeza e vê se tudo funciona".
+  - **Vendedores** (`vendedoresPelaConta` em `comercial.ts`): atividades do ano = leads (prospecções) + SQLs
+    (atendimentos); vendedores = atividades ÷ (atividades por dia × dias úteis), com a rampa dos novos. Exemplo:
+    10.000 + 2.000 = 12.000 ÷ 5.040 → 3 (antes 2). Conversão Lead→MQL ou MQL→SQL vazia ou 0 = "falta informar"
+    (plano nasce com 0). O `useEffect` que reescrevia o "Vai contratar" saiu: frase "A conta pede N…" e botão
+    "Usar: contratar Z"; "Vai contratar" vazio aparece como "ainda sem número". A descida da meta
+    (`orcamentoPelaMeta.ts`, `sqlPorLeadPct`) segue a mesma regra.
+  - **Impostos:** abaixo do campo, "Pela regra de {ano}, a conta do sistema dá Y% sobre a venda (ISS + CBS)",
+    com o mesmo "Usar" e as mesmas travas do cartão (`renderUsarParcela`); âmbar acima de 0,5 ponto de
+    diferença. Tela com duas casas; gravação com quatro.
+  - **Textos:** cerca de 110 linhas com acento; Dashboard → Painel; Headcount → Pessoas; "Pipeline Atual" →
+    "Negócios em aberto"; Guia de Uso com as abas atuais; teste novo `src/textoDeTela.test.ts` reprova palavra
+    sem acento. Saiu `StrategicAnalysisReport.tsx` (sem uso).
+- **Muda em plano existente:** nenhum número gravado. O "necessário" de vendedores mostrado pode subir; OKR de
+  vendedores já montado avisa "a meta mudou" e só troca no "Atualizar". A folha deixa de mudar sozinha.
+- **Verificação:** `tsc` limpo, 138 arquivos / 2480 testes, `vite build` ok (Node 24), em `21b7fe5`.
+  - **Como usuário (produção, antes desta entrega, só leitura no Chrome do dono):** 26 telas do menu e 18 abas
+    internas abrem sem erro de JavaScript nem texto quebrado (NaN, undefined, null). Celular não conferido.
+  - **Não conferido:** as telas desta entrega no navegador; `test:db`.
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 2 should-fix (taxa vazia virava conta
+  completa; "Vai contratar" vazio lido como 0), corrigidos em `165034f`; a correção mostrou que taxa 0 é o
+  padrão do plano novo, tratado em `21b7fe5`. Sem blocker, sem releitura.
+- **Em aberto:** a planilha de levantamento segue com "Pipeline Atual" (formato congelado). Bônus de
+  produtividade fica ligado (decisão do dono, 06/12). Commits: `c8cf479`, `de5ef58`, `40d954a`, `e131875`,
+  `165034f`, `21b7fe5`.
+
 ## 2026-12-06 — Análise Estratégica que serve: o que você ganha, canvas, como crescer e quanto vale
 
 - **O quê:** ramo `feat/analise-estrategica-que-serve` (worktree, com `main` `bc4c99b` juntado em `4b60a29`,

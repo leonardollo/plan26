@@ -20,7 +20,7 @@ interface GuideSection {
 
 // Os textos do guia citam os anos do plano aberto, por isso são montados a cada render.
 const fasesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): { key: PhaseKey; label: string; color: string; bgColor: string; borderColor: string; description: string }[] => [
-  { key: 'diagnóstico', label: 'Fase 1: Diagnóstico', color: 'text-orange-700', bgColor: 'bg-orange-50', borderColor: 'border-orange-200', description: `Onde estamos? Colete e análise os dados de ${anoBase}.` },
+  { key: 'diagnóstico', label: 'Fase 1: Diagnóstico', color: 'text-orange-700', bgColor: 'bg-orange-50', borderColor: 'border-orange-200', description: `Onde estamos? Colete e analise os dados de ${anoBase}.` },
   { key: 'direcao', label: 'Fase 2: Direção', color: 'text-blue-700', bgColor: 'bg-blue-50', borderColor: 'border-blue-200', description: `Para onde vamos? Defina metas e objetivos para ${anoPlano}.` },
   { key: 'plano', label: 'Fase 3: Plano de Ação', color: 'text-emerald-700', bgColor: 'bg-emerald-50', borderColor: 'border-emerald-200', description: 'Como chegaremos lá? Planeje as ações comerciais, de marketing e operacionais.' },
   { key: 'orçamento', label: 'Fase 4: Orçamento', color: 'text-purple-700', bgColor: 'bg-purple-50', borderColor: 'border-purple-200', description: 'Quanto custará? Projete cenários e monte o planejamento financeiro.' },
@@ -36,16 +36,16 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: `O ponto de partida de todo o planejamento. Aqui você insere todos os dados financeiros e operacionais reais da sua empresa em ${anoBase}. É a base que alimenta TODAS as outras ferramentas do sistema.`,
     howTo: [
       `Acesse a aba "Coleta de Dados ${anoBase}" no menu lateral.`,
-      'Você verá 5 planilhas: Financeiro, Comercial, Pessoas, Marketing e Investimentos.',
-      `Em cada planilha, preencha os valores mensais de janeiro a dezembro de ${anoBase}.`,
-      'Na planilha FINANCEIRO: insira Receita Bruta, Custos Fixos, Custos Variáveis, Despesas Operacionais, etc.',
-      'Na planilha COMERCIAL: insira Número de Clientes, Ticket Médio, Taxa de Conversão, etc.',
-      'Na planilha PESSOAS: insira Headcount, Turnover, Investimento em Treinamento, Absenteísmo, etc.',
-      'Na planilha MARKETING: insira Investimento em Marketing, Leads, CAC, LTV, etc.',
-      `Na aba Caixa e dívidas em 31/12/${anoBase}: insira em quantos dias recebe, estoca e paga, as dívidas e o saldo de caixa no fim do ano. As compras e aportes de ${anoPlano} ficam em Planejamento Financeiro › Investimentos e financiamentos.`,
+      `Você verá 5 abas: Dados Financeiros, Comercial & Drivers, Pessoas, Marketing e Caixa e dívidas em 31/12/${anoBase}.`,
+      `Em cada aba, preencha os valores mensais de janeiro a dezembro de ${anoBase}.`,
+      'Na aba DADOS FINANCEIROS: insira Receita Bruta, Custos Fixos, Custos Variáveis, Despesas Operacionais, etc.',
+      'Na aba COMERCIAL & DRIVERS: insira Número de Clientes, Ticket Médio, Taxa de Conversão, etc.',
+      'Na aba PESSOAS: insira o número de pessoas, o Turnover, Investimento em Treinamento, Absenteísmo, etc.',
+      'Na aba MARKETING: insira Investimento em Marketing, Leads, CAC, LTV, etc.',
+      `Na aba Caixa e dívidas em 31/12/${anoBase}: insira em quantos dias recebe, estoca e paga, as dívidas e o saldo de caixa no fim do ano. As compras e aportes de ${anoPlano} ficam em Planejamento Financeiro › 1. O que vai acontecer em ${anoPlano}.`,
       'O sistema consolida automaticamente os totais anuais e calcula indicadores como Margem EBITDA, LTV/CAC, Ponto de Equilíbrio, etc.',
     ],
-    connection: `Os dados inseridos aqui alimentam TODAS as outras abas: o Dashboard mostra os KPIs, os Impostos calculam sobre a receita, a Análise Estratégica usa os dados para posicionamento, as Metas comparam ${anoBase} vs. ${anoPlano}, e os Cenários projetam a partir desses números.`,
+    connection: `Os dados inseridos aqui alimentam TODAS as outras abas: o Painel mostra os indicadores, os Impostos calculam sobre a receita, a Análise Estratégica usa os dados para posicionamento, as Metas comparam ${anoBase} vs. ${anoPlano}, e os Cenários projetam a partir desses números.`,
     tips: [
       'Preencha com dados reais, não estimativas. Quanto mais preciso, melhor o planejamento.',
       'Se não tiver o dado mensal, divida o valor anual por 12.',
@@ -58,14 +58,15 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: `Ferramenta para calcular a carga tributária da sua empresa em ${anoBase}. O imposto é fundamental para calcular a Receita Líquida, que é a base de todo o planejamento financeiro.`,
     howTo: [
       'Acesse a aba "Impostos" no menu lateral.',
-      'Responda a pergunta do topo: quanto de imposto você paga sobre cada R$ 100 que vende (a alíquota média).',
-      'Não sabe o número? Use um dos três jeitos: pelos números do ano base da Coleta de Dados, pela tabela do Simples (escolha o anexo e confira o faturamento) ou com a ajuda da IA, que explica o regime mas não calcula a alíquota.',
-      'Selecione seu regime tributário: Simples Nacional, Lucro Presumido ou Lucro Real. Ele define o imposto sobre o lucro.',
+      'Na aba Seus impostos, responda o item 1: qual é o regime da empresa (Simples Nacional, Lucro Presumido ou Lucro Real). Ele define o imposto sobre o lucro.',
+      'No item 2, diga quanto de imposto você paga sobre cada R$ 100 que vende. Logo abaixo, o sistema mostra quanto dá a conta pela regra do ano do plano, com um botão "Usar".',
+      'Não sabe o número? O item 4 mostra quatro jeitos de chegar nele: com ajuda da IA, pelos números do ano base da Coleta de Dados, pela tabela do Simples ou pela regra do governo (conta do sistema).',
+      'A aba Reforma tributária explica o que muda e quando, quanto pode mudar para você e o que fazer.',
       'Se preferir informar imposto por imposto (ISS, PIS, COFINS, IRPJ, CSLL, etc.), abra "Detalhes", logo abaixo.',
       'Veja o resumo com: Receita Bruta, Total de Impostos, Alíquota Efetiva e Receita Líquida.',
       `Ao mudar a alíquota, o imposto de ${anoBase} na Coleta de Dados é preenchido sozinho, se a linha estiver vazia.`,
     ],
-    connection: 'O valor do imposto calculado aqui é subtraído da Receita Bruta para gerar a Receita Líquida. Essa Receita Líquida é usada no Dashboard, nos Cenários, no Planejamento Financeiro e em todas as análises de margem.',
+    connection: 'O valor do imposto calculado aqui é subtraído da Receita Bruta para gerar a Receita Líquida. Essa Receita Líquida é usada no Painel, nos Cenários, no Planejamento Financeiro e em todas as análises de margem.',
     tips: [
       'Se você está no Simples Nacional, a alíquota varia conforme a faixa de faturamento. Consulte seu contador.',
       'Na dúvida entre os três jeitos, confira com a guia de impostos paga ou com o contador.',
@@ -82,7 +83,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'BOWMAN: Posicione sua empresa no gráfico de Preço vs. Valor Percebido. O sistema identifica automaticamente sua posição estratégica (Diferenciação, Liderança em Custo, etc.).',
       'Com as análises preenchidas, o sistema gera a Nota Estratégica: pontos que somam ou tiram do crescimento dos cenários em modo % de crescimento. A tela mostra o efeito em reais.',
     ],
-    connection: 'O Score Estratégico gerado aqui é usado na aba Orçamento e Cenários como "Fator Estratégico". Quanto maior o score, maior o potencial de crescimento projetado nos cenários. Também alimenta as sugestões de metas da IA.',
+    connection: 'A Nota Estratégica gerada aqui é usada na aba Orçamento e Cenários como "Fator Estratégico". Quanto maior a nota, maior o potencial de crescimento projetado nos cenários. Também alimenta as sugestões de metas da IA.',
     tips: [
       'Seja honesto na SWOT. Não esconda fraquezas.',
       'No Oceano Azul, foque nos atributos que o cliente mais valoriza.',
@@ -98,7 +99,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       `Defina a INFLAÇÃO PREVISTA para ${anoPlano} (usada para ajustar custos).`,
       `METAS FINANCEIRAS: Defina a Meta de Receita mensal para ${anoPlano}, Meta de Margem Líquida e Meta de EBITDA.`,
       'METAS COMERCIAIS: Defina o Ticket Médio desejado e a Meta de Novos Clientes por mês.',
-      'METAS DE PESSOAS: Defina a Meta de Turnover (quanto quer reduzir), Meta de ROI de Treinamento e Headcount projetado.',
+      'METAS DE PESSOAS: Defina a Meta de Turnover (quanto quer reduzir), Meta de ROI de Treinamento e o número de pessoas no fim do ano.',
       `OBJETIVOS ESTRATÉGICOS: Escreva de 3 a 5 objetivos estratégicos para ${anoPlano} (ex: "Aumentar a participação de mercado em 15%").`,
       `Use o botão "Gerar Sugestões com IA" para que o sistema sugira metas com base nos seus dados de ${anoBase}.`,
     ],
@@ -112,7 +113,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
   {
     id: 'okrs', number: 5, title: 'OKRs e KPIs', phase: 'direcao',
     icon: '📈',
-    whatIs: 'Ferramenta para desdobrar os objetivos estratégicos em Objetivos e Resultados-Chave (OKRs) e Indicadores de Performance (KPIs). Traduz a estratégia em ações mensuráveis.',
+    whatIs: 'Ferramenta para desdobrar os objetivos estratégicos em Objetivos e Resultados-Chave (OKRs) e Indicadores de Desempenho (KPIs). Traduz a estratégia em ações mensuráveis.',
     howTo: [
       'Acesse a aba "OKRs e KPIs" no menu lateral.',
       'Clique em "Gerar Sugestões com IA" para que o sistema crie OKRs baseados nos seus objetivos estratégicos.',
@@ -133,16 +134,17 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: 'Planejamento integrado de vendas e pessoas. Define os canais de demanda, projeta contratações e simula o impacto de diferentes estratégias comerciais na receita.',
     howTo: [
       'Acesse a aba "Comercial e RH" no menu lateral.',
-      'Na seção CANAIS DE DEMANDA: Adicione seus canais de venda (Google Ads, Indicação, Redes Sociais, etc.) com o investimento e retorno esperado.',
-      `Na seção PROJEÇÃO DE CONTRATAÇÕES: Defina as contratações previstas para ${anoPlano}, com cargo, salário e mês de entrada.`,
-      'Na seção DRIVER-BASED PLANNING: Simule cenários alterando variáveis como "Se aumentar o ticket médio em 10%, qual o impacto na receita?".',
-      'O sistema mostra automaticamente as metas de RH vindas da aba Metas (Turnover, ROI Treinamento, Headcount).',
-      'Na aba EQUIPE: O QUE MUDA NO RESULTADO (a aba de pessoas): veja a conta do bônus de produtividade, com os números do seu plano e quanto ele soma, em reais, à receita do cenário base.',
+      'Na aba 1. DE ONDE VÊM OS CLIENTES: adicione seus canais de venda (Google Ads, Indicação, Redes Sociais, etc.) com a verba, os leads e a receita esperada.',
+      'Na aba 2. FUNIL DE VENDAS: digite as taxas de conversão e quantas atividades (prospecções + atendimentos) um vendedor faz por dia. O sistema faz a conta dos vendedores.',
+      `Na aba 3. VENDEDORES E CONTRATAÇÕES: defina as contratações previstas para ${anoPlano}, por setor, com custo e mês de entrada. No Comercial, a conta dos vendedores só muda o plano quando você clica em "Usar".`,
+      'Na aba 4. MÊS A MÊS (opcional): simule mês a mês com leads, conversão e ticket médio, por exemplo "Se aumentar o ticket médio em 10%, qual o impacto na receita?".',
+      'A aba 5. ROTINA DO TIME mostra o que o time precisa entregar por mês, semana e dia.',
+      'Na aba 6. EQUIPE: O QUE MUDA NO RESULTADO: veja a conta do bônus de produtividade, com os números do seu plano e quanto ele soma, em reais, à receita do cenário base.',
     ],
     connection: 'Recebe as metas de RH e comerciais da aba Metas. O planejamento de canais alimenta o Funil de Marketing. As contratações impactam os custos no Planejamento Financeiro.',
     tips: [
       'Não esqueça de incluir o custo de contratação (recrutamento, treinamento).',
-      'Use o Driver-Based Planning para testar hipóteses antes de decidir.',
+      'Use a aba Mês a mês para testar hipóteses antes de decidir.',
     ],
   },
   {
@@ -190,9 +192,9 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'CENÁRIO DISRUPTIVO: Simule um cenário de ruptura (ex: novo produto, novo mercado).',
       'Para cada cenário, veja a projeção mensal de Receita Bruta, Impostos, Receita Líquida e Custos.',
       'Use o botão "Recalcular Todos os Cenários" se os dados base mudaram.',
-      'A FÓRMULA DE CRESCIMENTO é: Crescimento Base (%) + Fator Estratégico (baseado no Score da Análise Estratégica) + Bônus de Produtividade (baseado nas metas de RH).',
+      'A FÓRMULA DE CRESCIMENTO é: Crescimento Base (%) + Fator Estratégico (baseado na Nota da Análise Estratégica) + Bônus de Produtividade (baseado nas metas de RH).',
     ],
-    connection: `Recebe: Receita ${anoBase} (Coleta de Dados), Score Estratégico (Análise Estratégica), Metas de RH (Metas e Objetivos). Alimenta: Planejamento Financeiro ${anoPlano} (DRE/DFC/BP projetados).`,
+    connection: `Recebe: Receita ${anoBase} (Coleta de Dados), Nota Estratégica (Análise Estratégica), Metas de RH (Metas e Objetivos). Alimenta: Planejamento Financeiro ${anoPlano} (DRE/DFC/BP projetados).`,
     tips: [
       'O cenário Conservador deve ser o que você usa para tomar decisões de caixa.',
       'O cenário Otimista é a meta. O Disruptivo é para sonhar grande.',
@@ -206,9 +208,10 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     howTo: [
       'Acesse a aba "Planejamento Financeiro" no menu lateral.',
       'Selecione o cenário que deseja visualizar (Otimista, Conservador ou Disruptivo).',
-      'Na aba "Resultado (DRE)": veja a projeção de receita, custos, despesas e lucro mês a mês.',
-      'Na aba "Fluxo de caixa": veja quando o dinheiro entra e sai, inclusive o que fica preso em contas a receber e estoque.',
-      'Na aba "Balanço": veja o que a empresa tem e deve no fim de cada mês; a linha "Conferência" tem de dar zero.',
+      `Na aba "1. O que vai acontecer em ${anoPlano}": informe investimentos, empréstimos e aportes do ano.`,
+      'Na aba "2. Resultado (DRE)": veja a projeção de receita, custos, despesas e lucro mês a mês.',
+      'Na aba "3. Fluxo de caixa": veja quando o dinheiro entra e sai, inclusive o que fica preso em contas a receber e estoque.',
+      'Na aba "4. Balanço": veja o que a empresa tem e deve no fim de cada mês; a linha "Conferência" tem de dar zero.',
       'Ajuste manualmente qualquer linha se necessário.',
     ],
     connection: `Recebe a projeção de receita dos Cenários e os custos/despesas de ${anoBase} (Coleta de Dados). Alimenta: Resumo do Plano, Caixa e Liquidez, KPIs Financeiros e Matriz de Sensibilidade.`,
@@ -220,17 +223,32 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
   {
     id: 'resumo', number: 11, title: 'Resumo do Plano', phase: 'execução',
     icon: '📑',
-    whatIs: `Dashboard executivo que consolida todos os números do plano ${anoPlano} em uma única tela. Ideal para apresentar ao conselho ou sócios.`,
+    whatIs: `Painel executivo que consolida todos os números do plano ${anoPlano} em uma única tela. Ideal para apresentar ao conselho ou sócios.`,
     howTo: [
       'Acesse a aba "Resumo do Plano" no menu lateral.',
-      'Visualize os principais números: Receita Projetada, Margem, EBITDA, Novos Clientes, Ticket Médio, Headcount.',
+      'Visualize os principais números: Receita Projetada, Margem, EBITDA, Novos Clientes, Ticket Médio e Pessoas.',
       'Clique em "Gerar Análise Estratégica com IA" para um texto completo de análise.',
     ],
     connection: 'Consolida dados de: Metas, Cenários, Planejamento Financeiro e Comercial/RH.',
     tips: ['Use esta tela para apresentações ao conselho ou investidores.'],
   },
   {
-    id: 'acompanhamento', number: 12, title: 'Como está o ano', phase: 'execução',
+    id: 'dre', number: 12, title: '1. Lançar o mês', phase: 'execução',
+    icon: '📊',
+    whatIs: `Comparativo detalhado do DRE (Demonstração do Resultado do Exercício) entre ${anoBase} (real) e ${anoPlano} (projetado). Permite entender as variações linha a linha.`,
+    howTo: [
+      'Acesse "1. Lançar o mês" no menu lateral, bloco Execução.',
+      'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: no jeito rápido (3 números) ou no jeito detalhado (linha por linha).',
+      'Na aba "Ver o ano", veja os 12 meses lado a lado.',
+      `Visualize a tabela com: Conta, Valor ${anoBase}, Valor ${anoPlano} Projetado, Variação (R$) e Variação (%).`,
+      'Use o filtro de trimestre para focar em períodos específicos.',
+      'As linhas são organizadas: primeiro os sub-itens, depois os totais.',
+    ],
+    connection: `Compara os dados reais de ${anoBase} (Coleta de Dados) com a projeção de ${anoPlano} (Planejamento Financeiro).`,
+    tips: ['Foque nas linhas com variação acima de 20% - são as que precisam de mais atenção.'],
+  },
+  {
+    id: 'acompanhamento', number: 13, title: '2. Como está o ano', phase: 'execução',
     icon: '📅',
     whatIs: `Ferramenta de controle para comparar o que foi PLANEJADO vs. o que foi REALIZADO mês a mês durante ${anoPlano}. Mostra desvios e tendências.`,
     howTo: [
@@ -247,27 +265,12 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     ],
   },
   {
-    id: 'dre', number: 13, title: 'Comparativo DRE', phase: 'execução',
-    icon: '📊',
-    whatIs: `Comparativo detalhado do DRE (Demonstração do Resultado do Exercício) entre ${anoBase} (real) e ${anoPlano} (projetado). Permite entender as variações linha a linha.`,
-    howTo: [
-      'Acesse "1. Lançar o mês" no menu lateral, bloco Execução.',
-      'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: no jeito rápido (3 números) ou no jeito detalhado (linha por linha).',
-      'Na aba "Ver o ano", veja os 12 meses lado a lado.',
-      `Visualize a tabela com: Conta, Valor ${anoBase}, Valor ${anoPlano} Projetado, Variação (R$) e Variação (%).`,
-      'Use o filtro de trimestre para focar em períodos específicos.',
-      'As linhas são organizadas: primeiro os sub-itens, depois os totais.',
-    ],
-    connection: `Compara os dados reais de ${anoBase} (Coleta de Dados) com a projeção de ${anoPlano} (Planejamento Financeiro).`,
-    tips: ['Foque nas linhas com variação acima de 20% - são as que precisam de mais atenção.'],
-  },
-  {
     id: 'liquidez', number: 14, title: 'Caixa e Liquidez', phase: 'cfo',
     icon: '💧',
     whatIs: 'Análise da saúde financeira do caixa da empresa. Mostra indicadores como Ponto de Equilíbrio, Ciclo Financeiro, Necessidade de Capital de Giro e Índices de Liquidez.',
     howTo: [
       'Acesse a aba "Caixa e Liquidez" no menu lateral.',
-      'Visualize os gauges circulares com os indicadores de liquidez.',
+      'Veja os cartões com os indicadores de liquidez.',
       'PONTO DE EQUILÍBRIO: Quanto você precisa faturar por mês para cobrir todos os custos.',
       'LIQUIDEZ CORRENTE: Se > 1, a empresa consegue pagar suas dívidas de curto prazo.',
       'CAPITAL DE GIRO: Quanto de dinheiro a empresa precisa para operar no dia a dia.',
@@ -282,11 +285,11 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
   {
     id: 'kpis', number: 15, title: 'KPIs Financeiros', phase: 'cfo',
     icon: '📊',
-    whatIs: 'Dashboard com os principais indicadores financeiros da empresa, comparados com benchmarks de mercado. Inclui Margem Bruta, Margem EBITDA, ROI, LTV/CAC, entre outros.',
+    whatIs: 'Painel com os principais indicadores financeiros da empresa, comparados com referências de mercado. Inclui Margem Bruta, Margem EBITDA, ROI, LTV/CAC, entre outros.',
     howTo: [
       'Acesse a aba "KPIs Financeiros" no menu lateral.',
-      'Visualize os cards com cada KPI, seu valor atual e o benchmark de mercado.',
-      'As barras de progresso mostram se você está acima ou abaixo do benchmark.',
+      'Visualize os cards com cada KPI, seu valor atual e a referência de mercado.',
+      'As barras de progresso mostram se você está acima ou abaixo da referência.',
       'Indicadores verdes = saudável. Amarelos = atenção. Vermelhos = crítico.',
     ],
     connection: `Calcula os KPIs a partir dos dados de ${anoBase} (Coleta de Dados) e das projeções de ${anoPlano} (Planejamento Financeiro).`,
@@ -333,7 +336,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
   },
 
   {
-    id: 'relatórios', number: 19, title: 'Relatórios', phase: 'ferramentas',
+    id: 'relatórios', number: 18, title: 'Relatórios', phase: 'ferramentas',
     icon: '📄',
     whatIs: `Gera um relatório completo em texto com a análise estratégica e financeira do seu plano ${anoPlano}, usando Inteligência Artificial.`,
     howTo: [
@@ -346,7 +349,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     tips: ['Gere o relatório apenas quando todas as abas estiverem preenchidas.'],
   },
   {
-    id: 'config', number: 20, title: 'Configurações', phase: 'ferramentas',
+    id: 'config', number: 19, title: 'Configurações', phase: 'ferramentas',
     icon: '⚙️',
     whatIs: 'Configurações gerais da empresa: nome, CNPJ, setor de atuação e dados do perfil.',
     howTo: [
@@ -358,7 +361,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     tips: ['Preencha o CNPJ para que a IA identifique automaticamente o setor.'],
   },
   {
-    id: 'claude', number: 21, title: 'Como usar o Claude no PLAN', phase: 'ferramentas',
+    id: 'claude', number: 20, title: 'Como usar o Claude no PLAN', phase: 'ferramentas',
     icon: '🤖',
     whatIs: 'O PLAN usa o Gemini por padrão. Se preferir o Claude, da Anthropic, você usa a sua própria chave, com crédito cobrado por uso, e todas as análises de texto passam a ser feitas por ele.',
     howTo: [
@@ -483,7 +486,7 @@ const HelpGuide: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-700">
               <div className="flex items-start gap-2">
                 <span className="text-orange-500 font-bold mt-0.5">→</span>
-                <span><strong>Coleta de Dados</strong> alimenta: Dashboard, Impostos, Análise Estratégica, Metas, Cenários e todas as análises financeiras.</span>
+                <span><strong>Coleta de Dados</strong> alimenta: Painel, Impostos, Análise Estratégica, Metas, Cenários e todas as análises financeiras.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="text-orange-500 font-bold mt-0.5">→</span>
@@ -491,7 +494,7 @@ const HelpGuide: React.FC = () => {
               </div>
               <div className="flex items-start gap-2">
                 <span className="text-orange-500 font-bold mt-0.5">→</span>
-                <span><strong>Análise Estratégica</strong> gera o Score Estratégico que impacta os Cenários.</span>
+                <span><strong>Análise Estratégica</strong> gera a Nota Estratégica que impacta os Cenários.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="text-orange-500 font-bold mt-0.5">→</span>

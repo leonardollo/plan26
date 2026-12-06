@@ -49,7 +49,7 @@ describe('Dashboard — LTV/CAC não medido', () => {
     it('com base: o número aparece e o alerta abaixo de 2x continua', () => {
         usar();
         render(<Dashboard />);
-        expect(screen.getByText('LTV/CAC Insustentavel')).toBeTruthy();
+        expect(screen.getByText('LTV/CAC Insustentável')).toBeTruthy();
         expect(screen.getAllByText('1,5x').length).toBeGreaterThan(0);
     });
 

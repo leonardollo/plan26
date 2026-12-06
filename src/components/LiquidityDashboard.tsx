@@ -89,7 +89,7 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Painel de Liquidez e Caixa</h1>
                 <p className="text-gray-500 mt-1">
-                    Monitore a saude financeira, necessidade de capital de giro e a sobrevivencia do caixa.
+                    Monitore a saúde financeira, necessidade de capital de giro e a sobrevivência do caixa.
                     <span className="text-xs ml-2 bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full border border-blue-200">Clique no "?" para aprender</span>
                 </p>
             </header>
@@ -101,23 +101,23 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     subtext="Projeção acumulada no fim do ano" 
                     color="blue" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1" /></svg>}
-                    explanation="E quanto dinheiro sobrara na conta da empresa no ultimo dia do ano, considerando todas as receitas, despesas, investimentos e emprestimos planejados. E seu colchao de seguranca."
+                    explanation="É quanto dinheiro sobrará na conta da empresa no último dia do ano, considerando todas as receitas, despesas, investimentos e empréstimos planejados. É seu colchão de segurança."
                 />
                 <MetricCard 
                     title="Taxa de Queima (Burn Rate)" 
                     value={formatCurrency(liquidity.cashBurnRate)} 
-                    subtext="Media mensal de queima de caixa" 
+                    subtext="Média mensal de queima de caixa" 
                     color="red" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" /></svg>}
-                    explanation="Indica a velocidade com que a empresa 'queima' dinheiro em meses de prejuízo ou alto investimento. Se for R$ 50k, significa que você precisa injetar ou ter R$ 50k guardado todo mes para nao quebrar."
+                    explanation="Indica a velocidade com que a empresa 'queima' dinheiro em meses de prejuízo ou alto investimento. Se for R$ 50k, significa que você precisa injetar ou ter R$ 50k guardado todo mês para não quebrar."
                 />
                 <MetricCard 
-                    title="Pista de Sobrevivencia (Runway)" 
+                    title="Por quanto tempo o caixa aguenta" 
                     value={liquidity.runwayMonths > 24 ? "> 24 meses" : `${formatNumber(liquidity.runwayMonths, false)} meses`} 
-                    subtext="Sobrevivencia sem novas receitas" 
+                    subtext="Sobrevivência sem novas receitas" 
                     color={liquidity.runwayMonths < 6 ? 'red' : 'green'} 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
-                    explanation="Tempo de vida da empresa. Se você parasse de vender hoje, quantos meses seu caixa atual aguentaria pagando as contas fixas? Menos de 6 meses e zona de perigo."
+                    explanation="Tempo de vida da empresa. Se você parasse de vender hoje, quantos meses seu caixa atual aguentaria pagando as contas fixas? Menos de 6 meses é zona de perigo."
                 />
                 <MetricCard 
                     title="Ciclo Financeiro" 
@@ -125,7 +125,7 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     subtext={`Receber: ${liquidity.cycleSummary.pmr}d + Estoque: ${liquidity.cycleSummary.pme}d - Pagar: ${liquidity.cycleSummary.pmp}d`} 
                     color="orange" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>}
-                    explanation="O tempo que seu dinheiro fica 'preso' na operação. E o intervalo entre pagar o fornecedor e receber do cliente. Quanto maior, mais caixa você precisa ter guardado para girar a operação."
+                    explanation="O tempo que seu dinheiro fica 'preso' na operação. É o intervalo entre pagar o fornecedor e receber do cliente. Quanto maior, mais caixa você precisa ter guardado para girar a operação."
                     nota={notaDoCicloNaTela && (
                         <p className="text-xs text-amber-700 mt-2">
                             {notaDoCicloNaTela}{' '}
@@ -140,8 +140,8 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </div>
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <h2 className="text-lg font-bold text-gray-900 mb-1">Evolucao do Caixa vs. Necessidade de Capital de Giro</h2>
-                <p className="text-xs text-gray-400 mb-4">Acompanhe se o caixa disponivel cobre a necessidade operacional</p>
+                <h2 className="text-lg font-bold text-gray-900 mb-1">Evolução do Caixa vs. Necessidade de Capital de Giro</h2>
+                <p className="text-xs text-gray-400 mb-4">Acompanhe se o caixa disponível cobre a necessidade operacional</p>
                 <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 5 }}>
@@ -160,7 +160,7 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                             <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
                             <Tooltip formatter={(value: number) => formatCurrency(value)} contentStyle={{ borderRadius: '12px', border: '1px solid #e5e7eb', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }} />
                             <Legend wrapperStyle={{ fontSize: '12px' }} />
-                            <Area type="monotone" dataKey="cash" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorCash)" name="Saldo de Caixa (Disponivel)" />
+                            <Area type="monotone" dataKey="cash" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorCash)" name="Saldo de Caixa (Disponível)" />
                             <Area type="monotone" dataKey="ncg" stroke="#f59e0b" strokeWidth={2} fillOpacity={1} fill="url(#colorNcg)" name="Necessidade de Giro (NCG)" />
                         </AreaChart>
                     </ResponsiveContainer>
@@ -169,11 +169,11 @@ const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     <div className="flex items-start gap-2">
                         <svg className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                         <div className="text-sm text-blue-800">
-                            <p className="font-bold mb-1">Como interpretar este grafico?</p>
+                            <p className="font-bold mb-1">Como interpretar este gráfico?</p>
                             <div className="space-y-1 text-xs leading-relaxed">
-                                <p><strong>Linha Verde (Caixa):</strong> E o dinheiro real no banco. Se cair abaixo de zero, você entrou no cheque especial.</p>
-                                <p><strong>Linha Laranja (NCG):</strong> E quanto dinheiro a operação "pede" para rodar (Estoques + Contas a Receber - Fornecedores).</p>
-                                <p><strong>O Perigo (Efeito Tesoura):</strong> Se a linha Laranja cresce mais rápido que a Verde, você esta vendendo muito mas recebendo pouco/tarde. Isso pode quebrar a empresa mesmo com lucro.</p>
+                                <p><strong>Linha Verde (Caixa):</strong> É o dinheiro real no banco. Se cair abaixo de zero, você entrou no cheque especial.</p>
+                                <p><strong>Linha Laranja (NCG):</strong> É quanto dinheiro a operação "pede" para rodar (Estoques + Contas a Receber - Fornecedores).</p>
+                                <p><strong>O Perigo (Efeito Tesoura):</strong> Se a linha Laranja cresce mais rápido que a Verde, você está vendendo muito mas recebendo pouco/tarde. Isso pode quebrar a empresa mesmo com lucro.</p>
                             </div>
                         </div>
                     </div>

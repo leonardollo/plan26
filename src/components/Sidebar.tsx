@@ -256,7 +256,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
                 <div className="h-full bg-brand-orange" style={{ width: `${(trilha.feitas / trilha.total) * 100}%` }} />
             </div>
         </div>
-        <NavButton id="dashboard" label="Dashboard" icon={icons.dashboard} currentView={currentView} onClick={() => irPara('dashboard')} />
+        <NavButton id="dashboard" label="Painel" icon={icons.dashboard} currentView={currentView} onClick={() => irPara('dashboard')} />
         <NavButton id="settings" label="Configurações" icon={icons.settings} currentView={currentView} onClick={() => irPara('settings')} estado={marca('settings')} />
 
         {souAdmin && (
@@ -339,7 +339,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
                     </span>
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-white text-sm truncate">{user?.name || 'Usuario'}</div>
+                    <div className="font-semibold text-white text-sm truncate">{user?.name || 'Usuário'}</div>
                     <div className="text-[11px] text-gray-500 truncate">{user?.email}</div>
                 </div>
                 <button 

@@ -94,7 +94,7 @@ const PlanSummary: React.FC = () => {
 
     const kpiData = [
         { name: 'Novos Clientes', base: summary2025.novosClientesTotal, plano: summary2026.novosClientes },
-        { name: 'Headcount', base: summary2025.headcountFinal, plano: summary2026.headcount },
+        { name: 'Pessoas', base: summary2025.headcountFinal, plano: summary2026.headcount },
     ];
 
     const handleGenerateAnalysis = async () => {
@@ -173,7 +173,7 @@ const PlanSummary: React.FC = () => {
                     growthIsGood={true}
                 />
                 <ComparisonCard 
-                    title="Headcount Final"
+                    title="Pessoas no fim do ano"
                     value2025={formatNumber(summary2025.headcountFinal)}
                     value2026={formatNumber(summary2026.headcount)}
                     growth={getGrowth(summary2026.headcount, summary2025.headcountFinal)}

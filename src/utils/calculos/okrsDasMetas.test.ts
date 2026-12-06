@@ -65,7 +65,8 @@ describe('okrsDasMetas', () => {
         const okrs = okrsDasMetas(plano(), 2027, 1_000_000);
         expect(kr(okrs, 'meta-marketing-leads')!.targetValue).toBe(1667);
         expect(kr(okrs, 'meta-marketing-verba')!.targetValue).toBeCloseTo(100_000, 2);
-        expect(kr(okrs, 'meta-pessoas-vendedores')!.targetValue).toBe(2);
+        // 1.666,7 leads + 25% em SQL (416,7 atendimentos) = 2.083,3 atividades ÷ (4 × 250) → 3 vendedores.
+        expect(kr(okrs, 'meta-pessoas-vendedores')!.targetValue).toBe(3);
         expect(kr(okrs, 'meta-pessoas-headcount')!.targetValue).toBe(25);
         expect(kr(okrs, 'meta-pessoas-turnover')).toMatchObject({ targetValue: 10, unit: 'percentage' });
         expect(kr(okrs, 'meta-pessoas-td')).toMatchObject({ targetValue: 50_000, unit: 'currency' });

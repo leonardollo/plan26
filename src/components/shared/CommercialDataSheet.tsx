@@ -94,7 +94,7 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                     <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">CLIENTES</td></tr>
                     {renderInputRow('clientes', 'totalClientesAtivos', 'Nº Total Clientes Ativos', 'Quantos clientes p/ mês')}
                     {renderInputRow('clientes', 'novosClientes', 'Nº Clientes Novos', 'Conquistados no mês')}
-                    {renderInputRow('clientes', 'clientesPerdidos', 'Nº Clientes Perdidos', 'Churn')}
+                    {renderInputRow('clientes', 'clientesPerdidos', 'Nº Clientes Perdidos', 'Clientes que deixaram de comprar')}
                     {renderCalculatedRow('Taxa de Retenção (%)', '(Ficaram / Total) * 100', monthlyRetention, totalRetention, true)}
 
                     {/* FUNIL COMERCIAL */}
@@ -107,8 +107,8 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                     
                     {/* PIPELINE */}
                     <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">PIPELINE</td></tr>
-                    {renderInputRow('pipeline', 'pipelineAtual', 'Pipeline Atual (R$)', 'Valor em aberto')}
-                    {renderInputRow('pipeline', 'ticketMedioPipeline', 'Ticket Médio Pipeline (R$)', '')}
+                    {renderInputRow('pipeline', 'pipelineAtual', 'Negócios em aberto (R$)', 'Valor das propostas ainda não fechadas')}
+                    {renderInputRow('pipeline', 'ticketMedioPipeline', 'Ticket médio dos negócios em aberto (R$)', '')}
                     {renderInputRow('pipeline', 'cicloVendas', 'Ciclo de Vendas (dias)', 'Lead até fechar')}
                 </tbody>
             </table>

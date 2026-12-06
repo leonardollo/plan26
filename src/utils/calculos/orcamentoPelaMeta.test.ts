@@ -417,7 +417,7 @@ describe('descidaDaMeta (entrega 2)', () => {
     const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
         meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
         leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
-        atividadesPorVendedorAoAno: 5040, vendedoresPlanejados: 2, ...o,
+        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 5, vendedoresPlanejados: 2, ...o,
     });
     const porId = (linhas: LinhaDaDescida[]) => Object.fromEntries(linhas.map(l => [l.id, l]));
 
@@ -490,6 +490,20 @@ describe('descidaDaMeta (entrega 2)', () => {
         });
     });
 
+    it('vendedores contam prospecções (leads) + atendimentos (SQL): 12.000 leads e 30% viram SQL → 15.600 ÷ 5.040 → 4', () => {
+        const d = porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 30 })));
+        expect(d.vendedores).toMatchObject({ necessario: 4, planejado: 2, falta: 2 });
+        // Funil 10% × 50%: 12.000 + 600 atendimentos = 12.600 ÷ 5.040 → 3.
+        expect(porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 5 }))).vendedores.necessario).toBe(3);
+        // Sem a taxa, ou zerada (o padrão do plano novo): vendedores sem número, pedindo a conversão; o resto continua.
+        for (const sqlPorLeadPct of [null, undefined, 0]) {
+            const d = porId(descidaDaMeta(exemplo({ sqlPorLeadPct })));
+            expect(d.vendedores.necessario).toBeNull();
+            expect(d.vendedores.oQuePreencher).toMatch(/conversão do funil \(leads → atendimentos\)/);
+            expect(d.leads.necessario).toBe(12000);
+        }
+    });
+
     it('vendas e leads quebrados arredondam para cima; nada sai NaN ou Infinity', () => {
         const d = porId(descidaDaMeta(exemplo({ ticketMedio: 1000, conversaoLeadEmVendaPct: 3 })));
         // 216.000 ÷ 1.000 = 216 vendas; 216 ÷ 3% = 7.200 leads.
@@ -541,6 +555,8 @@ describe('entradaDaDescida (entrega 2)', () => {
         expect(e.verbaPlanejada).toBe(120000);
         expect(e.receitaNovaPlanejada).toBe(144000);
         expect(e.atividadesPorVendedorAoAno).toBe(5040);
+        // Lead em SQL: 10% × 50% = 5% (cada SQL é um atendimento do vendedor).
+        expect(e.sqlPorLeadPct).toBeCloseTo(5);
         expect(e.vendedoresPlanejados).toBe(2);
     });
 
@@ -586,7 +602,7 @@ describe('revisão da entrega 2: descida', () => {
     const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
         meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
         leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
-        atividadesPorVendedorAoAno: 5040, vendedoresPlanejados: 2, ...o,
+        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 5, vendedoresPlanejados: 2, ...o,
     });
 
     it('sem receita nova necessária: todas as linhas 0 e "ok", sem pedir ticket, funil nem canais', () => {

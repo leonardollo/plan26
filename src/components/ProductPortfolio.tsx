@@ -58,7 +58,7 @@ const ProductPortfolio: React.FC = () => {
                 </div>
                 <div>
                     <h2 className="text-lg font-bold text-gray-900">Análise de Portfolio (Curva ABC)</h2>
-                    <p className="text-xs text-gray-400">Liste seus produtos/servicos com receita e custo para ver a classificação ABC e margem de contribuição</p>
+                    <p className="text-xs text-gray-400">Liste seus produtos/serviços com receita e custo para ver a classificação ABC e margem de contribuição</p>
                 </div>
             </div>
             
@@ -67,7 +67,7 @@ const ProductPortfolio: React.FC = () => {
                 <table className="min-w-full divide-y divide-gray-200 text-sm">
                     <thead className="bg-gray-50">
                         <tr>
-                            <th className="px-4 py-3 text-left font-semibold text-gray-600 w-1/4">Produto/Servico</th>
+                            <th className="px-4 py-3 text-left font-semibold text-gray-600 w-1/4">Produto/Serviço</th>
                             <th className="px-4 py-3 text-right font-semibold text-gray-600">Receita {anoBase} (R$)</th>
                             <th className="px-4 py-3 text-right font-semibold text-gray-600">Custo Direto {anoBase} (R$)</th>
                             <th className="px-4 py-3 text-right font-semibold text-gray-600">Quantidade Vendida</th>
@@ -121,7 +121,7 @@ const ProductPortfolio: React.FC = () => {
                 </table>
                 <button onClick={addProductPortfolioItem} className="mt-3 flex items-center gap-1.5 text-brand-orange font-semibold hover:text-orange-700 text-sm transition-colors">
                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                    Adicionar Produto/Servico
+                    Adicionar produto ou serviço
                 </button>
             </div>
 
@@ -132,8 +132,8 @@ const ProductPortfolio: React.FC = () => {
                     
                     {/* Legenda */}
                     <div className="flex flex-wrap gap-4 text-xs">
-                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-emerald-500 rounded-full"></span> <strong>Classe A</strong> (ate 80% da receita) - Prioridade maxima</div>
-                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-amber-500 rounded-full"></span> <strong>Classe B</strong> (80-95%) - Atencao moderada</div>
+                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-emerald-500 rounded-full"></span> <strong>Classe A</strong> (até 80% da receita) - Prioridade máxima</div>
+                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-amber-500 rounded-full"></span> <strong>Classe B</strong> (80-95%) - Atenção moderada</div>
                         <div className="flex items-center gap-1.5"><span className="w-3 h-3 bg-red-400 rounded-full"></span> <strong>Classe C</strong> (95-100%) - Avaliar necessidade</div>
                     </div>
 
@@ -143,7 +143,7 @@ const ProductPortfolio: React.FC = () => {
                             <thead className="bg-gray-50 border-y border-gray-200">
                                 <tr>
                                     <th className="px-3 py-2.5 text-left font-semibold text-gray-600">Classe</th>
-                                    <th className="px-3 py-2.5 text-left font-semibold text-gray-600">Produto/Servico</th>
+                                    <th className="px-3 py-2.5 text-left font-semibold text-gray-600">Produto/Serviço</th>
                                     <th className="px-3 py-2.5 text-right font-semibold text-gray-600">Receita</th>
                                     <th className="px-3 py-2.5 text-right font-semibold text-gray-600">Custo Direto</th>
                                     <th className="px-3 py-2.5 text-right font-semibold text-gray-600">Margem de Contribuição</th>
@@ -238,12 +238,12 @@ const ProductPortfolio: React.FC = () => {
                                         const highMarginC = abcAnalysis.items.filter(i => i.classification === 'C' && i.marginPercent > 40);
                                         
                                         if (lowMarginA.length > 0) {
-                                            return `Atencao: ${lowMarginA.map(i => `"${i.name}"`).join(', ')} ${lowMarginA.length === 1 ? 'e' : 'sao'} Classe A em receita mas ${lowMarginA.length === 1 ? 'tem' : 'tem'} margem baixa (abaixo de 25%). Considere renegociar custos ou reajustar precos desses produtos prioritarios.`;
+                                            return `Atenção: ${lowMarginA.map(i => `"${i.name}"`).join(', ')} ${lowMarginA.length === 1 ? 'é' : 'são'} Classe A em receita mas ${lowMarginA.length === 1 ? 'tem' : 'têm'} margem baixa (abaixo de 25%). Considere renegociar custos ou reajustar preços desses produtos prioritários.`;
                                         }
                                         if (highMarginC.length > 0) {
-                                            return `Oportunidade: ${highMarginC.map(i => `"${i.name}"`).join(', ')} ${highMarginC.length === 1 ? 'e' : 'sao'} Classe C mas ${highMarginC.length === 1 ? 'tem' : 'tem'} margem alta (acima de 40%). Investir em vendas desses produtos pode ser muito lucrativo.`;
+                                            return `Oportunidade: ${highMarginC.map(i => `"${i.name}"`).join(', ')} ${highMarginC.length === 1 ? 'é' : 'são'} Classe C mas ${highMarginC.length === 1 ? 'tem' : 'têm'} margem alta (acima de 40%). Investir em vendas desses produtos pode ser muito lucrativo.`;
                                         }
-                                        return 'Análise a relação entre classificação ABC e margem de contribuição. Produtos Classe A com margem baixa precisam de atencao urgente. Produtos Classe C com margem alta sao oportunidades de crescimento.';
+                                        return 'Analise a relação entre classificação ABC e margem de contribuição. Produtos Classe A com margem baixa precisam de atenção urgente. Produtos Classe C com margem alta são oportunidades de crescimento.';
                                     })()}
                                 </p>
                             </div>

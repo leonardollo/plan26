@@ -82,3 +82,68 @@ export function divergeMaisDe5Pct(aqui: unknown, la: number): boolean {
     if (a === null || !(la > 0)) return false;
     return Math.abs(a - la) / la > 0.05;
 }
+
+export interface EntradaDosVendedores {
+    /** Leads do ano (cada um é uma prospecção). */
+    leadsDoAno: unknown;
+    /** Leads qualificados para venda (SQL) do ano (cada um é um atendimento). Vazio ou 0: falta a conversão. */
+    sqlsDoAno: unknown;
+    /** Atividades por dia de um vendedor: prospecções + atendimentos. */
+    atividadesPorDia: unknown;
+    diasUteis: unknown;
+    vendedoresHoje: unknown;
+    /** Meses até um vendedor novo render 100%. */
+    rampaMeses: unknown;
+}
+
+export interface ContaDosVendedores {
+    /** Prospecções + atendimentos do ano. */
+    atividadesNoAno: number;
+    /** Vendedores que a conta pede, contando os de hoje (inteiro, arredondado para cima). */
+    vendedores: number;
+    /** Quantos contratar além dos de hoje; nunca negativo. */
+    contratar: number;
+}
+
+/** Número informado, zero incluído; vazio, nulo, texto e NaN são "sem número". */
+export const informado = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+};
+
+/** O que falta para a conta dos vendedores; null quando dá para fazer a conta. */
+export function faltaDosVendedores(e: EntradaDosVendedores): string | null {
+    if (positivo(e.leadsDoAno) === null || positivo(e.atividadesPorDia) === null || positivo(e.diasUteis) === null) {
+        return 'os leads dos canais, as atividades por dia de um vendedor e os dias úteis';
+    }
+    // Taxa em branco ou 0 (o padrão do plano novo, igual ao "nunca preenchido"): a conta só com os leads anunciaria
+    // vendedores de menos, e funil com conversão 0 não vende nada.
+    if (positivo(e.sqlsDoAno) === null) return 'a conversão do funil (leads → atendimentos)';
+    return null;
+}
+
+/**
+ * Vendedores pela conta do funil: (leads + SQL do ano) ÷ (atividades por dia × dias úteis), para cima.
+ * O vendedor novo rende menos no primeiro ano (metade da rampa perdida). Faltando dado (faltaDosVendedores): null.
+ */
+export function vendedoresPelaConta(e: EntradaDosVendedores): ContaDosVendedores | null {
+    if (faltaDosVendedores(e) !== null) return null;
+    const leads = positivo(e.leadsDoAno) as number;
+    const porDia = positivo(e.atividadesPorDia) as number;
+    const dias = positivo(e.diasUteis) as number;
+    const atividadesNoAno = leads + (positivo(e.sqlsDoAno) as number);
+    const hoje = Math.max(0, Math.floor(num(e.vendedoresHoje)));
+    const rampa = Math.max(0, num(e.rampaMeses));
+
+    const porVeterano = porDia * dias;
+    const porNovo = porVeterano * (1 - (rampa / 12) / 2);
+    // Folga para o erro de ponto flutuante: 10.080 ÷ 5.040 não pode virar 3.
+    const paraCima = (v: number) => Math.ceil(v - 1e-9) + 0;
+    const falta = atividadesNoAno - hoje * porVeterano;
+    let vendedores: number;
+    if (falta <= 0) vendedores = paraCima(atividadesNoAno / porVeterano);
+    else if (porNovo > 0) vendedores = hoje + paraCima(falta / porNovo);
+    else return null; // rampa de 24 meses ou mais: o novo não rende no ano, não há conta
+    return { atividadesNoAno, vendedores, contratar: Math.max(0, vendedores - hoje) };
+}

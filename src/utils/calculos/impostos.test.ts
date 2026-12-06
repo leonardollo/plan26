@@ -648,8 +648,8 @@ describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o
         const venda = parcela(e, 'venda');
         expect(venda.percentual).toBe(12.1);
         expect(venda.falta).toBeUndefined();
-        expect(venda.conta).toMatch(/ISS 3% \+ CBS 9,1% = 12,1%/);
-        expect(venda.origem).toMatch(/11,3%/);
+        expect(venda.conta).toMatch(/ISS 3,00% \+ CBS 9,10% = 12,10%/);
+        expect(venda.origem).toMatch(/11,30%/);
         expect(venda.origem).toMatch(/calculada pelo TCU; o Senado ainda pode mudar/);
         const ir = parcela(e, 'ir');
         expect([ir.irpj, ir.csll, ir.percentual]).toEqual([8.5538, 3.1126, 11.6664]);
@@ -700,7 +700,7 @@ describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o
     it('ISS do levantamento: o pago ÷ a receita do ano base (3.390 ÷ 113.000 = 3%)', () => {
         const venda = parcela(leonardo({}, { pagosPorTipo: [{ nome: 'iss', valor: 3390 }] }), 'venda');
         expect(venda.percentual).toBe(12.1);
-        expect(venda.conta).toMatch(/ISS 3%/);
+        expect(venda.conta).toMatch(/ISS 3,00%/);
         expect(venda.origem).toMatch(/levantamento/);
     });
 
@@ -722,7 +722,7 @@ describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o
     it('antes da CBS, Presumido: ISS + PIS 0,65% + COFINS 3% (cumulativo)', () => {
         const venda = parcela(leonardo({ iss: 3 }, { anoPlano: ANO_COM_CBS - 1, anoBase: ANO_COM_CBS - 2 }), 'venda');
         expect(venda.percentual).toBe(6.65);
-        expect(venda.conta).toMatch(/PIS 0,65% \+ COFINS 3%/);
+        expect(venda.conta).toMatch(/PIS 0,65% \+ COFINS 3,00%/);
     });
 
     it('acréscimo do projeto (20%): IRPJ 9,2% + CSLL 3,3452%', () => {

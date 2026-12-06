@@ -65,8 +65,7 @@ const gravarMeioPonto = (valor: number) => String(aliquotaSugeridaRedonda(valor)
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Recebem número de "Usar" com mais casas do que a tela mostra.
 const CAMPOS_QUE_RECEBEM_USAR: Array<keyof TaxesData> = ['aliquotaEfetiva', 'irpj', 'csll', 'iss'];
-// A conta do sistema grava quatro casas: o botão mostra o número que grava.
-const pct4 = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+// A conta do sistema grava quatro casas, mas a tela (texto e botão) mostra duas: pedido do dono em 06/12.
 // O total do item 3 sem zero sobrando: 8%, 10,8%, 7,68%.
 const pctCurto = (valor: number) => num(valor).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -681,36 +680,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     };
     // O IR gravado só entra na conta com o "Não": com o "Sim" (ou sem resposta), o número único já o inclui.
     const irSoEntraComAVenda = taxes.regimeTributario === 'Lucro Presumido' && efetivaPreenchida && taxes.aliquotaIncluiIrpjCsll !== false;
-    const renderParcela = (p: ParcelaDaEstimativa) => (
-        <li key={p.chave} data-testid={`parcela-${p.chave}`} className="py-2 space-y-1">
-            <p className="text-sm font-semibold text-gray-900">{p.percentual !== null ? `${p.nome}: ${pct4(p.percentual)}%` : p.nome}</p>
-            {p.conta && <p className="text-xs text-gray-600">{`Conta: ${p.conta}`}</p>}
-            {p.origem && <p className="text-xs text-gray-500">{`De onde vem: ${p.origem}.`}</p>}
-            {p.falta && <p className="text-sm text-amber-800">{`Falta informar ${p.falta}.`}</p>}
-            {p.aviso && <p className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">{p.aviso}</p>}
-            {p.falta && p.campoQueFalta && (
-                <div className="max-w-xs">{renderPercentInput(p.campoQueFalta, ROTULO_DO_CAMPO_QUE_FALTA[p.campoQueFalta])}</div>
-            )}
-            {/* O ISS que a IA achou é texto de terceiro: aparece com o município e a fonte, e só grava no clique. */}
-            {p.campoQueFalta === 'iss' && sugestaoDaIa?.issDaIa && (
-                <div data-testid="iss-da-ia" className="space-y-1">
-                    <p className="text-xs text-gray-600">{`A IA achou ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}% em ${sugestaoDaIa.issDaIa.explicacao} (fonte: ${sugestaoDaIa.issDaIa.fonte}). Confira antes de usar.`}</p>
-                    <button type="button" onClick={() => sugestaoDaIa.issDaIa && updateTaxes('iss', String(sugestaoDaIa.issDaIa.valor))} className={BOTAO_SECUNDARIO}>
-                        {`Usar ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}%`}
-                    </button>
-                </div>
-            )}
-            {p.percentual !== null && !p.gravavel && <p className="text-xs text-gray-500">O plano já faz esta conta sozinho; não há o que gravar.</p>}
-            {p.chave === 'venda' && (p.campoQueFalta === 'iss' || p.campoQueFalta === 'icms' || taxes.semIssNemIcms === true) && (
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                    <input
-                        type="checkbox"
-                        checked={taxes.semIssNemIcms === true}
-                        onChange={(e) => updateTaxes('semIssNemIcms', e.target.checked ? 'sim' : 'nao')}
-                    />
-                    Não pago ISS nem ICMS
-                </label>
-            )}
+    // O "Usar" de uma parcela, com as travas: o mesmo no cartão do bloco 4 e na linha do bloco 2.
+    const renderUsarParcela = (p: ParcelaDaEstimativa) => (
+        <>
             {p.percentual !== null && p.gravavel && p.chave !== 'ir' && orcamentoComImpostoAMao && (
                 <div className="space-y-1">
                     <p className="text-xs text-amber-800">O seu orçamento tem o imposto digitado à mão no cenário base: mude lá, ou volte o cenário para o cálculo automático.</p>
@@ -728,17 +700,72 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     disabled={p.chave !== 'ir' && orcamentoComImpostoAMao}
                     className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
-                    {p.chave === 'ir' ? `Usar IRPJ ${pct4(p.irpj ?? 0)}% e CSLL ${pct4(p.csll ?? 0)}%` : `Usar ${pct4(p.percentual)}%`}
+                    {p.chave === 'ir' ? `Usar IRPJ ${pct(p.irpj ?? 0)}% e CSLL ${pct(p.csll ?? 0)}%` : `Usar ${pct(p.percentual)}%`}
                 </button>
             )}
+        </>
+    );
+    // Bloco 2: a conta do sistema ao lado do número único, para o aluno ver se o campo bate com a regra do ano.
+    const renderContaDoSistemaNoCampo = () => {
+        const p = estimativaDoSistema.parcelas.find(x => x.chave === 'venda' || x.chave === 'simples');
+        if (!p) return null;
+        if (p.percentual === null) {
+            return (
+                <div data-testid="conta-do-sistema-no-campo" className="space-y-1 text-sm text-gray-700">
+                    <p>{`Pela regra de ${anoPlano}, a conta do sistema ainda não fecha.`}</p>
+                    {p.falta && <p className="text-amber-800">{`Falta informar ${p.falta}.`}</p>}
+                    {p.aviso && <p className="text-amber-800">{p.aviso}</p>}
+                </div>
+            );
+        }
+        // Mais de meio ponto entre o campo e a conta: vale conferir qual está certo.
+        const difere = Math.abs(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano) - p.percentual) > 0.5;
+        return (
+            <div data-testid="conta-do-sistema-no-campo" className={`space-y-1 rounded-xl border p-3 text-sm ${difere ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-white text-gray-700'}`}>
+                <p>{`Pela regra de ${anoPlano}, a conta do sistema dá ${pct(p.percentual)}% sobre a venda${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
+                {renderUsarParcela(p)}
+            </div>
+        );
+    };
+    const renderParcela = (p: ParcelaDaEstimativa) => (
+        <li key={p.chave} data-testid={`parcela-${p.chave}`} className="py-2 space-y-1">
+            <p className="text-sm font-semibold text-gray-900">{p.percentual !== null ? `${p.nome}: ${pct(p.percentual)}%` : p.nome}</p>
+            {p.conta && <p className="text-xs text-gray-600">{`Conta: ${p.conta}`}</p>}
+            {p.origem && <p className="text-xs text-gray-500">{`De onde vem: ${p.origem}.`}</p>}
+            {p.falta && <p className="text-sm text-amber-800">{`Falta informar ${p.falta}.`}</p>}
+            {p.aviso && <p className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">{p.aviso}</p>}
+            {p.falta && p.campoQueFalta && (
+                <div className="max-w-xs">{renderPercentInput(p.campoQueFalta, ROTULO_DO_CAMPO_QUE_FALTA[p.campoQueFalta])}</div>
+            )}
+            {/* O ISS que a IA achou é texto de terceiro: aparece com o município e a fonte, e só grava no clique. */}
+            {p.campoQueFalta === 'iss' && sugestaoDaIa?.issDaIa && (
+                <div data-testid="iss-da-ia" className="space-y-1">
+                    <p className="text-xs text-gray-600">{`A IA achou ISS de ${pct(sugestaoDaIa.issDaIa.valor)}% em ${sugestaoDaIa.issDaIa.explicacao} (fonte: ${sugestaoDaIa.issDaIa.fonte}). Confira antes de usar.`}</p>
+                    <button type="button" onClick={() => sugestaoDaIa.issDaIa && updateTaxes('iss', String(sugestaoDaIa.issDaIa.valor))} className={BOTAO_SECUNDARIO}>
+                        {`Usar ISS de ${pct(sugestaoDaIa.issDaIa.valor)}%`}
+                    </button>
+                </div>
+            )}
+            {p.percentual !== null && !p.gravavel && <p className="text-xs text-gray-500">O plano já faz esta conta sozinho; não há o que gravar.</p>}
+            {p.chave === 'venda' && (p.campoQueFalta === 'iss' || p.campoQueFalta === 'icms' || taxes.semIssNemIcms === true) && (
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                        type="checkbox"
+                        checked={taxes.semIssNemIcms === true}
+                        onChange={(e) => updateTaxes('semIssNemIcms', e.target.checked ? 'sim' : 'nao')}
+                    />
+                    Não pago ISS nem ICMS
+                </label>
+            )}
+            {renderUsarParcela(p)}
             {p.chave === 'ir' && p.percentual !== null && p.gravavel && irSoEntraComAVenda && (
                 <p className="text-xs text-amber-800">{`O item 2 (${pctCurto(num(taxes.aliquotaEfetiva))}%) está marcado como já incluindo o imposto de renda: este IR só entra na conta se você usar também o imposto sobre a venda, que marca "Não".`}</p>
             )}
             {p.chave === 'ir' && irDoProjeto && irDoProjeto.irpj !== undefined && irDoProjeto.csll !== undefined && (
                 <div data-testid="parcela-ir-projeto" className="space-y-1 pt-1">
-                    <p className="text-xs text-gray-600">{`${ROTULO_DO_PROJETO}: IRPJ ${pct4(irDoProjeto.irpj)}% + CSLL ${pct4(irDoProjeto.csll)}% = ${pct4(irDoProjeto.percentual ?? 0)}%`}</p>
+                    <p className="text-xs text-gray-600">{`${ROTULO_DO_PROJETO}: IRPJ ${pct(irDoProjeto.irpj)}% + CSLL ${pct(irDoProjeto.csll)}% = ${pct(irDoProjeto.percentual ?? 0)}%`}</p>
                     <button type="button" onClick={() => usarParcela(irDoProjeto)} className={BOTAO_SECUNDARIO}>
-                        {`Usar IRPJ ${pct4(irDoProjeto.irpj)}% e CSLL ${pct4(irDoProjeto.csll)}%`}
+                        {`Usar IRPJ ${pct(irDoProjeto.irpj)}% e CSLL ${pct(irDoProjeto.csll)}%`}
                     </button>
                 </div>
             )}
@@ -921,6 +948,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     {renderPercentInput('aliquotaEfetiva', rotuloSemIr ?'Imposto sobre a venda (%), sem IRPJ e CSLL' : 'Imposto sobre a venda (%)','Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
                 </div>
                 <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>
+                {renderContaDoSistemaNoCampo()}
                 {num(taxes.aliquotaEfetiva) > 40 && (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de 40% é raro. Confira com o contador.</p>
                 )}
@@ -1724,7 +1752,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const renderEngenhariaTab = () => (
         <div className="space-y-8">
             <div className="bg-gradient-to-r from-indigo-50 to-purple-50 p-6 rounded-2xl border border-indigo-200">
-                <h2 className="text-xl font-bold text-indigo-900 mb-2">Soluções de Engenharia Contábil</h2>
+                <h2 className="text-xl font-bold text-indigo-900 mb-2">O que dá para fazer, dentro da lei</h2>
                 <p className="text-sm text-indigo-700">Estratégias legítimas de planejamento tributário para minimizar o impacto da Reforma Tributária no seu negócio.</p>
             </div>
 

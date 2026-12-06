@@ -200,7 +200,7 @@ describe('Sidebar — trilha', () => {
     // em branco: sem marca
     expect(marcaDe(item('Metas e Objetivos'))).toBeNull();
     // fora da trilha: sem marca, mesmo com dado
-    for (const nome of ['Dashboard', 'Plano de Ação', 'Planejamento Financeiro', 'Resumo do Plano', 'Relatórios', 'Guia de Uso']) {
+    for (const nome of ['Painel', 'Plano de Ação', 'Planejamento Financeiro', 'Resumo do Plano', 'Relatórios', 'Guia de Uso']) {
       expect(item(nome).querySelector('.sr-only')).toBeNull();
     }
   });

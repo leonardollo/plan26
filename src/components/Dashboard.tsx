@@ -108,7 +108,7 @@ const MarketComparison: React.FC = () => {
                                 <div 
                                     className="absolute h-full w-0.5 bg-gray-400"
                                     style={{ left: `${Math.min(avgPct, 100)}%` }}
-                                    title={`Media: ${b.format(b.avg)}`}
+                                    title={`Média: ${b.format(b.avg)}`}
                                 />
                             </div>
                             <div className="flex justify-between text-[10px] text-gray-400 mt-0.5">
@@ -194,15 +194,15 @@ const WhatIfSimulator: React.FC = () => {
                 <div className="text-center py-10 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 mt-4">
                     <svg className="h-10 w-10 text-gray-300 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                     <p className="font-semibold text-gray-600">Preencha os dados de Receita de {anoBase}</p>
-                    <p className="text-sm text-gray-400 mt-1">Va para "Coleta de Dados" e insira a Receita Bruta</p>
+                    <p className="text-sm text-gray-400 mt-1">Vá para "Coleta de Dados" e insira a Receita Bruta</p>
                 </div>
             )}
             <div className={clsx("grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4", !isEnabled && "opacity-30 pointer-events-none")}>
                 <div className="space-y-4 p-5 bg-gray-50 rounded-xl border border-gray-100">
                     <h3 className="font-bold text-sm text-gray-700">Alavancas de Crescimento</h3>
                     <div className="grid grid-cols-2 gap-4">
-                        <SimInput label="Aumentar Ticket Medio" value={simTicket} onChange={setSimTicket} suffix="%" disabled={!isEnabled} />
-                        <SimInput label="Reduzir Custo Variavel" value={simVarCostReduction} onChange={setSimVarCostReduction} suffix="%" disabled={!isEnabled} />
+                        <SimInput label="Aumentar Ticket Médio" value={simTicket} onChange={setSimTicket} suffix="%" disabled={!isEnabled} />
+                        <SimInput label="Reduzir Custo Variável" value={simVarCostReduction} onChange={setSimVarCostReduction} suffix="%" disabled={!isEnabled} />
                         <SimInput label="Novas Contratações" value={simNewHires} onChange={setSimNewHires} suffix="pessoas" disabled={!isEnabled} />
                         <SimInput label="Investimento em Marketing" value={simMarketing} onChange={setSimMarketing} prefix="R$" disabled={!isEnabled} />
                     </div>
@@ -212,7 +212,7 @@ const WhatIfSimulator: React.FC = () => {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="text-gray-400 text-xs">
-                                <th className="text-left font-medium py-2">Metrica</th>
+                                <th className="text-left font-medium py-2">Métrica</th>
                                 <th className="text-right font-medium py-2">{anoBase}</th>
                                 <th className="text-right font-medium py-2">Simulado</th>
                                 <th className="text-right font-medium py-2">Variacao</th>
@@ -221,7 +221,7 @@ const WhatIfSimulator: React.FC = () => {
                         <tbody>
                             {simulation && (
                                 <>
-                                    <ResultRow label="Receita Liquida" baseValue={formatCurrency(summary2025.receitaTotal, true)} simValue={formatCurrency(simulation.simulatedNetRevenue, true)} growth={summary2025.receitaTotal > 0 ? (simulation.simulatedNetRevenue / summary2025.receitaTotal - 1) * 100 : 0} higherIsBetter={true} />
+                                    <ResultRow label="Receita Líquida" baseValue={formatCurrency(summary2025.receitaTotal, true)} simValue={formatCurrency(simulation.simulatedNetRevenue, true)} growth={summary2025.receitaTotal > 0 ? (simulation.simulatedNetRevenue / summary2025.receitaTotal - 1) * 100 : 0} higherIsBetter={true} />
                                     <ResultRow label="EBITDA" baseValue={formatCurrency(summary2025.ebitda, true)} simValue={formatCurrency(simulation.simulatedEBITDA, true)} growth={summary2025.ebitda !== 0 ? (simulation.simulatedEBITDA / summary2025.ebitda - 1) * 100 : 0} higherIsBetter={true} />
                                     <ResultRow label="Margem EBITDA" baseValue={formatPercentage(summary2025.margemEbitda)} simValue={formatPercentage(simulation.simulatedEBITDAMargin)} growth={simulation.simulatedEBITDAMargin - summary2025.margemEbitda} higherIsBetter={true} />
                                     <ResultRow label="Novos Clientes" baseValue={formatNumber(summary2025.novosClientesTotal)} simValue={formatNumber(simulation.totalNewCustomers)} growth={summary2025.novosClientesTotal > 0 ? (simulation.totalNewCustomers / summary2025.novosClientesTotal - 1) * 100 : 0} higherIsBetter={true} />
@@ -246,19 +246,19 @@ const FinancialAlerts: React.FC = () => {
 
         // Margem EBITDA
         if (summary2025.margemEbitda < 5) {
-            list.push({ type: 'danger', title: 'Margem EBITDA Critica', message: `Sua margem EBITDA esta em ${formatPercentage(summary2025.margemEbitda)}. Abaixo de 5% indica risco operacional grave. Revise custos fixos e variaveis urgentemente.` });
+            list.push({ type: 'danger', title: 'Margem EBITDA Crítica', message: `Sua margem EBITDA está em ${formatPercentage(summary2025.margemEbitda)}. Abaixo de 5% indica risco operacional grave. Revise custos fixos e variáveis urgentemente.` });
         } else if (summary2025.margemEbitda < 10) {
-            list.push({ type: 'warning', title: 'Margem EBITDA Baixa', message: `Sua margem EBITDA esta em ${formatPercentage(summary2025.margemEbitda)}. O ideal e acima de 15%. Busque otimizar custos ou aumentar precos.` });
+            list.push({ type: 'warning', title: 'Margem EBITDA Baixa', message: `Sua margem EBITDA está em ${formatPercentage(summary2025.margemEbitda)}. O ideal é acima de 15%. Busque otimizar custos ou aumentar preços.` });
         } else if (summary2025.margemEbitda >= 20) {
-            list.push({ type: 'success', title: 'Margem EBITDA Saudavel', message: `Sua margem EBITDA de ${formatPercentage(summary2025.margemEbitda)} esta excelente. Continue monitorando para manter esse nivel.` });
+            list.push({ type: 'success', title: 'Margem EBITDA Saudável', message: `Sua margem EBITDA de ${formatPercentage(summary2025.margemEbitda)} está excelente. Continue monitorando para manter esse nível.` });
         }
 
         // LTV/CAC
         // LTV/CAC não medido (null) não dispara alerta.
         if (summary2025.relacaoLtvCac != null && summary2025.relacaoLtvCac > 0 && summary2025.relacaoLtvCac < 2) {
-            list.push({ type: 'danger', title: 'LTV/CAC Insustentavel', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. Abaixo de 2x significa que você gasta mais para adquirir clientes do que eles geram de valor.` });
+            list.push({ type: 'danger', title: 'LTV/CAC Insustentável', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. Abaixo de 2x significa que você gasta mais para adquirir clientes do que eles geram de valor.` });
         } else if (summary2025.relacaoLtvCac != null && summary2025.relacaoLtvCac >= 2 && summary2025.relacaoLtvCac < 3) {
-            list.push({ type: 'warning', title: 'LTV/CAC Precisa Melhorar', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. O ideal e acima de 3x. Invista em retencao ou reduza o custo de aquisição.` });
+            list.push({ type: 'warning', title: 'LTV/CAC Precisa Melhorar', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. O ideal é acima de 3x. Invista em retenção ou reduza o custo de aquisição.` });
         }
 
         // Ponto de Equilibrio (mensal) vs Receita Media mensal — ambos no mesmo período
@@ -266,9 +266,9 @@ const FinancialAlerts: React.FC = () => {
         if (summary2025.pontoEquilibrioContabil > 0 && receitaMediaMensal > 0) {
             const peRatio = summary2025.pontoEquilibrioContabil / receitaMediaMensal;
             if (peRatio > 1) {
-                list.push({ type: 'danger', title: 'Abaixo do Ponto de Equilibrio', message: `Sua receita media mensal (${formatCurrency(receitaMediaMensal, true)}) esta abaixo do ponto de equilibrio (${formatCurrency(summary2025.pontoEquilibrioContabil, true)}). A empresa esta operando no prejuízo.` });
+                list.push({ type: 'danger', title: 'Abaixo do Ponto de Equilíbrio', message: `Sua receita média mensal (${formatCurrency(receitaMediaMensal, true)}) está abaixo do ponto de equilíbrio (${formatCurrency(summary2025.pontoEquilibrioContabil, true)}). A empresa está operando no prejuízo.` });
             } else if (peRatio > 0.85) {
-                list.push({ type: 'warning', title: 'Proximo do Ponto de Equilibrio', message: `Sua receita media mensal esta apenas ${formatPercentage((1 - peRatio) * 100)} acima do ponto de equilibrio. Margem de seguranca muito baixa.` });
+                list.push({ type: 'warning', title: 'Próximo do Ponto de Equilíbrio', message: `Sua receita média mensal está apenas ${formatPercentage((1 - peRatio) * 100)} acima do ponto de equilíbrio. Margem de segurança muito baixa.` });
             }
         }
 
@@ -276,9 +276,9 @@ const FinancialAlerts: React.FC = () => {
         if (summary2025.receitaTotal > 0) {
             const fixedCostRatio = (summary2025.despesasTotal / summary2025.receitaTotal) * 100;
             if (fixedCostRatio > 60) {
-                list.push({ type: 'danger', title: 'Custos Fixos Elevados', message: `Custos fixos representam ${formatPercentage(fixedCostRatio)} da receita liquida. Acima de 60% reduz drasticamente a flexibilidade financeira.` });
+                list.push({ type: 'danger', title: 'Custos Fixos Elevados', message: `Custos fixos representam ${formatPercentage(fixedCostRatio)} da receita líquida. Acima de 60% reduz drasticamente a flexibilidade financeira.` });
             } else if (fixedCostRatio > 45) {
-                list.push({ type: 'warning', title: 'Custos Fixos Altos', message: `Custos fixos representam ${formatPercentage(fixedCostRatio)} da receita liquida. Considere renegociar contratos ou terceirizar atividades nao-essenciais.` });
+                list.push({ type: 'warning', title: 'Custos Fixos Altos', message: `Custos fixos representam ${formatPercentage(fixedCostRatio)} da receita líquida. Considere renegociar contratos ou terceirizar atividades não-essenciais.` });
             }
         }
 
@@ -330,8 +330,8 @@ const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) 
             {/* Header */}
             <header className="flex items-end justify-between bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <div>
-                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Dashboard Estratégico</h1>
-                    <p className="text-gray-500 mt-1">Visão consolidada da performance de {anoBase} e insights para {anoPlano}</p>
+                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Painel Estratégico</h1>
+                    <p className="text-gray-500 mt-1">Visão consolidada da performance de {anoBase} e pontos de atenção para {anoPlano}</p>
                 </div>
                 <div className="text-right">
                     <span className="inline-flex items-center gap-2 px-4 py-2 bg-brand-dark rounded-xl">
@@ -384,9 +384,9 @@ const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>} 
                 />
                 <KpiCard 
-                    title="Ponto de Equilibrio" 
+                    title="Ponto de Equilíbrio" 
                     value={formatCurrency(summary2025.pontoEquilibrioContabil, true)} 
-                    note="Receita minima mensal" 
+                    note="Receita mínima mensal" 
                     color="yellow" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2" /></svg>} 
                 />
@@ -452,7 +452,7 @@ const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) 
                     </button>
                 </div>
                 <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-5 rounded-2xl border border-gray-100 min-h-[120px] leading-relaxed">
-                    {planData.analysis?.benchmarkAnalysis || "A análise da Inteligência Artificial sobre seu posicionamento de mercado aparecerá aqui apos clicar em 'Gerar Análise'."}
+                    {planData.analysis?.benchmarkAnalysis || "A análise da Inteligência Artificial sobre seu posicionamento de mercado aparecerá aqui após clicar em 'Gerar Análise'."}
                 </div>
             </div>
         </div>
