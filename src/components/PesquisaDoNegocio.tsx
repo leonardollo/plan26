@@ -8,20 +8,22 @@ import { fonteSegura, GRUPOS_DA_PESQUISA, MAX_GUARDADOS, mesmoItem, pesquisaGuar
 const TITULOS: Record<GrupoDaPesquisa, string> = { mercado: 'Mercado', concorrentes: 'Concorrentes', ferramentas: 'Ferramentas' };
 
 /**
- * A fonte de um item: o nome como link e a URL escrita por extenso. Só http/https vira link (de novo aqui, para o
- * que vem gravado no plano); abre em outra aba sem dar à página acesso a esta. Nenhum número do plano vai na URL.
+ * A fonte de um item: nome e endereço como texto simples, nunca link. O endereço vem da IA e o caminho ou o
+ * subdomínio podem carregar dado do plano; um clique o entregaria. O aluno copia e abre se quiser conferir.
  */
 const Fonte: React.FC<{ item: ItemDaPesquisa }> = ({ item }) => {
     const url = fonteSegura(item.fonte);
     if (!url) return null;
     return (
-        <p className="text-xs text-gray-500 break-all">
+        <p className="text-xs text-gray-500">
             {'Fonte: '}
-            <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-orange hover:underline">{item.nomeDaFonte}</a>
-            {` (${url})`}
+            <span className="font-semibold text-gray-700">{item.nomeDaFonte}</span>
+            {' — '}
+            <span className="select-all break-all">{url}</span>
         </p>
     );
 };
+const AVISO_DA_FONTE = 'Confira a fonte antes de confiar: copie o endereço e abra no navegador.';
 
 /** "Pesquisa sobre o seu negócio": a IA pesquisa na web; o aluno guarda no plano só o que escolher, item a item. */
 const PesquisaDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
@@ -77,6 +79,7 @@ const PesquisaDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPar
 
             {resultado && (
                 <div className="space-y-4">
+                    <p className="text-xs text-gray-600">{AVISO_DA_FONTE}</p>
                     {cheio && (
                         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                             {`Você já guardou ${MAX_GUARDADOS} itens, o máximo. Remova algum para guardar outro.`}
@@ -139,6 +142,7 @@ const PesquisaDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPar
             {guardados.length > 0 && (
                 <div className="space-y-2 border-t pt-4">
                     <h3 className="text-md font-bold text-gray-800">{`Guardados (${guardados.length} de ${MAX_GUARDADOS})`}</h3>
+                    <p className="text-xs text-gray-600">{AVISO_DA_FONTE}</p>
                     <ul aria-label="Guardados" className="divide-y divide-gray-100">
                         {guardados.map(item => (
                             <li key={`${item.fonte}|${item.titulo}`} className="py-2 flex flex-col sm:flex-row sm:items-start gap-2">
