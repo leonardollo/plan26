@@ -1751,23 +1751,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateDecisionTrigger(scenario, result);
     };
 
-    const getScenarioAnalysis = async () => {
-        const triggers = {
-            'Otimista': planData.scenarioRelatedData.Otimista.decisionTriggers,
-            'Conservador': planData.scenarioRelatedData.Conservador.decisionTriggers,
-            'Disruptivo': planData.scenarioRelatedData.Disruptivo.decisionTriggers
-        };
-        const actions = {
-            'Otimista': planData.scenarioRelatedData.Otimista.strategicActions,
-            'Conservador': planData.scenarioRelatedData.Conservador.strategicActions,
-            'Disruptivo': planData.scenarioRelatedData.Disruptivo.strategicActions
-        };
-        const result = await api.getScenarioAnalysis(scenarios2026, triggers, actions, anosAbertos);
-        setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result}}));
-    };
-
     const getStrategicScoreAnalysis = async (scenarioName: ScenarioName) => {
-        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos);
+        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
+            nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName], crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
+        });
         setPlanData(prev => ({
             ...prev,
             scenarioRelatedData: {
@@ -2085,7 +2072,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
-        updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,
+        updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
         generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).

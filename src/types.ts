@@ -988,7 +988,6 @@ export interface PlanContextType {
     updateDecisionTrigger: (scenario: ScenarioName, value: string) => void;
     updateStrategicAction: (scenario: ScenarioName, value: string) => void;
     generateDecisionTriggers: (scenario: ScenarioName) => Promise<void>;
-    getScenarioAnalysis: () => Promise<void>;
     getStrategicScoreAnalysis: (scenarioName: ScenarioName) => Promise<void>;
     calculateFinancialPlan2026: () => void;
     setBaseScenario: (scenario: ScenarioName) => void;

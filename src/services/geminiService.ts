@@ -1,6 +1,6 @@
 
 import { GoogleGenAI, Modality, Type } from "@google/genai";
-import { PlanData, Summary2025, KeyResult, SalesFunnelData, ScenarioName, Scenarios2026, ScenarioData, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
+import { PlanData, Summary2025, KeyResult, SalesFunnelData, ScenarioName, ScenarioInputMode, Scenarios2026, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
@@ -1271,47 +1271,21 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
     }
 };
 
-// A receita do cenário vem da projeção, a mesma fonte da DRE e do Resumo.
-const receitaAnualDoCenario = (cenario: ScenarioData | undefined): number =>
-    Object.values(resumoDoCenario(cenario?.projection).receita).reduce((a: number, b) => a + (Number(b) || 0), 0);
+/** O cenário de quem pediu a explicação: o texto passa a falar dele, e não igual nos três. */
+export interface CenarioDaExplicacao { nome: ScenarioName; modo?: ScenarioInputMode; crescimentoBasePct?: number | null }
 
-export const getScenarioAnalysis = async (scenarios: Scenarios2026, triggers: { [key in ScenarioName]: string }, actions: { [key in ScenarioName]: string }, anos: AnosDoPlano): Promise<string> => {
-     const prompt = `
-        Você é um analista estratégico sênior. Analise o seguinte plano de cenários para ${anos.anoPlano} e forneça uma análise sobre os caminhos estratégicos.
-
-        **Cenário Otimista:**
-        - Orçamento: Receita projetada de ${formatCurrency(receitaAnualDoCenario(scenarios.Otimista))}.
-        - Gatilhos: ${triggers.Otimista || "Não definidos"}
-        - Ações Estratégicas: ${actions.Otimista || "Não definidas"}
-
-        **Cenário Conservador (Base):**
-        - Orçamento: Receita projetada de ${formatCurrency(receitaAnualDoCenario(scenarios.Conservador))}.
-        - Gatilhos: ${triggers.Conservador || "Não definidos"}
-        - Ações Estratégicas: ${actions.Conservador || "Não definidas"}
-
-        **Cenário Disruptivo:**
-        - Orçamento: Receita projetada de ${formatCurrency(receitaAnualDoCenario(scenarios.Disruptivo))}.
-        - Gatilhos: ${triggers.Disruptivo || "Não definidos"}
-        - Ações Estratégicas: ${actions.Disruptivo || "Não definidas"}
-
-        Com base nestas informações, forneça uma análise concisa em texto, abordando:
-        1.  **Coerência do Plano:** As ações estratégicas e os gatilhos estão alinhados com os orçamentos de cada cenário?
-        2.  **Análise de Risco:** Qual é o maior risco aparente neste plano? Existe alguma lacuna nos gatilhos ou ações para o cenário disruptivo?
-        3.  **Recomendação Estratégica:** Qual deveria ser o foco principal da gestão ao monitorar este plano? Qual gatilho é o mais crítico para acompanhar?
-
-        Seja direto, crítico e forneça recomendações acionáveis.
-    `;
-    try {
-        return await gerarTexto(prompt);
-    } catch (error) {
-        console.error("Error calling Gemini API for scenario analysis:", error);
-        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
-        throw new Error(`Falha ao analisar cenários com a IA: ${errorMessage}`);
-    }
-}
-
-export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis']['strategicScore'], anos: AnosDoPlano): Promise<string> => {
-    const componentsText = score.components.map(c => `- ${c.name}: Pontuação ${c.score.toFixed(2)} (Peso: ${formatPercentage(c.weight * 100, 0)})`).join('\n');
+export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis']['strategicScore'], anos: AnosDoPlano, cenario?: CenarioDaExplicacao): Promise<string> => {
+    // Sem a linha de peso: os componentes não têm peso (ele saía sempre "Peso: 0%" e confundia a IA).
+    const componentsText = score.components.map(c => `- ${c.name}: Pontuação ${c.score.toFixed(2)}`).join('\n');
+    const base = cenario && typeof cenario.crescimentoBasePct === 'number' && Number.isFinite(cenario.crescimentoBasePct) ? cenario.crescimentoBasePct : null;
+    const sobreOCenario = !cenario ? ''
+        : cenario.modo === 'meta' ? `\n        O cenário ${cenario.nome} está no modo "partir da meta": a receita dele é a meta de receita, e a nota estratégica não muda essa receita. Explique isso.`
+        : cenario.modo === 'manual' ? `\n        O cenário ${cenario.nome} está no modo manual: os valores foram digitados, e a nota estratégica não muda a receita dele. Explique isso.`
+        : base !== null ? `\n        O cenário analisado é o ${cenario.nome}, com crescimento base de ${formatPercentage(base, 1)}; com a nota, ele vai para ${formatPercentage(base + score.total, 1)} (antes do bônus de produtividade).`
+        : `\n        O cenário analisado é o ${cenario.nome}.`;
+    const exemplo = cenario && cenario.modo !== 'meta' && cenario.modo !== 'manual' && base !== null
+        ? `Explique, com os números do cenário ${cenario.nome}, como este fator de ${formatPercentage(score.total, 1)} muda a projeção de receita dele.`
+        : `Explique como este fator de ${formatPercentage(score.total, 1)} influencia as projeções de receita dos cenários em modo de % de crescimento.`;
     const prompt = `
         Você é um consultor de estratégia sênior. Analise a seguinte Pontuação Estratégica Consolidada de uma empresa e explique o que ela significa para o orçamento de ${anos.anoPlano}.
 
@@ -1319,11 +1293,12 @@ export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis'
 
         Este fator é composto por:
         ${componentsText}
+${sobreOCenario}
 
         Com base nisso, forneça uma análise em texto, explicando:
         1.  **Diagnóstico Rápido:** O que a pontuação geral (${score.total >= 0 ? '+' : ''}${score.total.toFixed(1).replace('.', ',')}%) significa? A estratégia da empresa está ajudando ou atrapalhando seu potencial de crescimento?
         2.  **Análise dos Componentes:** Destaque os 2 componentes mais importantes (positivos ou negativos) e explique como eles estão impactando a pontuação. Por exemplo, "Apesar de um bom posicionamento de mercado, a alta concentração de receita (Curva ABC) está agindo como um freio...".
-        3.  **Impacto no Orçamento:** Explique como este fator de ${formatPercentage(score.total, 1)} influenciará as projeções de receita nos cenários. Por exemplo, "Na prática, isso significa que o cenário 'Conservador', que tinha uma meta de crescimento de 20%, será ajustado para ${formatPercentage(20 + score.total, 1)}, refletindo o impulso (ou o obstáculo) da sua situação estratégica atual."
+        3.  **Impacto no Orçamento:** ${exemplo}
 
         Seja claro, conciso e use uma linguagem de negócios.
     `;

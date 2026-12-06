@@ -12,7 +12,7 @@ vi.mock('@google/genai', () => ({
 
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
-  getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
+  getGoalSuggestions, getOkrKpiSuggestions, getStrategicScoreImpactAnalysis, getTaxRecommendation, sugerirImpostos,
   sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio, iaConfigurada, pesquisarRegrasDeImpostoDoAno,
   sugerirResultadosChave, sugerirAcoesParaResultados,
 } from './geminiService';
@@ -86,27 +86,6 @@ describe('margem nos prompts: a mesma da tela de Metas (lucro ÷ receita)', () =
   it('sem meta de lucro: a digitada, dita como informada', async () => {
     await generateComprehensiveStrategicAnalysis(planData, resumo, metas(null), ANOS_2026);
     expect(promptEnviado()).toContain('20,0% de margem EBITDA (margem informada)');
-  });
-});
-
-describe('getScenarioAnalysis', () => {
-  it('a receita do prompt vem da projeção do cenário', async () => {
-    const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-    const cenario = (receitaMensal: number) => ({
-      growthPercentage: 0,
-      // Campo antigo, que ninguém mais preenche: não pode ser a fonte da receita.
-      receitaProjetada: {},
-      projection: { receitaBruta: Object.fromEntries(MESES.map(m => [m, receitaMensal])) },
-    });
-    const scenarios = { Otimista: cenario(120000), Conservador: cenario(110000), Disruptivo: cenario(95000) } as any;
-    const textos = { Otimista: '', Conservador: '', Disruptivo: '' };
-    generateContent.mockResolvedValue({ text: 'ok' });
-
-    await getScenarioAnalysis(scenarios, textos, textos, ANOS_2026);
-
-    // O Intl separa "R$" do número com espaço não separável.
-    const prompt = String(generateContent.mock.calls[0][0].contents).replace(/ /g, ' ');
-    expect(prompt).toContain('R$ 1.440.000,00');
   });
 });
 
@@ -906,5 +885,23 @@ describe('sugerirAcoesParaResultados', () => {
   it('nada a pedir: não chama a IA', async () => {
     expect(await sugerirAcoesParaResultados([], {}, ANOS_2027)).toEqual([]);
     expect(generateContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('getStrategicScoreImpactAnalysis', () => {
+  const score = { total: 2.5, components: [{ name: 'Análise SWOT', score: 1.5, weight: 0 }, { name: 'Tendência de Mercado', score: 1, weight: 0 }] } as any;
+
+  it('sem a linha de peso; com o nome e o crescimento do cenário, o texto muda entre os cenários', async () => {
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Otimista', modo: 'percentage', crescimentoBasePct: 15 });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Disruptivo', modo: 'meta', crescimentoBasePct: 15 });
+    const [otimista, disruptivo] = generateContent.mock.calls.map(c => String(c[0].contents));
+    expect(otimista).not.toMatch(/Peso/);
+    expect(otimista).toContain('Otimista');
+    expect(otimista).toContain('15,0%');
+    expect(otimista).toContain('17,5%');
+    expect(otimista).not.toContain('Conservador');
+    expect(disruptivo).toContain('partir da meta');
+    expect(disruptivo).not.toBe(otimista);
   });
 });

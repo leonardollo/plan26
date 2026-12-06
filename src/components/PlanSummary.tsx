@@ -233,7 +233,7 @@ const PlanSummary: React.FC = () => {
                     </button>
                 </div>
                 <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[200px] font-sans leading-relaxed">
-                    {planData.analysis.strategicSummary || "Clique no botão acima para a IA analisar todos os seus dados (SWOT, Portfólio, Custos, Metas, etc.), gerar um diagnóstico e sugerir ações para a Aba 7. Você escolhe uma a uma quais entram no plano de ação."}
+                    {planData.analysis.strategicSummary || "Clique no botão acima para a IA analisar todos os seus dados (SWOT, Portfólio, Custos, Metas, etc.), gerar um diagnóstico e sugerir ações para o Plano de Ação. Você escolhe uma a uma quais entram no plano de ação."}
                 </div>
                 {erroDaIa && (
                     <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erroDaIa}</p>
@@ -286,7 +286,7 @@ const PlanSummary: React.FC = () => {
                     <div className="p-4 bg-green-50 border-l-4 border-green-500 text-green-800 rounded-r-lg">
                         <p className="font-bold">Plano de Ação atualizado!</p>
                         <p className="text-sm mt-1">
-                            Você adicionou {adicionadas === 1 ? '1 ação' : `${adicionadas} ações`} na sua <strong>Aba 7 - Plano de Ação</strong>. Visite a aba para revisar, detalhar e atribuir responsáveis.
+                            Você adicionou {adicionadas === 1 ? '1 ação' : `${adicionadas} ações`} no seu <strong>Plano de Ação</strong>. Abra o Plano de Ação para revisar, detalhar e atribuir responsáveis.
                         </p>
                     </div>
                 )}

@@ -2966,3 +2966,18 @@ describe('usePlanData — ação sugerida para um resultado-chave', () => {
     expect(result.current.planData.actionPlan).toEqual([]);
   });
 });
+
+describe('usePlanData — explicação da nota estratégica por cenário', () => {
+  it('passa à IA o nome, o modo e o crescimento do cenário pedido, e grava só nele', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo() },
+    }));
+    vi.mocked(api.getStrategicScoreImpactAnalysis).mockResolvedValue('texto do Otimista');
+    const { result } = await montar();
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Otimista'); });
+    const [, , cenario] = vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[0];
+    expect(cenario).toMatchObject({ nome: 'Otimista', modo: result.current.planData.scenariosInputMode.Otimista });
+    expect(result.current.planData.scenarioRelatedData.Otimista.scenarioAnalysis).toBe('texto do Otimista');
+    expect(result.current.planData.scenarioRelatedData.Conservador.scenarioAnalysis).not.toBe('texto do Otimista');
+  });
+});

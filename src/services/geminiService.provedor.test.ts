@@ -47,7 +47,6 @@ const metas = {
 } as any;
 const cenario = { projection: { receitaBruta: {} }, growthPercentage: 0, receitaProjetada: {} };
 const cenarios = { Otimista: cenario, Conservador: cenario, Disruptivo: cenario } as any;
-const textos = { Otimista: '', Conservador: '', Disruptivo: '' };
 const funil = { impressoes: 0, cliques: 0, ctr: 0, conversoes: 0, cvr: 0, vendas: 0, leadToSale: 0, cac: 0, investimento: 0 };
 
 // Cada função de texto exportada, com argumentos mínimos.
@@ -55,7 +54,6 @@ const funcoesDeTexto: [string, () => Promise<unknown>][] = [
   ['getFunnelSuggestions', () => servico.getFunnelSuggestions({ avgTicket: 0, conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, conversionRateSqlToSale: 0, activitiesPerRep: 0 } as any, 0, ANOS)],
   ['getChannelMixAnalysis', () => servico.getChannelMixAnalysis(perfil as any, [])],
   ['getDecisionTriggers', () => servico.getDecisionTriggers(planData, resumo, undefined, ANOS)],
-  ['getScenarioAnalysis', () => servico.getScenarioAnalysis(cenarios, textos, textos, ANOS)],
   ['getStrategicScoreImpactAnalysis', () => servico.getStrategicScoreImpactAnalysis({ total: 0, components: [] } as any, ANOS)],
   ['getBenchmarkAnalysis', () => servico.getBenchmarkAnalysis(perfil as any, resumo, ANOS)],
   ['getMonthlyVarianceAnalysis', () => servico.getMonthlyVarianceAnalysis('jan', {}, {})],
