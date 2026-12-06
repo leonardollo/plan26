@@ -32,6 +32,7 @@ import { montarPlanoDoAnoSeguinte } from '../services/planos';
 import { PlanProvider, authService, usePlan } from './usePlanData';
 import { MONTHS } from '../types';
 import { investimento2026Vazio } from '../utils/calculos/investimentos';
+import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 
 // carregarPlano(cliente, uid, ano), salvarPlano(cliente, uid, ano, dados), listarPlanos(cliente, uid).
 const lerMock = banco.carregarPlano;
@@ -3153,5 +3154,100 @@ describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation n�
     act(() => result.current.updateValuation('multiplo', '5'));
     await avancar(3500);
     expect(gravarMock.mock.calls.length).toBe(gravacoes);
+  });
+});
+
+describe('usePlanData — fechar a meta', () => {
+  const docDaMeta = () => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: { ...baseDeExemplo(), receitaBruta: { values2025: { jan: 20_000_000 } } },
+      commercialPlanning: { demandPlanning: { channels: [
+        { id: 'a', name: 'Site', budget: 0, leads: 10, expectedRevenue: 10_000_000 },
+        { id: 'z', name: 'Vazio', budget: 0, leads: 0, expectedRevenue: 0 },
+        { id: 'b', name: 'Feira', budget: 0, leads: 5, expectedRevenue: 5_000_000 },
+      ], analysis: '' } },
+    },
+    goals2026: { financeiras: { metaReceita: { jan: 26_000_000 }, metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+  });
+  const ponteDe = (r: any) => ponteDaMeta(entradaDaPonte({ planData: r.planData, goals2026: r.goals2026 }));
+
+  it("'meta': grava a soma da ponte mês a mês, total exato em centavos, e a meta fica explicada", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    const soma = Math.round(ponteDe(result.current).entregue * 100) / 100;
+    let gravou = false;
+    act(() => { gravou = result.current.aplicarFechamentoDaMeta('meta'); });
+    expect(gravou).toBe(true);
+    const meta = result.current.goals2026.financeiras.metaReceita;
+    expect(Math.round(MONTHS.reduce((s, m) => s + meta[m], 0) * 100)).toBe(Math.round(soma * 100));
+    expect(metaEstaExplicada(ponteDe(result.current))).toBe(true);
+    // Já explicada: não há proposta e nada muda.
+    const antes = result.current.goals2026;
+    act(() => { gravou = result.current.aplicarFechamentoDaMeta('meta'); });
+    expect(gravou).toBe(false);
+    expect(result.current.goals2026).toBe(antes);
+  });
+
+  it("'canais': baixa os canais com receita na mesma proporção; o canal em 0 fica como está", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    act(() => { result.current.aplicarFechamentoDaMeta('canais'); });
+    const canais = result.current.planData.commercialPlanning.demandPlanning.channels;
+    expect(canais.map(c => c.expectedRevenue)).toEqual([4_000_000, 0, 2_000_000]);
+    expect(metaEstaExplicada(ponteDe(result.current))).toBe(true);
+  });
+
+  it('o clique grava a decisão com o retrato da ponte depois dele', async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    act(() => { result.current.aplicarFechamentoDaMeta('meta'); });
+    const f = result.current.planData.fechamentoDaMeta!;
+    expect(f.decisao).toBe('subir-meta');
+    expect(f.em).toBe(new Date(2026, 10, 10).toISOString());
+    expect(f.retrato.meta).toBeCloseTo(ponteDe(result.current).meta, 2);
+    expect(f.retrato.entregue).toBeCloseTo(ponteDe(result.current).entregue, 2);
+  });
+
+  it("'manter' exige motivo; grava sem HTML e cortado em 300; meta explicada não grava", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    let gravou = true;
+    act(() => { gravou = result.current.manterAMeta('   '); });
+    expect(gravou).toBe(false);
+    expect(result.current.planData.fechamentoDaMeta).toBeUndefined();
+    act(() => { gravou = result.current.manterAMeta(`<b>Meta do conselho</b> ${'x'.repeat(400)}`); });
+    expect(gravou).toBe(true);
+    const f = result.current.planData.fechamentoDaMeta!;
+    expect(f.decisao).toBe('manter');
+    expect(f.motivo!.startsWith('Meta do conselho x')).toBe(true);
+    // Corta em 300 antes de tirar a marcação (custo linear): sobram 300 − 7 caracteres de <b></b>.
+    expect(f.motivo).toHaveLength(293);
+    expect(f.retrato).toEqual({ meta: ponteDe(result.current).meta, entregue: ponteDe(result.current).entregue });
+    act(() => { result.current.aplicarFechamentoDaMeta('meta'); });
+    const antes = result.current.planData;
+    act(() => { gravou = result.current.manterAMeta('outro'); });
+    expect(gravou).toBe(false);
+    expect(result.current.planData).toBe(antes);
+  });
+
+  it('decisão estragada no banco (texto, número, objeto errado): a tela abre e o campo fica ausente; a boa abre igual', async () => {
+    for (const ruim of ['manter', 42, { decisao: 'manter', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 'x', entregue: 1 } }, { decisao: 'nada' }]) {
+      lerMock.mockResolvedValue({ ...docDaMeta(), planData: { ...docDaMeta().planData, fechamentoDaMeta: ruim } });
+      const { result, unmount } = await montar();
+      expect(result.current.estadoDaCarga).toBe('carregado');
+      expect(result.current.planData.fechamentoDaMeta).toBeUndefined();
+      unmount();
+    }
+    const boa = { decisao: 'manter', motivo: 'ok', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_000_000 } };
+    lerMock.mockResolvedValue({ ...docDaMeta(), planData: { ...docDaMeta().planData, fechamentoDaMeta: boa } });
+    const { result } = await montar();
+    expect(result.current.planData.fechamentoDaMeta).toEqual(boa);
+  });
+
+  it('não segue na virada de ano', () => {
+    const origem = { planData: { ...docDaMeta().planData, fechamentoDaMeta: { decisao: 'manter', motivo: 'ok', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 1, entregue: 1 } } } } as any;
+    const iniciais = { planData: { companyProfile: {}, marketAnalysis: {}, productPortfolio: [] }, goals2026: {}, scenarios2026: {}, tracking2026: {}, taxes: {}, pricingItems: [] } as any;
+    expect('fechamentoDaMeta' in montarPlanoDoAnoSeguinte(origem, iniciais, 1).planData).toBe(false);
   });
 });

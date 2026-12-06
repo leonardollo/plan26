@@ -2,6 +2,7 @@ import { MONTHS } from '../types';
 import type { Goals2026, MonthlyData, PlanData, Scenarios2026, TaxesData, View } from '../types';
 import { camposEstimados } from './estimativaInicial';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from './calculos/orcamentoPelaMeta';
+import { decisaoValida, fechamentoSeguro } from './calculos/fecharAMeta';
 
 /**
  * A trilha lê o plano como ele é salvo e diz o que a pessoa já fez. Não grava nada: "feita" quer
@@ -9,7 +10,7 @@ import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from './calculos/orcam
  * sistema preencheu sozinho. Plano antigo com campo faltando conta como em branco, sem erro.
  */
 export type EstadoDaEtapa = 'em-branco' | 'comecada' | 'feita';
-export type IdDaEtapa = 'empresa' | 'numeros' | 'impostos' | 'analise' | 'metas' | 'okrs' | 'comercial' | 'orcamento';
+export type IdDaEtapa = 'empresa' | 'numeros' | 'impostos' | 'analise' | 'metas' | 'okrs' | 'comercial' | 'fechar' | 'orcamento';
 
 /** `noMenu` é o nome do item no menu lateral, que nem sempre é o rótulo da etapa. */
 export interface Etapa { id: IdDaEtapa; rotulo: string; noMenu: string; descricao: string; view: View }
@@ -23,6 +24,7 @@ export const etapasDoAno = (anoBase: number): Etapa[] => [
     { id: 'metas', rotulo: 'Metas e objetivos', noMenu: 'Metas e Objetivos', descricao: 'Onde quer chegar', view: 'goal-setting' },
     { id: 'okrs', rotulo: 'OKRs e KPIs', noMenu: 'OKRs e KPIs', descricao: 'Desdobrar os objetivos', view: 'okrs-kpis' },
     { id: 'comercial', rotulo: 'Comercial e RH', noMenu: 'Comercial e RH', descricao: 'Canais e contratações', view: 'commercial-planning' },
+    { id: 'fechar', rotulo: 'Fechar a meta', noMenu: 'Fechar a meta', descricao: 'A soma das áreas bater com a meta', view: 'fechar-a-meta' },
     { id: 'orcamento', rotulo: 'Orçamento e cenários', noMenu: 'Orçamento e Cenários', descricao: 'Projetar a receita', view: 'scenario-planning' },
 ];
 
@@ -149,11 +151,22 @@ function orcamento(plano: PlanoParaTrilha, numerosFeita: boolean, anoBase: numbe
     return avaliacao('em-branco', 'revisar o crescimento e escrever os gatilhos e as ações de um cenário');
 }
 
+function fechar(plano: PlanoParaTrilha, anoBase: number): Avaliacao {
+    // Mesma conta e mesma tolerância do quadro "De onde vem a receita" (metaEstaExplicada). Sobra não fecha:
+    // a pessoa decide se sobe a meta, baixa os canais ou deixa como está (com motivo).
+    const ponte = ponteDaMeta(entradaDaPonte(plano));
+    if (ponte.meta <= 0) return avaliacao('em-branco', 'definir a meta de receita do ano');
+    if (ponte.semHistorico) return avaliacao('em-branco', `lançar a receita de ${anoBase} para comparar com a meta`);
+    // Ou a pessoa decidiu (Fechar a meta) e meta e soma continuam as do momento da decisão.
+    if (metaEstaExplicada(ponte) || decisaoValida(fechamentoSeguro(plano.planData?.fechamentoDaMeta), ponte)) return avaliacao('feita', '');
+    return avaliacao('comecada', 'decidir como a soma das áreas fecha com a meta');
+}
+
 export function progressoDoPlano(plano: PlanoParaTrilha, anoBase: number): Progresso {
     const n = numeros(plano);
     const por: Record<IdDaEtapa, Avaliacao> = {
         empresa: empresa(plano), numeros: n, impostos: impostos(plano), analise: analise(plano), metas: metas(plano),
-        okrs: okrs(plano), comercial: comercial(plano), orcamento: orcamento(plano, n.estado === 'feita', anoBase),
+        okrs: okrs(plano), comercial: comercial(plano), fechar: fechar(plano, anoBase), orcamento: orcamento(plano, n.estado === 'feita', anoBase),
     };
     const etapas: EtapaAvaliada[] = etapasDoAno(anoBase).map(e => ({ ...e, ...por[e.id] }));
     return { feitas: etapas.filter(e => e.estado === 'feita').length, total: etapas.length, proxima: etapas.find(e => e.estado !== 'feita') ?? null, etapas };

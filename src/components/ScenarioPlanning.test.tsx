@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
@@ -37,10 +37,26 @@ describe('ScenarioPlanning — modo de projeção', () => {
         expect(screen.queryByText(/o lucro de 2027 é/)).toBeNull();
     });
 
-    it('o quadro "De onde vem a receita" aparece uma vez, também com todos os cenários em %', () => {
+    it('o resultado da meta aparece uma vez, também com todos os cenários em %; o quadro foi para Fechar a meta', () => {
+        usar(todosEmPercentual);
+        const irPara = vi.fn();
+        render(<ScenarioPlanning onIrPara={irPara} />);
+        expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
+        expect(screen.getAllByRole('region', { name: 'Resultado da meta' })).toHaveLength(1);
+        // A meta do plano de teste não fecha: o botão está na faixa, não na linha do resultado.
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+    });
+
+    it('meta que não fecha (falta 54 mil): faixa âmbar no topo com o atalho para Fechar a meta', () => {
         usar(todosEmPercentual);
         render(<ScenarioPlanning />);
-        expect(screen.getAllByRole('heading', { name: 'De onde vem a receita de 2027' })).toHaveLength(1);
+        expect(screen.getByText('A meta ainda não fecha com o que você planejou. Decida como fechar.')).toBeTruthy();
+        // Com a faixa na tela, a linha do resultado não repete o botão.
+        cleanup();
+        render(<ScenarioPlanning onIrPara={vi.fn()} />);
+        expect(screen.getAllByRole('button', { name: 'Fechar a meta' })).toHaveLength(1);
+        expect(within(screen.getByRole('region', { name: 'Resultado da meta' })).queryByRole('button', { name: 'Fechar a meta' })).toBeNull();
     });
 
     it('cenário em modo meta mostra a ajuda, a ponte e o "fecha?"', () => {

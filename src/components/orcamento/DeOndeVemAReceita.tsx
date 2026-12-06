@@ -6,6 +6,7 @@ import { formatCurrency, formatNumber } from '../../utils/formatters';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno } from '../../utils/calculos/orcamentoPelaMeta';
 import { pessoasDoAnoDoPlano, pessoasHojeEContratacoes, receitaPelaEquipe } from '../../utils/calculos/equipe';
 import { ultimoLancado } from '../../utils/calculos/sugestoesDeMetas';
+import { oQueFazNoOrcamento } from './oQueFazNoOrcamento';
 
 interface Props { onIrPara?: (v: View) => void }
 
@@ -33,6 +34,7 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
         bonusPct: planData?.analysis?.peopleAnalytics?.productivityGainFactor,
     });
 
+    const efeito = { crescimentoMercadoPct: planData?.marketAnalysis?.marketCompetition?.taxaCrescimentoMercado, bonusPct: planData?.analysis?.peopleAnalytics?.productivityGainFactor, anoBase };
     const aviso = (texto: string) => (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{texto}</p>
     );
@@ -42,6 +44,7 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
     return (
         <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a receita de ${anoPlano}`}>
             <h3 className="text-lg font-bold text-gray-900">{`De onde vem a receita de ${anoPlano}`}</h3>
+            <p className="text-sm text-gray-500">Este quadro explica a meta, parcela por parcela. Ele não muda o orçamento: o que muda está dito em cada linha.</p>
 
             {ponte.meta <= 0 ? (
                 <div className="space-y-1">
@@ -75,6 +78,7 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
                                                         )}
                                                     </>
                                                 )}
+                                                <span className="block text-xs text-gray-400 mt-0.5">{oQueFazNoOrcamento(l.id, efeito)}</span>
                                             </td>
                                             <td className={clsx('py-2 text-right', l.temDado ? (l.valor < 0 ? 'text-red-600' : 'text-gray-900') : 'text-gray-400')}>
                                                 {l.temDado ? comSinal(l.valor) : '—'}
@@ -101,6 +105,8 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
                                 : aviso(`A soma passa da meta em ${formatCurrency(-ponte.faltaExplicar)}. Ou a meta está baixa, ou a receita esperada dos canais inclui clientes que já são seus (o certo é só cliente novo).`)}
                     </>
                 )}
+
+            <p className="text-xs text-gray-500">{`No cenário em modo Partir da meta, a receita do orçamento é a própria meta. No modo % Crescimento, é a receita de ${anoBase} crescida pela soma do percentual digitado, da nota estratégica e do bônus de produtividade.`}</p>
 
             <div className="space-y-1">
                 <p className="text-sm font-semibold text-gray-900">Outros números do plano, para comparar</p>

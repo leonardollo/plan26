@@ -18,7 +18,8 @@ import {
     ListaInvestimento2026, ScenarioInputMode, Investimento2026, CalendarioDoPlano, FotoDaEconomia
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
-import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { entradaDaPonte, metaAtiva, ponteDaMeta, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { casoDaMeta, comCanais, comMeta, fechamentoSeguro, motivoLimpo, propostaDaMeta, propostaDosCanais } from '../utils/calculos/fecharAMeta';
 import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
@@ -625,6 +626,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 calendario: calendarioComEconomia(p.calendario),
                 // Foto da economia estragada (texto, objeto, NaN) abre como "não buscado".
                 economia: fotoDaEconomiaSegura(p.economia),
+                // Decisão de fechar a meta fora do formato (texto, número, objeto errado) abre como "nunca decidiu".
+                fechamentoDaMeta: fechamentoSeguro(p.fechamentoDaMeta),
                 // Bloco completado na própria carga: se um efeito o completasse depois, abrir o plano gravaria.
                 investment2026: recalculado.investment2026,
                 financialPlan2026: recalculado.financialPlan2026
@@ -1619,6 +1622,49 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         setPlanData(prev => ({ ...prev, orcamentoPelaMeta: { ...prev.orcamentoPelaMeta, reajusteMedioPct: numeroOuNulo(valor) } }));
     };
 
+    // Fechar a meta: a proposta é refeita no clique, do plano de agora, pela mesma conta que a tela mostra;
+    // sem proposta (a ponte não fecharia com ela), nada é gravado.
+    // A decisão vai junto, com o retrato da ponte depois do clique (validado como na carga).
+    const aplicarFechamentoDaMeta = (opcao: 'meta' | 'canais'): boolean => {
+        const plano = { planData, goals2026 };
+        const ponte = ponteDaMeta(entradaDaPonte(plano));
+        const em = new Date().toISOString();
+        if (opcao === 'meta') {
+            const proposta = propostaDaMeta(plano);
+            if (!proposta) return false;
+            const decisao = fechamentoSeguro({
+                decisao: casoDaMeta(ponte) === 'passa' ? 'subir-meta' : 'baixar-meta', em,
+                retrato: { meta: proposta.total, entregue: ponte.entregue },
+            });
+            setGoals2026(prev => comMeta({ goals2026: prev }, proposta.meses).goals2026 as Goals2026);
+            setPlanData(prev => ({ ...prev, fechamentoDaMeta: decisao }));
+            return true;
+        }
+        const proposta = propostaDosCanais(plano);
+        if (!proposta) return false;
+        const depois = ponteDaMeta(entradaDaPonte(comCanais(plano, proposta)));
+        const decisao = fechamentoSeguro({ decisao: 'baixar-canais', em, retrato: { meta: depois.meta, entregue: depois.entregue } });
+        setPlanData(prev => ({ ...comCanais({ planData: prev }, proposta).planData as PlanData, fechamentoDaMeta: decisao }));
+        return true;
+    };
+
+    // "Deixar como está": só com motivo e só quando a meta não fecha; o retrato é o de agora.
+    const manterAMeta = (motivo: string): boolean => {
+        const ponte = ponteDaMeta(entradaDaPonte({ planData, goals2026 }));
+        const caso = casoDaMeta(ponte);
+        if (caso !== 'passa' && caso !== 'falta') return false;
+        // A carga aceita decisão sem motivo (motivo estragado sai); a gravação de "manter" exige motivo.
+        const limpo = typeof motivo === 'string' && motivo.length <= 2000 ? motivoLimpo(motivo) : '';
+        if (limpo === '') return false;
+        const decisao = fechamentoSeguro({
+            decisao: 'manter', motivo: limpo, em: new Date().toISOString(),
+            retrato: { meta: ponte.meta, entregue: ponte.entregue },
+        });
+        if (!decisao) return false;
+        setPlanData(prev => ({ ...prev, fechamentoDaMeta: decisao }));
+        return true;
+    };
+
     const updateOrcamentoRevisado = (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => {
         setPlanData(prev => {
             const novo = revisarMes(prev.orcamentoRevisado, mes, campo, valor);
@@ -2131,7 +2177,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateValuation, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, aplicarFechamentoDaMeta, manterAMeta, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateValuation, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,

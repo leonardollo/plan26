@@ -7,6 +7,7 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import CommercialPlanning from './CommercialPlanning';
+import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
 import { diasUteisPorMes } from '../utils/calculos/calendario';
 import { formatCurrency } from '../utils/formatters';
 
@@ -731,7 +732,7 @@ describe('CommercialPlanning — resumo que conecta', () => {
         // (1.000 leads + 50 SQL) ÷ (10,5 × 20) = 5 vendedores; tem 2 hoje.
         expect(cartao('Vendedores: tem / precisa')).toMatch(/2\s*\/\s*5/);
         fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver de onde vem a receita' }));
-        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 });
 
@@ -754,13 +755,19 @@ describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita'
         expect(cartaoMeta('Passa da meta')).toMatch(/R\$\s?9\.000\.000,00/);
         expect(cartaoMeta('Passa da meta')).toMatch(/os canais trazem mais do que a meta precisa/);
         fireEvent.click(screen.getByRole('button', { name: 'Ver de onde vem a receita' }));
-        expect(irPara).toHaveBeenCalledWith('scenario-planning');
-        expect(screen.getByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeTruthy();
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+        // O quadro mora em Fechar a meta: aqui fica só a linha com o resultado e o atalho.
+        expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
+        const resultado = within(screen.getByRole('region', { name: 'Resultado da meta' }));
+        expect(resultado.getByText(/A soma passa da meta em R\$\s?9\.000\.000,00\./)).toBeTruthy();
+        fireEvent.click(resultado.getByRole('button', { name: 'Fechar a meta' }));
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 
     it('falta: valor e "falta para a meta"', () => {
         plano(0);
         render(<CommercialPlanning />);
+        expect(within(screen.getByRole('region', { name: 'Resultado da meta' })).getByText(/Faltam R\$\s?6\.000\.000,00 para a meta\./)).toBeTruthy();
         expect(cartaoMeta('Falta explicar')).toMatch(/R\$\s?6\.000\.000,00/);
         expect(cartaoMeta('Falta explicar')).toMatch(/falta para a meta/);
     });
@@ -781,7 +788,7 @@ describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita'
     it('aba 1 tem o complemento e a nota para quem não prospecta', () => {
         plano(15_000_000);
         render(<CommercialPlanning />);
-        expect(document.body.textContent).toContain('A diferença vem de quem já é cliente: veja o quadro acima.');
+        expect(document.body.textContent).toContain('A diferença vem de quem já é cliente: veja o quadro em Fechar a meta.');
         expect(document.body.textContent).toContain('Sua empresa não prospecta? Deixe os canais vazios');
     });
 
@@ -790,9 +797,12 @@ describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita'
         planoFalso.goals2026.pessoas = { metaHeadcount: 66 };
         planoFalso.summary2025.faturamentoPorPessoa = 416_666.67;
         planoFalso.planData.analysis = { peopleAnalytics: { productivityGainFactor: 1.9 } };
-        render(<CommercialPlanning abaInicial="people-analytics" />);
+        // O quadro está em Fechar a meta: lido do mesmo plano, antes de abrir a aba 6.
+        render(<DeOndeVemAReceita />);
         const quadro = within(screen.getByRole('region', { name: 'De onde vem a receita de 2027' })).getByText(/A equipe sustenta/).textContent!.replace(/\u00a0/g, ' ');
         const valor = quadro.match(/sustenta (R\$ [\d.,]+):/)![1];
+        cleanup();
+        render(<CommercialPlanning abaInicial="people-analytics" />);
         const aba6 = within(screen.getByRole('region', { name: 'Receita pela equipe' })).getByText('= Receita pela equipe').nextElementSibling!.textContent!.replace(/\u00a0/g, ' ');
         expect(aba6).toContain(valor);
     });

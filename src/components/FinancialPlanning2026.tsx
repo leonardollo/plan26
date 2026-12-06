@@ -13,6 +13,7 @@ import {
     totalDoAno, totalDoPeriodo,
 } from '../utils/linhasDoPlanoFinanceiro';
 import { num } from '../utils/calculos/impostos';
+import FaixaFecharAMeta from './orcamento/FaixaFecharAMeta';
 
 type FinancialStatement = 'dre' | 'dfc' | 'bp' | 'investimentos';
 
@@ -134,6 +135,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
 
     return (
         <div className="space-y-8">
+            <FaixaFecharAMeta onIrPara={onIrPara} />
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Planejamento Financeiro {anoPlano}</h1>
                 <p className="text-gray-500 mt-2">

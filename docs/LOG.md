@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Tela "Fechar a meta": decidir como a meta fecha, e o que cada linha faz no orçamento
+
+- **O quê:** ramo `feat/fechar-a-meta`, sobre `main` (`2581995`). Nível Estrutural + Sensível
+  (`usePlanData.tsx`, `types.ts`). Plano em `docs/superpowers/plans/2026-12-06-fechar-a-meta.md`.
+- **Por quê:** Leonardo, 06/12, vendo a soma (32,9 milhões) passar da meta (26 milhões): "faz acho que uma aba só
+  pra isso pra forçarmos e poder decidir como fazer"; depois, "a linha mercado cresce 8%, mas como isso entra no
+  orçamento?" → "ajusta".
+  - **Tela `FecharAMeta`** (view `fechar-a-meta`, no menu depois de Comercial e RH; 9ª etapa da trilha): o quadro
+    "De onde vem a receita" e "Como você quer fechar?": subir ou baixar a meta para a soma, baixar a receita
+    esperada dos canais na mesma proporção, dizer de onde vem o que falta (reajuste digitável ali), ou deixar
+    como está com motivo. Cada opção mostra antes e depois; só aparece se a ponte refeita com ela fecha. Nada
+    grava sem clique; a proposta é refeita no clique.
+  - **Decisão gravada** `planData.fechamentoDaMeta` (opcional; validada na carga e na gravação; motivo até 300,
+    sem `<` e `>`; não segue na virada). "Manter" vale enquanto meta e soma forem as do retrato.
+  - **Forçar sem travar:** faixa âmbar em Orçamento e Cenários, Planejamento Financeiro e Resumo do Plano
+    enquanto a meta não fecha e não há decisão válida.
+  - **Cada linha do quadro diz o que faz no orçamento** (mercado: só pela nota estratégica, com os pontos de
+    hoje; preço, clientes novos e perdidos: só explicam a meta; produtividade: pontos no cenário em %).
+  - **Saiu de tela:** o quadro saiu do topo de Comercial e RH e de Orçamento e Cenários (ficou uma linha com o
+    resultado e o botão "Fechar a meta"). Nenhum dado gravado foi removido.
+  - **Plano existente:** nenhum número muda ao abrir; a trilha passa de 8 para 9 etapas.
+- **Verificação:** `tsc` limpo, 143 arquivos / 2561 testes, `vite build` ok (Node 24), em `b43a60e`.
+  - **Não conferido:** telas no navegador e no celular; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado: plano + segurança (`docs/SECURITY.md`). 5 should-fix, todos corrigidos
+  em `b43a60e`: regex quadrática no motivo (texto gigante travava a carga), mês negativo no arredondamento da
+  meta, total dos canais um centavo acima do anunciado, efeito do reajuste fora do limite diferente da ponte,
+  produtividade apontando para aba só de leitura. Releitura de segurança de `b43a60e`: sem achado novo.
+- **Em aberto:**
+  1. (humano) limite de tamanho de `fechamentoDaMeta.motivo` no banco (`supabase/`), hoje só o 1 MiB do documento.
+  2. (dono) mercado vazio ou 0 tira 1,5 ponto da nota estratégica embora a tela diga "falta informar": corrigir?
+  3. (dono) pedidos de 06/12 ainda sem entrega: saldo real de a receber e a pagar no caixa, plano de ação que se
+     preenche, aba "Mês a mês" de Comercial e RH (conta mistura ticket anual com clientes recorrentes).
+  Commits: `ab1d429`, `0def842`, `18f2cf9`, `513f369`, `4a75a93`, `b43a60e`.
+
 ## 2026-12-06 — "De onde vem a receita": a ponte da meta à vista em qualquer modo
 
 - **O quê:** ramo `feat/de-onde-vem-a-receita`, sobre `main` (`3be37a8`). Nível Normal (componentes e

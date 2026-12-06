@@ -101,4 +101,42 @@ describe('DeOndeVemAReceita', () => {
         expect(tela()).toContain('O cenário base: falta informar');
         expect(tela()).toContain('A equipe sustenta: falta informar');
     });
+
+    describe('o que cada linha faz no orçamento (06/12: "como isso entra no orçamento?")', () => {
+        const mercado = (taxa: number) => ({ marketAnalysis: { marketCompetition: { taxaCrescimentoMercado: taxa } } });
+
+        it('cabeçalho e rodapé dizem que o quadro só explica a meta e como o orçamento sai em cada modo', () => {
+            usar();
+            render(<DeOndeVemAReceita />);
+            expect(screen.getByText('Este quadro explica a meta, parcela por parcela. Ele não muda o orçamento: o que muda está dito em cada linha.')).toBeTruthy();
+            expect(tela()).toContain('No cenário em modo Partir da meta, a receita do orçamento é a própria meta. No modo % Crescimento, é a receita de 2026 crescida pela soma do percentual digitado, da nota estratégica e do bônus de produtividade.');
+        });
+
+        it('mercado de 8%: "+1,5 ponto" na linha, e o valor continua 8% da base (1,6 mi)', () => {
+            usar({ planData: mercado(8) });
+            render(<DeOndeVemAReceita />);
+            const linha = within(linhaDe('Mercado'));
+            expect(linha.getByText(/hoje vale \+1,5 ponto de crescimento no cenário em %/)).toBeTruthy();
+            expect(linha.getByText(`+ ${formatCurrency(1_600_000)}`)).toBeTruthy();
+        });
+
+        it('mercado de 12%: "+3 pontos"; sem mercado, a linha continua "falta informar"', () => {
+            usar({ planData: mercado(12) });
+            const { unmount } = render(<DeOndeVemAReceita />);
+            expect(within(linhaDe('Mercado')).getByText(/hoje vale \+3 pontos de crescimento/)).toBeTruthy();
+            unmount();
+            usar();
+            render(<DeOndeVemAReceita />);
+            expect(within(linhaDe('Mercado')).getByText('falta informar')).toBeTruthy();
+        });
+
+        it('preço, clientes novos, perdidos e produtividade dizem o que fazem', () => {
+            usar();
+            render(<DeOndeVemAReceita />);
+            expect(within(linhaDe('Preço')).getByText('Só explica a meta: o reajuste não muda a receita do orçamento.')).toBeTruthy();
+            expect(within(linhaDe('Clientes novos')).getByText(/O que muda o orçamento é a verba dos canais/)).toBeTruthy();
+            expect(within(linhaDe('Clientes perdidos')).getByText('Só explica a meta: mostra quanto da receita de 2026 você perde se a retenção continuar igual.')).toBeTruthy();
+            expect(within(linhaDe('Produtividade')).getByText('No cenário em %, soma +1,9 ponto ao crescimento (bônus de produtividade).')).toBeTruthy();
+        });
+    });
 });

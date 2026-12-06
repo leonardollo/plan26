@@ -65,14 +65,15 @@ const estado = (plano: PlanoParaTrilha, id: IdDaEtapa) => progressoDoPlano(plano
 const numerosReais = { financialSheet: folha({ receitaBruta: linha(1000), cmv: linha(300) }), estimativaInicial: null };
 
 describe('etapasDoAno', () => {
-    it('são oito, na ordem da spec, com a tela e o nome no menu', () => {
+    it('são nove, na ordem da spec, com a tela e o nome no menu', () => {
         const etapas = etapasDoAno(2026);
         expect(etapas.map(e => [e.id, e.view])).toEqual([
             ['empresa', 'settings'], ['numeros', 'data-collection'], ['impostos', 'taxes'], ['analise', 'strategic-analysis'],
-            ['metas', 'goal-setting'], ['okrs', 'okrs-kpis'], ['comercial', 'commercial-planning'], ['orcamento', 'scenario-planning'],
+            ['metas', 'goal-setting'], ['okrs', 'okrs-kpis'], ['comercial', 'commercial-planning'], ['fechar', 'fechar-a-meta'],
+            ['orcamento', 'scenario-planning'],
         ]);
         expect(etapas.map(e => e.noMenu)).toEqual([
-            'Configurações', 'Coleta de Dados 2026', 'Impostos', 'Análise Estratégica', 'Metas e Objetivos', 'OKRs e KPIs', 'Comercial e RH', 'Orçamento e Cenários',
+            'Configurações', 'Coleta de Dados 2026', 'Impostos', 'Análise Estratégica', 'Metas e Objetivos', 'OKRs e KPIs', 'Comercial e RH', 'Fechar a meta', 'Orçamento e Cenários',
         ]);
     });
     it('nenhum rótulo sai com marcador cru', () => {
@@ -85,7 +86,7 @@ describe('progressoDoPlano — plano vazio, antigo ou recém-criado', () => {
         for (const plano of [{}, { planData: null, goals2026: null, scenarios2026: null, taxes: null }] as PlanoParaTrilha[]) {
             const p = progressoDoPlano(plano, ANO);
             expect(p.feitas).toBe(0);
-            expect(p.total).toBe(8);
+            expect(p.total).toBe(9);
             expect(p.proxima?.id).toBe('empresa');
             expect(p.etapas.every(e => e.estado === 'em-branco')).toBe(true);
         }
@@ -347,9 +348,9 @@ describe('progressoDoPlano — próximo passo e conclusão', () => {
         taxes: { aliquotaEfetiva: 6 },
     });
 
-    it('oito feitas: proxima é nula e oQueFalta vazio', () => {
+    it('nove feitas (a meta de 12 mil é a própria receita base: explicada): proxima é nula e oQueFalta vazio', () => {
         const p = progressoDoPlano(completo(), ANO);
-        expect(p.feitas).toBe(8);
+        expect(p.feitas).toBe(9);
         expect(p.proxima).toBeNull();
         expect(p.etapas.every(e => e.estado === 'feita' && e.oQueFalta === '')).toBe(true);
     });
@@ -358,7 +359,7 @@ describe('progressoDoPlano — próximo passo e conclusão', () => {
         const base = completo();
         const plano = com(base, { taxes: { aliquotaEfetiva: 0 } });
         const p = progressoDoPlano(plano, ANO);
-        expect(p.feitas).toBe(7);
+        expect(p.feitas).toBe(8);
         expect(p.proxima?.id).toBe('impostos');
         expect(p.proxima?.view).toBe('taxes');
     });
@@ -412,5 +413,52 @@ describe('etapa 8 — orçamento pela meta', () => {
     it('gatilho escrito continua fazendo a etapa, mesmo com falta no modo meta', () => {
         const plano = comMeta(1100, { scenarioRelatedData: { ...(recemCriado().planData as any).scenarioRelatedData, Otimista: { decisionTriggers: 'x', strategicActions: '', scenarioAnalysis: '' } } });
         expect(etapa(plano).estado).toBe('feita');
+    });
+});
+
+describe('progressoDoPlano — fechar a meta', () => {
+    // Base 20 mi no ano base, meta 26 mi, canais com a receita dada; sem as outras alavancas.
+    const plano = (canais: number, meta = 26_000_000, base = 20_000_000) => com(recemCriado(), {
+        planData: {
+            financialSheet: folha({ receitaBruta: linha(base / 12), cmv: linha(1000) }), estimativaInicial: null,
+            commercialPlanning: { demandPlanning: { channels: canais > 0 ? [{ id: 'c', name: 'Site', budget: 0, leads: 1, expectedRevenue: canais }] : [] } },
+        },
+        goals2026: { financeiras: { metaReceita: meta > 0 ? doze(meta / 12) : {} } },
+    });
+    const etapa = (p: PlanoParaTrilha) => progressoDoPlano(p, ANO).etapas.find(e => e.id === 'fechar')!;
+
+    it('soma igual à meta (dentro de 0,5%): feita', () => {
+        expect(etapa(plano(6_000_000)).estado).toBe('feita');
+        expect(etapa(plano(6_050_000)).estado).toBe('feita');
+    });
+
+    it('passa ou falta: começada, pedindo a decisão', () => {
+        for (const canais of [15_000_000, 0]) {
+            expect(etapa(plano(canais)).estado).toBe('comecada');
+            expect(etapa(plano(canais)).oQueFalta).toBe('decidir como a soma das áreas fecha com a meta');
+        }
+    });
+
+    it('sem meta ou sem ano base: em branco, com o que falta', () => {
+        expect(etapa(plano(0, 0)).estado).toBe('em-branco');
+        expect(etapa(plano(0, 0)).oQueFalta).toBe('definir a meta de receita do ano');
+        expect(etapa(plano(0, 26_000_000, 0)).oQueFalta).toBe('lançar a receita de 2026 para comparar com a meta');
+    });
+
+    it('decisão gravada que ainda bate com a ponte: feita; números mudaram ou decisão estragada: volta a pedir', () => {
+        const decisao = { decisao: 'manter', motivo: 'meta do conselho', em: '2026-12-06T10:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_000_000 } };
+        const comDecisao = (canais: number, f: unknown) => com(plano(canais), { planData: { fechamentoDaMeta: f } });
+        expect(etapa(comDecisao(15_000_000, decisao)).estado).toBe('feita');
+        expect(etapa(comDecisao(12_000_000, decisao)).estado).toBe('comecada');
+        // Motivo estragado sai na leitura; a decisão continua valendo (revisão de 06/12).
+        expect(etapa(comDecisao(15_000_000, { ...decisao, motivo: 3 })).estado).toBe('feita');
+        expect(etapa(comDecisao(15_000_000, { ...decisao, em: 'ontem' })).estado).toBe('comecada');
+        expect(etapa(comDecisao(15_000_000, 'manter')).estado).toBe('comecada');
+    });
+
+    it('quem já tinha a meta explicada não perde etapa feita: a nova também conta como feita', () => {
+        const p = progressoDoPlano(plano(6_000_000), ANO);
+        const semANova = p.etapas.filter(e => e.id !== 'fechar' && e.estado === 'feita').length;
+        expect(p.feitas).toBe(semANova + 1);
     });
 });

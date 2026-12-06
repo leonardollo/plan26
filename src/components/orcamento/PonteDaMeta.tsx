@@ -6,6 +6,7 @@ import { formatCurrency } from '../../utils/formatters';
 import {
     distribuirMeta, entradaDaPonte, metaEstaExplicada, ponteDaMeta, totalDoAno, verbaDeMarketingDosCanais,
 } from '../../utils/calculos/orcamentoPelaMeta';
+import { oQueFazNoOrcamento } from './oQueFazNoOrcamento';
 
 interface Props { cenario: ScenarioName; onIrPara?: (v: View) => void }
 
@@ -80,6 +81,8 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
     };
 
     const ponte = ponteDaMeta(entradaDaPonte({ planData, goals2026 }));
+    // O que cada linha faz no orçamento: mesmo texto do quadro "De onde vem a receita".
+    const efeito = { crescimentoMercadoPct: planData.marketAnalysis?.marketCompetition?.taxaCrescimentoMercado, bonusPct: planData.analysis?.peopleAnalytics?.productivityGainFactor, anoBase };
     const explicada = metaEstaExplicada(ponte);
     const sobra = ponte.faltaExplicar < 0;
     const verbaDeMarketing = verbaDeMarketingDosCanais(planData);
@@ -163,6 +166,7 @@ const PonteDaMeta: React.FC<Props> = ({ cenario, onIrPara }) => {
                                                 preencher
                                             </button>
                                         ) : <span className="text-brand-orange font-semibold">preencher</span>)}
+                                        <span className="block text-xs text-gray-400 mt-0.5">{oQueFazNoOrcamento(l.id, efeito)}</span>
                                     </td>
                                     <td className={clsx('py-2 text-right', l.valor < 0 ? 'text-red-600' : 'text-gray-900')}>{formatCurrency(l.valor)}</td>
                                 </tr>
