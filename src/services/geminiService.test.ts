@@ -14,7 +14,7 @@ import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getStrategicScoreImpactAnalysis, getTaxRecommendation, sugerirImpostos,
   sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio, iaConfigurada, pesquisarRegrasDeImpostoDoAno,
-  sugerirResultadosChave, sugerirAcoesParaResultados,
+  sugerirResultadosChave, sugerirAcoesParaResultados, motivoDoErroDaIa,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -353,9 +353,59 @@ describe('sugerirImpostos', () => {
     const config = generateContent.mock.calls[0][0].config;
     expect(config.responseMimeType).toBe('application/json');
     expect(Object.keys(config.responseSchema.properties).sort()).toEqual([
-      'aliquotaEfetiva', 'aliquotaIncluiIrpjCsll', 'anexoSimples', 'csll', 'irpj', 'oQueMudaNoAno', 'perguntasParaOContador', 'regimeTributario',
+      'aliquotaEfetiva', 'aliquotaIncluiIrpjCsll', 'anexoSimples', 'csll', 'irpj', 'issDoMunicipio', 'oQueFaltou', 'oQueMudaNoAno',
+      'perguntasParaOContador', 'regimeTributario',
     ]);
     expect(config.responseSchema.properties.aliquotaEfetiva.required).toEqual(['valor', 'explicacao', 'contaFeita']);
+    expect(config.responseSchema.properties.issDoMunicipio.required).toEqual(['valor', 'explicacao', 'contaFeita']);
+  });
+
+  it('o prompt pede o ISS do município com a fonte e proíbe alíquota vazia sem dizer o que faltou', async () => {
+    responder({});
+    await sugerirImpostos(entrada);
+    const prompt = promptEnviado();
+    expect(prompt).toMatch(/issDoMunicipio: o percentual de ISS do municipio do CNPJ/);
+    expect(prompt).toMatch(/a fonte \(a lei municipal ou o site da prefeitura\)/);
+    expect(prompt).toMatch(/Nunca deixe a aliquotaEfetiva de fora sem dizer por que/);
+  });
+
+  it('ISS do município com município e fonte vira dado; sem fonte ou acima de 5%, sai com aviso', async () => {
+    responder({ issDoMunicipio: item(3, 'Canela/RS', 'Lei municipal 1.234'), oQueFaltou: 'o anexo\ndo Simples' });
+    const r = await sugerirImpostos(entrada);
+    expect(r.issDoMunicipio).toEqual({ valor: 3, explicacao: 'Canela/RS', fonte: 'Lei municipal 1.234' });
+    expect(r.oQueFaltou).toBe('o anexo do Simples');
+    for (const ruim of [item(3, 'Canela/RS', ' '), item(6, 'Canela/RS', 'Lei'), item('3', 'Canela/RS', 'Lei')]) {
+      generateContent.mockClear();
+      responder({ issDoMunicipio: ruim });
+      const s = await sugerirImpostos(entrada);
+      expect(s.issDoMunicipio).toBeNull();
+      expect(s.avisos).toEqual(['A IA devolveu um valor fora do esperado para ISS do município; não usei.']);
+    }
+  });
+
+  it('resposta vazia ou malformada: sem ISS e sem "o que faltou", sem quebrar', async () => {
+    for (const ruim of [{}, [1], null, { oQueFaltou: 42 }]) {
+      generateContent.mockClear();
+      responder(ruim);
+      const r = await sugerirImpostos(entrada);
+      expect(r.issDoMunicipio).toBeNull();
+      expect(r.oQueFaltou).toBe('');
+    }
+  });
+});
+
+describe('motivoDoErroDaIa', () => {
+  it.each([
+    [new Error('Failed to fetch'), 'Não foi possível falar com a IA. Confira sua internet e tente de novo.'],
+    [new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}'), /limite de uso da IA ou a conta está sem crédito/],
+    [new Error('Falha ao pedir a sugestão de impostos: Sua conta da Anthropic está sem crédito.'), /limite de uso da IA ou a conta está sem crédito/],
+    [new Error('API key not valid. Please pass a valid API key.'), 'A chave da IA não foi aceita ou não foi encontrada. Confira a chave em Configurações.'],
+    [new Error('503 Service Unavailable'), 'A IA está sobrecarregada agora. Tente de novo em alguns minutos.'],
+    [new Error('A IA retornou uma resposta vazia ou inválida.'), 'A IA não conseguiu responder. A IA retornou uma resposta vazia ou inválida.'],
+    ['texto solto', 'A IA não conseguiu responder. texto solto'],
+  ])('%s', (erro, esperado) => {
+    if (typeof esperado === 'string') expect(motivoDoErroDaIa(erro)).toBe(esperado);
+    else expect(motivoDoErroDaIa(erro)).toMatch(esperado);
   });
 });
 

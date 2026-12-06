@@ -454,6 +454,29 @@ const mercadoSemCanvas = (mercado: PlanData['marketAnalysis'] | undefined) => {
 export const iaConfigurada = (_perfil?: Partial<CompanyProfile>): boolean =>
     provedorAtual() === 'claude' ? chaveDoClaude() !== '' : chaveDoGemini() !== '';
 
+/**
+ * O motivo de um erro da IA em português simples: rede, limite ou crédito, chave, sobrecarga. Erro que não se reconhece
+ * mostra a mensagem como veio, depois de uma frase em português.
+ */
+export const motivoDoErroDaIa = (erro: unknown): string => {
+    const mensagem = erro instanceof Error ? erro.message : String(erro ?? '');
+    const m = mensagem.toLowerCase();
+    // A ordem importa: a mensagem de limite do Gemini pode citar a chave; a de rede, nada disso.
+    if (/failed to fetch|networkerror|network error|internet|econn/.test(m)) {
+        return 'Não foi possível falar com a IA. Confira sua internet e tente de novo.';
+    }
+    if (/429|quota|resource_exhausted|rate.?limit|limite de uso|crédito|credito|billing/.test(m)) {
+        return 'Você atingiu o limite de uso da IA ou a conta está sem crédito. Espere alguns minutos ou confira a conta da IA em Configurações.';
+    }
+    if (/api.?key|chave|401|403|unauthenticated|permission/.test(m)) {
+        return 'A chave da IA não foi aceita ou não foi encontrada. Confira a chave em Configurações.';
+    }
+    if (/503|overloaded|sobrecarregad|unavailable/.test(m)) {
+        return 'A IA está sobrecarregada agora. Tente de novo em alguns minutos.';
+    }
+    return `A IA não conseguiu responder. ${mensagem || 'Tente de novo.'}`;
+};
+
 export const ANEXOS_DO_SIMPLES = ['Anexo I', 'Anexo II', 'Anexo III', 'Anexo IV', 'Anexo V'] as const;
 
 // Os percentuais de detalhe (ISS, ICMS, PIS, COFINS, encargos) não entram na sugestão: continuam editáveis nos Detalhes.
@@ -468,6 +491,8 @@ export const ROTULOS_DOS_IMPOSTOS: Record<CampoDeImposto, string> = {
 };
 const CAMPOS_DE_IMPOSTO = Object.keys(ROTULOS_DOS_IMPOSTOS) as CampoDeImposto[];
 const ROTULO_DA_RESPOSTA_DO_IR = 'Já inclui IRPJ e CSLL';
+const ROTULO_DO_ISS = 'ISS do município';
+const ISS_MAXIMO = 5;
 // Sem estes, a tela não tem o número do plano: a ausência vira "a IA não soube" com as perguntas para o contador.
 const CAMPOS_PRINCIPAIS: readonly CampoDeImposto[] = ['regimeTributario', 'aliquotaEfetiva'];
 const MAX_FRASES_DO_ANO = 4;
@@ -484,9 +509,14 @@ const valorDeImpostoValido = (campo: CampoDeImposto, valor: unknown): boolean =>
 export interface SugestaoDeImposto { campo: CampoDeImposto; valor: string | number; explicacao: string; contaFeita: string }
 /** A resposta da IA à pergunta "esse percentual já inclui IRPJ e CSLL?", para gravar junto com a alíquota. */
 export interface RespostaDoIrDaIa { valor: boolean; explicacao: string; contaFeita: string }
+/** O ISS do município do CNPJ, quando a IA sabe: o município na explicação e a fonte na conta. */
+export interface IssDoMunicipioDaIa { valor: number; explicacao: string; fonte: string }
 export interface SugestaoDosImpostos {
     sugestoes: SugestaoDeImposto[];
     aliquotaIncluiIrpjCsll: RespostaDoIrDaIa | null;
+    issDoMunicipio: IssDoMunicipioDaIa | null;
+    /** Sem a alíquota, o dado que faltou para a IA fechar o número (texto dela, curto). */
+    oQueFaltou: string;
     oQueMudaNoAno: string[];
     perguntasParaOContador: string[];
     /** Campos principais que a IA não devolveu: ela não soube, e a tela manda perguntar ao contador. */
@@ -501,7 +531,8 @@ export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImposto
     const sugestoes: SugestaoDeImposto[] = [];
     const avisos: string[] = [];
     const vazia: SugestaoDosImpostos = {
-        sugestoes, aliquotaIncluiIrpjCsll: null, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [...CAMPOS_PRINCIPAIS], avisos,
+        sugestoes, aliquotaIncluiIrpjCsll: null, issDoMunicipio: null, oQueFaltou: '',
+        oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [...CAMPOS_PRINCIPAIS], avisos,
     };
     if (!resposta || typeof resposta !== 'object' || Array.isArray(resposta)) return vazia;
     const objeto = resposta as Record<string, unknown>;
@@ -547,9 +578,19 @@ export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImposto
         if (typeof valor === 'boolean' && explicacao) aliquotaIncluiIrpjCsll = { valor, explicacao, contaFeita };
         else avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULO_DA_RESPOSTA_DO_IR}; não usei.`);
     }
+    // ISS do município: só com o município e a fonte, e dentro do teto da lei (LC 116/2003: até 5%).
+    let issDoMunicipio: IssDoMunicipioDaIa | null = null;
+    if ('issDoMunicipio' in objeto) {
+        const { valor, explicacao, contaFeita } = lerItem('issDoMunicipio');
+        if (typeof valor === 'number' && Number.isFinite(valor) && valor > 0 && valor <= ISS_MAXIMO && explicacao && contaFeita) {
+            issDoMunicipio = { valor, explicacao, fonte: contaFeita };
+        } else avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULO_DO_ISS}; não usei.`);
+    }
     return {
         sugestoes,
         aliquotaIncluiIrpjCsll,
+        issDoMunicipio,
+        oQueFaltou: linhaCurta(objeto.oQueFaltou),
         oQueMudaNoAno: frasesCurtas(objeto.oQueMudaNoAno, MAX_FRASES_DO_ANO),
         perguntasParaOContador: frasesCurtas(objeto.perguntasParaOContador, MAX_PERGUNTAS),
         naoSabe,
@@ -690,10 +731,14 @@ DADOS DA EMPRESA:
 - Receita bruta de ${anos.anoBase}: ${formatCurrency(num(entrada.receitaAnoBase))}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}${blocoDasRegrasDoAno(entrada.regrasDoAno, anos.anoPlano)}
 
 Regras:
-- Devolva so: regimeTributario, anexoSimples, aliquotaEfetiva, aliquotaIncluiIrpjCsll, irpj, csll, oQueMudaNoAno e perguntasParaOContador.
+- Devolva so: regimeTributario, anexoSimples, aliquotaEfetiva, aliquotaIncluiIrpjCsll, irpj, csll, issDoMunicipio, oQueFaltou, oQueMudaNoAno e perguntasParaOContador.
 - Cada campo traz "valor", "explicacao" (uma frase curta, em portugues simples, dizendo de onde veio o numero) e
   "contaFeita" (a conta em uma linha, com os numeros usados).
 - Nao chute: o campo que voce nao souber fica de fora, e em perguntasParaOContador vai o que perguntar ao contador.
+- Nunca deixe a aliquotaEfetiva de fora sem dizer por que: se nao fechar o numero, preencha oQueFaltou com o dado que faltou
+  (uma frase curta, por exemplo "o percentual de ISS do municipio" ou "o anexo do Simples").
+- issDoMunicipio: o percentual de ISS do municipio do CNPJ (de 2 a 5), so se voce souber. Em "explicacao", o municipio;
+  em "contaFeita", a fonte (a lei municipal ou o site da prefeitura). Sem fonte, deixe de fora.
 - regimeTributario: um de ${REGIMES.join(', ')}.
 - anexoSimples: um de ${ANEXOS_DO_SIMPLES.join(', ')} (so se o regime for Simples Nacional).
 - aliquotaEfetiva: percentual de 0 a 40 sobre a receita bruta de ${anos.anoPlano} (no Lucro Real, sem IRPJ e CSLL).
@@ -719,6 +764,8 @@ Regras:
                     : comConta({ type: Type.NUMBER }),
             ])),
             aliquotaIncluiIrpjCsll: comConta({ type: Type.BOOLEAN }),
+            issDoMunicipio: comConta({ type: Type.NUMBER }),
+            oQueFaltou: { type: Type.STRING },
             oQueMudaNoAno: { type: Type.ARRAY, items: { type: Type.STRING } },
             perguntasParaOContador: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
