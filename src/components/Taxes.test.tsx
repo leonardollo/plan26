@@ -393,11 +393,12 @@ describe('Taxes — correções da revisão', () => {
         expect(screen.queryByText(/Acima de R\$ 3,6 milhões/)).toBeNull();
     });
 
-    it('cartão da IA não promete número', () => {
+    it('cartão da IA diz o que ela faz hoje: pesquisa, sugere com a conta e o sistema confere', () => {
         montarPlano({});
         taxesDe({});
         render(<Taxes />);
-        expect(screen.getByText('A IA analisa o seu regime e a reforma tributária em português simples. Ela não calcula a alíquota: para o número, use um dos outros dois jeitos ou o contador.')).toBeTruthy();
+        expect(screen.getByText('A IA pesquisa as regras de 2026, sugere o regime e o percentual com a conta feita, e o sistema confere com o que você pagou. Nada entra sem o seu clique. Confirme com o contador.')).toBeTruthy();
+        expect(screen.queryByText(/não calcula a alíquota/)).toBeNull();
     });
 
     it('a aba abre em ordem: regime, número único, quanto dá, três jeitos (a IA primeiro) e detalhes; o resumo continua', () => {
@@ -419,7 +420,7 @@ describe('Taxes — correções da revisão', () => {
             expect(emOrdem[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
     });
 
-    it('o anexo fica no item 1, no Simples; fora do Simples não aparece', () => {
+    it('o anexo fica no item 1; fora do Simples continua, para comparar os regimes', () => {
         montarPlano({});
         taxesDe({ anexoSimples: 'Anexo III' });
         const { unmount } = render(<Taxes />);
@@ -432,7 +433,8 @@ describe('Taxes — correções da revisão', () => {
         unmount();
         taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10 });
         render(<Taxes />);
-        expect(screen.queryByLabelText('Anexo do Simples')).toBeNull();
+        expect(screen.getByLabelText('Anexo do Simples')).toBeTruthy();
+        expect(screen.getByText('Só vale no Simples. Aqui serve para comparar os regimes.')).toBeTruthy();
     });
 
     it('item 3: meta de 1.800.000 × 8% = R$ 144.000 por ano e R$ 12.000 por mês', () => {
@@ -459,8 +461,85 @@ describe('Taxes — correções da revisão', () => {
         const onIrPara = vi.fn();
         render(<Taxes onIrPara={onIrPara} />);
         expect(screen.getByText('Defina a meta de receita de 2026 em Metas para ver quanto dá.')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Ir para Metas' }));
-        expect(onIrPara).toHaveBeenCalledWith('goal-setting');
+        // Um no item 3 e um por regime no comparativo do item 1: todos levam a Metas.
+        screen.getAllByRole('button', { name: 'Ir para Metas' }).forEach(b => fireEvent.click(b));
+        expect(onIrPara.mock.calls).toEqual([['goal-setting'], ['goal-setting'], ['goal-setting'], ['goal-setting']]);
+    });
+
+    it('"O que é cada regime": três colunas, limite do Simples pela tabela, o do Presumido sem número inventado', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        const quadro = screen.getByTestId('o-que-e-cada-regime');
+        expect(within(quadro).getByText('O que é cada regime')).toBeTruthy();
+        expect(within(screen.getByTestId('regime-Simples Nacional')).getByText(/Empresas que faturam até R\$\s4\.800\.000 por ano/)).toBeTruthy();
+        expect(within(screen.getByTestId('regime-Lucro Presumido')).getByText('Há um limite de faturamento; confirme com o contador.')).toBeTruthy();
+        expect(within(screen.getByTestId('regime-Lucro Real')).getByText(/sobre o lucro de verdade; com prejuízo/)).toBeTruthy();
+        // Sem sigla solta: imposto de renda e contribuição social por extenso.
+        expect(quadro.textContent).not.toMatch(/IRPJ|CSLL/);
+        ['Simples Nacional', 'Lucro Presumido', 'Lucro Real'].forEach(r =>
+            expect(within(screen.getByTestId(`regime-${r}`)).getAllByText(/onfirme com o contador/).length).toBeGreaterThan(0));
+    });
+
+    it('"Quanto daria": Simples atual pela tabela (Anexo III, meta 1.800.000 = R$ 252.360); o resto diz o que falta', () => {
+        montarPlano({});
+        taxesDe({ anexoSimples: 'Anexo III' });
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        render(<Taxes />);
+        const simples = screen.getByTestId('quanto-Simples Nacional');
+        expect(simples.textContent).toMatch(/\(regime atual\)/);
+        expect(simples.textContent).toMatch(/R\$\s252\.360 por ano/);
+        expect(simples.textContent).toMatch(/14,0% da receita/);
+        const presumido = screen.getByTestId('quanto-Lucro Presumido');
+        expect(presumido.textContent).toMatch(/Falta informar os impostos sobre a venda neste regime/);
+        expect(presumido.textContent).not.toMatch(/R\$/);
+        // No Simples os campos imposto por imposto não aparecem nos Detalhes: sem atalho para lá.
+        expect(within(presumido).queryByRole('button')).toBeNull();
+    });
+
+    it('"Quanto daria" no Presumido pelos Detalhes: R$ 293.940; Real antes da CBS abre os Detalhes; com a CBS e o cenário, Real calcula', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3, irpj: 4.8, csll: 2.88 });
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        const { unmount } = render(<Taxes />);
+        expect(screen.getByTestId('quanto-Lucro Presumido').textContent).toMatch(/\(regime atual\)R\$\s293\.940 por ano/);
+        expect(screen.getByTestId('quanto-Lucro Real').textContent).toMatch(/Falta informar os impostos sobre a venda/);
+        unmount();
+        // Real com o número único: os Detalhes começam fechados e o atalho do Presumido os abre.
+        taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+        const { container, unmount: desmontar } = render(<Taxes />);
+        const detalhes = container.querySelector('[data-testid="detalhes-impostos"]') as HTMLDetailsElement;
+        expect(detalhes.open).toBe(false);
+        fireEvent.click(within(screen.getByTestId('quanto-Lucro Presumido')).getByRole('button', { name: 'Abrir os Detalhes' }));
+        expect(detalhes.open).toBe(true);
+        desmontar();
+        // 2027: ISS 5 + CBS 11,3 (sem custo variável na base). Cenário base com lucro de 300.000 → IR do Real 78.000.
+        taxesDe({ regimeTributario: 'Lucro Presumido', iss: 5, irpj: 4.8, csll: 2.88 }, 2027);
+        planoFalso.planData.financialSheet.cmv = undefined;
+        planoFalso.baseScenario = 'Conservador';
+        planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: mesesIguais(150000), cmv: mesesIguais(125000) } } };
+        render(<Taxes />);
+        expect(screen.getByTestId('quanto-Lucro Real').textContent).toMatch(/R\$\s371\.400 por ano/);
+    });
+
+    it('"Quanto daria" no Real sem cenário: pede o lucro e leva a Cenários', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        const real = screen.getByTestId('quanto-Lucro Real');
+        expect(real.textContent).toMatch(/Falta o lucro projetado de 2026: monte os cenários\./);
+        fireEvent.click(within(real).getByRole('button', { name: 'Ir para Cenários' }));
+        expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
+    });
+
+    it('Detalhes dizem quando entram na conta, com a exceção do IR no Presumido', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        expect(screen.getByTestId('quando-os-detalhes-valem').textContent).toBe(
+            'Se o percentual do item 2 está preenchido, é ele que vale e estes campos não mudam a conta. Eles só entram quando o item 2 está vazio. Exceção: no Lucro Presumido, se você respondeu que o percentual não inclui o imposto de renda, o IRPJ e a CSLL daqui entram na conta. Os encargos da folha e os valores pagos nunca entram na conta: os valores pagos servem para a IA conferir a sugestão.');
     });
 
     it('as abas da reforma vêm sob "Para entender a reforma", com a nota de referência; a principal não tem a nota', () => {

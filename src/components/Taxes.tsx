@@ -5,10 +5,11 @@ import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
     aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaSugeridaRedonda, textoDoMeioPonto, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
-    cbsSugerida, conferirAliquotaSugerida, faixaDoSimplesDoAnexo, impostosPagosPorTipoDoLevantamento, irpjCsllAnual,
+    cbsSugerida, compararRegimes, conferirAliquotaSugerida, faixaDoSimplesDoAnexo, LIMITE_DO_SIMPLES, REGIMES, impostosPagosPorTipoDoLevantamento, irpjCsllAnual,
     irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
-import type { ConferenciaDaAliquota } from '../utils/calculos/impostos';
+import type { ConferenciaDaAliquota, EstimativaDoRegime, FaltaNoComparativo, Regime } from '../utils/calculos/impostos';
+import { resumoDoCenario } from '../utils/calculos/resumo';
 import CurrencyInput from './shared/CurrencyInput';
 import {
     getTaxRecommendation, iaConfigurada, pesquisarRegrasDeImpostoDoAno, ROTULOS_DOS_IMPOSTOS, sugerirImpostos,
@@ -79,11 +80,34 @@ interface SugestaoNaTela {
     pesquisaFalhou: boolean;
 }
 
+// O que é cada regime, em português simples. O limite do Simples vem da tabela (LIMITE_DO_SIMPLES); o do Presumido
+// não está no código, então a tela não inventa número.
+const SOBRE_OS_REGIMES = (limiteDoSimples: string): Record<Regime, { oQueE: string; quemPode: string; incide: string; valeAPena: string }> => ({
+    'Simples Nacional': {
+        oQueE: 'Um jeito simplificado de pagar: quase todos os impostos numa guia só, todo mês.',
+        quemPode: `Empresas que faturam até ${limiteDoSimples} por ano, em atividades permitidas.`,
+        incide: 'Uma guia só, calculada sobre o faturamento. O percentual sobe conforme a empresa fatura mais.',
+        valeAPena: 'Costuma valer para empresas menores e, em serviços, para quem tem folha de pagamento alta. Confirme com o contador.',
+    },
+    'Lucro Presumido': {
+        oQueE: 'O governo supõe que o lucro é uma parte fixa do faturamento e cobra o imposto de renda sobre essa suposição.',
+        quemPode: 'Há um limite de faturamento; confirme com o contador.',
+        incide: 'Impostos sobre o faturamento + imposto de renda e contribuição social sobre um lucro presumido (uma parte do faturamento), mesmo que o lucro de verdade seja outro.',
+        valeAPena: 'Costuma valer quando a margem de lucro de verdade é alta e a folha de pagamento é baixa. Confirme com o contador.',
+    },
+    'Lucro Real': {
+        oQueE: 'O imposto de renda é calculado sobre o lucro de verdade, apurado na contabilidade.',
+        quemPode: 'Qualquer empresa pode escolher; algumas são obrigadas. Confirme com o contador.',
+        incide: 'Impostos sobre o faturamento + imposto de renda e contribuição social sobre o lucro de verdade; com prejuízo, não há imposto de renda.',
+        valeAPena: 'Costuma valer quando a margem é baixa ou há prejuízo, e quando há muitas compras que geram crédito. Confirme com o contador.',
+    },
+});
+
 // Lucro Presumido: alíquota da IA sem a resposta do IR deixaria a DRE descontar o IR duas vezes (ou nenhuma).
 const SEM_RESPOSTA_DO_IR = 'A IA não disse se o imposto de renda está dentro desse percentual; não usei.';
 
 const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, goals2026, anoPlano, anoBase } = usePlan();
+    const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, goals2026, scenarios2026, baseScenario, anoPlano, anoBase } = usePlan();
     // Sugestão da IA para os campos: fica só na tela até o aluno clicar em "Usar".
     const [sugestaoDaIa, setSugestaoDaIa] = useState<SugestaoNaTela | null>(null);
     const [carregandoSugestao, setCarregandoSugestao] = useState(false);
@@ -416,6 +440,77 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const impostoDaMeta = receitaMeta * (aliquotaDoPlano / 100);
     const irAParteDaMeta = taxes.regimeTributario === 'Lucro Presumido' ? irpjCsllAnual(taxes, receitaMeta, 0) : 0;
 
+    // Item 1: o que é cada regime e quanto daria em cada um. O lucro do Real é o resultado do cenário base, o mesmo
+    // que a DRE usa; sem projeção, a linha pede o lucro em vez de chutar.
+    const resumoDoCenarioBase = resumoDoCenario(scenarios2026?.[baseScenario]?.projection);
+    const lucroProjetado = somaDoAno(resumoDoCenarioBase.receita) > 0 ? somaDoAno(resumoDoCenarioBase.ebitda) : null;
+    const estimativas: EstimativaDoRegime[] = compararRegimes({ taxes, anoPlano, base: baseDoPlano ?? {}, receitaMeta, lucroProjetado });
+    const abrirDetalhes = () => setDetalhesAbertos(true);
+    const textoDaFalta = (falta: FaltaNoComparativo): string => ({
+        meta: `Falta informar a meta de receita de ${anoPlano}.`,
+        anexo: 'Falta informar o anexo do Simples (logo acima).',
+        acimaDoSimples: `A meta passa do limite do Simples (${reais(LIMITE_DO_SIMPLES)} por ano).`,
+        impostosSobreAVenda: 'Falta informar os impostos sobre a venda neste regime (ISS ou ICMS e, enquanto existirem, PIS e COFINS). Pergunte ao contador.',
+        irpjCsll: 'Falta informar o IRPJ e a CSLL do Lucro Presumido nos Detalhes.',
+        lucro: `Falta o lucro projetado de ${anoPlano}: monte os cenários.`,
+    })[falta];
+    const atalhoDaFalta = (falta: FaltaNoComparativo): { rotulo: string; acao: () => void } | null => {
+        if (falta === 'meta' && onIrPara) return { rotulo: 'Ir para Metas', acao: () => onIrPara('goal-setting') };
+        if (falta === 'lucro' && onIrPara) return { rotulo: 'Ir para Cenários', acao: () => onIrPara('scenario-planning') };
+        if (falta === 'anexo') return { rotulo: 'Escolher o anexo', acao: () => document.getElementById('anexoSimples')?.focus() };
+        // Os campos de imposto por imposto só aparecem nos Detalhes fora do Simples.
+        if ((falta === 'impostosSobreAVenda' || falta === 'irpjCsll') && !ehSimples) return { rotulo: 'Abrir os Detalhes', acao: abrirDetalhes };
+        return null;
+    };
+
+    const renderOQueECadaRegime = () => {
+        const sobre = SOBRE_OS_REGIMES(reais(LIMITE_DO_SIMPLES));
+        return (
+            <div data-testid="o-que-e-cada-regime" className="space-y-3">
+                <h3 className="text-base font-bold text-gray-900">O que é cada regime</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {REGIMES.map(regime => (
+                        <div key={regime} data-testid={`regime-${regime}`} className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-2 text-sm text-gray-700">
+                            <p className="font-bold text-gray-900">{regime}</p>
+                            <p><span className="font-semibold">O que é: </span>{sobre[regime].oQueE}</p>
+                            <p><span className="font-semibold">Quem pode: </span>{sobre[regime].quemPode}</p>
+                            <p><span className="font-semibold">Sobre o que paga: </span>{sobre[regime].incide}</p>
+                            <p><span className="font-semibold">Quando costuma valer a pena: </span>{sobre[regime].valeAPena}</p>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    };
+
+    const renderQuantoDariaEmCadaUm = () => (
+        <div data-testid="quanto-daria" className="space-y-3">
+            <h3 className="text-base font-bold text-gray-900">Quanto daria em cada um, com os seus números</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {estimativas.map(e => {
+                    const atalho = e.falta ? atalhoDaFalta(e.falta) : null;
+                    return (
+                        <div key={e.regime} data-testid={`quanto-${e.regime}`} className={`rounded-xl border p-4 space-y-1 ${e.atual ? 'border-brand-orange bg-orange-50' : 'border-gray-200 bg-white'}`}>
+                            <p className="text-sm font-bold text-gray-900">{e.regime}{e.atual && <span className="ml-2 text-xs font-semibold text-brand-orange">(regime atual)</span>}</p>
+                            {e.imposto !== null && e.percentual !== null ? (
+                                <>
+                                    <p className="text-xl font-bold text-gray-900">{`${reais(e.imposto)} por ano`}</p>
+                                    <p className="text-xs text-gray-500">{`${formatPercentage(e.percentual)} da receita`}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="text-sm text-gray-600">{e.falta ? textoDaFalta(e.falta) : ''}</p>
+                                    {atalho && <button type="button" onClick={atalho.acao} className="text-sm font-semibold text-brand-orange underline">{atalho.rotulo}</button>}
+                                </>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+            <p className="text-xs text-gray-500">{`Estimativa sobre a meta de receita de ${anoPlano}. O regime atual usa os números do plano; os outros, a tabela do Simples e os percentuais dos Detalhes. No Lucro Real, o imposto de renda usa o resultado do cenário base. Confirme com o contador antes de mudar de regime.`}</p>
+        </div>
+    );
+
     // Conferência da alíquota da IA: o valor pago dos Detalhes; sem ele, a linha de impostos da Coleta, se não foi o
     // próprio app que a preencheu. Regime e anexo são os que a IA sugeriu, quando sugeriu.
     const pagoParaConferir = num(taxes.totalImpostos2025) > 0
@@ -464,22 +559,24 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     </select>
                     <p className="mt-1 text-xs text-gray-500">Define como o imposto sobre o lucro (IRPJ e CSLL) entra no plano.</p>
                 </div>
-                {ehSimples && (
-                    <div className="max-w-sm">
-                        <label htmlFor="anexoSimples" className="block text-sm font-medium text-gray-700">Anexo do Simples</label>
-                        <select
-                            id="anexoSimples"
-                            name="anexoSimples"
-                            value={anexoLido ? `Anexo ${anexoLido}` : (taxes.anexoSimples || '')}
-                            onChange={(e) => updateTaxes('anexoSimples', e.target.value)}
-                            className="mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2"
-                        >
-                            <option value="">Escolha o anexo</option>
-                            {taxes.anexoSimples && !anexoLido && <option value={taxes.anexoSimples}>{taxes.anexoSimples}</option>}
-                            {(['I', 'II', 'III', 'IV', 'V'] as const).map(a => <option key={a} value={`Anexo ${a}`}>{`Anexo ${a}`}</option>)}
-                        </select>
-                    </div>
-                )}
+                {/* O anexo aparece em todo regime: fora do Simples ele serve para comparar os regimes. */}
+                <div className="max-w-sm">
+                    <label htmlFor="anexoSimples" className="block text-sm font-medium text-gray-700">Anexo do Simples</label>
+                    <select
+                        id="anexoSimples"
+                        name="anexoSimples"
+                        value={anexoLido ? `Anexo ${anexoLido}` : (taxes.anexoSimples || '')}
+                        onChange={(e) => updateTaxes('anexoSimples', e.target.value)}
+                        className="mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-2"
+                    >
+                        <option value="">Escolha o anexo</option>
+                        {taxes.anexoSimples && !anexoLido && <option value={taxes.anexoSimples}>{taxes.anexoSimples}</option>}
+                        {(['I', 'II', 'III', 'IV', 'V'] as const).map(a => <option key={a} value={`Anexo ${a}`}>{`Anexo ${a}`}</option>)}
+                    </select>
+                    {!ehSimples && <p className="mt-1 text-xs text-gray-500">Só vale no Simples. Aqui serve para comparar os regimes.</p>}
+                </div>
+                {renderOQueECadaRegime()}
+                {renderQuantoDariaEmCadaUm()}
             </div>
 
             {/* 2. O número único: é o que o plano usa; o item 3 mostra o efeito dele. */}
@@ -568,7 +665,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
-                        <p className="text-sm text-gray-600">A IA analisa o seu regime e a reforma tributária em português simples. Ela não calcula a alíquota: para o número, use um dos outros dois jeitos ou o contador.</p>
+                        <p className="text-sm text-gray-600">{`A IA pesquisa as regras de ${anoPlano}, sugere o regime e o percentual com a conta feita, e o sistema confere com o que você pagou. Nada entra sem o seu clique. Confirme com o contador.`}</p>
                         <p className="text-sm text-gray-600">Se quiser um ponto de partida, a IA sugere os campos: cada um aparece ao lado do valor de hoje e só muda o que você aceitar. Confira com o contador.</p>
                         <div className="mt-auto space-y-2">
                             <button
@@ -815,6 +912,11 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 <summary className="cursor-pointer p-6 text-lg font-bold text-gray-900">
                     5. Detalhes (opcional): impostos separados, encargos da folha e valores pagos
                 </summary>
+                {/* Conferido em aliquotaDeducao, aliquotaDoAnoDoPlano e irpjCsllMensal: com o item 2 preenchido, só IRPJ e
+                    CSLL do Presumido com "Não" entram; encargos e valores pagos não entram em conta nenhuma. */}
+                <p data-testid="quando-os-detalhes-valem" className="px-6 pb-4 text-sm text-gray-700">
+                    Se o percentual do item 2 está preenchido, é ele que vale e estes campos não mudam a conta. Eles só entram quando o item 2 está vazio. Exceção: no Lucro Presumido, se você respondeu que o percentual não inclui o imposto de renda, o IRPJ e a CSLL daqui entram na conta. Os encargos da folha e os valores pagos nunca entram na conta: os valores pagos servem para a IA conferir a sugestão.
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-6 pt-0">
                     {/* Impostos sobre Faturamento */}
                     <div className="space-y-4">

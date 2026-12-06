@@ -321,6 +321,79 @@ export const impostosPagosPorTipoDoLevantamento = (
         .filter(p => p.nome && p.valor > 0);
 };
 
+/** Teto de faturamento anual do Simples: o da última faixa da tabela (o mesmo para todos os anexos). */
+export const LIMITE_DO_SIMPLES = FAIXAS_DO_SIMPLES.I[FAIXAS_DO_SIMPLES.I.length - 1][0];
+
+export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro';
+export interface EstimativaDoRegime {
+    regime: Regime;
+    atual: boolean;
+    /** Imposto do ano sobre a meta de receita, em reais; null quando falta dado. */
+    imposto: number | null;
+    /** O imposto sobre a meta, em %. */
+    percentual: number | null;
+    falta: FaltaNoComparativo | null;
+}
+
+/**
+ * Quanto daria em cada regime, sobre a meta de receita do ano do plano, só com as contas que já existem:
+ * - o regime atual usa os números do plano (o que a DRE usa);
+ * - Simples fora do atual: a tabela pelo anexo escolhido;
+ * - Presumido e Real fora do atual: os impostos sobre a venda dos Detalhes. Antes da CBS, PIS e COFINS mudam de um
+ *   regime para o outro, então os campos de outro regime não servem e a linha pede o dado;
+ * - IR: Presumido pelos percentuais de IRPJ e CSLL; Real pelo lucro projetado (o resultado do cenário base).
+ * Onde falta dado, a linha diz o que falta: nunca um número chutado.
+ */
+export const compararRegimes = (entrada: {
+    taxes: Partial<TaxesData>;
+    anoPlano: number;
+    base: Partial<FinancialSheetData>;
+    receitaMeta: number;
+    lucroProjetado: number | null;
+}): EstimativaDoRegime[] => {
+    const { taxes, anoPlano, base, lucroProjetado } = entrada;
+    const meta = num(entrada.receitaMeta);
+    const atual = regimeDe(taxes);
+    const efetiva = num(taxes.aliquotaEfetiva);
+    const pronto = (regime: Regime, imposto: number): EstimativaDoRegime =>
+        ({ regime, atual: regime === atual, imposto, percentual: (imposto / meta) * 100, falta: null });
+    const faltando = (regime: Regime, falta: FaltaNoComparativo): EstimativaDoRegime =>
+        ({ regime, atual: regime === atual, imposto: null, percentual: null, falta });
+
+    // Impostos sobre a venda (sem IR) de Presumido ou Real, pelos campos dos Detalhes.
+    const consumoPelosDetalhes = (regime: Regime): number | null => {
+        const camposServem = regime === atual || anoPlano >= ANO_DA_CBS;
+        const t = { ...taxes, regimeTributario: regime, aliquotaEfetiva: 0 };
+        const temImposto = anoPlano >= ANO_DA_CBS
+            ? num(taxes.iss) + num(taxes.icms) > 0
+            : num(taxes.iss) + num(taxes.icms) + num(taxes.pis) + num(taxes.cofins) > 0;
+        return camposServem && temImposto ? aliquotaDoAnoDoPlano(t, anoPlano, base) : null;
+    };
+
+    return REGIMES.map((regime): EstimativaDoRegime => {
+        if (!(meta > 0)) return faltando(regime, 'meta');
+        if (regime === 'Simples Nacional') {
+            const doPlano = regime === atual ? aliquotaDoAnoDoPlano(taxes, anoPlano, base) : 0;
+            if (doPlano > 0) return pronto(regime, (meta * doPlano) / 100);
+            const anexo = lerAnexoDoSimples(taxes.anexoSimples);
+            if (!anexo) return faltando(regime, 'anexo');
+            const pelaTabela = aliquotaEfetivaDoSimples(anexo, meta);
+            return pelaTabela === null ? faltando(regime, 'acimaDoSimples') : pronto(regime, (meta * pelaTabela) / 100);
+        }
+        const consumo = regime === atual && efetiva > 0 ? aliquotaDoAnoDoPlano(taxes, anoPlano, base) : consumoPelosDetalhes(regime);
+        if (consumo === null) return faltando(regime, 'impostosSobreAVenda');
+        const sobreAVenda = (meta * consumo) / 100;
+        if (regime === 'Lucro Presumido') {
+            if (regime === atual && efetiva > 0) return pronto(regime, sobreAVenda + irpjCsllAnual(taxes, meta, 0));
+            const ir = num(taxes.irpj) + num(taxes.csll);
+            if (!(ir > 0)) return faltando(regime, 'irpjCsll');
+            return pronto(regime, sobreAVenda + (meta * ir) / 100);
+        }
+        if (lucroProjetado === null) return faltando(regime, 'lucro');
+        return pronto(regime, sobreAVenda + irpjCsllAnual({ regimeTributario: 'Lucro Real' }, meta, lucroProjetado));
+    });
+};
+
 /** Lucro líquido de cada mês: LAIR menos IRPJ/CSLL do regime. */
 export const lucroLiquidoMensal = (
     taxes: Partial<TaxesData>,
