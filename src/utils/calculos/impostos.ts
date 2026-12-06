@@ -132,19 +132,22 @@ export function aliquotaEfetivaDoSimples(anexo: AnexoDoSimples, faturamento12Mes
     return ((faturamento12Meses * (f.nominal / 100) - f.parcela) / faturamento12Meses) * 100;
 }
 
-/** CBS sugerida (em %) a partir da base: a referência sobre a parte da receita que não é custo variável. */
-export const cbsSugerida = (base: Partial<FinancialSheetData>): number => {
+/** Os números da conta da CBS sugerida: receita e custos variáveis do ano base (CMV, comissões, fretes e os outros). */
+export const contaDaCbs = (base: Partial<FinancialSheetData>): { receita: number; variaveis: number; cbs: number } => {
     const receita = somaDoAno(base.receitaBruta?.values2025);
-    if (receita <= 0) return CBS_DE_REFERENCIA;
-    // A CBS é não cumulativa: o crédito das compras, aproximado pelos custos variáveis, sai do imposto.
     const variaveis =
         somaDoAno(base.cmv?.values2025) +
         somaDoAno(base.comissoes?.values2025) +
         somaDoAno(base.fretes?.values2025) +
         (base.customCustosVariaveis ?? []).reduce((s, item) => s + somaDoAno(item?.values2025), 0);
+    if (receita <= 0) return { receita, variaveis, cbs: CBS_DE_REFERENCIA };
+    // A CBS é não cumulativa: o crédito das compras, aproximado pelos custos variáveis, sai do imposto.
     const fracao = Math.min(1, Math.max(0, 1 - variaveis / receita));
-    return CBS_DE_REFERENCIA * fracao;
+    return { receita, variaveis, cbs: CBS_DE_REFERENCIA * fracao };
 };
+
+/** CBS sugerida (em %) a partir da base: a referência sobre a parte da receita que não é custo variável. */
+export const cbsSugerida = (base: Partial<FinancialSheetData>): number => contaDaCbs(base).cbs;
 
 /** Alíquota (em %) dos impostos sobre a receita no ano do plano; a partir da CBS, ela substitui PIS e COFINS. */
 export const aliquotaDoAnoDoPlano = (
@@ -518,3 +521,213 @@ export const lucroLiquidoMensal = (
     const ir = irpjCsllMensal(taxes, receitaBruta, lair);
     return MONTHS.reduce((acc, m) => ({ ...acc, [m]: num(lair?.[m]) - (ir[m] ?? 0) }), {} as MonthlyData);
 };
+
+// ===== A conta do sistema pelas regras do governo (quando a IA não fecha o número) =====
+
+/** Uma parcela da estimativa: o percentual sobre a receita (quatro casas, o que o "Usar" grava), a conta e a origem. */
+export interface ParcelaDaEstimativa {
+    chave: 'venda' | 'ir' | 'simples';
+    nome: string;
+    /** null quando falta dado (falta) ou quando não há número possível (aviso). */
+    percentual: number | null;
+    conta: string;
+    origem: string;
+    /** O dado que falta, em texto para a tela ("Falta informar ..."). */
+    falta?: string;
+    /** O campo dos Detalhes que resolve a falta. */
+    campoQueFalta?: 'iss' | 'icms' | 'cbsEfetiva';
+    /** Sem número por outra razão (Simples acima do limite). */
+    aviso?: string;
+    /** IR do Presumido: os dois percentuais que o "Usar" grava. */
+    irpj?: number; csll?: number;
+    /** false: a DRE já faz esta conta sozinha (IR do Lucro Real); a tela não oferece "Usar". */
+    gravavel: boolean;
+}
+
+export interface EstimativaDoSistema {
+    regime: Regime;
+    parcelas: ParcelaDaEstimativa[];
+    /** Soma das parcelas (quatro casas); null quando alguma parcela está sem número. */
+    total: number | null;
+    /** O que falta, curto, para "incompleto: falta ...". */
+    faltam: string[];
+}
+
+// ano-real:início
+// Lei 9.718/98: no Lucro Presumido, PIS e COFINS cumulativos de 0,65% e 3%, até a CBS.
+const PIS_CUMULATIVO = 0.65;
+const COFINS_CUMULATIVA = 3;
+// ano-real:fim
+
+const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}%`;
+const reaisTexto = (valor: number) =>
+    valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+// Vazio é diferente de zero: 0 digitado é informado; undefined, null e '' não.
+const informado = (valor: unknown): boolean =>
+    valor !== undefined && valor !== null && valor !== '' && Number.isFinite(Number(valor));
+
+/**
+ * O imposto do ano do plano pelas regras do governo, parcela por parcela, sem chutar: parcela sem dado fica com
+ * `falta` e o total fica null. Só mostra; nada grava.
+ * - Presumido: ISS (serviços) ou ICMS (comércio), dos Detalhes ou do levantamento; CBS (a digitada ou `cbsSugerida`)
+ *   a partir de ANO_DA_CBS, antes PIS e COFINS cumulativos; IRPJ e CSLL por `irpjCsllPresumido`.
+ * - Real: a venda como no Presumido (antes da CBS, PIS e COFINS dos Detalhes); IR sobre o lucro do cenário.
+ * - Simples: a tabela do anexo sobre a receita do ano.
+ */
+export function estimativaDeImpostosDoAno(entrada: {
+    taxes: Partial<TaxesData>;
+    tipo: AtividadeDoPresumido;
+    anoPlano: number;
+    anoBase: number;
+    /** Receita do ano do plano (a meta). */
+    receitaDoAno: unknown;
+    base: Partial<FinancialSheetData>;
+    /** O que o levantamento trouxe de imposto pago no ano base, por tipo (impostosPagosPorTipoDoLevantamento). */
+    pagosPorTipo: Array<{ nome: string; valor: number }>;
+    acrescimo: typeof ACRESCIMO_DA_PRESUNCAO | typeof ACRESCIMO_DO_PROJETO;
+    /** Do cenário base, para o IR do Lucro Real; null sem projeção. */
+    cenario: { receita: number; lucroAntesImpostos: number } | null;
+}): EstimativaDoSistema {
+    const { taxes, tipo, anoPlano, anoBase, base } = entrada;
+    const regime = regimeDe(taxes);
+    const receita = num(entrada.receitaDoAno);
+    const faltam: string[] = [];
+    const pronto = (parcelas: ParcelaDaEstimativa[]): EstimativaDoSistema => {
+        const completo = parcelas.every(p => p.percentual !== null);
+        return {
+            regime, parcelas, faltam,
+            total: completo ? quatroCasas(parcelas.reduce((s, p) => s + (p.percentual ?? 0), 0)) : null,
+        };
+    };
+
+    if (regime === 'Simples Nacional') {
+        const nome = 'Simples Nacional (guia única, com o imposto de renda dentro)';
+        const anexo = lerAnexoDoSimples(taxes.anexoSimples);
+        if (!anexo) {
+            faltam.push('o anexo do Simples');
+            return pronto([{ chave: 'simples', nome, percentual: null, conta: '', origem: 'Tabela do Simples (LC 123/2006)', falta: 'o anexo do Simples (item 1)', gravavel: true }]);
+        }
+        if (!(receita > 0)) {
+            faltam.push(`a meta de receita de ${anoPlano}`);
+            return pronto([{ chave: 'simples', nome, percentual: null, conta: '', origem: 'Tabela do Simples (LC 123/2006)', falta: `a meta de receita de ${anoPlano} (em Metas)`, gravavel: true }]);
+        }
+        const faixa = faixaDoSimplesDoAnexo(anexo, receita);
+        const efetiva = aliquotaEfetivaDoSimples(anexo, receita);
+        if (faixa === null || efetiva === null) {
+            const aviso = `A receita de ${anoPlano} (${reaisTexto(receita)}) passa do limite do Simples (${reaisTexto(LIMITE_DO_SIMPLES)} por ano): o Simples não vale. Fale com o contador.`;
+            faltam.push('um regime que caiba na receita');
+            return pronto([{ chave: 'simples', nome, percentual: null, conta: '', origem: 'Tabela do Simples (LC 123/2006)', aviso, gravavel: true }]);
+        }
+        const percentual = quatroCasas(efetiva);
+        return pronto([{
+            chave: 'simples', nome, percentual, gravavel: true,
+            conta: `Anexo ${anexo}, faixa ${faixa.faixa}: (${reaisTexto(receita)} × ${pctTexto(faixa.nominal)} − ${reaisTexto(faixa.parcela)}) ÷ ${reaisTexto(receita)} = ${pctTexto(percentual)}`,
+            origem: 'Tabela do Simples (LC 123/2006, tabelas da LC 155/2016), sobre a meta de receita',
+        }]);
+    }
+
+    // --- Imposto sobre a venda: ISS ou ICMS + CBS (ou PIS e COFINS antes dela) ---
+    const venda = ((): ParcelaDaEstimativa => {
+        const nome = 'Imposto sobre a venda';
+        const campoLocal = tipo === 'servicos' ? 'iss' : 'icms';
+        const siglaLocal = tipo === 'servicos' ? 'ISS' : 'ICMS';
+        const receitaBase = somaDoAno(base.receitaBruta?.values2025);
+        const doLevantamento = entrada.pagosPorTipo.find(p => p.nome === campoLocal && p.valor > 0);
+        let local: { valor: number; origem: string } | null = null;
+        if (informado(taxes[campoLocal])) {
+            local = { valor: num(taxes[campoLocal]), origem: `${siglaLocal} informado nos Detalhes` };
+        } else if (doLevantamento && receitaBase > 0) {
+            const valor = (doLevantamento.valor / receitaBase) * 100;
+            local = { valor, origem: `${siglaLocal} pago em ${anoBase} no levantamento: ${reaisTexto(doLevantamento.valor)} ÷ ${reaisTexto(receitaBase)} de receita` };
+        }
+        const partes: string[] = [];
+        const origens: string[] = [];
+        let soma = 0;
+        let falta: string | undefined;
+        let campoQueFalta: ParcelaDaEstimativa['campoQueFalta'];
+        if (local) {
+            partes.push(`${siglaLocal} ${pctTexto(quatroCasas(local.valor))}`);
+            origens.push(local.origem);
+            soma += local.valor;
+        } else {
+            falta = tipo === 'servicos'
+                ? 'o percentual de ISS da sua cidade (2% a 5%)'
+                : 'o percentual de ICMS que você paga sobre a venda (pergunte ao contador)';
+            campoQueFalta = campoLocal;
+            faltam.push(`o ${siglaLocal}`);
+        }
+        if (anoPlano >= ANO_DA_CBS) {
+            if (num(taxes.cbsEfetiva) > 0) {
+                partes.push(`CBS ${pctTexto(quatroCasas(num(taxes.cbsEfetiva)))}`);
+                origens.push('CBS informada nos Detalhes');
+                soma += num(taxes.cbsEfetiva);
+            } else {
+                const c = contaDaCbs(base);
+                const referencia = `alíquota de referência de ${pctTexto(CBS_DE_REFERENCIA)} calculada pelo TCU; o Senado ainda pode mudar`;
+                if (!(c.receita > 0) || !(c.variaveis > 0)) {
+                    // Sem compras, a conta daria a referência cheia calada (ou nada): o sistema pede o dado.
+                    if (!falta) {
+                        falta = !(c.receita > 0)
+                            ? `a receita de ${anoBase} na Coleta, para o crédito da CBS (${referencia})`
+                            : `os custos variáveis (compras) de ${anoBase} na Coleta, para o crédito da CBS; sem compras, a CBS é a referência cheia de ${pctTexto(CBS_DE_REFERENCIA)} (informe-a nos Detalhes)`;
+                        campoQueFalta = 'cbsEfetiva';
+                    }
+                    faltam.push('o crédito da CBS');
+                } else {
+                    partes.push(`CBS ${pctTexto(quatroCasas(c.cbs))}`);
+                    origens.push(`CBS: ${pctTexto(CBS_DE_REFERENCIA)} × (1 − ${reaisTexto(c.variaveis)} de custos variáveis ÷ ${reaisTexto(c.receita)} de receita em ${anoBase}); o crédito das compras é aproximado pelos custos variáveis (CMV, comissões, fretes e outros). ${referencia[0].toUpperCase()}${referencia.slice(1)}`);
+                    soma += c.cbs;
+                }
+            }
+        } else if (regime === 'Lucro Presumido') {
+            partes.push(`PIS ${pctTexto(PIS_CUMULATIVO)} + COFINS ${pctTexto(COFINS_CUMULATIVA)}`);
+            origens.push('PIS e COFINS cumulativos do Lucro Presumido (Lei 9.718/98)');
+            soma += PIS_CUMULATIVO + COFINS_CUMULATIVA;
+        } else if (informado(taxes.pis) && informado(taxes.cofins)) {
+            partes.push(`PIS ${pctTexto(num(taxes.pis))} + COFINS ${pctTexto(num(taxes.cofins))}`);
+            origens.push('PIS e COFINS informados nos Detalhes');
+            soma += num(taxes.pis) + num(taxes.cofins);
+        } else {
+            falta = falta ?? 'o PIS e a COFINS do Lucro Real (9,25% menos os créditos das compras): pergunte ao contador';
+            faltam.push('o PIS e a COFINS');
+        }
+        const percentual = falta ? null : quatroCasas(soma);
+        return {
+            chave: 'venda', nome, percentual, gravavel: true, falta, campoQueFalta,
+            conta: percentual === null ? partes.join(' + ') : `${partes.join(' + ')} = ${pctTexto(percentual)}`,
+            origem: origens.join('. '),
+        };
+    })();
+
+    // --- Imposto de renda e contribuição social ---
+    const ir = ((): ParcelaDaEstimativa => {
+        const nome = 'Imposto de renda e contribuição social (IRPJ e CSLL)';
+        if (regime === 'Lucro Presumido') {
+            const c = irpjCsllPresumido({ receitaAnual: receita, tipo, acrescimo: entrada.acrescimo });
+            if (!c) {
+                faltam.push(`a meta de receita de ${anoPlano}`);
+                return { chave: 'ir', nome, percentual: null, conta: '', origem: '', falta: `a meta de receita de ${anoPlano} (em Metas)`, gravavel: true };
+            }
+            const percentual = quatroCasas(c.irpjPct + c.csllPct);
+            return {
+                chave: 'ir', nome, percentual, irpj: c.irpjPct, csll: c.csllPct, gravavel: true,
+                conta: `IRPJ ${pctTexto(c.irpjPct)} + CSLL ${pctTexto(c.csllPct)} = ${pctTexto(percentual)} (${reaisTexto(c.total)} sobre ${reaisTexto(receita)})`,
+                origem: `Presunção de ${pctTexto(c.presuncaoIrpj * 100)} da receita (${pctTexto(c.presuncaoIrpjAcima * 100)} no que passa de ${reaisTexto(LIMITE_DA_PRESUNCAO_MAIOR)}), IRPJ de 15% com o adicional de 10% acima de ${reaisTexto(IRPJ_ADICIONAL_LIMITE_ANUAL)} e CSLL de 9%`,
+            };
+        }
+        const cen = entrada.cenario;
+        if (cen === null || !(num(cen.receita) > 0)) {
+            faltam.push(`o lucro de ${anoPlano}`);
+            return { chave: 'ir', nome, percentual: null, conta: '', origem: '', falta: `o lucro projetado de ${anoPlano} (monte os cenários)`, gravavel: false };
+        }
+        const valor = irpjCsllAnual({ regimeTributario: 'Lucro Real' }, cen.receita, cen.lucroAntesImpostos);
+        const percentual = quatroCasas((valor / num(cen.receita)) * 100);
+        return {
+            chave: 'ir', nome, percentual, gravavel: false,
+            conta: `${reaisTexto(valor)} sobre o lucro de ${reaisTexto(num(cen.lucroAntesImpostos))} = ${pctTexto(percentual)} da receita do cenário`,
+            origem: 'IRPJ de 15% com o adicional de 10% acima de R$ 20 mil por mês e CSLL de 9%, sobre o lucro do cenário base. A DRE já faz esta conta sozinha',
+        };
+    })();
+
+    return pronto([venda, ir]);
+}

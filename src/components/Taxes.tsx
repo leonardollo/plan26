@@ -8,9 +8,10 @@ import {
     cbsSugerida, compararRegimes, conferirAliquotaSugerida, faixaDoSimplesDoAnexo, LIMITE_DO_SIMPLES, REGIMES, impostosPagosPorTipoDoLevantamento, totalDeImpostosSobreAReceita,
     irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
     ACRESCIMO_DA_PRESUNCAO, ACRESCIMO_DO_PROJETO, IRPJ_ADICIONAL_LIMITE_ANUAL, irpjCsllPresumido, LIMITE_DA_PRESUNCAO_MAIOR,
+    estimativaDeImpostosDoAno,
 } from '../utils/calculos/impostos';
 import type {
-    AtividadeDoPresumido, ConferenciaDaAliquota, ContaDoPresumido, EstimativaDoRegime, FaltaNoComparativo, Regime,
+    AtividadeDoPresumido, ConferenciaDaAliquota, ContaDoPresumido, EstimativaDoRegime, FaltaNoComparativo, ParcelaDaEstimativa, Regime,
 } from '../utils/calculos/impostos';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import CurrencyInput from './shared/CurrencyInput';
@@ -62,6 +63,8 @@ const meioPonto = (valor: number) => textoDoMeioPonto(aliquotaSugeridaRedonda(va
 const gravarMeioPonto = (valor: number) => String(aliquotaSugeridaRedonda(valor));
 
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// A conta do sistema grava quatro casas: o botão mostra o número que grava.
+const pct4 = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 // O total do item 3 sem zero sobrando: 8%, 10,8%, 7,68%.
 const pctCurto = (valor: number) => num(valor).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -86,6 +89,8 @@ interface SugestaoNaTela {
     naoSabe: CampoDeImposto[];
     regrasDoAno: RegraDoAno[];
     pesquisaFalhou: boolean;
+    /** A IA devolveu a alíquota válida (antes de qualquer "Ignorar"). Sem ela, a tela mostra a conta do sistema. */
+    aliquotaDaIa: boolean;
     /** A alíquota da IA aceita e a resposta do IR que ficou no plano naquele clique: para saber, ao aceitar o regime
      *  depois, se o aluno mexeu à mão desde então. */
     aliquotaAceita?: { valor: number; respostaNaHora: boolean | undefined };
@@ -169,6 +174,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 naoSabe: resposta.naoSabe,
                 regrasDoAno,
                 pesquisaFalhou: regrasDoAno.length === 0,
+                aliquotaDaIa: resposta.sugestoes.some(s => s.campo === 'aliquotaEfetiva'),
             });
         } catch (error) {
             setErroDaSugestao(error instanceof Error ? error.message : 'Erro ao pedir a sugestão.');
@@ -590,6 +596,88 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // O campo diz que o IR fica de fora quando fica: no Real sempre; no Presumido, depois do "Não".
     const rotuloSemIr = taxes.regimeTributario === 'Lucro Real' || (perguntaDoIrNoPresumido && respostaDoIr === 'nao');
     const estimativas: EstimativaDoRegime[] = compararRegimes({ taxes, anoPlano, base: baseDoPlano ?? {}, receitaMeta, cenario: cenarioDoComparativo });
+
+    // A conta do sistema pelas regras do governo: refeita a cada render com o plano de agora (o "Usar" nunca grava um
+    // número calculado contra um plano que já mudou). Só o clique grava.
+    const entradaDaEstimativa = {
+        taxes, tipo: atividadeDoPresumido, anoPlano, anoBase, receitaDoAno: receitaMeta, base: baseDoPlano ?? {},
+        pagosPorTipo: impostosPagosPorTipoDoLevantamento(planData.levantamento), cenario: cenarioDoComparativo,
+    };
+    const estimativaDoSistema = estimativaDeImpostosDoAno({ ...entradaDaEstimativa, acrescimo: ACRESCIMO_DA_PRESUNCAO });
+    const irDoProjeto = estimativaDeImpostosDoAno({ ...entradaDaEstimativa, acrescimo: ACRESCIMO_DO_PROJETO })
+        .parcelas.find(p => p.chave === 'ir' && p.irpj !== undefined) ?? null;
+    const usarParcela = (p: ParcelaDaEstimativa) => {
+        if (p.percentual === null || !p.gravavel) return;
+        if (p.chave === 'ir') {
+            if (p.irpj === undefined || p.csll === undefined) return;
+            preencherIr(String(p.irpj), String(p.csll));
+            return;
+        }
+        updateTaxes('aliquotaEfetiva', String(p.percentual));
+        // A venda sem o IR: o "Não" faz a DRE descontar o IRPJ e a CSLL à parte, sem contar duas vezes.
+        if (p.chave === 'venda') updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
+    };
+    const ROTULO_DO_CAMPO_QUE_FALTA: Record<NonNullable<ParcelaDaEstimativa['campoQueFalta']>, string> = {
+        iss: 'ISS da sua cidade (%)', icms: 'ICMS sobre a venda (%)', cbsEfetiva: 'CBS desta conta (%)',
+    };
+    // O IR gravado só entra na conta com o "Não": com o "Sim" (ou sem resposta), o número único já o inclui.
+    const irSoEntraComAVenda = taxes.regimeTributario === 'Lucro Presumido' && efetivaPreenchida && taxes.aliquotaIncluiIrpjCsll !== false;
+    const renderParcela = (p: ParcelaDaEstimativa) => (
+        <li key={p.chave} data-testid={`parcela-${p.chave}`} className="py-2 space-y-1">
+            <p className="text-sm font-semibold text-gray-900">{p.percentual !== null ? `${p.nome}: ${pct4(p.percentual)}%` : p.nome}</p>
+            {p.conta && <p className="text-xs text-gray-600">{`Conta: ${p.conta}`}</p>}
+            {p.origem && <p className="text-xs text-gray-500">{`De onde vem: ${p.origem}.`}</p>}
+            {p.falta && <p className="text-sm text-amber-800">{`Falta informar ${p.falta}.`}</p>}
+            {p.aviso && <p className="rounded-xl border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">{p.aviso}</p>}
+            {p.falta && p.campoQueFalta && (
+                <div className="max-w-xs">{renderPercentInput(p.campoQueFalta, ROTULO_DO_CAMPO_QUE_FALTA[p.campoQueFalta])}</div>
+            )}
+            {p.percentual !== null && !p.gravavel && <p className="text-xs text-gray-500">O plano já faz esta conta sozinho; não há o que gravar.</p>}
+            {p.percentual !== null && p.gravavel && (
+                <button type="button" onClick={() => usarParcela(p)} className={BOTAO_SECUNDARIO}>
+                    {p.chave === 'ir' ? `Usar IRPJ ${pct4(p.irpj ?? 0)}% e CSLL ${pct4(p.csll ?? 0)}%` : `Usar ${pct4(p.percentual)}%`}
+                </button>
+            )}
+            {p.chave === 'ir' && p.percentual !== null && p.gravavel && irSoEntraComAVenda && (
+                <p className="text-xs text-amber-800">{`O item 2 (${pctCurto(num(taxes.aliquotaEfetiva))}%) está marcado como já incluindo o imposto de renda: este IR só entra na conta se você usar também o imposto sobre a venda, que marca "Não".`}</p>
+            )}
+            {p.chave === 'ir' && irDoProjeto && irDoProjeto.irpj !== undefined && irDoProjeto.csll !== undefined && (
+                <div data-testid="parcela-ir-projeto" className="space-y-1 pt-1">
+                    <p className="text-xs text-gray-600">{`${ROTULO_DO_PROJETO}: IRPJ ${pct4(irDoProjeto.irpj)}% + CSLL ${pct4(irDoProjeto.csll)}% = ${pct4(irDoProjeto.percentual ?? 0)}%`}</p>
+                    <button type="button" onClick={() => usarParcela(irDoProjeto)} className={BOTAO_SECUNDARIO}>
+                        {`Usar IRPJ ${pct4(irDoProjeto.irpj)}% e CSLL ${pct4(irDoProjeto.csll)}%`}
+                    </button>
+                </div>
+            )}
+        </li>
+    );
+    const renderEstimativaDoSistema = (testId: string) => (
+        <div data-testid={testId} className="space-y-2">
+            {!ehSimples && (
+                <div role="radiogroup" aria-label="Atividade da empresa" className="flex flex-wrap gap-2">
+                    {([['servicos', 'Serviços'], ['comercio', 'Comércio e indústria']] as const).map(([valor, rotulo]) => (
+                        <label key={valor} className={RADIO}>
+                            <input
+                                type="radio"
+                                name={`atividade-${testId}`}
+                                value={valor}
+                                checked={atividadeDoPresumido === valor}
+                                onChange={() => setAtividadeDoPresumido(valor)}
+                            />
+                            {rotulo}
+                        </label>
+                    ))}
+                </div>
+            )}
+            <ul className="divide-y divide-gray-100">{estimativaDoSistema.parcelas.map(renderParcela)}</ul>
+            <p data-testid={`${testId}-total`} className="text-sm font-bold text-gray-900">
+                {estimativaDoSistema.total !== null
+                    ? `Total: ${pct(estimativaDoSistema.total)}% da receita${receitaMeta > 0 ? ` → ${reais((receitaMeta * estimativaDoSistema.total) / 100)} por ano` : ''}`
+                    : `Total incompleto: falta ${estimativaDoSistema.faltam.join(' e ')}.`}
+            </p>
+            <p className="text-xs text-gray-500">{`Conta pela lei, sobre a meta de receita de ${anoPlano}. Confirme com o contador.`}</p>
+        </div>
+    );
     const abrirDetalhes = () => setDetalhesAbertos(true);
     const textoDaFalta = (falta: FaltaNoComparativo): string => ({
         meta: `Falta informar a meta de receita de ${anoPlano}.`,
@@ -834,8 +922,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
             {/* 4. Três jeitos de chegar ao número, a IA primeiro */}
             <div className="space-y-3">
-                <h2 className="text-lg font-bold text-gray-900">4. Não sabe o número? Três jeitos de chegar nele</h2>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <h2 className="text-lg font-bold text-gray-900">4. Não sabe o número? Quatro jeitos de chegar nele</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
                         <p className="text-sm text-gray-600">{`A IA pesquisa as regras de ${anoPlano}, sugere o regime e o percentual com a conta feita, e o sistema confere com o que você pagou. Nada entra sem o seu clique. Confirme com o contador.`}</p>
@@ -966,6 +1054,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             </button>
                         )}
                     </div>
+
+                    <div data-testid="cartao-regra-do-governo" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                        <h3 className="font-bold text-gray-900">Pela regra do governo (conta do sistema)</h3>
+                        <p className="text-sm text-gray-600">{`O sistema faz a conta pelas regras de ${anoPlano}, parcela por parcela, e diz o que falta. Nada entra sem o seu clique.`}</p>
+                        {renderEstimativaDoSistema('estimativa-cartao')}
+                    </div>
                 </div>
 
                 {semChaveDeIa && (
@@ -1058,9 +1152,16 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 </li>
                             ))}
                         </ul>
-                        {sugestaoDaIa.naoSabe.length > 0 && (
+                        {/* Sem a alíquota, a IA não deu o número: no lugar do "não soube", a conta do sistema. */}
+                        {!sugestaoDaIa.aliquotaDaIa && (
+                            <div data-testid="ia-sem-numero" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                                <p className="text-sm font-semibold text-gray-900">{`A IA não fechou o número. Conta do sistema pelas regras de ${anoPlano}:`}</p>
+                                {renderEstimativaDoSistema('estimativa-ia')}
+                            </div>
+                        )}
+                        {sugestaoDaIa.naoSabe.filter(c => c !== 'aliquotaEfetiva').length > 0 && (
                             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                                {`A IA não soube dizer: ${sugestaoDaIa.naoSabe.map(c => ROTULOS_DOS_IMPOSTOS[c]).join(' e ')}. Pergunte ao contador.`}
+                                {`A IA não soube dizer: ${sugestaoDaIa.naoSabe.filter(c => c !== 'aliquotaEfetiva').map(c => ROTULOS_DOS_IMPOSTOS[c]).join(' e ')}. Pergunte ao contador.`}
                             </p>
                         )}
                         {sugestaoDaIa.perguntasParaOContador.length > 0 && (

@@ -4,7 +4,7 @@ import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
     irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda, compararRegimes, LIMITE_DO_SIMPLES,
-    totalDeImpostosSobreAReceita, irpjCsllPresumido,
+    totalDeImpostosSobreAReceita, irpjCsllPresumido, estimativaDeImpostosDoAno, ANO_DA_CBS,
 } from './impostos';
 import { calcularPlanoFinanceiro2026 } from './planoFinanceiro';
 
@@ -625,5 +625,140 @@ describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
         expect(c.baseCsll).toBeCloseTo(1260000, 4);
         expect(c.csll).toBeCloseTo(113400, 4);
         expect([c.irpjPct, c.csllPct]).toEqual([1.86, 1.134]);
+    });
+});
+
+describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o número)', () => {
+    const ANO_COM_CBS = ANO_DA_CBS;
+    // Receita do ano base 113.000 e custos variáveis 22.000: cbsSugerida = 11,3 × 91.000 ÷ 113.000 = 9,1.
+    const baseComCbsDe9vir1: Partial<FinancialSheetData> = {
+        receitaBruta: { values2025: { jan: 113000 } as MonthlyData } as any,
+        cmv: { values2025: { jan: 22000 } as MonthlyData } as any,
+    };
+    const leonardo = (taxes: Partial<TaxesData>, extra: Record<string, unknown> = {}) => estimativaDeImpostosDoAno({
+        taxes: { regimeTributario: 'Lucro Presumido', ...taxes },
+        tipo: 'servicos', anoPlano: ANO_COM_CBS, anoBase: ANO_COM_CBS - 1, receitaDoAno: 26000000,
+        base: baseComCbsDe9vir1, pagosPorTipo: [], acrescimo: 0.1, cenario: null, ...extra,
+    });
+    const parcela = (e: ReturnType<typeof estimativaDeImpostosDoAno>, chave: string) => e.parcelas.find(p => p.chave === chave)!;
+
+    it('exemplo do plano: Presumido, serviços, 26.000.000, ISS 3%, CBS 9,1% → venda 12,1%; IRPJ 8,5538% + CSLL 3,1126%; total 23,77%', () => {
+        expect(cbsSugerida(baseComCbsDe9vir1)).toBeCloseTo(9.1, 10);
+        const e = leonardo({ iss: 3 });
+        const venda = parcela(e, 'venda');
+        expect(venda.percentual).toBe(12.1);
+        expect(venda.falta).toBeUndefined();
+        expect(venda.conta).toMatch(/ISS 3% \+ CBS 9,1% = 12,1%/);
+        expect(venda.origem).toMatch(/11,3%/);
+        expect(venda.origem).toMatch(/calculada pelo TCU; o Senado ainda pode mudar/);
+        const ir = parcela(e, 'ir');
+        expect([ir.irpj, ir.csll, ir.percentual]).toEqual([8.5538, 3.1126, 11.6664]);
+        expect(ir.gravavel).toBe(true);
+        expect(e.total).toBe(23.7664);
+        expect(e.faltam).toEqual([]);
+    });
+
+    it('sem ISS informado: total incompleto (falta o ISS), venda sem número; IR continua com número', () => {
+        const e = leonardo({});
+        const venda = parcela(e, 'venda');
+        expect(venda.percentual).toBeNull();
+        expect(venda.falta).toBe('o percentual de ISS da sua cidade (2% a 5%)');
+        expect(venda.campoQueFalta).toBe('iss');
+        expect(parcela(e, 'ir').percentual).toBe(11.6664);
+        expect(e.total).toBeNull();
+        expect(e.faltam).toEqual(['o ISS']);
+    });
+
+    it('vazio é diferente de zero: ISS 0 digitado conta como informado', () => {
+        expect(parcela(leonardo({ iss: 0 }), 'venda').percentual).toBe(9.1);
+        expect(parcela(leonardo({ iss: '' as any }), 'venda').percentual).toBeNull();
+        expect(parcela(leonardo({ iss: null as any }), 'venda').percentual).toBeNull();
+    });
+
+    it('ISS do levantamento: o pago ÷ a receita do ano base (3.390 ÷ 113.000 = 3%)', () => {
+        const venda = parcela(leonardo({}, { pagosPorTipo: [{ nome: 'iss', valor: 3390 }] }), 'venda');
+        expect(venda.percentual).toBe(12.1);
+        expect(venda.conta).toMatch(/ISS 3%/);
+        expect(venda.origem).toMatch(/levantamento/);
+    });
+
+    it('CBS sem compras no ano base: falta, nunca 0% nem 11,3% calado', () => {
+        const semCompras = { receitaBruta: { values2025: { jan: 100000 } } } as any;
+        const venda = parcela(leonardo({ iss: 3 }, { base: semCompras }), 'venda');
+        expect(venda.percentual).toBeNull();
+        expect(venda.falta).toMatch(/custos variáveis/);
+        expect(venda.campoQueFalta).toBe('cbsEfetiva');
+        const semReceita = parcela(leonardo({ iss: 3 }, { base: {} }), 'venda');
+        expect(semReceita.percentual).toBeNull();
+        expect(semReceita.falta).toMatch(/receita de/);
+    });
+
+    it('CBS digitada nos Detalhes vale, como na conta do plano', () => {
+        expect(parcela(leonardo({ iss: 3, cbsEfetiva: 8 }), 'venda').percentual).toBe(11);
+    });
+
+    it('antes da CBS, Presumido: ISS + PIS 0,65% + COFINS 3% (cumulativo)', () => {
+        const venda = parcela(leonardo({ iss: 3 }, { anoPlano: ANO_COM_CBS - 1, anoBase: ANO_COM_CBS - 2 }), 'venda');
+        expect(venda.percentual).toBe(6.65);
+        expect(venda.conta).toMatch(/PIS 0,65% \+ COFINS 3%/);
+    });
+
+    it('acréscimo do projeto (20%): IRPJ 9,2% + CSLL 3,3452%', () => {
+        const ir = parcela(leonardo({ iss: 3 }, { acrescimo: 0.2 }), 'ir');
+        expect([ir.irpj, ir.csll]).toEqual([9.2, 3.3452]);
+    });
+
+    it('comércio pede o ICMS', () => {
+        const venda = parcela(leonardo({ iss: 3 }, { tipo: 'comercio' }), 'venda');
+        expect(venda.campoQueFalta).toBe('icms');
+        expect(parcela(leonardo({ icms: 12 }, { tipo: 'comercio' }), 'venda').percentual).toBe(21.1);
+    });
+
+    it('sem meta de receita: o IR pede a meta', () => {
+        const ir = parcela(leonardo({ iss: 3 }, { receitaDoAno: 0 }), 'ir');
+        expect(ir.percentual).toBeNull();
+        expect(ir.falta).toMatch(/meta de receita/);
+    });
+
+    it('Simples: a tabela do anexo; sem anexo pede o anexo; acima do limite, sem número e com a frase certa', () => {
+        const simplesEm = (taxes: Partial<TaxesData>, receita: number) => estimativaDeImpostosDoAno({
+            taxes: { regimeTributario: 'Simples Nacional', ...taxes }, tipo: 'servicos', anoPlano: ANO_COM_CBS, anoBase: ANO_COM_CBS - 1,
+            receitaDoAno: receita, base: {}, pagosPorTipo: [], acrescimo: 0.1, cenario: null,
+        });
+        const comAnexo = simplesEm({ anexoSimples: 'Anexo III' }, 1500000);
+        // (1.500.000 × 16% − 35.640) ÷ 1.500.000 = 13,624%.
+        expect(comAnexo.parcelas.map(p => p.chave)).toEqual(['simples']);
+        expect(comAnexo.total).toBe(13.624);
+        expect(simplesEm({}, 1500000).parcelas[0].falta).toMatch(/anexo/);
+        const acima = simplesEm({ anexoSimples: 'Anexo III' }, LIMITE_DO_SIMPLES + 1);
+        expect(acima.parcelas[0].percentual).toBeNull();
+        expect(acima.parcelas[0].aviso).toMatch(/passa do limite do Simples \(R\$\s4\.800\.000 por ano\)/);
+        expect(acima.total).toBeNull();
+    });
+
+    it('Lucro Real: venda com CBS; IR sobre o lucro do cenário (a DRE já calcula, sem "Usar"); sem cenário, pede o lucro', () => {
+        const realCom = (cenario: unknown) => estimativaDeImpostosDoAno({
+            taxes: { regimeTributario: 'Lucro Real', iss: 3 }, tipo: 'servicos', anoPlano: ANO_COM_CBS, anoBase: ANO_COM_CBS - 1,
+            receitaDoAno: 10000000, base: baseComCbsDe9vir1, pagosPorTipo: [], acrescimo: 0.1, cenario: cenario as any,
+        });
+        const e = realCom({ receita: 10000000, lucroAntesImpostos: 1000000 });
+        expect(parcela(e, 'venda').percentual).toBe(12.1);
+        // 150.000 + 90.000 + 76.000 = 316.000 sobre 10.000.000.
+        expect(parcela(e, 'ir').percentual).toBe(3.16);
+        expect(parcela(e, 'ir').gravavel).toBe(false);
+        expect(e.total).toBe(15.26);
+        expect(parcela(realCom(null), 'ir').falta).toMatch(/lucro/);
+    });
+
+    it('o número anunciado é o que a conta do plano usa depois dos dois "Usar" (12,1% sobre a venda, Não, IRPJ e CSLL)', () => {
+        const e = leonardo({ iss: 3, aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: undefined });
+        const ir = parcela(e, 'ir');
+        const depois: Partial<TaxesData> = {
+            regimeTributario: 'Lucro Presumido', iss: 3, aliquotaEfetiva: parcela(e, 'venda').percentual!, aliquotaIncluiIrpjCsll: false,
+            irpj: ir.irpj, csll: ir.csll,
+        };
+        const total = totalDeImpostosSobreAReceita(depois, { receita: 26000000, lucroDoCenario: null, anoPlano: ANO_COM_CBS, base: baseComCbsDe9vir1 });
+        expect(total.total).toBeCloseTo(e.total!, 10);
+        expect(irpjCsllAnual(depois, 26000000, 0)).toBeCloseTo(26000000 * 0.116664, 4);
     });
 });

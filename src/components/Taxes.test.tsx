@@ -15,7 +15,7 @@ vi.mock('../services/geminiService', async (importOriginal) => ({
 }));
 
 import Taxes from './Taxes';
-import { aliquotaDeducao, irpjCsllAnual } from '../utils/calculos/impostos';
+import { aliquotaDeducao, irpjCsllAnual, totalDeImpostosSobreAReceita } from '../utils/calculos/impostos';
 
 const montarPlano = (impostos2025: Record<string, any>) => {
     Object.assign(planoFalso, {
@@ -401,7 +401,7 @@ describe('Taxes — correções da revisão', () => {
         expect(screen.queryByText(/não calcula a alíquota/)).toBeNull();
     });
 
-    it('a aba abre em ordem: regime, número único, quanto dá, três jeitos (a IA primeiro) e detalhes; o resumo continua', () => {
+    it('a aba abre em ordem: regime, número único, quanto dá, quatro jeitos (a IA primeiro, a regra do governo por último) e detalhes; o resumo continua', () => {
         montarPlano({});
         taxesDe({});
         render(<Taxes />);
@@ -410,10 +410,11 @@ describe('Taxes — correções da revisão', () => {
             screen.getByText('2. Quanto de imposto você paga sobre cada R$ 100 que vende?'),
             screen.getByText('3. Quanto isso dá em 2026'),
             screen.getByText('Resumo do Impacto Tributário'),
-            screen.getByText('4. Não sabe o número? Três jeitos de chegar nele'),
+            screen.getByText('4. Não sabe o número? Quatro jeitos de chegar nele'),
             screen.getByText('Com ajuda da IA'),
             screen.getByText('Pelos números de 2025'),
             screen.getByText('Pela tabela do Simples'),
+            screen.getByText('Pela regra do governo (conta do sistema)'),
             screen.getByText('5. Detalhes (opcional): impostos separados, encargos da folha e valores pagos'),
         ];
         emOrdem.slice(1).forEach((el, i) =>
@@ -896,7 +897,9 @@ describe('Taxes — a IA ajuda a preencher', () => {
         expect(within(quadro).getByText('PIS e COFINS acabam.')).toBeTruthy();
         expect(within(quadro).getByText('CBS: PIS e COFINS acabam. (fonte: Receita Federal)')).toBeTruthy();
         expect(within(screen.getByTestId('perguntas-contador')).getByText('Qual é o meu anexo?')).toBeTruthy();
-        expect(screen.getByText('A IA não soube dizer: Alíquota efetiva. Pergunte ao contador.')).toBeTruthy();
+        // Sem a alíquota, no lugar do "não soube" vem a conta do sistema.
+        expect(screen.queryByText(/A IA não soube dizer/)).toBeNull();
+        expect(screen.getByText('A IA não fechou o número. Conta do sistema pelas regras de 2027:')).toBeTruthy();
     });
 
     it('texto malicioso da pesquisa aparece como texto: nenhum link, nada gravado', async () => {
@@ -1365,5 +1368,149 @@ describe('Taxes — percentual que já embute o IR volta a resposta para "Sim"',
             ...t, [campo]: campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : parseFloat(valor),
         }), { ...planoFalso.taxes });
         expect(irpjCsllAnual(gravado, 1200000, 0)).toBe(0);
+    });
+});
+
+describe('Taxes — a conta do sistema pelas regras do governo (pedido de 06/12: "dá erro quando peço ajuda pra IA")', () => {
+    beforeEach(async () => {
+        for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockResolvedValue([]);
+        (servico.iaConfigurada as any).mockReturnValue(true);
+    });
+    afterEach(cleanup);
+
+    // Presumido, serviços, 8% sem resposta do IR, meta de 26.000.000; ano base com receita 113.000 e custos variáveis
+    // 22.000 (CBS 11,3 × 91.000 ÷ 113.000 = 9,1).
+    const leonardo = (taxes: Record<string, any> = {}, meta = 26000000) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, ...taxes };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: meta } } };
+    };
+    const gravacoes = () => planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha');
+    // O que o updateTaxes de verdade faz com cada gravação.
+    const aplicar = (taxes: Record<string, any>, chamadas: any[][]) => chamadas.reduce((t, [campo, valor]) => ({
+        ...t, [campo]: campo === 'regimeTributario' || campo === 'anexoSimples' ? valor
+            : campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : (parseFloat(valor) || 0),
+    }), { ...taxes });
+    const cartao = () => screen.getByTestId('estimativa-cartao');
+
+    it('ISS 3%: venda 12,1%, IRPJ 8,5538% + CSLL 3,1126%, total 23,77%; os dois "Usar" fazem o plano usar exatamente esse total', () => {
+        leonardo({ iss: 3 });
+        const { rerender } = render(<Taxes />);
+        expect(screen.getByText('4. Não sabe o número? Quatro jeitos de chegar nele')).toBeTruthy();
+        expect(screen.getByText('Pela regra do governo (conta do sistema)')).toBeTruthy();
+        expect(within(cartao()).getByTestId('parcela-venda').textContent).toMatch(/ISS 3% \+ CBS 9,1% = 12,1%/);
+        expect(within(cartao()).getByTestId('parcela-venda').textContent).toMatch(/calculada pelo TCU; o Senado ainda pode mudar/);
+        expect(screen.getByTestId('estimativa-cartao-total').textContent).toMatch(/^Total: 23,77% da receita → R\$\s6\.179\.264 por ano$/);
+        // Nenhum número do plano muda sem clique.
+        expect(gravacoes()).toEqual([]);
+        expect(planoFalso.applyTaxesTo2025).not.toHaveBeenCalled();
+
+        fireEvent.click(within(cartao()).getByRole('button', { name: 'Usar 12,1%' }));
+        expect(gravacoes()).toEqual([['aliquotaEfetiva', '12.1'], ['aliquotaIncluiIrpjCsll', 'nao']]);
+        fireEvent.click(within(within(cartao()).getByTestId('parcela-ir')).getByRole('button', { name: 'Usar IRPJ 8,5538% e CSLL 3,1126%' }));
+        expect(gravacoes().slice(2)).toEqual([['irpj', '8.5538'], ['csll', '3.1126']]);
+
+        const depois = aplicar(planoFalso.taxes, gravacoes());
+        const total = totalDeImpostosSobreAReceita(depois, {
+            receita: 26000000, lucroDoCenario: null, anoPlano: 2027, base: planoFalso.planData.financialSheet,
+        });
+        expect(total.total).toBeCloseTo(23.7664, 10);
+        expect(irpjCsllAnual(depois, 26000000, 0)).toBeCloseTo(26000000 * 0.116664, 4);
+        planoFalso.taxes = depois;
+        rerender(<Taxes />);
+        expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 23,77% → R\$\s6\.179\.264 por ano/);
+    });
+
+    it('"Usar" da venda no Presumido marca "Não" e não mexe no IRPJ e na CSLL: o IR não é contado duas vezes', () => {
+        leonardo({ iss: 3, aliquotaIncluiIrpjCsll: true, irpj: 8.5538, csll: 3.1126 });
+        render(<Taxes />);
+        fireEvent.click(within(cartao()).getByRole('button', { name: 'Usar 12,1%' }));
+        const depois = aplicar(planoFalso.taxes, gravacoes());
+        expect(depois.irpj).toBe(8.5538);
+        expect(totalDeImpostosSobreAReceita(depois, { receita: 26000000, lucroDoCenario: null, anoPlano: 2027, base: planoFalso.planData.financialSheet }).total)
+            .toBeCloseTo(23.7664, 10);
+    });
+
+    it('sem ISS: total incompleto, sem "Usar" na venda, com o campo para informar; o IR tem "Usar"', () => {
+        leonardo();
+        render(<Taxes />);
+        const venda = within(cartao()).getByTestId('parcela-venda');
+        expect(venda.textContent).toMatch(/Falta informar o percentual de ISS da sua cidade \(2% a 5%\)\./);
+        expect(within(venda).queryByRole('button')).toBeNull();
+        expect(within(venda).getByLabelText('ISS da sua cidade (%)')).toBeTruthy();
+        expect(screen.getByTestId('estimativa-cartao-total').textContent).toBe('Total incompleto: falta o ISS.');
+        expect(within(within(cartao()).getByTestId('parcela-ir')).getByRole('button', { name: 'Usar IRPJ 8,5538% e CSLL 3,1126%' })).toBeTruthy();
+        // Com o 8% marcado como incluindo o IR, a tela avisa que o IR sozinho não entra na conta.
+        expect(within(cartao()).getByTestId('parcela-ir').textContent).toMatch(/só entra na conta se você usar também o imposto sobre a venda/);
+    });
+
+    it('o plano muda antes do clique (meta 26 → 20 milhões): o "Usar" grava a conta nova, não a velha', () => {
+        leonardo({ iss: 3 });
+        const { rerender } = render(<Taxes />);
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 20000000 } } };
+        rerender(<Taxes />);
+        fireEvent.click(within(within(cartao()).getByTestId('parcela-ir')).getByRole('button', { name: 'Usar IRPJ 8,48% e CSLL 3,096%' }));
+        expect(gravacoes()).toEqual([['irpj', '8.48'], ['csll', '3.096']]);
+    });
+
+    it('acréscimo do projeto aparece ao lado, com o próprio "Usar"', () => {
+        leonardo({ iss: 3 });
+        render(<Taxes />);
+        const projeto = within(cartao()).getByTestId('parcela-ir-projeto');
+        fireEvent.click(within(projeto).getByRole('button', { name: 'Usar IRPJ 9,2% e CSLL 3,3452%' }));
+        expect(gravacoes()).toEqual([['irpj', '9.2'], ['csll', '3.3452']]);
+    });
+
+    it('Lucro Real: IR do cenário sem "Usar" (a DRE já calcula); sem cenário, pede o lucro', () => {
+        leonardo({ regimeTributario: 'Lucro Real', iss: 3 });
+        render(<Taxes />);
+        const ir = within(cartao()).getByTestId('parcela-ir');
+        expect(ir.textContent).toMatch(/Falta informar o lucro projetado de 2027/);
+        expect(within(ir).queryByRole('button')).toBeNull();
+    });
+
+    it('Simples acima do limite: sem número e com a frase do limite', () => {
+        leonardo({ regimeTributario: 'Simples Nacional', aliquotaEfetiva: 6, anexoSimples: 'Anexo III' });
+        render(<Taxes />);
+        expect(cartao().textContent).toMatch(/passa do limite do Simples \(R\$\s4\.800\.000 por ano\): o Simples não vale\. Fale com o contador\./);
+        expect(within(cartao()).queryByRole('button')).toBeNull();
+    });
+
+    it('a IA não devolve a alíquota: no lugar de "não soube", a conta do sistema com as parcelas e o "Usar"', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [{ campo: 'regimeTributario', valor: 'Lucro Presumido', explicacao: 'a', contaFeita: '' }],
+            avisos: [], aliquotaIncluiIrpjCsll: null, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: ['aliquotaEfetiva'],
+        });
+        leonardo({ iss: 3 });
+        planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91' };
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        const quadro = await screen.findByTestId('ia-sem-numero');
+        expect(within(quadro).getByText('A IA não fechou o número. Conta do sistema pelas regras de 2027:')).toBeTruthy();
+        expect(screen.queryByText(/A IA não soube dizer/)).toBeNull();
+        expect(screen.getByTestId('estimativa-ia-total').textContent).toMatch(/^Total: 23,77% da receita/);
+        fireEvent.click(within(quadro).getByRole('button', { name: 'Usar 12,1%' }));
+        expect(gravacoes()).toEqual([['aliquotaEfetiva', '12.1'], ['aliquotaIncluiIrpjCsll', 'nao']]);
+    });
+
+    it('a IA devolve a alíquota: sem a conta do sistema dentro do quadro da IA', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [{ campo: 'aliquotaEfetiva', valor: 14, explicacao: 'a', contaFeita: 'c' }],
+            avisos: [], aliquotaIncluiIrpjCsll: { valor: true, explicacao: 'x', contaFeita: '' }, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+        });
+        leonardo({ iss: 3 });
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        await screen.findByTestId('sugestao-aliquotaEfetiva');
+        expect(screen.queryByTestId('ia-sem-numero')).toBeNull();
     });
 });
