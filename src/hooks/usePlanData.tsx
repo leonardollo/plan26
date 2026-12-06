@@ -27,7 +27,7 @@ import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
-import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
+import { nopat, paybackCacMeses, porPessoa } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
@@ -1095,6 +1095,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             temBaseConversao, temBaseRetencao,
             novosClientesTotal: novosClientes, ticketMedio, taxaRetencao, taxaConversaoLeadCliente, classARevenuePercent: 0,
             headcountFinal, headcountMedio, turnoverPercent, salarioMedioMensal, custoColaboradorAno, roiTreinamento,
+            faturamentoPorPessoa: porPessoa(receitaBrutaTotal, headcountMedio),
+            resultadoPorPessoa: porPessoa(ebitda, headcountMedio),
             investimentoMarketingTotal: investMktTotal, cac, ltv, relacaoLtvCac: cac > 0 ? ltv/cac : 0, roiMarketing,
             pontoEquilibrioContabil, pontoEquilibrioFinanceiro: 0, roas: 0,
             monthlySummary: monthlyStats.map(stat => ({

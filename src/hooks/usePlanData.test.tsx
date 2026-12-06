@@ -599,6 +599,23 @@ function documentoComBonusDesatualizado() {
   });
 }
 
+describe('usePlanData — R$ por pessoa no ano base', () => {
+  it('receita bruta 1.200.000 e 10 pessoas: 120.000 de faturamento por pessoa; resultado por pessoa = resultado ÷ 10', async () => {
+    lerMock.mockResolvedValue(documentoComBonusDesatualizado());
+    const { result } = await montar();
+    const s = result.current.summary2025;
+    expect(s.faturamentoPorPessoa).toBeCloseTo(120000, 2);
+    expect(s.resultadoPorPessoa).toBeCloseTo(s.ebitda / 10, 2);
+  });
+
+  it('sem pessoas informadas: null', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    expect(result.current.summary2025.faturamentoPorPessoa).toBeNull();
+    expect(result.current.summary2025.resultadoPorPessoa).toBeNull();
+  });
+});
+
 describe('usePlanData — score e produtividade na abertura', () => {
   it('score desatualizado: abrir mostra o score novo (3) no cenário e não grava; a próxima edição grava', async () => {
     lerMock.mockResolvedValue(documentoComScoreDesatualizado());

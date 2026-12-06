@@ -11,3 +11,9 @@ export const paybackCacMeses = (cac: number, ticketMedioMensal: number, margemBr
     const lucroBrutoMensalPorCliente = num(ticketMedioMensal) * (num(margemBrutaPct) / 100);
     return lucroBrutoMensalPorCliente > 0 ? num(cac) / lucroBrutoMensalPorCliente : 0;
 };
+
+/** Valor por pessoa (R$/pessoa). Sem pessoas (0, vazio, negativo, texto): null, para a tela pedir a equipe. */
+export const porPessoa = (valor: unknown, pessoas: unknown): number | null => {
+    const n = num(pessoas);
+    return n > 0 ? num(valor) / n : null;
+};

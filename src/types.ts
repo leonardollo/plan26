@@ -648,6 +648,10 @@ export interface Summary2025 {
     turnoverPercent: number;
     salarioMedioMensal: number;
     custoColaboradorAno: number;
+    /** Receita bruta do ano base ÷ nº médio de colaboradores (o mesmo do custo por colaborador). null sem equipe. */
+    faturamentoPorPessoa: number | null;
+    /** Resultado da operação (EBITDA) do ano base ÷ o mesmo nº de colaboradores. null sem equipe. */
+    resultadoPorPessoa: number | null;
     roiTreinamento: number;
     investimentoMarketingTotal: number;
     cac: number;

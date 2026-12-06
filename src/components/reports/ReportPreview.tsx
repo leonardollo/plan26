@@ -394,6 +394,13 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                     <MetricCard label="Headcount Final" value={formatNumber(summary2025.headcountFinal)} />
                                     <MetricCard label="Salário Médio Mensal" value={formatCurrency(summary2025.salarioMedioMensal)} />
                                     <MetricCard label="Custo/Colaborador/Ano" value={formatCurrency(summary2025.custoColaboradorAno)} />
+                                    <MetricCard
+                                        label="Faturamento por pessoa (R$/pessoa no ano)"
+                                        value={summary2025.faturamentoPorPessoa == null ? 'Não informado' : formatCurrency(summary2025.faturamentoPorPessoa)}
+                                        sublabel={summary2025.faturamentoPorPessoa == null
+                                            ? 'informe a equipe em Coleta › Pessoas'
+                                            : `${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês`}
+                                    />
                                     <MetricCard label="Turnover" value={formatPercentage(summary2025.turnoverPercent)} />
                                     <MetricCard label="Receita/Colaborador" value={formatCurrency(summary2025.receitaTotal / (summary2025.headcountMedio || 1))} highlight />
                                     <MetricCard label="ROI Treinamento" value={formatPercentage(summary2025.roiTreinamento)} />
