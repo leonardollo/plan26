@@ -1,0 +1,50 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`plano sem a foto de economia: prompts iguais aos de antes > gatilhos de decisão dos cenários 1`] = `
+"
+        Você é um consultor de negócios experiente. Para a empresa 'Empresa X' do ramo de 'Varejo', estou criando um planejamento por cenários para 2027 (Otimista, Conservador, Disruptivo).
+        Sobre a empresa (contado pelo dono):
+        - Cidade: Canela
+        O desempenho em 2026 teve uma receita de R$ 20.000.000,00 e 300 novos clientes.
+
+        Foque especificamente e gere APENAS gatilhos para o cenário **Conservador**.
+        
+        Esses gatilhos devem ser indicadores de alerta precoce que ajudam a identificar em qual cenário a empresa está operando.
+
+        - **Gatilhos Otimistas:** Indicam que o desempenho está superando as expectativas. Ex: NPS > 75, Pipeline comercial 20% acima da meta.
+        - **Gatilhos Conservadores:** Indicam que o desempenho está dentro do esperado (cenário base). Ex: Taxa de conversão estável, Crescimento de leads em linha com a meta.
+        - **Gatilhos Disruptivos:** Indicam que o desempenho está abaixo do esperado, sinalizando risco. Ex: Taxa de conversão < 25%, Inadimplência > 10%.
+
+        Forneça a resposta como um texto simples, usando quebras de linha e marcadores para separar os itens.
+    "
+`;
+
+exports[`plano sem a foto de economia: prompts iguais aos de antes > sugestão de metas 1`] = `
+"
+        Você é um consultor de estratégia de negócios de classe mundial. Com base nos seguintes dados de uma empresa, forneça sugestões de metas realistas e ambiciosas para o próximo ano (2027).
+
+        Perfil da Empresa:
+        - Nome: Empresa X
+        - Ramo de Atividade: Varejo
+        Sobre a empresa (contado pelo dono):
+        - Cidade: Canela
+
+        Resumo do Desempenho em 2026:
+        - Receita Total: R$ 20.000.000,00
+        - Margem EBITDA: 12,0%
+        - Novos Clientes: 300
+        - Ticket Médio: R$ 5.000,00
+        - Market Share: 5,0%
+        - Headcount Final: 40
+        - Turnover Anual: 10,0%
+
+        Contexto Estratégico:
+        - Taxa de Crescimento do Setor: 3,0%
+        - Principal Força da Empresa (SWOT): Marca forte
+
+        Com base nisso, gere um objeto JSON com metas para 2027 para as seguintes categorias: 'financeiras', 'comerciais' e 'pessoas'.
+        Seja otimista, mas realista. A meta de receita deve considerar a taxa de crescimento do setor e o desempenho passado da empresa. As outras métricas devem estar alinhadas com a meta de receita.
+        Retorne apenas números nos campos, sem formatação de moeda ou percentual.
+        Em 'motivos', para cada campo que você sugerir, escreva em uma frase curta (português do Brasil, texto simples, sem links) por que esse número.
+    "
+`;

@@ -2717,6 +2717,48 @@ describe('usePlanData — calendário', () => {
   });
 });
 
+describe('usePlanData — foto da economia no plano', () => {
+  const FOTO = { buscadoEm: '2026-12-06T15:00:00.000Z', selicHoje: 15, ipca12m: 4.5, dolar: 5.4, focus: { ano: 2027, ipca: 4.2, selic: 12, pib: 1.8, cambio: 5.5 } };
+  const docCom = (economia?: unknown) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      ...(economia !== undefined ? { economia } : {}),
+    },
+  });
+
+  it('plano sem foto abre sem ela e não grava; foto estragada abre como "não buscado"', async () => {
+    gravarMock.mockClear();
+    lerMock.mockResolvedValue(docCom());
+    const { result, unmount } = await montar();
+    expect(result.current.planData.economia).toBeUndefined();
+    await avancar(10000);
+    expect(gravarMock).not.toHaveBeenCalled();
+    unmount();
+    lerMock.mockResolvedValue(docCom('abc'));
+    const outro = await montar();
+    expect(outro.result.current.planData.economia).toBeUndefined();
+  });
+
+  it('foto boa abre igual; número estragado vira null', async () => {
+    lerMock.mockResolvedValue(docCom({ ...FOTO, dolar: 'x' }));
+    const { result } = await montar();
+    expect(result.current.planData.economia).toEqual({ ...FOTO, dolar: null });
+  });
+
+  it('guardarFotoDaEconomia grava a foto validada; inválida não apaga a que existe; igual não regrava', async () => {
+    lerMock.mockResolvedValue(docCom(FOTO));
+    const { result } = await montar();
+    const antes = result.current.planData;
+    act(() => result.current.guardarFotoDaEconomia({ ...FOTO }));
+    expect(result.current.planData).toBe(antes);
+    act(() => result.current.guardarFotoDaEconomia({ buscadoEm: 'ontem' } as any));
+    expect(result.current.planData).toBe(antes);
+    const nova = { ...FOTO, buscadoEm: '2026-12-07T10:00:00.000Z', selicHoje: 14.75 };
+    act(() => result.current.guardarFotoDaEconomia(nova));
+    expect(result.current.planData.economia).toEqual(nova);
+  });
+});
+
 describe('usePlanData — análise do mês pela IA', () => {
   it('mês lançado linha por linha manda à IA os totais da mesma leitura das telas, não zeros', async () => {
     vi.mocked(api.getMonthlyVarianceAnalysis).mockResolvedValue('ok');

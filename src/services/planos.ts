@@ -131,6 +131,7 @@ export function montarPlanoDoAnoSeguinte(
     }
     taxes.totalImpostos2025 = null;
 
+    // A foto da economia (planData.economia) não segue: o Focus dela é do ano do plano de origem.
     return {
         planData: {
             ...iniciais.planData,

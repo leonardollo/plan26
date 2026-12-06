@@ -579,3 +579,27 @@ describe('GoalSetting — "Usar" grava a conversão inteira', () => {
         expect(screen.queryByRole('button', { name: /^Usar 0,3[78]%$/ })).toBeNull();
     });
 });
+
+describe('GoalSetting — meta de receita ao lado da economia', () => {
+    const FOTO = {
+        buscadoEm: '2026-12-06T15:00:00.000Z', selicHoje: 15, ipca12m: 4.5, dolar: 5.4,
+        focus: { ano: 2027, ipca: 4.2, selic: 12, pib: 1.8, cambio: 5.5 },
+    };
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; planoFalso.summary2025 = { ...planoFalso.summary2025, receitaBrutaTotal: undefined }; });
+
+    it('meta 26.000.000 sobre 20.000.000 com IPCA 4,2 e PIB 1,8: cresce 30%; a economia 1,8% com inflação de 4,2%', () => {
+        planoFalso.planData = { economia: FOTO };
+        planoFalso.summary2025 = { ...planoFalso.summary2025, receitaBrutaTotal: 20_000_000 };
+        planoFalso.goals2026 = { ...metasVazias, financeiras: { metaReceita: todoMes(26_000_000 / 12) } };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Sua meta cresce 30% sobre 2026; a economia deve crescer 1,8% \(PIB\) com inflação de 4,2%\./);
+    });
+
+    it('sem foto da economia: nenhuma frase', () => {
+        planoFalso.planData = {};
+        planoFalso.summary2025 = { ...planoFalso.summary2025, receitaBrutaTotal: 20_000_000 };
+        planoFalso.goals2026 = { ...metasVazias, financeiras: { metaReceita: todoMes(26_000_000 / 12) } };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).not.toMatch(/Sua meta cresce/);
+    });
+});

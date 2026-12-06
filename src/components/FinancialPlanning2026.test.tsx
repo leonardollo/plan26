@@ -34,14 +34,14 @@ describe('FinancialPlanning2026 — anos do plano aberto', () => {
 
     it('no plano 2027, o balanço mostra o saldo de Dez/27', () => {
         const { container } = render(<FinancialPlanning2026 />);
-        fireEvent.click(screen.getByText('Balanço'));
+        fireEvent.click(screen.getByRole('button', { name: '4. Balanço' }));
         expect(container.textContent).toMatch(/Saldo Dez\/27/);
         expect(container.textContent).not.toMatch(/Dez\/26/);
     });
 
     it('no plano 2027, a dica do balanço cita a coluna "Saldo Dez/27" sem código no texto', () => {
         const { container } = render(<FinancialPlanning2026 />);
-        fireEvent.click(screen.getByText('Balanço'));
+        fireEvent.click(screen.getByRole('button', { name: '4. Balanço' }));
         const dica = screen.getByText('Dica de Visualização:').closest('p')!;
         expect(dica.textContent).toContain('"Saldo Dez/27"');
         expect(container.textContent).not.toContain('{String(');
@@ -59,9 +59,9 @@ describe('FinancialPlanning2026 — de onde vem e a aba de investimentos', () =>
         expect(container.textContent).not.toMatch(/2025/);
     });
 
-    it('a aba se chama "Investimentos e financiamentos de 2027" e abre sozinha quando um atalho pede', () => {
+    it('a aba de digitar se chama "1. O que vai acontecer em 2027" e abre sozinha quando um atalho pede', () => {
         const { unmount } = render(<FinancialPlanning2026 />);
-        expect(screen.getByRole('button', { name: 'Investimentos e financiamentos de 2027' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: '1. O que vai acontecer em 2027' })).toBeTruthy();
         expect(screen.getByText(/Resultado \(DRE\): o que sobra/)).toBeTruthy();
         unmount();
         render(<FinancialPlanning2026 abaInicial="investimentos" />);
@@ -81,7 +81,7 @@ describe('FinancialPlanning2026 — o plano financeiro que fecha', () => {
 
     it('abas em português simples, o botão de atualizar e o bloco "Como ler"', () => {
         const { container } = render(<FinancialPlanning2026 />);
-        ['Resultado (DRE)', 'Fluxo de caixa', 'Balanço'].forEach(nome => expect(screen.getByRole('button', { name: nome })).toBeTruthy());
+        ['2. Resultado (DRE)', '3. Fluxo de caixa', '4. Balanço'].forEach(nome => expect(screen.getByRole('button', { name: nome })).toBeTruthy());
         expect(screen.getByRole('button', { name: 'Atualizar o planejamento financeiro' })).toBeTruthy();
         expect(container.textContent).toMatch(/Como ler/);
         expect(container.textContent).toMatch(/O resultado mostra se sobra dinheiro/);
@@ -105,7 +105,7 @@ describe('FinancialPlanning2026 — o plano financeiro que fecha', () => {
             variacaoCaixa: mesesIguais(10000),
         } } };
         render(<FinancialPlanning2026 />);
-        fireEvent.click(screen.getByRole('button', { name: 'Fluxo de caixa' }));
+        fireEvent.click(screen.getByRole('button', { name: '3. Fluxo de caixa' }));
         expect(linhaDaTabela('Caixa no início do mês').textContent).toMatch(/1\.650\.000,00/);
         expect(linhaDaTabela('Caixa no início do mês').textContent).not.toMatch(/20\.460\.000/);
         expect(linhaDaTabela('(=) Caixa no fim do mês').textContent).toMatch(/1\.770\.000,00/);
@@ -117,7 +117,7 @@ describe('FinancialPlanning2026 — o plano financeiro que fecha', () => {
     it('balanço com diferença maior que R$ 1 mostra a faixa vermelha; até R$ 1, não', () => {
         planoFalso.planData = { financialPlan2026: { dre: {}, dfc: {}, bp: { conferencia: { ...mesesIguais(0), mar: 1234.5 } } } };
         const { unmount } = render(<FinancialPlanning2026 />);
-        fireEvent.click(screen.getByRole('button', { name: 'Balanço' }));
+        fireEvent.click(screen.getByRole('button', { name: '4. Balanço' }));
         expect(screen.getByRole('alert').textContent).toMatch(/O balanço não fecha: diferença de R\$\s1\.234,50\. Avise o suporte\./);
         expect(screen.getByText('Conferência (tem de dar zero)')).toBeTruthy();
         expect(screen.getByText('Patrimônio no início do ano e aportes')).toBeTruthy();
@@ -125,8 +125,64 @@ describe('FinancialPlanning2026 — o plano financeiro que fecha', () => {
         unmount();
         planoFalso.planData = { financialPlan2026: { dre: {}, dfc: {}, bp: { conferencia: { ...mesesIguais(0), mar: 0.5 } } } };
         render(<FinancialPlanning2026 />);
-        fireEvent.click(screen.getByRole('button', { name: 'Balanço' }));
+        fireEvent.click(screen.getByRole('button', { name: '4. Balanço' }));
         expect(screen.queryByText(/O balanço não fecha/)).toBeNull();
+    });
+
+    it('o cabeçalho não tem número fixo e as abas seguem a ordem de digitar e depois ler', () => {
+        const { container } = render(<FinancialPlanning2026 />);
+        expect(container.querySelector('h1')!.textContent).toBe('Planejamento Financeiro 2027');
+        const abas = Array.from(container.querySelectorAll('nav[aria-label="Abas"] button')).map(b => b.textContent);
+        expect(abas).toEqual(['1. O que vai acontecer em 2027', '2. Resultado (DRE)', '3. Fluxo de caixa', '4. Balanço']);
+    });
+
+    it('os quatro cartões do topo leem as mesmas linhas das tabelas; caixa negativo mostra a faixa vermelha com o mês', () => {
+        const caixa = { ...mesesIguais(5000), mar: -2500, abr: -800, dez: 7000 };
+        planoFalso.planData = { financialPlan2026: {
+            dre: { lucroLiquido: mesesIguais(1000) },
+            dfc: { saldoFinalCaixa: caixa },
+            bp: { emprestimosCurtoPrazo: { ...mesesIguais(0), dez: 300 }, emprestimosLongoPrazo: { ...mesesIguais(0), dez: 700 } },
+        } };
+        render(<FinancialPlanning2026 />);
+        const cartao = (titulo: string) => screen.getByText(titulo).closest('[data-cartao]')!.textContent;
+        expect(cartao('Sobra no ano (lucro líquido)')).toMatch(/12\.000,00/);
+        expect(cartao('Caixa no fim do ano')).toMatch(/7\.000,00/);
+        expect(cartao('Menor caixa do ano (mês)')).toMatch(/-R\$\s2\.500,00/);
+        expect(cartao('Menor caixa do ano (mês)')).toMatch(/Março/);
+        expect(cartao('Dívida no fim do ano')).toMatch(/1\.000,00/);
+        expect(screen.getByText(/Em Março o caixa fica negativo em R\$\s2\.500,00: reveja prazos, retirada ou empréstimo\./)).toBeTruthy();
+    });
+
+    it('plano ainda não calculado: cartões com "—", sem faixa vermelha', () => {
+        render(<FinancialPlanning2026 />);
+        expect(screen.getByText('Caixa no fim do ano').closest('[data-cartao]')!.textContent).toMatch(/—/);
+        expect(screen.queryByText(/o caixa fica negativo/)).toBeNull();
+    });
+
+    it('"Ver: por trimestre" soma o fluxo e pega o último mês do saldo; "só o ano" deixa uma coluna', () => {
+        planoFalso.planData = { financialPlan2026: { dre: {}, bp: {}, dfc: {
+            variacaoCaixa: { ...mesesIguais(0), jan: 10, fev: 20, mar: 30 },
+            saldoInicialCaixa: { ...mesesIguais(0), jan: 90, fev: 100, mar: 120 },
+            saldoFinalCaixa: { ...mesesIguais(0), jan: 100, fev: 120, mar: 150 },
+        } } };
+        render(<FinancialPlanning2026 />);
+        fireEvent.click(screen.getByRole('button', { name: '3. Fluxo de caixa' }));
+        fireEvent.change(screen.getByLabelText('Ver:'), { target: { value: 'trimestre' } });
+        expect(screen.getByRole('columnheader', { name: '1º trimestre' })).toBeTruthy();
+        const celulas = (rotulo: string) => Array.from(linhaDaTabela(rotulo).querySelectorAll('td')).map(td => td.textContent);
+        // [rótulo, total do ano, 1º tri, 2º, 3º, 4º]
+        expect(celulas('(=) Variação do caixa no mês')[2]).toMatch(/R\$\s60,00/);
+        expect(celulas('(=) Caixa no fim do mês')[2]).toMatch(/R\$\s150,00/);
+        expect(celulas('Caixa no início do mês')[2]).toMatch(/R\$\s90,00/);
+        fireEvent.change(screen.getByLabelText('Ver:'), { target: { value: 'ano' } });
+        expect(celulas('(=) Variação do caixa no mês')).toHaveLength(2);
+    });
+
+    it('valor negativo aparece em vermelho, com o sinal', () => {
+        planoFalso.planData = { financialPlan2026: { dfc: {}, bp: {}, dre: { lucroLiquido: { ...mesesIguais(0), jan: -50 } } } };
+        render(<FinancialPlanning2026 />);
+        const celula = Array.from(linhaDaTabela('(=) Lucro líquido').querySelectorAll('td')).find(td => /-R\$\s50,00/.test(td.textContent!))!;
+        expect(celula.className).toMatch(/text-red/);
     });
 
     it('conta gravada diferente da recalculada mostra o aviso; igual, não', () => {

@@ -15,6 +15,7 @@ import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { fotoDaEconomiaSegura, fraseDaMetaComEconomia } from '../utils/economiaDoPlano';
 import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas, ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
 import { pessoasHojeEContratacoes } from '../utils/calculos/equipe';
 import { PropostaDeMeta, UnidadeDaMeta, propostasDeMetasDaIa } from '../utils/calculos/propostasDeMetasDaIa';
@@ -350,6 +351,12 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     };
     const ignorarProposta = (p: PropostaDeMeta) => setResolvidas(r => [...r, p.campo]);
 
+    // Só com a foto do Banco Central guardada no plano (Calendário e economia › Atualizar).
+    const fraseDaEconomia = fraseDaMetaComEconomia(
+        totalDoAno(goals2026?.financeiras?.metaReceita), summary2025?.receitaBrutaTotal ?? 0,
+        fotoDaEconomiaSegura(planData?.economia), { anoPlano, anoBase },
+    );
+
     const inputClass = "mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange sm:text-sm p-2.5 bg-white text-gray-900";
 
     const renderFinancialGoals = (goals: FinancialGoals) => (
@@ -360,6 +367,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 onUpdate={(month, value) => updateGoal('financeiras', 'metaReceita', value, month)}
                 isCurrency={true}
             />
+            {fraseDaEconomia && <p className="text-sm text-gray-700">{fraseDaEconomia}</p>}
             <div>
                 <label className="block text-sm font-medium text-gray-700">Meta de lucro líquido (R$)</label>
                 <CurrencyInput

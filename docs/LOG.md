@@ -33,6 +33,35 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   por tecla), corrigidos em `5fdf389`, não relido (limite de uma releitura).
 - **Em aberto:** a economia (`planData.economia`) ainda não entra na análise estratégica completa nem nos
   caminhos de crescimento. Commits: `3c1bff2`, `38d48d8`, `0af80a4`, `c8839d3`, `2546733`, `d4c64a8`, `5fdf389`.
+## 2026-12-06 — Layout do Planejamento Financeiro, economia chegando na IA e reforma numa aba só
+
+- **O quê:** ramo `feat/financeiro-economia-reforma`, sobre `main` (`bc4c99b`). Nível Estrutural + Sensível
+  (`geminiService.ts`, `usePlanData.tsx`). Plano `docs/superpowers/plans/2026-12-06-economia-reforma-e-layout.md`.
+  Itens 4, 16 e 21 da fila.
+- **Por quê:** Leonardo, 06/12: "planejamento financeiro, organiza layout" (duas vezes); "esses dados de economia,
+  garante que a IA tá lendo certo"; "em impostos tem cenário, simulador, engenharia, sugestão".
+  - **Planejamento Financeiro:** quatro cartões (sobra no ano, caixa no fim, menor caixa, dívida no fim), lidos
+    das mesmas linhas das tabelas ("—" se o plano não foi calculado); faixa vermelha no primeiro mês de caixa
+    negativo; abas 1. O que vai acontecer, 2. Resultado (DRE), 3. Fluxo de caixa, 4. Balanço (a que abre sem
+    atalho continua a DRE); ver por mês, trimestre ou ano (saldo nunca é somado).
+  - **Economia:** o clique em "Atualizar" grava a foto opcional `planData.economia` (validada na carga e na
+    gravação; não segue na virada de ano); fonte e data na tela; "para que serve" em cada número; a tela mostra
+    em linha própria os números guardados que a IA usa e avisa quando os da tela são mais novos; entra nos
+    prompts de metas e de gatilhos dos cenários. Plano sem foto: prompts idênticos (snapshot).
+  - **Impostos:** abas Cenário, Simulador e Engenharia viram "Reforma tributária".
+- **Saiu da tela (texto fixo, sem dado do plano, conferido):** "Contexto: Ajuste Fiscal do Governo", "Setores que
+  pagarão MAIS / MENOS", "Reestruturação Societária e Operacional", o bloco "{ano}: Fase de Testes" quando o ano
+  já passou, e o separador "Para entender a reforma". Nenhum número de plano existente muda.
+- **Verificação:** `tsc` limpo, 130 arquivos / 2366 testes (`--exclude ".claude/**"`), `vite build` ok (Node 24),
+  em `452f4e1`.
+  - **Não conferido:** telas no navegador (cartões e abas no celular); Banco Central de verdade; `test:db`.
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 2 should-fix; 1 corrigido em `452f4e1` (a tela
+  dizia que a IA usava os números mostrados quando a foto guardada era outra), não relido (sem blocker e fora
+  de caminho sensível); 1 adiado de propósito: a economia na análise estratégica completa, porque esse prompt
+  está no ramo `feat/analise-estrategica-que-serve`.
+- **Em aberto:** pôr a economia na análise estratégica completa e nos caminhos de crescimento depois que aquele
+  ramo entrar. A sugestão de impostos não recebe a economia (sem teste: a função exige CNPJ e BrasilAPI).
+  Commits: `c4b3ae4`, `77b5c59`, `500ab64`, `452f4e1`.
 
 ## 2026-12-06 — Impostos: o sistema dá o número quando a IA não fecha
 

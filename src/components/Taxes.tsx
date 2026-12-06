@@ -22,7 +22,7 @@ import type { CampoDeImposto, IssDoMunicipioDaIa, RegraDoAno, RespostaDoIrDaIa, 
 import ReactMarkdown from 'react-markdown';
 
 // ===== TAB TYPES =====
-type TaxTab = 'config' | 'cenario' | 'simulador' | 'engenharia' | 'sugestao';
+type TaxTab = 'config' | 'reforma' | 'sugestao';
 
 // ===== TIMELINE DATA =====
 // ano-real:início
@@ -1369,24 +1369,10 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // ===== TAB: CENÁRIO TRIBUTÁRIO =====
     const renderCenarioTab = () => (
         <div className="space-y-8">
-            {/* Alerta de Contexto */}
-            <div className="bg-gradient-to-r from-red-50 to-orange-50 p-6 rounded-2xl border-2 border-red-200">
-                <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                        <span className="text-2xl">&#9888;</span>
-                    </div>
-                    <div>
-                        <h3 className="text-lg font-bold text-red-800">Contexto: Ajuste Fiscal do Governo</h3>
-                        {/* ano-real:início */}
-                        <p className="text-sm text-red-700 mt-2 leading-relaxed">
-                            O Brasil está em processo de <strong>ajuste fiscal</strong>. A Reforma Tributária (EC 132/2023 + LC 214/2025) foi desenhada para ser <strong>neutra em arrecadação global</strong>, mas <strong>redistributiva entre setores</strong>. Na prática, isso significa que alguns setores pagarão mais e outros menos. A LC 224/2025 já ampliou a base tributável do Lucro Presumido (presunção de 32% para 35,2%), sinalizando que o governo busca aumentar a arrecadação efetiva.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* 2026: a fase de testes */}
+            {/* A fase de testes sai quando o ano dela já passou em relação ao ano do plano. */}
+            {anoPlano <= timelineData[0].fim && (
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                {/* ano-real:início */}
                 <div className="flex items-center gap-3 mb-6">
                     <div className="w-10 h-10 bg-yellow-100 rounded-xl flex items-center justify-center">
                         <span className="text-xl font-bold text-yellow-700">26</span>
@@ -1439,10 +1425,13 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         </div>
                     </div>
                 </div>
+                {/* ano-real:fim */}
             </div>
+            )}
 
             {/* O que muda em 2027 - A Grande Virada */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border-2 border-red-200">
+                {/* ano-real:início */}
                 <div className="flex items-center gap-3 mb-6">
                     <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
                         <span className="text-xl font-bold text-red-700">27</span>
@@ -1512,48 +1501,6 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <div key={s.item} className="p-3 bg-white rounded-lg border border-gray-200 text-center">
                                 <p className="text-sm font-bold text-gray-800">{s.item}</p>
                                 <p className="text-xs text-gray-500 mt-1">{s.detail}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </div>
-
-            {/* Quem paga mais e quem paga menos */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-red-200">
-                    <h3 className="text-lg font-bold text-red-700 mb-4">Setores que pagarão MAIS</h3>
-                    <div className="space-y-3">
-                        {[
-                            { setor: 'Serviços (advocacia, TI, consultoria)', de: '~8-15%', para: '~19-28%', motivo: 'Folha de pagamento não gera crédito tributário. Atenuação: profissionais liberais -30%, saúde/educação -60%.' },
-                            { setor: 'Transporte de Cargas', de: '~19,5%', para: '~28%', motivo: 'Frete pode subir ~10%. Impacto em toda a cadeia produtiva.' },
-                            { setor: 'Produtos "do Pecado"', de: 'Variável', para: '+IS adicional', motivo: 'Cigarros, álcool, refrigerantes, veículos poluentes.' },
-                        ].map(s => (
-                            <div key={s.setor} className="p-3 bg-red-50 rounded-lg border border-red-100">
-                                <div className="flex items-center justify-between mb-1">
-                                    <p className="text-sm font-bold text-red-800">{s.setor}</p>
-                                    <div className="flex items-center gap-2 text-xs">
-                                        <span className="text-gray-500">{s.de}</span>
-                                        <span className="text-red-500 font-bold">&rarr;</span>
-                                        <span className="text-red-700 font-bold">{s.para}</span>
-                                    </div>
-                                </div>
-                                <p className="text-xs text-red-600">{s.motivo}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-green-200">
-                    <h3 className="text-lg font-bold text-green-700 mb-4">Setores que pagarão MENOS</h3>
-                    <div className="space-y-3">
-                        {[
-                            { setor: 'Indústria', beneficio: 'Não-cumulatividade plena permite créditos amplos sobre todos os insumos. Fim da guerra fiscal.' },
-                            { setor: 'Exportações', beneficio: 'Desoneração completa. Produtos exportados não pagam IBS nem CBS.' },
-                            { setor: 'Cesta Básica', beneficio: 'Alíquota ZERO para itens essenciais: arroz, feijão, carnes, leite, pão francês.' },
-                            { setor: 'Saúde e Educação', beneficio: 'Redução de 60% na alíquota do IVA. Medicamentos essenciais com alíquota zero.' },
-                        ].map(s => (
-                            <div key={s.setor} className="p-3 bg-green-50 rounded-lg border border-green-100">
-                                <p className="text-sm font-bold text-green-800 mb-1">{s.setor}</p>
-                                <p className="text-xs text-green-600">{s.beneficio}</p>
                             </div>
                         ))}
                     </div>
@@ -1671,7 +1618,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     <h2 className="text-xl font-bold text-blue-900 mb-2">Simulador de Impacto da Reforma Tributária</h2>
                     <p className="text-sm text-blue-700">Estimativa baseada no seu regime tributário ({regimeAtual}) e receita bruta de {anoBase}. Valores são aproximações para planejamento.</p>
                     {/* ano-real:início */}
-                    <p className="text-sm text-blue-700 mt-2">Compara com o sistema completo, de 2033 em diante, quando CBS e IBS substituem PIS, COFINS, ICMS e ISS. Até lá a troca é gradual: a CBS entra em 2027 e o IBS cresce de 2029 a 2032. O imposto de cada ano do plano está na aba Configuração.</p>
+                    <p className="text-sm text-blue-700 mt-2">Compara com o sistema completo, de 2033 em diante, quando CBS e IBS substituem PIS, COFINS, ICMS e ISS. Até lá a troca é gradual: a CBS entra em 2027 e o IBS cresce de 2029 a 2032. O imposto de cada ano do plano está na aba Seus impostos.</p>
                     {/* ano-real:fim */}
                 </div>
 
@@ -1890,33 +1837,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </div>
             </div>
 
-            {/* Estratégia 4: Reestruturação */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <div className="flex items-center gap-3 mb-4">
-                    <div className="w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 font-bold text-sm">4</div>
-                    <h3 className="text-lg font-bold text-gray-900">Reestruturação Societária e Operacional</h3>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <h4 className="font-bold text-gray-800 text-sm mb-2">Cisão de Atividades</h4>
-                        <p className="text-sm text-gray-600">Se sua empresa tem atividades mistas (comércio + serviços), pode ser vantajoso separar em duas empresas. Comércio gera mais créditos; serviços podem ficar no Simples.</p>
-                    </div>
-                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <h4 className="font-bold text-gray-800 text-sm mb-2">Holding Patrimonial</h4>
-                        <p className="text-sm text-gray-600">O ITCMD (imposto sobre herança) ficou progressivo. Revise seu planejamento sucessório. Holdings podem proteger patrimônio e otimizar a transmissão.</p>
-                    </div>
-                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <h4 className="font-bold text-gray-800 text-sm mb-2">Revisão de Precificação</h4>
-                        <p className="text-sm text-gray-600">Com o imposto "por fora" e transparente na nota, revise seus preços. O consumidor verá exatamente quanto paga de imposto. Ajuste a comunicação de valor.</p>
-                    </div>
-                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <h4 className="font-bold text-gray-800 text-sm mb-2">Tecnologia e Compliance</h4>
-                        <p className="text-sm text-gray-600">Atualize seu ERP, revise NCMs, integre com a Calculadora do Fisco. Erros de classificação fiscal que antes passavam despercebidos agora travarão notas.</p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Estratégia 5: Checklist */}
+            {/* Checklist */}
             <div className="bg-gradient-to-r from-green-50 to-emerald-50 p-6 rounded-2xl border border-green-200">
                 <h3 className="text-lg font-bold text-green-900 mb-4">Checklist de Preparação para a Reforma</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2088,12 +2009,28 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         </div>
     );
 
+    // A reforma num lugar só, em três partes; nada daqui lê ou grava dado do plano, salvo o simulador, que só lê.
+    const renderReformaTab = () => (
+        <div className="space-y-10">
+            <section className="space-y-6">
+                <h2 className="text-2xl font-extrabold text-gray-900">1. O que muda e quando</h2>
+                {renderCenarioTab()}
+            </section>
+            <section className="space-y-6">
+                <h2 className="text-2xl font-extrabold text-gray-900">2. Quanto pode mudar para você</h2>
+                {renderSimuladorTab()}
+            </section>
+            <section className="space-y-6">
+                <h2 className="text-2xl font-extrabold text-gray-900">3. O que fazer</h2>
+                {renderEngenhariaTab()}
+            </section>
+        </div>
+    );
+
     const tabs: { id: TaxTab; label: string; icon: string }[] = [
-        { id: 'config', label: 'Configuração', icon: '&#9881;' },
-        { id: 'cenario', label: 'Cenário Tributário', icon: '&#128200;' },
-        { id: 'simulador', label: 'Simulador de Impacto', icon: '&#9889;' },
-        { id: 'engenharia', label: 'Engenharia Contábil', icon: '&#128736;' },
-        { id: 'sugestao', label: 'Sugestão para seu Negócio', icon: '&#129302;' },
+        { id: 'config', label: 'Seus impostos', icon: '&#9881;' },
+        { id: 'reforma', label: 'Reforma tributária', icon: '&#128200;' },
+        { id: 'sugestao', label: 'Análise da IA', icon: '&#129302;' },
     ];
 
     return (
@@ -2105,41 +2042,34 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </p>
             </header>
 
-            {/* Tabs: a principal e, depois, o material de referência sobre a reforma */}
-            <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
+            {/* Abas: a principal, a reforma (referência) e a análise da IA. Rolam de lado no celular. */}
+            <div data-testid="abas-dos-impostos" className="flex items-center gap-2 overflow-x-auto bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
                 {tabs.map(tab => (
-                    <React.Fragment key={tab.id}>
-                        {tab.id === 'cenario' && (
-                            <span className="px-2 text-xs font-bold uppercase tracking-wider text-gray-500">Para entender a reforma</span>
-                        )}
-                        <button
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                                activeTab === tab.id
-                                    ? 'bg-brand-orange text-white shadow-md'
-                                    : 'text-gray-600 hover:bg-gray-100'
-                            }`}
-                        >
-                            <span dangerouslySetInnerHTML={{ __html: tab.icon }} />
-                            {tab.label}
-                        </button>
-                    </React.Fragment>
+                    <button
+                        key={tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                            activeTab === tab.id
+                                ? 'bg-brand-orange text-white shadow-md'
+                                : 'text-gray-600 hover:bg-gray-100'
+                        }`}
+                    >
+                        <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: tab.icon }} />
+                        {tab.label}
+                    </button>
                 ))}
             </div>
 
-            {/* As abas da reforma são referência: as regras do ano do plano vêm do quadro da IA, com a fonte. */}
-            {activeTab !== 'config' && (
+            {/* A reforma é referência: as regras do ano do plano vêm do quadro da IA, com a fonte. */}
+            {activeTab === 'reforma' && (
                 <div data-testid="nota-da-reforma" className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
-                    <h2 className="text-lg font-bold text-gray-900">Para entender a reforma</h2>
-                    <p className="text-sm text-gray-600">{`Texto de referência. As regras de ${anoPlano} estão no quadro da IA, com a fonte.`}</p>
+                    <p className="text-sm text-gray-600">{`Texto de referência sobre a reforma. As regras de ${anoPlano} para a sua empresa estão em Seus impostos, no quadro da IA, com a fonte.`}</p>
                 </div>
             )}
 
             {/* Tab Content */}
             {activeTab === 'config' && renderConfigTab()}
-            {activeTab === 'cenario' && renderCenarioTab()}
-            {activeTab === 'simulador' && renderSimuladorTab()}
-            {activeTab === 'engenharia' && renderEngenhariaTab()}
+            {activeTab === 'reforma' && renderReformaTab()}
             {activeTab === 'sugestao' && renderSugestaoTab()}
         </div>
     );

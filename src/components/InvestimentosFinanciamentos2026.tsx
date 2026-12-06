@@ -6,6 +6,7 @@ import { parcelaPrice } from '../utils/calculos/investimentos';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
+import { fotoDaEconomiaSegura, fraseDaSelicPrevista } from '../utils/economiaDoPlano';
 
 const CAMPO = 'block w-full min-w-[7rem] rounded-xl border border-gray-300 bg-white p-2 text-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange';
 const TH = 'p-3 text-left font-semibold whitespace-nowrap';
@@ -56,6 +57,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
         updateRetiradaMensal, updateInvestmentData,
     } = usePlan();
     const bloco = planData.investment2026;
+    const fraseDaSelic = fraseDaSelicPrevista(fotoDaEconomiaSegura(planData.economia), anoPlano);
     const financing = planData.investment?.financing;
     const workingCapital = planData.investment?.workingCapital;
     const editar = (lista: ListaInvestimento2026, id: string) => (campo: string) => (value: string) =>
@@ -125,6 +127,8 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                         );
                     })}
                 </Tabela>
+                {/* Só texto: a Selic prevista da foto do Banco Central não preenche o juro de ninguém. */}
+                {fraseDaSelic && <p className="px-4 pt-3 text-sm text-gray-600">{fraseDaSelic}</p>}
                 <BotaoAdicionar rotulo="Adicionar empréstimo" onClick={() => addItemInvestimento2026('emprestimos')} />
             </Secao>
 
