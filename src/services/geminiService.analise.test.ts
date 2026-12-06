@@ -225,3 +225,31 @@ describe('participação de mercado no prompt de metas', () => {
     }
   });
 });
+
+describe('foto da economia na análise estratégica e nos caminhos de crescimento', () => {
+  const FOTO = {
+    buscadoEm: '2026-12-06T15:00:00.000Z',
+    selicHoje: 15, ipca12m: 4.5, dolar: 5.4,
+    focus: { ano: 2027, ipca: 4.2, selic: 12, pib: 1.8, cambio: 5.5 },
+  };
+  const semMeta = { metaReceita: null, receitaBase: null };
+
+  it('plano sem foto: os dois prompts iguais aos de antes', async () => {
+    await generateComprehensiveStrategicAnalysis(planoAntigo, resumo, metas, ANOS);
+    expect(prompt(0)).toMatchSnapshot();
+    generateContent.mockResolvedValue({ text: JSON.stringify({ caminhos: [] }) });
+    await sugerirCaminhosDeCrescimento(planoAntigo, semMeta, ANOS);
+    expect(prompt(1)).toMatchSnapshot();
+  });
+
+  it('plano com foto: o bloco do Banco Central aparece nos dois prompts', async () => {
+    const comFoto = { ...planoAntigo, economia: FOTO };
+    await generateComprehensiveStrategicAnalysis(comFoto, resumo, metas, ANOS);
+    generateContent.mockResolvedValue({ text: JSON.stringify({ caminhos: [] }) });
+    await sugerirCaminhosDeCrescimento(comFoto, semMeta, ANOS);
+    for (const i of [0, 1]) {
+      expect(prompt(i)).toContain('Cenário econômico (Banco Central, buscado em 06/12/2026');
+      expect(prompt(i)).toContain('crescimento do PIB 1,8%');
+    }
+  });
+});
