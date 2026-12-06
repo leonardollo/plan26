@@ -19,9 +19,11 @@ export interface SugestaoDeMeta { valor: number | null; conta: string; falta: st
  */
 export const MESES_PAGOS_PELO_CLIENTE_NOVO = 6.5;
 
-// Só número finito (ou texto numérico) vale; objeto, lista, NaN e Infinity não viram número.
+// Só número finito (ou texto numérico) vale; objeto, lista, NaN, Infinity, texto vazio ou que não é número não
+// viram número: o num() sozinho daria 0 para '' e 'abc', e a tela sugeriria R$ 0 em vez de "falta informar".
 const finito = (v: unknown): number | null => {
-    if (typeof v !== 'number' && typeof v !== 'string') return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v !== 'string' || !/^\s*-?\d/.test(v)) return null;
     const n = num(v);
     return Number.isFinite(n) ? n : null;
 };
@@ -43,9 +45,9 @@ function ultimoLancado(serie: unknown): number | null {
     if (!serie || typeof serie !== 'object') return null;
     const s = serie as Record<string, unknown>;
     for (let i = MONTHS.length - 1; i >= 0; i--) {
-        const v = s[MONTHS[i]];
-        if (v === null || v === undefined || v === '') continue;
-        return finito(v);
+        // Vazio ou inválido não é lançado: segue para o mês anterior.
+        const n = finito(s[MONTHS[i]]);
+        if (n !== null) return n;
     }
     return null;
 }

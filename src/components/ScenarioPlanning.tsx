@@ -13,7 +13,7 @@ import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
-import { acaoDaLinha, linhaJaEstaNoPlano, linhasDasAcoesDoCenario } from '../utils/acoesDoCenario';
+import { acaoDaLinha, linhaJaEstaNoPlano, linhasDasAcoesDoCenario, LOTE_DE_LINHAS } from '../utils/acoesDoCenario';
 
 /**
  * "Levar para o Plano de Ação": cada linha do texto vira uma proposta de ação (o quê = a linha), aceita uma a uma.
@@ -24,7 +24,11 @@ const LevarParaOPlano: React.FC<{ cenario: ScenarioName; onIrPara?: IrPara }> = 
     const [aberto, setAberto] = useState(false);
     const [ignoradas, setIgnoradas] = useState<string[]>([]);
     const linhas = linhasDasAcoesDoCenario(planData.scenarioRelatedData?.[cenario]?.strategicActions);
-    const visiveis = linhas.filter(l => !ignoradas.includes(l));
+    const jaNoPlano = linhas.filter(l => linhaJaEstaNoPlano(l, planData.actionPlan));
+    // Primeiro tira as já aceitas e as ignoradas, depois limita o lote: assim a 16ª linha aparece quando abre vaga.
+    const pendentes = linhas.filter(l => !ignoradas.includes(l) && !linhaJaEstaNoPlano(l, planData.actionPlan));
+    const lote = pendentes.slice(0, LOTE_DE_LINHAS);
+    const visiveis = [...jaNoPlano, ...lote];
     return (
         <div className="mt-2 space-y-2 no-print">
             <button type="button" onClick={() => { setAberto(true); setIgnoradas([]); }} disabled={linhas.length === 0}
@@ -35,12 +39,15 @@ const LevarParaOPlano: React.FC<{ cenario: ScenarioName; onIrPara?: IrPara }> = 
             {aberto && visiveis.length > 0 && (
                 <div role="region" aria-label={`Ações do cenário ${cenario} para o Plano de Ação`} className="p-3 bg-orange-50 border border-orange-200 rounded-lg space-y-2">
                     <p className="text-xs text-gray-600">Cada linha vira uma ação no Plano de Ação (categoria Estratégico). Nada entra sem o seu clique.</p>
+                    {pendentes.length > LOTE_DE_LINHAS && (
+                        <p className="text-xs text-gray-600">Mostrando {LOTE_DE_LINHAS} de {pendentes.length}; aceite ou ignore para ver as próximas.</p>
+                    )}
                     <ul className="space-y-2">
                         {visiveis.map(linha => (
                             <li key={linha} className="flex flex-wrap items-center justify-between gap-2 text-sm bg-white border border-gray-200 rounded-md p-2">
                                 {/* A linha é texto digitado: sempre texto puro, nunca HTML nem link. */}
                                 <span className="break-words min-w-0">{linha}</span>
-                                {linhaJaEstaNoPlano(linha, planData.actionPlan) ? (
+                                {jaNoPlano.includes(linha) ? (
                                     <span className="text-xs font-semibold text-green-700">já está no Plano de Ação</span>
                                 ) : (
                                     <span className="flex gap-2">

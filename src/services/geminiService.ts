@@ -1271,19 +1271,26 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
     }
 };
 
-/** O cenário de quem pediu a explicação: o texto passa a falar dele, e não igual nos três. */
-export interface CenarioDaExplicacao { nome: ScenarioName; modo?: ScenarioInputMode; crescimentoBasePct?: number | null }
+/**
+ * O cenário de quem pediu a explicação: o texto passa a falar dele, e não igual nos três. `metaAtiva` é a condição
+ * efetiva da projeção (a mesma de projecaoDoCenario): modo meta com a meta vazia ou zero projeta pelo % de crescimento.
+ */
+export interface CenarioDaExplicacao { nome: ScenarioName; modo?: ScenarioInputMode; metaAtiva?: boolean; crescimentoBasePct?: number | null }
 
 export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis']['strategicScore'], anos: AnosDoPlano, cenario?: CenarioDaExplicacao): Promise<string> => {
     // Sem a linha de peso: os componentes não têm peso (ele saía sempre "Peso: 0%" e confundia a IA).
     const componentsText = score.components.map(c => `- ${c.name}: Pontuação ${c.score.toFixed(2)}`).join('\n');
     const base = cenario && typeof cenario.crescimentoBasePct === 'number' && Number.isFinite(cenario.crescimentoBasePct) ? cenario.crescimentoBasePct : null;
+    const pelaMeta = cenario?.modo === 'meta' && cenario.metaAtiva === true;
+    const pelaPorcentagem = !!cenario && cenario.modo !== 'manual' && !pelaMeta;
+    const metaVazia = cenario?.modo === 'meta' && !pelaMeta
+        ? ` Ele está no modo "partir da meta", mas a meta de receita está vazia: por isso a projeção usa o % de crescimento, e a nota muda a receita.` : '';
     const sobreOCenario = !cenario ? ''
-        : cenario.modo === 'meta' ? `\n        O cenário ${cenario.nome} está no modo "partir da meta": a receita dele é a meta de receita, e a nota estratégica não muda essa receita. Explique isso.`
+        : pelaMeta ? `\n        O cenário ${cenario.nome} está no modo "partir da meta": a receita dele é a meta de receita, e a nota estratégica não muda essa receita. Explique isso.`
         : cenario.modo === 'manual' ? `\n        O cenário ${cenario.nome} está no modo manual: os valores foram digitados, e a nota estratégica não muda a receita dele. Explique isso.`
-        : base !== null ? `\n        O cenário analisado é o ${cenario.nome}, com crescimento base de ${formatPercentage(base, 1)}; com a nota, ele vai para ${formatPercentage(base + score.total, 1)} (antes do bônus de produtividade).`
-        : `\n        O cenário analisado é o ${cenario.nome}.`;
-    const exemplo = cenario && cenario.modo !== 'meta' && cenario.modo !== 'manual' && base !== null
+        : base !== null ? `\n        O cenário analisado é o ${cenario.nome}, com crescimento base de ${formatPercentage(base, 1)}; com a nota, ele vai para ${formatPercentage(base + score.total, 1)} (antes do bônus de produtividade).${metaVazia}`
+        : `\n        O cenário analisado é o ${cenario.nome}.${metaVazia}`;
+    const exemplo = cenario && pelaPorcentagem && base !== null
         ? `Explique, com os números do cenário ${cenario.nome}, como este fator de ${formatPercentage(score.total, 1)} muda a projeção de receita dele.`
         : `Explique como este fator de ${formatPercentage(score.total, 1)} influencia as projeções de receita dos cenários em modo de % de crescimento.`;
     const prompt = `

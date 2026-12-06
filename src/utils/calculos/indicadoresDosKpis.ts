@@ -61,3 +61,52 @@ export function realizadoDoIndicador(indicador: unknown, r: RealizadoDoAno | nul
 
 /** O ano do plano mede este indicador pelo Lançar o mês? (Os outros dizem "ainda não medido".) */
 export const indicadorMedidoNoAnoDoPlano = (indicador: unknown): boolean => indicador === 'receita' || indicador === 'margemEbitda';
+
+export type CategoriaDoKpi = 'financeiro' | 'comercial' | 'pessoas' | 'operacoes';
+type KpisDoPlano = Record<CategoriaDoKpi, KPI[]>;
+
+// Nome curto do KPI criado pelo "Montar"; o nome longo do indicador também conta como "já existe".
+const KPIS_DAS_METAS: readonly { indicador: IndicadorDoKpi; categoria: CategoriaDoKpi; nome: string }[] = [
+    { indicador: 'receita', categoria: 'financeiro', nome: 'Faturamento' },
+    { indicador: 'margemEbitda', categoria: 'financeiro', nome: 'Margem EBITDA' },
+    { indicador: 'ticketMedio', categoria: 'comercial', nome: 'Ticket médio' },
+    { indicador: 'taxaConversao', categoria: 'comercial', nome: 'Taxa de conversão' },
+    { indicador: 'turnover', categoria: 'pessoas', nome: 'Turnover' },
+    { indicador: 'faturamentoPorPessoa', categoria: 'pessoas', nome: 'Faturamento por pessoa' },
+];
+
+const nomeComparavel = (v: unknown) => typeof v === 'string'
+    ? v.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase() : '';
+
+/**
+ * Os KPIs que o "Montar a partir das metas" acrescenta, já ligados ao número do sistema, para cada meta que existe.
+ * Só acrescenta: KPI que já existe (mesmo indicador, ou mesmo nome, em qualquer categoria) nunca é tocado nem
+ * duplicado, então montar duas vezes não muda nada. Devolve null quando não há o que acrescentar.
+ */
+export function kpisDasMetas(
+    metas: { receitaDoAno: number; margemEbitda: unknown; ticketMedio: unknown; taxaConversao: unknown; turnover: unknown; headcount: unknown },
+    atuais: Partial<KpisDoPlano> | null | undefined,
+    novoId: () => string,
+): KpisDoPlano | null {
+    const lista = (c: CategoriaDoKpi): KPI[] => (Array.isArray(atuais?.[c]) ? atuais![c]! : []);
+    const todos = (['financeiro', 'comercial', 'pessoas', 'operacoes'] as const).flatMap(lista).filter(k => k && typeof k === 'object');
+    const receita = positivo(metas.receitaDoAno);
+    const headcount = positivo(metas.headcount);
+    const porPessoa = receita !== null && headcount !== null ? finito(receita / headcount) : null;
+    const alvo: Record<IndicadorDoKpi, number | null> = {
+        receita, margemEbitda: positivo(metas.margemEbitda), ticketMedio: positivo(metas.ticketMedio),
+        taxaConversao: positivo(metas.taxaConversao), turnover: positivo(metas.turnover), faturamentoPorPessoa: porPessoa, cac: null,
+    };
+    const saida: KpisDoPlano = { financeiro: [...lista('financeiro')], comercial: [...lista('comercial')], pessoas: [...lista('pessoas')], operacoes: [...lista('operacoes')] };
+    let mudou = false;
+    for (const { indicador, categoria, nome } of KPIS_DAS_METAS) {
+        const meta = alvo[indicador];
+        if (meta === null) continue;
+        const nomes = [nomeComparavel(nome), nomeComparavel(INDICADORES_DO_KPI.find(i => i.id === indicador)?.nome)];
+        if (todos.some(k => k.indicador === indicador || nomes.includes(nomeComparavel(k.name)))) continue;
+        const unidade = INDICADORES_DO_KPI.find(i => i.id === indicador)!.unidade;
+        saida[categoria].push({ id: novoId(), name: nome, value2025: null, target2026: meta, unit: unidade, indicador });
+        mudou = true;
+    }
+    return mudou ? saida : null;
+}

@@ -891,10 +891,19 @@ describe('sugerirAcoesParaResultados', () => {
 describe('getStrategicScoreImpactAnalysis', () => {
   const score = { total: 2.5, components: [{ name: 'Análise SWOT', score: 1.5, weight: 0 }, { name: 'Tendência de Mercado', score: 1, weight: 0 }] } as any;
 
+  it('modo meta com a meta vazia: a projeção cai no % de crescimento, e o prompt não diz que a nota não muda a receita', async () => {
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Conservador', modo: 'meta', metaAtiva: false, crescimentoBasePct: 10 });
+    const prompt = String(generateContent.mock.calls[0][0].contents);
+    expect(prompt).not.toMatch(/não muda essa receita/);
+    expect(prompt).toContain('meta de receita está vazia');
+    expect(prompt).toContain('12,5%');
+  });
+
   it('sem a linha de peso; com o nome e o crescimento do cenário, o texto muda entre os cenários', async () => {
     generateContent.mockResolvedValue({ text: 'ok' });
     await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Otimista', modo: 'percentage', crescimentoBasePct: 15 });
-    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Disruptivo', modo: 'meta', crescimentoBasePct: 15 });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Disruptivo', modo: 'meta', metaAtiva: true, crescimentoBasePct: 15 });
     const [otimista, disruptivo] = generateContent.mock.calls.map(c => String(c[0].contents));
     expect(otimista).not.toMatch(/Peso/);
     expect(otimista).toContain('Otimista');

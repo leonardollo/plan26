@@ -220,7 +220,7 @@ const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ rea
                                                 ? <span className="font-semibold" title={`Vem da Coleta de ${anoBase}`}>{formatter(real)}</span>
                                                 : <span className="text-xs text-gray-500">não medido em {anoBase}</span>)
                                             : <CurrencyInput value={numeroFinito(kpi.value2025)} onChange={(v) => updateKpi(activeTab, kpi.id, 'value2025', v)}
-                                                aria-label={`Real ${anoBase} de ${nome}`} soGravaSeEditou
+                                                aria-label={`Real ${anoBase} de ${nome}`} soGravaSeEditou percentual={kpi.unit === 'percentage'}
                                                 className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/>}
                                     </td>
                                     <td className="text-right p-2 text-gray-600">
@@ -230,7 +230,7 @@ const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ rea
                                                 ? <span className="font-semibold">{formatter(realizado)} <span className="text-xs font-normal text-gray-500">(até {MONTH_LABELS[realizadoDoAno.ultimoMes].toLowerCase()})</span></span>
                                                 : <span className="text-xs text-gray-500">{indicadorMedidoNoAnoDoPlano(ligado) ? `nenhum mês lançado em ${anoPlano}` : `ainda não medido em ${anoPlano}`}</span>}
                                     </td>
-                                    <td><CurrencyInput value={numeroFinito(kpi.target2026)} onChange={(v) => updateKpi(activeTab, kpi.id, 'target2026', v)} soGravaSeEditou aria-label={`Meta ${anoPlano} de ${nome}`} className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/></td>
+                                    <td><CurrencyInput value={numeroFinito(kpi.target2026)} onChange={(v) => updateKpi(activeTab, kpi.id, 'target2026', v)} soGravaSeEditou percentual={kpi.unit === 'percentage'} aria-label={`Meta ${anoPlano} de ${nome}`} className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/></td>
                                     <td className="text-center"><button onClick={() => removeKpi(activeTab, kpi.id)} className="text-red-400 hover:text-red-600">&times;</button></td>
                                 </tr>
                             )

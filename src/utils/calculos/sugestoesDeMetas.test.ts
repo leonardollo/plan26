@@ -132,3 +132,29 @@ describe('sugestoesDeMetas — pessoas', () => {
         }
     });
 });
+
+describe('sugestoesDeMetas — série vazia ou inválida é dado que falta, nunca sugestão 0', () => {
+    const pessoas = (o: Record<string, unknown>) => planoBase({ people: o });
+
+    it('treinamento com meses vazios ou inválidos: falta', () => {
+        for (const serie of [{ jan: '' }, { jan: '  ', fev: 'abc' }, { jan: null, fev: {} }, { jan: NaN }]) {
+            const s = sugestoesDeMetas(pessoas({ treinamento: { investimentoTD: serie } }), metas(), resumo(), 2026).metaInvestimentoTD;
+            expect(s.valor).toBeNull();
+            expect(s.falta).toMatch(/investimento em treinamento/);
+        }
+    });
+
+    it('treinamento com zero digitado é zero medido; mês inválido ao lado não entra na soma', () => {
+        expect(sugestoesDeMetas(pessoas({ treinamento: { investimentoTD: { jan: 0 } } }), metas(), resumo(), 2026).metaInvestimentoTD.valor).toBe(0);
+        expect(sugestoesDeMetas(pessoas({ treinamento: { investimentoTD: { jan: '1000', fev: 'x' } } }), metas(), resumo(), 2026).metaInvestimentoTD.valor).toBe(1000);
+    });
+
+    it('headcount inválido ou vazio: falta; o último mês válido manda', () => {
+        for (const serie of [{ dez: 'abc' }, { jan: '', dez: '   ' }, { dez: {} }]) {
+            const s = sugestoesDeMetas(pessoas({ headcount: { totalColaboradores: serie } }), metas(), resumo(), 2026).metaHeadcount;
+            expect(s.valor).toBeNull();
+            expect(s.falta).toMatch(/pessoas de 2026/);
+        }
+        expect(sugestoesDeMetas(pessoas({ headcount: { totalColaboradores: { nov: 12, dez: 'x' } } }), metas(), resumo(), 2026).metaHeadcount.valor).toBe(12);
+    });
+});

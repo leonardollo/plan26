@@ -396,6 +396,22 @@ describe('OkrsAndKpis — KPIs com valor real', () => {
         expect((screen.getByLabelText('Ligar NPS a um número do sistema') as HTMLSelectElement).value).toBe('');
     });
 
+    it('KPI percentual sem ligação: 12.5 e 12,5 gravam 12.5, nunca 125 (real e meta)', () => {
+        for (const digitado of ['12.5', '12,5']) {
+            planoFalso.updateKpi.mockClear();
+            comKpis([{ id: 'kp9', name: 'Churn', value2025: null, target2026: null, unit: 'percentage' }]);
+            render(<OkrsAndKpis />);
+            for (const rotulo of ['Real 2026 de Churn', 'Meta 2027 de Churn']) {
+                const campo = screen.getByLabelText(rotulo) as HTMLInputElement;
+                fireEvent.focus(campo);
+                fireEvent.change(campo, { target: { value: digitado } });
+                fireEvent.blur(campo);
+            }
+            expect(planoFalso.updateKpi.mock.calls.map((c: unknown[]) => Number(c[3]))).toEqual([12.5, 12.5]);
+            cleanup();
+        }
+    });
+
     it('ligado a faturamento: real lido do resumo (não o gravado) e realizado do Lançar o mês até o último mês', () => {
         comKpis([kpiLigado, kpiMargem], { tracking2026: { jan: { receitaRealizada: 100_000 }, fev: { receitaRealizada: 100_000 } } });
         const { container } = render(<OkrsAndKpis />);

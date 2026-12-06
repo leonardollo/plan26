@@ -1,13 +1,17 @@
 import type { AcaoSugerida } from '../types';
 
 const LIMITE_DA_LINHA = 500;
-const MAXIMO_DE_LINHAS = 15;
+// Teto de segurança para texto colado enorme; o lote mostrado na tela é outro (LOTE_DE_LINHAS), aplicado depois
+// de tirar as já aceitas e as ignoradas, senão a 16ª linha nunca apareceria.
+const MAXIMO_DE_LINHAS = 200;
+/** Quantas linhas pendentes a tela mostra de cada vez. */
+export const LOTE_DE_LINHAS = 15;
 
 // "- ", "• ", "* ", "1. ", "2) " no começo da linha são marcadores de lista, não parte da ação.
 const semMarcador = (linha: string) => linha.replace(/^\s*(?:[-•*]+|\d+[.)])\s*/, '').trim();
 const comparavel = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
-/** As linhas não vazias do texto "Ações Estratégicas" do cenário, sem marcador de lista e sem repetir (até 15). */
+/** As linhas não vazias do texto "Ações Estratégicas" do cenário, sem marcador de lista e sem repetir (até 200). */
 export function linhasDasAcoesDoCenario(texto: unknown): string[] {
     if (typeof texto !== 'string') return [];
     const linhas: string[] = [];

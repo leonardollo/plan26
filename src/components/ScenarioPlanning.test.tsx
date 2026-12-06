@@ -122,6 +122,22 @@ describe('ScenarioPlanning — levar as ações do cenário para o Plano de Aç�
         expect(planoFalso.planData.scenarioRelatedData.Otimista.strategicActions).toContain('Abrir filial');
     });
 
+    it('mais de 15 linhas: mostra 15 de cada vez; aceitar ou ignorar traz a 16ª', () => {
+        const linhas = Array.from({ length: 17 }, (_, i) => `Ação ${i + 1}`);
+        comTexto(linhas.join('\n'));
+        const r = render(<ScenarioPlanning />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        expect(screen.getByText('Mostrando 15 de 17; aceite ou ignore para ver as próximas.')).toBeTruthy();
+        expect(screen.queryByText('Ação 16')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar: Ação 1' }));
+        expect(screen.getByText('Ação 16')).toBeTruthy();
+        // Aceita (já no plano): sai do lote e abre vaga para a 17ª.
+        planoFalso.planData = { ...planoFalso.planData, actionPlan: [{ id: 'x', what: 'Ação 2' }] };
+        r.rerender(<ScenarioPlanning />);
+        expect(screen.getByText('Ação 17')).toBeTruthy();
+        expect(screen.queryByText(/Mostrando 15 de/)).toBeNull();
+    });
+
     it('rótulos dos botões de IA dizem o que fazem, e que não criam ações', () => {
         comTexto('');
         render(<ScenarioPlanning />);

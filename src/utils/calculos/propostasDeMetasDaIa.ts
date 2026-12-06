@@ -1,4 +1,4 @@
-import { Goals2026, MONTHS, MonthlyData } from '../../types';
+import { Goals2026, Month, MONTHS, MonthlyData } from '../../types';
 
 export type CategoriaDaMeta = 'financeiras' | 'comerciais' | 'pessoas';
 export type UnidadeDaMeta = 'moeda' | 'numero' | 'percentual';
@@ -14,8 +14,10 @@ export interface PropostaDeMeta {
     atual: number | null;
     /** Valor sugerido (o total do ano, se mensal: meses que a IA não devolveu ficam com o de hoje). */
     sugerido: number;
-    /** Só nos mensais: os meses que a IA devolveu, os únicos que o aceite grava. */
+    /** Só nos mensais: os meses que a IA devolveu e que mudam, os únicos que o aceite grava. */
     meses?: MonthlyData;
+    /** Só nos mensais: cada mês que muda, de hoje para o sugerido (o total do ano esconde redistribuição). */
+    mudancas?: { mes: Month; hoje: number; sugerido: number }[];
     motivo: string;
 }
 
@@ -78,8 +80,11 @@ export function propostasDeMetasDaIa(resposta: unknown, goals: Partial<Goals2026
             const hoje = (m: string) => numeroGravado(gravado?.[m]) ?? 0;
             const atual = MONTHS.reduce((s, m) => s + hoje(m), 0);
             const sugerido = MONTHS.reduce((s, m) => s + (m in validos ? validos[m] as number : hoje(m)), 0);
-            if (MONTHS.every(m => !(m in validos) || iguais(hoje(m), validos[m] as number))) continue;
-            propostas.push({ categoria, campo, rotulo, unidade, mensal: true, atual, sugerido, meses: validos, motivo });
+            const mudancas = MONTHS.filter(m => m in validos && !iguais(hoje(m), validos[m] as number))
+                .map(m => ({ mes: m, hoje: hoje(m), sugerido: validos[m] as number }));
+            if (mudancas.length === 0) continue;
+            const mesesQueMudam: MonthlyData = Object.fromEntries(mudancas.map(x => [x.mes, x.sugerido]));
+            propostas.push({ categoria, campo, rotulo, unidade, mensal: true, atual, sugerido, meses: mesesQueMudam, mudancas, motivo });
         } else {
             const sugerido = numeroDaIa(daIa, unidade);
             if (sugerido === null) continue;

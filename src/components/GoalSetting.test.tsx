@@ -401,6 +401,25 @@ describe('GoalSetting — sugestões da IA campo a campo', () => {
         expect(texto(r.container)).toMatch(/Hoje: 23 → sugestão: 25/);
     });
 
+    it('proposta mensal que redistribui os meses mostra cada mês que muda, e o aceite grava só esses', async () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: { jan: 100_000, fev: 100_000 }, metaLucroLiquido: 0 },
+            comerciais: { metaNumClientes: {} }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue({ financeiras: { metaReceita: { jan: 0, fev: 200_000, mar: 0 } } });
+        const { container } = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        const t = texto(container);
+        expect(t).toMatch(/Janeiro: R\$\s100\.000,00 → R\$\s0,00/);
+        expect(t).toMatch(/Fevereiro: R\$\s100\.000,00 → R\$\s200\.000,00/);
+        expect(t).not.toMatch(/Março:/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar: Meta de receita (ano)' }));
+        expect(planoFalso.updateGoal.mock.calls).toEqual([
+            ['financeiras', 'metaReceita', '0', 'jan'], ['financeiras', 'metaReceita', '200000', 'fev'],
+        ]);
+    });
+
     it('erro da IA aparece e nada é gravado', async () => {
         comMetas();
         planoFalso.generateGoalSuggestions = vi.fn().mockRejectedValue(new Error('Falha ao gerar sugestões com a IA: chave'));

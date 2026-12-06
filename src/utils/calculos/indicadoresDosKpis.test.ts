@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { realDoAnoBase, realizadoDoIndicador } from './indicadoresDosKpis';
+import { kpisDasMetas, realDoAnoBase, realizadoDoIndicador } from './indicadoresDosKpis';
 
 const resumo = (o: Record<string, unknown> = {}) => ({
     receitaBrutaTotal: 1_000_000, ebitda: 150_000, receitaTotal: 900_000, margemEbitda: 16.67,
@@ -54,5 +54,22 @@ describe('realizadoDoIndicador', () => {
         expect(realizadoDoIndicador('receita', null)).toBeNull();
         expect(realizadoDoIndicador('margemEbitda', { ...r, receita: 0 })).toBeNull();
         expect(realizadoDoIndicador('margemEbitda', { ...r, resultado: NaN })).toBeNull();
+    });
+});
+
+describe('kpisDasMetas', () => {
+    const id = () => 'novo';
+    const vazias = { receitaDoAno: 0, margemEbitda: null, ticketMedio: null, taxaConversao: null, turnover: null, headcount: null };
+
+    it('sem meta, ou meta vazia, zero, texto ou NaN: nada a acrescentar', () => {
+        expect(kpisDasMetas(vazias, null, id)).toBeNull();
+        expect(kpisDasMetas({ ...vazias, receitaDoAno: NaN, ticketMedio: 'abc', taxaConversao: 0, turnover: Infinity, headcount: 5 }, null, id)).toBeNull();
+    });
+
+    it('nome igual sem acento nem maiúscula conta como existente; lista estragada não quebra', () => {
+        const r = kpisDasMetas({ ...vazias, turnover: 8 }, { pessoas: [{ id: 'a', name: '  TURNOVER ', value2025: 1, target2026: 2, unit: 'number' }], financeiro: 'x' as any }, id);
+        expect(r).toBeNull();
+        const r2 = kpisDasMetas({ ...vazias, turnover: 8 }, { pessoas: [null as any] }, id);
+        expect(r2?.pessoas.filter(Boolean)).toEqual([{ id: 'novo', name: 'Turnover', value2025: null, target2026: 8, unit: 'percentage', indicador: 'turnover' }]);
     });
 });

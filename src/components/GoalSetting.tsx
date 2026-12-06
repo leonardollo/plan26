@@ -544,6 +544,13 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                 <p className="text-sm text-gray-700">
                                     Hoje: {escreverValor(p.atual, p.unidade)}{p.mensal ? ' no ano' : ''} → sugestão: <strong>{escreverValor(p.sugerido, p.unidade)}</strong>{p.mensal ? ' no ano' : ''}
                                 </p>
+                                {p.mudancas && (
+                                    <ul aria-label={`Meses que mudam em ${p.rotulo}`} className="mt-1 text-sm text-gray-700">
+                                        {p.mudancas.map(x => (
+                                            <li key={x.mes}>{MONTH_LABELS[x.mes]}: {escreverValor(x.hoje, p.unidade)} → <strong>{escreverValor(x.sugerido, p.unidade)}</strong></li>
+                                        ))}
+                                    </ul>
+                                )}
                                 {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
                                 {p.motivo && <p className="text-sm text-gray-600 break-words">Motivo: {p.motivo}</p>}
                                 <div className="flex gap-2 pt-2">

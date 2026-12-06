@@ -49,7 +49,7 @@ import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
 import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
-import { INDICADORES_DO_KPI } from '../utils/calculos/indicadoresDosKpis';
+import { INDICADORES_DO_KPI, kpisDasMetas } from '../utils/calculos/indicadoresDosKpis';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -1753,7 +1753,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
 
     const getStrategicScoreAnalysis = async (scenarioName: ScenarioName) => {
         const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
-            nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName], crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
+            nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName],
+            // A mesma condição da projeção: modo meta com meta vazia projeta pelo %, e aí a nota muda a receita.
+            metaAtiva: metaAtiva(planData.scenariosInputMode?.[scenarioName], goals2026?.financeiras?.metaReceita),
+            crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
         });
         setPlanData(prev => ({
             ...prev,
@@ -1963,10 +1966,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateKeyResult: (okrId, krId, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.map(k => k.id === krId ? {...k, [field]: field === 'name' || field === 'unit' ? val : (Number.isFinite(parseFloat(val)) ? parseFloat(val) : null)} : k)} : o)}})),
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
+        // Também acrescenta os KPIs das metas, já ligados; KPI existente nunca é tocado.
         mesclarOkrsDasMetas: () => setPlanData(p => {
             const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
-            if (novos.length === 0) return p;
-            return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
+            const kpis = kpisDasMetas({
+                receitaDoAno: totalDoAno(goals2026?.financeiras?.metaReceita), margemEbitda: goals2026?.financeiras?.metaMargemEbitda,
+                ticketMedio: goals2026?.comerciais?.metaTicketMedio, taxaConversao: goals2026?.comerciais?.metaTaxaConversao,
+                turnover: goals2026?.pessoas?.metaTurnover, headcount: goals2026?.pessoas?.metaHeadcount,
+            }, p.okrsAndKpis?.kpis, uuidv4);
+            if (novos.length === 0 && !kpis) return p;
+            return {...p, okrsAndKpis: {...p.okrsAndKpis,
+                ...(novos.length > 0 ? { okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos) } : {}),
+                ...(kpis ? { kpis } : {})}};
         }),
         // Só por clique: troca o alvo dos resultados cuja meta mudou (sem ids, todos os desatualizados).
         atualizarResultadosDaMeta: (krIds) => setPlanData(p => {

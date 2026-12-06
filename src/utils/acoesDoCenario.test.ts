@@ -9,11 +9,11 @@ describe('linhasDasAcoesDoCenario', () => {
         ]);
     });
 
-    it('texto que não é texto: nada; até 15 linhas de até 500 caracteres', () => {
+    it('texto que não é texto: nada; até 200 linhas de até 500 caracteres', () => {
         expect(linhasDasAcoesDoCenario(null)).toEqual([]);
         expect(linhasDasAcoesDoCenario({})).toEqual([]);
-        const muitas = Array.from({ length: 20 }, (_, i) => `Ação ${i}`).join('\n');
-        expect(linhasDasAcoesDoCenario(muitas)).toHaveLength(15);
+        const muitas = Array.from({ length: 250 }, (_, i) => `Ação ${i}`).join('\n');
+        expect(linhasDasAcoesDoCenario(muitas)).toHaveLength(200);
         expect(linhasDasAcoesDoCenario('x'.repeat(900))[0]).toHaveLength(500);
     });
 

@@ -2006,6 +2006,37 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(gravarMock).toHaveBeenCalled();
   });
 
+  it('montar cria os KPIs das metas que existem, já ligados; duas vezes não duplica; KPI existente (mesmo indicador ou nome) fica intacto', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: {
+        companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+        financialSheet: baseDeExemplo(),
+        okrsAndKpis: { okrs: [], kpis: {
+          financeiro: [{ id: 'k-meu', name: 'Faturamento', value2025: 7, target2026: 9, unit: 'currency' }],
+          comercial: [{ id: 'k-ticket', name: 'Meu ticket', value2025: 1, target2026: 2, unit: 'currency', indicador: 'ticketMedio' }],
+          pessoas: [], operacoes: [] } },
+      },
+      goals2026: {
+        financeiras: { metaReceita: mesesIguais(125000), metaMargemEbitda: 18, metaLucroLiquido: 150000 },
+        comerciais: { metaNumClientes: {}, metaTicketMedio: 3000, metaTaxaConversao: 4 },
+        pessoas: { metaHeadcount: 10, metaTurnover: null },
+      },
+    }));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.mesclarOkrsDasMetas());
+    const kpis = result.current.planData.okrsAndKpis.kpis;
+    // Faturamento já existe pelo nome e ticket pelo indicador: ficam como estavam, sem cópia.
+    expect(kpis.financeiro[0]).toEqual({ id: 'k-meu', name: 'Faturamento', value2025: 7, target2026: 9, unit: 'currency' });
+    expect(kpis.comercial[0]).toEqual({ id: 'k-ticket', name: 'Meu ticket', value2025: 1, target2026: 2, unit: 'currency', indicador: 'ticketMedio' });
+    const resumo = (l: any[]) => l.map(k => [k.indicador, k.target2026, k.unit]);
+    expect(resumo(kpis.financeiro)).toEqual([[undefined, 9, 'currency'], ['margemEbitda', 18, 'percentage']]);
+    expect(resumo(kpis.comercial)).toEqual([['ticketMedio', 2, 'currency'], ['taxaConversao', 4, 'percentage']]);
+    // Sem meta de turnover, não cria; faturamento por pessoa = 1.500.000 ÷ 10.
+    expect(resumo(kpis.pessoas)).toEqual([['faturamentoPorPessoa', 150000, 'currency']]);
+    expect(kpis.operacoes).toEqual([]);
+  });
+
   it('meta mudou: montar de novo atualiza o alvo e preserva o valor atual digitado', async () => {
     lerMock.mockResolvedValue(docComMeta(125000));
     const { result } = await montar();
@@ -2153,9 +2184,9 @@ describe('usePlanData — OKRs: carga, IA e filtros (revisão)', () => {
     const acoes = result.current.planData.actionPlan;
     expect(acoes).toHaveLength(6);
     expect(acoes.every(a => antes.some(o => o.id === a.okrId))).toBe(true);
-    // KPIs digitados ficam; os da IA entram depois.
+    // KPIs digitados ficam; o "Montar" acrescentou o de faturamento (já ligado); os da IA entram depois.
     const kpis = result.current.planData.okrsAndKpis.kpis;
-    expect(kpis.financeiro.map(k => k.id)).toEqual(['kp1']);
+    expect(kpis.financeiro.map(k => k.id === 'kp1' ? 'kp1' : k.indicador)).toEqual(['kp1', 'receita']);
     expect(kpis.comercial).toHaveLength(1);
     expect(kpis.comercial[0].name).toBe('Conversão');
   });
@@ -2977,7 +3008,16 @@ describe('usePlanData — explicação da nota estratégica por cenário', () =>
     await act(async () => { await result.current.getStrategicScoreAnalysis('Otimista'); });
     const [, , cenario] = vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[0];
     expect(cenario).toMatchObject({ nome: 'Otimista', modo: result.current.planData.scenariosInputMode.Otimista });
+    // Sem meta de receita, nenhum cenário projeta pela meta.
+    expect(cenario).toMatchObject({ metaAtiva: false });
     expect(result.current.planData.scenarioRelatedData.Otimista.scenarioAnalysis).toBe('texto do Otimista');
     expect(result.current.planData.scenarioRelatedData.Conservador.scenarioAnalysis).not.toBe('texto do Otimista');
+    // Modo meta com a meta vazia projeta pelo %: metaAtiva falso; com a meta, verdadeiro.
+    act(() => { result.current.updateScenarioInputMode('Conservador', 'meta'); });
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Conservador'); });
+    expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[1][2]).toMatchObject({ nome: 'Conservador', modo: 'meta', metaAtiva: false });
+    act(() => { MONTHS.forEach(m => result.current.updateGoal('financeiras', 'metaReceita', '100000', m)); });
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Conservador'); });
+    expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[2][2]).toMatchObject({ modo: 'meta', metaAtiva: true });
   });
 });
