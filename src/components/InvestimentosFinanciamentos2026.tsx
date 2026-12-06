@@ -64,12 +64,20 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
     return (
         <div className="space-y-6">
             <h2 className="text-xl font-bold text-gray-900">Investimentos e financiamentos de {anoPlano}</h2>
+            <p className="text-sm text-gray-600">
+                Aqui entra o que vai acontecer em {anoPlano}. A situação de 31/12/{anoBase} (caixa e dívidas) vem da Coleta.{' '}
+                {onIrPara && (
+                    <button type="button" onClick={() => onIrPara('data-collection', 'investment')} className="text-brand-orange font-semibold hover:underline">
+                        Ver caixa e dívidas na Coleta
+                    </button>
+                )}
+            </p>
             <ComoSeConecta
                 paraQueServe="É aqui que entra tudo o que você vai comprar ou financiar no ano."
                 vemDe={[
                     { texto: 'as ações do Plano de Ação que têm custo e foram levadas para cá', view: 'action-plan', rotuloDoAtalho: 'Ver Plano de Ação' },
                     { texto: 'o levantamento, quando você o envia' },
-                    { texto: `o que foi investido em ${anoBase} fica na Coleta de Dados, só como referência`, view: 'data-collection', aba: 'investment', rotuloDoAtalho: 'Ver Coleta de Dados' },
+                    { texto: `a situação de 31/12/${anoBase} (caixa e dívidas), da Coleta de Dados`, view: 'data-collection', aba: 'investment', rotuloDoAtalho: 'Ver Coleta de Dados' },
                 ]}
                 vaiPara={[
                     { texto: 'o resultado (cada investimento vira depreciação) e o caixa (compras, empréstimos e aportes) do Planejamento Financeiro' },
@@ -139,7 +147,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
 
             <Secao titulo={`Dívida atual (31/12/${anoBase})`}>
                 <div className="grid gap-4 p-4 pt-0 sm:grid-cols-3">
-                    {/* Só leitura: a dívida de 31/12/25 vem da Coleta de Dados (digitada ou importada do DPE). */}
+                    {/* Só leitura: a dívida de 31/12 do ano base vem da Coleta de Dados (digitada ou importada). */}
                     <div>
                         <p className="text-sm font-medium text-gray-700">Curto prazo</p>
                         <p className="mt-1 text-lg font-semibold text-gray-900">{formatCurrency(financing?.financiamentoCurtoPrazo)}</p>
@@ -147,6 +155,11 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                     <div>
                         <p className="text-sm font-medium text-gray-700">Longo prazo</p>
                         <p className="mt-1 text-lg font-semibold text-gray-900">{formatCurrency(financing?.financiamentoLongoPrazo)}</p>
+                        {onIrPara && (
+                            <button type="button" onClick={() => onIrPara('data-collection', 'investment')} className="mt-1 text-sm text-brand-orange font-semibold hover:underline">
+                                Corrigir na Coleta
+                            </button>
+                        )}
                     </div>
                     <div>
                         <label htmlFor="juros-divida-atual" className="block text-sm font-medium text-gray-700">Juros médios a.m. da dívida atual (%)</label>
@@ -175,8 +188,8 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
             </Secao>
 
             <Secao titulo="Prazos do capital de giro">
-                {/* Mesmo dado e mesmo atualizador da Coleta de Dados › Investimentos. */}
-                <p className="px-4 text-xs text-gray-500">Em dias. 0 = à vista / sem estoque. É o mesmo dado da Coleta de Dados.</p>
+                {/* Mesmo dado e mesmo atualizador da Coleta de Dados › Caixa e dívidas: editável nos dois lugares. */}
+                <p className="px-4 text-xs text-gray-500">Em dias. 0 = à vista / sem estoque. É o mesmo número da Coleta: mudar aqui muda lá.</p>
                 <div className="grid gap-4 p-4 sm:grid-cols-3">
                     {PRAZOS.map(({ campo, rotulo }) => (
                         <div key={campo}>

@@ -74,6 +74,13 @@ describe('InvestmentDataSheet — a foto de 31/12 do ano base', () => {
     });
 });
 
+describe('InvestmentDataSheet — prazos são os mesmos do ano do plano', () => {
+    it('a frase diz que mudar aqui muda em Investimentos e financiamentos', () => {
+        const { container } = render(<InvestmentDataSheet data={dados()} onUpdate={vi.fn()} />);
+        expect(container.textContent).toMatch(/É o mesmo número de Planejamento Financeiro › Investimentos e financiamentos: mudar aqui muda lá\./);
+    });
+});
+
 describe('InvestmentDataSheet — ciclo financeiro', () => {
     const ciclo = (container: HTMLElement) => container.querySelector('[data-ciclo]')?.textContent;
 

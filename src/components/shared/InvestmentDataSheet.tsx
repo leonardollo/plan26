@@ -77,6 +77,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <section aria-label="Prazos" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
                     <h4 className="font-bold text-lg text-gray-800">Prazos</h4>
+                    <p className="text-xs text-gray-500">É o mesmo número de Planejamento Financeiro › Investimentos e financiamentos: mudar aqui muda lá.</p>
                     {renderInput('Prazo médio de recebimento', 'workingCapital', 'prazoMedioRecebimento', 'Em quantos dias, em média, você recebe dos clientes. Vira Contas a receber no balanço.', 'dias')}
                     {renderInput('Prazo médio de estocagem', 'workingCapital', 'prazoMedioEstocagem', 'Quantos dias o produto fica parado no estoque. Vira Estoques no balanço.', 'dias')}
                     {renderInput('Prazo médio de pagamento', 'workingCapital', 'prazoMedioPagamento', 'Em quantos dias, em média, você paga os fornecedores. Vira Fornecedores no balanço.', 'dias')}
