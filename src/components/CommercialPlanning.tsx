@@ -14,6 +14,7 @@ import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensal
 import { porPessoa } from '../utils/calculos/indicadores';
 import { driversDoFunilEDemanda, paraGravar } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
+import { entradaDaPonte, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -1552,6 +1553,43 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         </p>
     ) : null;
 
+    // Resumo do topo: só lê o que já existe. Meta e "falta explicar" são os da ponte da meta (a mesma função
+    // dos Cenários), para o número daqui ser o mesmo de lá.
+    const resumoDoComercial = () => {
+        const ponte = ponteDaMeta(entradaDaPonte({ planData, goals2026 }));
+        const comercial = (planData.hiringProjection || []).find(d => (d.department || '').toLowerCase() === 'comercial');
+        const vendedoresHoje = comercial ? num(comercial.currentHeadcount) : null;
+        const precisa = funnelCalculations.repsNeeded === null ? null : Math.ceil(funnelCalculations.repsNeeded);
+        const falta = (texto: string) => <p className="text-sm text-amber-700 mt-1">{`Falta informar ${texto}`}</p>;
+        const valor = (texto: string) => <p className="text-xl font-extrabold text-gray-900 mt-1">{texto}</p>;
+        const cartoes: { rotulo: string; corpo: React.ReactNode }[] = [
+            { rotulo: 'Meta de receita', corpo: ponte.meta > 0 ? valor(formatCurrency(ponte.meta)) : falta('a meta de receita, em Metas') },
+            { rotulo: 'O funil entrega', corpo: demandTotals.totalRevenue > 0
+                ? <>{valor(formatCurrency(demandTotals.totalRevenue))}<p className="text-xs text-gray-500">receita esperada dos canais</p></>
+                : falta('a receita esperada dos canais, na aba 1') },
+            { rotulo: 'Falta explicar', corpo: !(ponte.meta > 0) ? falta('a meta de receita, em Metas')
+                : ponte.semHistorico ? falta('a receita do ano base, na Coleta de Dados')
+                : <>
+                    {valor(formatCurrency(Math.max(0, ponte.faltaExplicar)))}
+                    <p className="text-xs text-gray-500">{ponte.faltaExplicar < 0 ? `a ponte passa da meta em ${formatCurrency(-ponte.faltaExplicar)}` : 'a meta menos a receita de hoje, o mercado, o preço, os clientes novos e perdidos e a produtividade'}</p>
+                    {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver a ponte da meta</button>}
+                </> },
+            { rotulo: 'Vendedores: tem / precisa', corpo: vendedoresHoje === null || precisa === null
+                ? falta(vendedoresHoje === null ? 'o setor Comercial, na aba 3' : 'os leads dos canais e as atividades por dia do funil')
+                : <>{valor(`${formatNumber(vendedoresHoje)} / ${formatNumber(precisa)}`)}<p className="text-xs text-gray-500">vendedores hoje / necessários pelo funil</p></> },
+        ];
+        return (
+            <section aria-label="Resumo do Comercial" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {cartoes.map(c => (
+                    <div key={c.rotulo} className="rounded-xl border border-gray-200 bg-white p-3">
+                        <p className="text-xs font-medium text-gray-500">{c.rotulo}</p>
+                        {c.corpo}
+                    </div>
+                ))}
+            </section>
+        );
+    };
+
     const faixaDaAba = () => {
         switch (activeTab) {
             case 'demand':
@@ -1637,6 +1675,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     De onde vêm os clientes, quantos vendedores você precisa e quem vai contratar em {anoPlano}.
                 </p>
             </header>
+
+            {resumoDoComercial()}
 
             <section aria-label="Como preencher" className="rounded-2xl border border-gray-200 bg-white p-4 text-sm">
                 <p className="font-semibold text-gray-900">Como preencher</p>

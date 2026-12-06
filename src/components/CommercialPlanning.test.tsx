@@ -650,3 +650,37 @@ describe('CommercialPlanning — abas em ordem, cada uma dizendo o que fazer', (
         }
     });
 });
+
+describe('CommercialPlanning — resumo que conecta', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+    const mes12 = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
+    const cartao = (rotulo: string) => within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByText(rotulo).parentElement!.textContent!;
+
+    it('sem dado nenhum: os quatro cartões dizem "falta informar", sem R$ 0 nem NaN', () => {
+        montarPlano();
+        render(<CommercialPlanning />);
+        for (const r of ['Meta de receita', 'O funil entrega', 'Falta explicar', 'Vendedores: tem / precisa']) {
+            expect(cartao(r)).toMatch(/falta informar/i);
+            expect(cartao(r)).not.toMatch(/NaN|Infinity/);
+        }
+    });
+
+    it('com meta, receita do ano base e canais: os números são os da ponte da meta, com atalho para ela', () => {
+        montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 2, newHires: 3 });
+        // Meta 1.200.000; ano base 600.000 (sem mercado, preço, perdidos nem produtividade); canais 400.000 → falta 200.000.
+        planoFalso.goals2026 = { financeiras: { metaReceita: mes12(100000) }, pessoas: {} };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: mes12(50000) } };
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1000, expectedRevenue: 400000 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { activitiesPerRep: 10, workingDays: 20 };
+        const irPara = vi.fn();
+        render(<CommercialPlanning onIrPara={irPara} />);
+        expect(cartao('Meta de receita')).toMatch(/R\$\s?1\.200\.000,00/);
+        expect(cartao('O funil entrega')).toMatch(/R\$\s?400\.000,00/);
+        expect(cartao('Falta explicar')).toMatch(/R\$\s?200\.000,00/);
+        // 1.000 leads ÷ (10 × 20) = 5 vendedores; tem 2 hoje.
+        expect(cartao('Vendedores: tem / precisa')).toMatch(/2\s*\/\s*5/);
+        fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver a ponte da meta' }));
+        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+    });
+});
