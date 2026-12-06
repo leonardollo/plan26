@@ -3021,3 +3021,26 @@ describe('usePlanData — explicação da nota estratégica por cenário', () =>
     expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[2][2]).toMatchObject({ modo: 'meta', metaAtiva: true });
   });
 });
+
+describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation não mexem em número', () => {
+  it('plano antigo abre sem canvas; escrever no canvas grava só o bloco e a nota e os cenários ficam idênticos', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    expect(result.current.planData.marketAnalysis.canvas).toBeUndefined();
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+
+    // Mesmo valor (vazio) não grava nada.
+    act(() => result.current.updateCanvas({ canais: '' }));
+    await avancar(3500);
+    expect(gravarMock).not.toHaveBeenCalled();
+
+    act(() => result.current.updateCanvas({ propostaDeValor: `Bolo ${'x'.repeat(700)}` }));
+    await avancar(3500);
+    expect(result.current.planData.marketAnalysis.canvas?.propostaDeValor).toHaveLength(600);
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+    expect(gravarMock).toHaveBeenCalledTimes(1);
+  });
+});

@@ -10,7 +10,7 @@ import { LINHAS_DFC, totalDoAno } from '../../utils/linhasDoPlanoFinanceiro';
 import { lucroLiquidoMensal } from '../../utils/calculos/impostos';
 import { margemDasMetas, margemDigitada } from '../../utils/calculos/metas';
 import clsx from 'clsx';
-import { BowmanNoRelatorio, QuatroAcoesNoRelatorio } from './PosicionamentoNoRelatorio';
+import { BowmanNoRelatorio, CanvasNoRelatorio, QuatroAcoesNoRelatorio } from './PosicionamentoNoRelatorio';
 import type { ActionPlanCategory, ActionPlanPriority, DRE2026, BP2026, MonthlyData } from '../../types';
 
 interface ReportPreviewProps {
@@ -354,6 +354,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                         </div>
                                     ))}
                                 </div>
+                                <CanvasNoRelatorio canvas={planData.marketAnalysis.canvas} />
                                 <QuatroAcoesNoRelatorio acoes={planData.marketAnalysis.blueOcean?.fourActions} />
                                 <BowmanNoRelatorio produtos={planData.marketAnalysis.bowmanClockProducts} />
                             </div>
@@ -471,6 +472,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                         )}
                                     </div>
                                 )}
+                                <CanvasNoRelatorio canvas={planData.marketAnalysis.canvas} />
                                 <BowmanNoRelatorio produtos={planData.marketAnalysis.bowmanClockProducts} />
                             </div>
 

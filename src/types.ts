@@ -195,6 +195,19 @@ export interface BlueOceanData {
     fourActions: BlueOceanFourActions;
 }
 
+/** Os nove blocos do canvas do modelo de negócio, cada um texto de até 600 caracteres. Todos opcionais. */
+export interface CanvasDoNegocio {
+    segmentosDeClientes?: string;
+    propostaDeValor?: string;
+    canais?: string;
+    relacionamento?: string;
+    fontesDeReceita?: string;
+    recursosPrincipais?: string;
+    atividadesPrincipais?: string;
+    parceirosPrincipais?: string;
+    estruturaDeCustos?: string;
+}
+
 export interface BowmanClockProduct {
     id: string;
     name: string;
@@ -446,6 +459,8 @@ export interface PlanData {
         swot: SWOTData;
         blueOcean: BlueOceanData;
         bowmanClockProducts: BowmanClockProduct[];
+        /** Canvas do modelo de negócio (utils/canvasDoNegocio.ts). Ausente: nunca preenchido. Não entra na nota. */
+        canvas?: CanvasDoNegocio;
     };
     okrsAndKpis: OkrsAndKpis;
     commercialPlanning: CommercialPlanning2026;
@@ -975,6 +990,8 @@ export interface PlanContextType {
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
     guardarPesquisaDoNegocio: (item: ItemDaPesquisa) => void;
     removerPesquisaDoNegocio: (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => void;
+    /** Grava no canvas só os blocos mudados (cada um cortado em 600 caracteres); sem mudança real, nada é salvo. */
+    updateCanvas: (mudancas: Partial<CanvasDoNegocio>) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;

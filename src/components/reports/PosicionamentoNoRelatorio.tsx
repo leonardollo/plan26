@@ -1,6 +1,7 @@
 import React from 'react';
 import type { BlueOceanFourActions, BowmanClockProduct } from '../../types';
 import { posicaoNoBowman } from '../../utils/calculos/bowman';
+import { BLOCOS_DO_CANVAS, canvasGuardado } from '../../utils/canvasDoNegocio';
 
 // Tabelas simples do relatório: o texto do aluno sai como texto (React escapa), nunca como HTML ou link.
 
@@ -28,6 +29,31 @@ export const QuatroAcoesNoRelatorio: React.FC<{ acoes?: Partial<BlueOceanFourAct
                         <tr key={rotulo} className="border-b border-gray-200">
                             <td className={`${celula} font-semibold text-gray-800`}>{rotulo}</td>
                             <td className={`${celula} text-gray-700 whitespace-pre-line break-words`}>{texto}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+};
+
+/** O canvas do modelo de negócio: só os blocos com texto (cortados como gravados); vazio, nada aparece. */
+export const CanvasNoRelatorio: React.FC<{ canvas?: unknown }> = ({ canvas }) => {
+    const c = canvasGuardado(canvas);
+    const linhas = BLOCOS_DO_CANVAS.filter(b => c[b.campo] !== '');
+    if (!linhas.length) return null;
+    return (
+        <div className="mt-8">
+            <h3 className="text-lg font-bold text-gray-800 mb-3">Canvas do modelo de negócio</h3>
+            <table aria-label="Canvas do modelo de negócio" className="w-full text-sm border-collapse">
+                <thead>
+                    <tr className="bg-gray-800 text-white"><th className={celula}>Bloco</th><th className={celula}>O que o dono escreveu</th></tr>
+                </thead>
+                <tbody>
+                    {linhas.map(b => (
+                        <tr key={b.campo} className="border-b border-gray-200">
+                            <td className={`${celula} font-semibold text-gray-800`}>{b.titulo}</td>
+                            <td className={`${celula} text-gray-700 whitespace-pre-line break-words`}>{c[b.campo]}</td>
                         </tr>
                     ))}
                 </tbody>

@@ -11,7 +11,7 @@ vi.mock('@google/genai', () => ({
   Modality: { TEXT: 'TEXT', IMAGE: 'IMAGE', AUDIO: 'AUDIO' },
 }));
 
-import { generateComprehensiveStrategicAnalysis, getGoalSuggestions } from './geminiService';
+import { generateComprehensiveStrategicAnalysis, getGoalSuggestions, sugerirCanvas } from './geminiService';
 
 const ANOS = { anoPlano: 2027, anoBase: 2026 };
 
@@ -67,6 +67,67 @@ describe('portfólio no prompt da análise estratégica (a Curva ABC que o promp
     expect(linhas).toHaveLength(30);
     expect(linhas[0].trim().startsWith(`- ${`Nome SUA TAREFA: ${'x'.repeat(200)}`.slice(0, 80)}: receita`)).toBe(true);
     expect(prompt()).not.toContain('- Produto 0:');
+  });
+});
+
+describe('canvas no prompt da análise estratégica', () => {
+  const comCanvas = (canvas: unknown) => ({ ...planoAntigo, marketAnalysis: { canvas } });
+
+  it('canvas preenchido: um bloco por linha, marcado como informação; nunca cru no JSON do mercado', async () => {
+    await generateComprehensiveStrategicAnalysis(comCanvas({ propostaDeValor: 'Bolo\nartesanal' }), resumo, metas, ANOS);
+    const p = prompt();
+    expect(p).toContain('Canvas do modelo de negócio');
+    expect(p).toContain('  - Proposta de valor: Bolo artesanal');
+    expect(p).not.toContain('"canvas"');
+    expect(p).not.toContain('Bolo\\nartesanal');
+  });
+
+  it('canvas vazio ou ausente: o prompt é idêntico ao de hoje', async () => {
+    await generateComprehensiveStrategicAnalysis(planoAntigo, resumo, metas, ANOS);
+    for (const c of [undefined, {}, { canais: '  ' }, 'texto']) {
+      await generateComprehensiveStrategicAnalysis(comCanvas(c), resumo, metas, ANOS);
+    }
+    // Com a chave canvas presente o JSON do mercado sai sem ela: {} como no plano antigo.
+    for (let i = 1; i <= 4; i++) expect(prompt(i)).toBe(prompt(0));
+  });
+});
+
+describe('sugerirCanvas', () => {
+  const plano = {
+    ...planoAntigo,
+    companyProfile: { ...planoAntigo.companyProfile, cidade: 'Canela', geminiApiKey: 'kA-segredo' },
+    marketAnalysis: {
+      marketCompetition: { seuDiferencial: 'Bolo artesanal' },
+      swot: { strengths: 'Receita da avó', weaknesses: '', opportunities: '', threats: '' },
+      canvas: { canais: 'Instagram' },
+    },
+    productPortfolio: [{ id: 'p', name: 'Bolo', revenue2025: 1000, cost2025: 400, quantitySold2025: 10 }],
+    analysis: { pesquisaDoNegocio: [{ grupo: 'mercado', titulo: 'T', resumo: 'R', fonte: 'https://site.example/x', nomeDaFonte: 'S', guardadoEm: 'x' }] },
+  } as any;
+
+  it('pede os nove blocos com o que o aluno já escreveu e devolve só texto válido, cortado', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ propostaDeValor: 'Bolo da avó', canais: 'y'.repeat(900), outro: 'x', relacionamento: '' }) });
+    const r = await sugerirCanvas(plano, ANOS);
+    expect(r).toEqual({ propostaDeValor: 'Bolo da avó', canais: 'y'.repeat(600) });
+    const p = prompt();
+    expect(p).toContain('Canela');
+    expect(p).toContain('Bolo artesanal');
+    expect(p).toContain('Receita da avó');
+    expect(p).toContain('- Canais: Instagram');
+    expect(p).toContain('- Bolo: receita R$');
+    expect(p).not.toContain('kA-segredo');
+    expect(p).not.toContain('https://');
+    const esquema = generateContent.mock.calls[0][0].config.responseSchema;
+    expect(Object.keys(esquema.properties).sort()).toEqual([
+      'atividadesPrincipais', 'canais', 'estruturaDeCustos', 'fontesDeReceita', 'parceirosPrincipais',
+      'propostaDeValor', 'recursosPrincipais', 'relacionamento', 'segmentosDeClientes',
+    ]);
+    expect(esquema.required).toBeUndefined();
+  });
+
+  it('erro da IA vira mensagem em português', async () => {
+    generateContent.mockRejectedValue(new Error('chave inválida'));
+    await expect(sugerirCanvas(plano, ANOS)).rejects.toThrow(/Não foi possível sugerir o canvas/);
   });
 });
 

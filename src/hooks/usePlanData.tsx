@@ -46,7 +46,8 @@ import { repositorioDoCliente, repositorioProprio } from '../services/repositori
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
-import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
+import type { CanvasDoNegocio, ItemDaPesquisa, KeyResult, OKR } from '../types';
+import { canvasComMudancas } from '../utils/canvasDoNegocio';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
 import { INDICADORES_DO_KPI, kpisDasMetas } from '../utils/calculos/indicadoresDosKpis';
@@ -1634,6 +1635,15 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
 
+    // Canvas: só os blocos que o aluno mudou (ou aceitou), cortados em 600; sem mudança real o plano fica o mesmo.
+    // Não entra em scoreEstrategico: a nota e os cenários não mudam com ele.
+    const updateCanvas = (mudancas: Partial<CanvasDoNegocio>) => {
+        setPlanData(prev => {
+            const novo = canvasComMudancas(prev.marketAnalysis?.canvas, mudancas);
+            return novo === prev.marketAnalysis?.canvas ? prev : { ...prev, marketAnalysis: { ...prev.marketAnalysis, canvas: novo } };
+        });
+    };
+
     // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
     // daqui (fica no navegador): a de um plano antigo é preservada como estava.
     const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
@@ -2080,7 +2090,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,

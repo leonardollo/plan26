@@ -252,10 +252,24 @@ describe('ReportPreview — Bowman e as quatro ações do Oceano Azul', () => {
         expect(screen.getByRole('table', { name: 'Relógio de Bowman' }).textContent).toContain('Bolo de noiva');
     });
 
+    it('canvas preenchido aparece nos dois relatórios, só os blocos com texto e como texto (nunca HTML)', () => {
+        for (const tipo of ['diagnosis', 'plan'] as const) {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            planoFalso.planData.marketAnalysis.canvas = { propostaDeValor: 'Bolo <b>artesanal</b>', canais: '' };
+            const { unmount } = render(<ReportPreview reportType={tipo} onClose={() => {}} />);
+            const tabela = screen.getByRole('table', { name: 'Canvas do modelo de negócio' });
+            expect(within(tabela).getAllByRole('row')).toHaveLength(2);
+            expect(tabela.textContent).toContain('Bolo <b>artesanal</b>');
+            expect(tabela.querySelector('b')).toBeNull();
+            unmount();
+        }
+    });
+
     it('plano antigo sem Bowman nem ações: nada aparece e nada quebra', () => {
         montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
         render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
         expect(screen.queryByRole('table', { name: 'Relógio de Bowman' })).toBeNull();
         expect(screen.queryByRole('table', { name: 'Oceano Azul: as quatro ações' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Canvas do modelo de negócio' })).toBeNull();
     });
 });

@@ -13,6 +13,7 @@ import ComoSeConecta, { LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
 import type { View } from '../types';
 import OQueVoceGanha from './shared/OQueVoceGanha';
+import CanvasDoNegocio from './CanvasDoNegocio';
 import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
 import { acaoDasQuatroAcoes } from '../utils/acoesSugeridas';
 import { posicaoNoBowman } from '../utils/calculos/bowman';
@@ -597,12 +598,13 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         {/* Score consolidado no topo */}
         <StrategicScoreSummary />
 
-        {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > SWOT > Oceano Azul > Bowman */}
+        {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > Canvas > SWOT > Oceano Azul > Bowman */}
         <OQueVoceGanha ferramenta="mercado" score={score} />
         <MarketAnalysis />
         <PesquisaDoNegocio onIrPara={onIrPara} />
         <OQueVoceGanha ferramenta="portfolio" score={score} />
         <ProductPortfolio />
+        <CanvasDoNegocio onIrPara={onIrPara} />
         <SwotAnalysis score={score} />
         <BlueOcean score={score} />
         <BowmanClock score={score} />
