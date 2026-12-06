@@ -495,9 +495,27 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const BOTAO_SECUNDARIO = 'rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50';
 
     // A conta do governo sobre a meta de receita, linha a linha, pela lei em vigor e pelo projeto; só o "Usar" grava.
-    const renderContaDoPresumido = (testId: string, rotulo: string, conta: ContaDoPresumido) => (
+    // Qual opção o IRPJ e a CSLL gravados já são (duas casas): só mostra, nunca grava.
+    const arred2 = (v: number) => Math.round(v * 100) / 100;
+    const opcaoDoIrEmUso = () => {
+        const i = arred2(num(taxes.irpj)), c = arred2(num(taxes.csll));
+        const preenchido = i + c > 0;
+        const bate = (irpj: number, csll: number) => preenchido && i === arred2(irpj) && c === arred2(csll);
+        const lei = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DA_PRESUNCAO });
+        const projeto = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DO_PROJETO });
+        const emUso = {
+            lei: !!lei && bate(lei.irpjPct, lei.csllPct),
+            projeto: !!projeto && bate(projeto.irpjPct, projeto.csllPct),
+            levantamento: !!irDoLevantamento && bate(irDoLevantamento.percentual, 0),
+        };
+        return { ...emUso, aMao: preenchido && !emUso.lei && !emUso.projeto && !emUso.levantamento, irpj: num(taxes.irpj), csll: num(taxes.csll) };
+    };
+    const ETIQUETA_EM_USO = 'Em uso no seu plano';
+    const TITULO_DAS_OPCOES_DO_IR = 'Escolha uma opção para o IRPJ e a CSLL. Só uma vale.';
+    const renderContaDoPresumido = (testId: string, rotulo: string, conta: ContaDoPresumido, emUso: boolean) => (
         <div data-testid={testId} className="space-y-1 rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-700">
             <p className="font-semibold text-gray-900">{rotulo}</p>
+            {emUso && <p data-testid={`${testId}-em-uso`} className="text-xs font-semibold text-green-700">{ETIQUETA_EM_USO}</p>}
             <p>{`Base até ${reais(LIMITE_DA_PRESUNCAO_MAIOR)}: ${pctCurto(conta.presuncaoIrpj * 100)}% de ${reais(conta.receitaAteOLimite)} = ${reais(conta.baseAteOLimite)}`}</p>
             {conta.receitaAcimaDoLimite > 0 && (
                 <p>{`Base acima de ${reais(LIMITE_DA_PRESUNCAO_MAIOR)}: ${pctCurto(conta.presuncaoIrpjAcima * 100)}% de ${reais(conta.receitaAcimaDoLimite)} = ${reais(conta.baseAcimaDoLimite)}`}</p>
@@ -509,15 +527,17 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             <button
                 type="button"
                 onClick={() => preencherIr(String(conta.irpjPct), String(conta.csllPct))}
-                className={BOTAO_SECUNDARIO}
+                disabled={emUso}
+                className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
             >
-                {`Usar IRPJ ${pctCurto(conta.irpjPct)}% e CSLL ${pctCurto(conta.csllPct)}%`}
+                {emUso ? 'Já está em uso' : `Usar IRPJ ${pctCurto(conta.irpjPct)}% e CSLL ${pctCurto(conta.csllPct)}%`}
             </button>
         </div>
     );
     const renderRegraDoGoverno = () => {
         const pelaLei = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DA_PRESUNCAO });
         const peloProjeto = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DO_PROJETO });
+        const emUso = opcaoDoIrEmUso();
         return (
             <div data-testid="regra-do-governo" className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
                 <div role="radiogroup" aria-label="Atividade da empresa" className="flex flex-wrap gap-3">
@@ -534,12 +554,13 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         </label>
                     ))}
                 </div>
+                <p className="text-sm font-semibold text-gray-900">{TITULO_DAS_OPCOES_DO_IR}</p>
                 {pelaLei && peloProjeto ? (
                     <>
                         <p className="text-sm text-gray-700">{`Sobre a meta de receita de ${anoPlano} (${reais(receitaMeta)}).`}</p>
                         <div className="grid gap-3 md:grid-cols-2">
-                            {renderContaDoPresumido('conta-lei', ROTULO_DA_LEI, pelaLei)}
-                            {renderContaDoPresumido('conta-projeto', ROTULO_DO_PROJETO, peloProjeto)}
+                            {renderContaDoPresumido('conta-lei', ROTULO_DA_LEI, pelaLei, emUso.lei)}
+                            {renderContaDoPresumido('conta-projeto', ROTULO_DO_PROJETO, peloProjeto, emUso.projeto)}
                         </div>
                     </>
                 ) : (
@@ -581,6 +602,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         <button type="button" onClick={() => setRegraDoGovernoAberta(aberta => !aberta)} aria-expanded={regraDoGovernoAberta} className={BOTAO_SECUNDARIO}>Calcular pela regra do governo</button>
                     </div>
                     {regraDoGovernoAberta && renderRegraDoGoverno()}
+                    {(() => {
+                        const uso = opcaoDoIrEmUso();
+                        return uso.aMao ? (
+                            <p data-testid="ir-digitado-a-mao" className="text-sm text-gray-700">{`O seu plano está com IRPJ ${pctCurto(uso.irpj)}% e CSLL ${pctCurto(uso.csll)}%, digitados à mão.`}</p>
+                        ) : null;
+                    })()}
                     {irpjMaisCsll <= 0 && (
                         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sem esses dois percentuais o imposto de renda fica zerado no resultado.</p>
                     )}
@@ -588,14 +615,17 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             )}
             {irDoLevantamento && (
                 <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-gray-700">
+                    {!(respostaDoIr === 'nao' && regraDoGovernoAberta) && <p className="font-semibold text-gray-900">{TITULO_DAS_OPCOES_DO_IR}</p>}
+                    {opcaoDoIrEmUso().levantamento && <p data-testid="levantamento-em-uso" className="text-xs font-semibold text-green-700">{ETIQUETA_EM_USO}</p>}
                     <p>{`No levantamento você informou ${reais(irDoLevantamento.valor)} de IRPJ e CSLL pagos à parte (${pct(irDoLevantamento.percentual)}% da receita).`}</p>
                     <p className="text-xs text-gray-500">O botão marca "Não" e põe tudo no IRPJ, com a CSLL em 0: para a conta, o que importa é o total.</p>
                     <button
                         type="button"
                         onClick={() => usarIrDoLevantamento(irDoLevantamento.percentual)}
-                        className={BOTAO_SECUNDARIO}
+                        disabled={opcaoDoIrEmUso().levantamento}
+                        className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
                     >
-                        {`Usar ${pct(irDoLevantamento.percentual)}%`}
+                        {opcaoDoIrEmUso().levantamento ? 'Já está em uso' : `Usar ${pct(irDoLevantamento.percentual)}%`}
                     </button>
                 </div>
             )}
@@ -681,7 +711,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // O IR gravado só entra na conta com o "Não": com o "Sim" (ou sem resposta), o número único já o inclui.
     const irSoEntraComAVenda = taxes.regimeTributario === 'Lucro Presumido' && efetivaPreenchida && taxes.aliquotaIncluiIrpjCsll !== false;
     // O "Usar" de uma parcela, com as travas: o mesmo no cartão do bloco 4 e na linha do bloco 2.
-    const renderUsarParcela = (p: ParcelaDaEstimativa) => (
+    const renderUsarParcela = (p: ParcelaDaEstimativa, rotuloDoBotao?: string) => (
         <>
             {p.percentual !== null && p.gravavel && p.chave !== 'ir' && orcamentoComImpostoAMao && (
                 <div className="space-y-1">
@@ -700,14 +730,17 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     disabled={p.chave !== 'ir' && orcamentoComImpostoAMao}
                     className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
-                    {p.chave === 'ir' ? `Usar IRPJ ${pct(p.irpj ?? 0)}% e CSLL ${pct(p.csll ?? 0)}%` : `Usar ${pct(p.percentual)}%`}
+                    {p.chave === 'ir' ? `Usar IRPJ ${pct(p.irpj ?? 0)}% e CSLL ${pct(p.csll ?? 0)}%` : (rotuloDoBotao ?? `Usar ${pct(p.percentual)}%`)}
                 </button>
             )}
         </>
     );
     // Bloco 2: a conta do sistema ao lado do número único, para o aluno ver se o campo bate com a regra do ano.
+    const parcelaDoCampo = estimativaDoSistema.parcelas.find(x => x.chave === 'venda' || x.chave === 'simples');
+    // Com a conta fechada, a frase de comparação já diz o que o PIS/COFINS → CBS diria: o aviso genérico sai.
+    const comparacaoNaTela = !!parcelaDoCampo && parcelaDoCampo.percentual !== null;
     const renderContaDoSistemaNoCampo = () => {
-        const p = estimativaDoSistema.parcelas.find(x => x.chave === 'venda' || x.chave === 'simples');
+        const p = parcelaDoCampo;
         if (!p) return null;
         if (p.percentual === null) {
             return (
@@ -719,11 +752,20 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             );
         }
         // Mais de meio ponto entre o campo e a conta: vale conferir qual está certo.
-        const difere = Math.abs(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano) - p.percentual) > 0.5;
+        const noPlano = aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano);
+        const difere = Math.abs(noPlano - p.percentual) > 0.5;
+        const origem = efetivaPreenchida ? 'que é o número digitado' : `que vem ${origemDaAliquota}`;
+        if (!difere) {
+            return (
+                <div data-testid="conta-do-sistema-no-campo" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                    <p>{`O seu plano está com ${pct(noPlano)}%, igual à conta do sistema para ${anoPlano}.`}</p>
+                </div>
+            );
+        }
         return (
-            <div data-testid="conta-do-sistema-no-campo" className={`space-y-1 rounded-xl border p-3 text-sm ${difere ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-white text-gray-700'}`}>
-                <p>{`Pela regra de ${anoPlano}, a conta do sistema dá ${pct(p.percentual)}% sobre a venda${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
-                {renderUsarParcela(p)}
+            <div data-testid="conta-do-sistema-no-campo" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <p>{`O seu plano está com ${pct(noPlano)}%, ${origem}. Para ${anoPlano} a conta do sistema dá ${pct(p.percentual)}%${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
+                {renderUsarParcela(p, `Trocar para ${pct(p.percentual)}%`)}
             </div>
         );
     };
@@ -947,12 +989,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 <div className="max-w-sm">
                     {renderPercentInput('aliquotaEfetiva', rotuloSemIr ?'Imposto sobre a venda (%), sem IRPJ e CSLL' : 'Imposto sobre a venda (%)','Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
                 </div>
-                <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>
+                {!comparacaoNaTela && <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>}
                 {renderContaDoSistemaNoCampo()}
                 {num(taxes.aliquotaEfetiva) > 40 && (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de 40% é raro. Confira com o contador.</p>
                 )}
-                {temCbs && foraDoSimples && efetivaPreenchida && (
+                {temCbs && foraDoSimples && efetivaPreenchida && !comparacaoNaTela && (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                         {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
                     </p>

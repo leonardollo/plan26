@@ -117,14 +117,26 @@ describe('Taxes — CBS a partir de 2027', () => {
         expect(screen.queryByText('CBS efetiva (%)')).toBeNull();
     });
 
-    it('alíquota efetiva preenchida: aviso em 2027, nada em 2026', () => {
-        montarPlanoCbs(2027, { aliquotaEfetiva: 15 });
+    it('alíquota efetiva preenchida: aviso em 2027 quando a conta do sistema não fecha, nada em 2026', () => {
+        montarPlanoCbs(2027, { aliquotaEfetiva: 15, iss: 0 });
         const { unmount } = render(<Taxes />);
         expect(screen.getByText(/Em 2027 o PIS e a COFINS deixam de existir/)).toBeTruthy();
         unmount();
         montarPlanoCbs(2026, { aliquotaEfetiva: 15 });
         render(<Taxes />);
         expect(screen.queryByText(/deixam de existir e entra a CBS/)).toBeNull();
+    });
+
+    it('o aviso do PIS e da COFINS some quando a frase de comparação está na tela e volta quando a conta tem "falta"', () => {
+        montarPlanoCbs(2027, { aliquotaEfetiva: 15 });
+        const { unmount } = render(<Taxes />);
+        expect(screen.getByTestId('conta-do-sistema-no-campo').textContent).toMatch(/O seu plano está com 15,00%/);
+        expect(screen.queryByText(/deixam de existir e entra a CBS/)).toBeNull();
+        unmount();
+        montarPlanoCbs(2027, { aliquotaEfetiva: 15, iss: 0 });
+        render(<Taxes />);
+        expect(screen.getAllByText(/Falta informar/).length).toBeGreaterThan(0);
+        expect(screen.getByText(/deixam de existir e entra a CBS/)).toBeTruthy();
     });
 
     it('mudar só a CBS não preenche o imposto do ano base', () => {
@@ -256,7 +268,7 @@ describe('Taxes — imposto sobre a venda em uma pergunta', () => {
         taxesDe({ regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3 });
         const { container } = render(<Taxes />);
         expect(detalhes(container).open).toBe(true);
-        expect(screen.getByText(/O plano está usando 8,65%/)).toBeTruthy();
+        expect(screen.getByText(/O seu plano está com 8,65%/)).toBeTruthy();
         expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
     });
 
@@ -1824,18 +1836,20 @@ describe('Taxes — bloco 2: a conta do sistema ao lado do campo (pergunta de 06
     it('8% no campo e ISS 3%: mostra 12,1% (ISS 3% + CBS 9,1%) em âmbar, sem gravar; o "Usar" grava como o cartão', () => {
         plano({ iss: 3, aliquotaEfetiva: 8 });
         render(<Taxes />);
-        expect(linha().textContent).toContain('Pela regra de 2027, a conta do sistema dá 12,10% sobre a venda (ISS 3,00% + CBS 9,10%).');
+        expect(linha().textContent).toContain('O seu plano está com 8,00%, que é o número digitado. Para 2027 a conta do sistema dá 12,10% (ISS 3,00% + CBS 9,10%).');
         expect(linha().className).toMatch(/amber/);
         expect(gravacoes()).toEqual([]);
-        fireEvent.click(within(linha()).getByRole('button', { name: 'Usar 12,10%' }));
+        fireEvent.click(within(linha()).getByRole('button', { name: 'Trocar para 12,10%' }));
         expect(gravacoes()).toEqual([['aliquotaEfetiva', '12.1'], ['aliquotaIncluiIrpjCsll', 'nao']]);
     });
 
-    it('campo perto da conta (12% contra 12,1%): a linha não fica em âmbar', () => {
+    it('campo perto da conta (12% contra 12,1%): frase verde, sem botão', () => {
         plano({ iss: 3, aliquotaEfetiva: 12, aliquotaIncluiIrpjCsll: false });
         render(<Taxes />);
-        expect(linha().textContent).toContain('a conta do sistema dá 12,10% sobre a venda');
+        expect(linha().textContent).toBe('O seu plano está com 12,00%, igual à conta do sistema para 2027.');
         expect(linha().className).not.toMatch(/amber/);
+        expect(linha().className).toMatch(/green/);
+        expect(within(linha()).queryByRole('button')).toBeNull();
     });
 
     it('sem ISS: diz o que falta e não tem "Usar"', () => {
@@ -1851,7 +1865,7 @@ describe('Taxes — bloco 2: a conta do sistema ao lado do campo (pergunta de 06
         planoFalso.planData.scenariosInputMode = { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' };
         planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: { jan: 100000 }, impostosSobreFaturamento: { jan: 8000 } } } };
         render(<Taxes />);
-        const botao = within(linha()).getByRole('button', { name: 'Usar 12,10%' }) as HTMLButtonElement;
+        const botao = within(linha()).getByRole('button', { name: 'Trocar para 12,10%' }) as HTMLButtonElement;
         expect(botao.disabled).toBe(true);
         fireEvent.click(botao);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
@@ -1881,9 +1895,60 @@ describe('Taxes — a conta do sistema na tela com duas casas; o "Usar" grava co
         expect(ir.textContent).toContain('IRPJ 8,55% + CSLL 3,11% = 11,67%');
         expect(ir.textContent).not.toMatch(/\d,\d{3,}%/);
         expect(within(cartao).getByTestId('parcela-venda').textContent).toContain('ISS 3,00% + CBS 9,10% = 12,10%');
-        expect(screen.getByTestId('conta-do-sistema-no-campo').textContent).toContain('a conta do sistema dá 12,10% sobre a venda (ISS 3,00% + CBS 9,10%).');
+        expect(screen.getByTestId('conta-do-sistema-no-campo').textContent).toContain('a conta do sistema dá 12,10% (ISS 3,00% + CBS 9,10%).');
         expect(screen.getByTestId('estimativa-cartao-total').textContent).toMatch(/^Total: 23,77% da receita/);
         fireEvent.click(within(ir).getByRole('button', { name: 'Usar IRPJ 8,55% e CSLL 3,11%' }));
         expect(gravacoes()).toEqual([['irpj', '8.5538'], ['csll', '3.1126']]);
+    });
+});
+
+describe('Taxes — bloco 2: qual opção de IRPJ e CSLL está em uso', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const plano = (taxes: Record<string, any>) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = {
+            regimeTributario: 'Lucro Presumido', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0,
+            iss: 3, aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, ...taxes,
+        };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+    };
+    const abrir = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Calcular pela regra do governo' }));
+        return screen.getByTestId('regra-do-governo');
+    };
+
+    it('9,2 e 3,35 (projeto) com serviços: etiqueta só no projeto, botão dele desabilitado, título acima', () => {
+        plano({ irpj: 9.2, csll: 3.35 });
+        render(<Taxes />);
+        const quadro = abrir();
+        expect(within(quadro).getByText('Escolha uma opção para o IRPJ e a CSLL. Só uma vale.')).toBeTruthy();
+        const projeto = within(quadro).getByTestId('conta-projeto');
+        expect(within(projeto).getByText('Em uso no seu plano')).toBeTruthy();
+        expect((within(projeto).getByRole('button', { name: 'Já está em uso' }) as HTMLButtonElement).disabled).toBe(true);
+        const lei = within(quadro).getByTestId('conta-lei');
+        expect(within(lei).queryByText('Em uso no seu plano')).toBeNull();
+        expect((within(lei).getByRole('button', { name: /^Usar IRPJ/ }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByTestId('ir-digitado-a-mao')).toBeNull();
+    });
+
+    it('8,5538 e 3,1126 (lei em vigor): etiqueta só na lei', () => {
+        plano({ irpj: 8.5538, csll: 3.1126 });
+        render(<Taxes />);
+        const quadro = abrir();
+        expect(within(within(quadro).getByTestId('conta-lei')).getByText('Em uso no seu plano')).toBeTruthy();
+        expect(within(within(quadro).getByTestId('conta-projeto')).queryByText('Em uso no seu plano')).toBeNull();
+    });
+
+    it('7 e 2: nenhuma opção bate, e a linha diz que foram digitados à mão', () => {
+        plano({ irpj: 7, csll: 2 });
+        render(<Taxes />);
+        const quadro = abrir();
+        expect(within(quadro).queryByText('Em uso no seu plano')).toBeNull();
+        expect(screen.getByTestId('ir-digitado-a-mao').textContent).toBe('O seu plano está com IRPJ 7% e CSLL 2%, digitados à mão.');
     });
 });
