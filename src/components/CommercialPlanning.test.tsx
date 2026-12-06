@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -42,7 +42,7 @@ const montarPlano = (item: Record<string, any> = contratacao) => {
 
 const abrirContratacoes = () => {
     render(<CommercialPlanning />);
-    fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
+    fireEvent.click(screen.getByRole('button', { name: '3. Vendedores e contratações' }));
 };
 
 describe('CommercialPlanning — mês de entrada das contratações', () => {
@@ -233,7 +233,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         expect(total).not.toBe(220);
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
-        fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
+        fireEvent.click(screen.getByRole('button', { name: '5. Rotina do time' }));
         expect(screen.getByText('O que os canais e o funil planejam, dividido por mês, semana e dia.')).toBeTruthy();
         expect(screen.getByText(new RegExp(`A conta usa ${total} dias úteis no ano, os do Calendário de ${ANO}\\.`))).toBeTruthy();
         expect(screen.getByText(/O Funil de Vendas usa 220 nas contas dele\./)).toBeTruthy();
@@ -254,7 +254,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: 252 };
         const total = totalDoCalendario({ diasPorSemana: 7 });
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
+        fireEvent.click(screen.getByRole('button', { name: '5. Rotina do time' }));
         expect(screen.getByText(new RegExp(`A conta usa ${total} dias úteis no ano`))).toBeTruthy();
         // Contatos por dia = 1.000 por mês ÷ (total ÷ 12).
         const contatos = screen.getByText('contatos/dia').previousElementSibling as HTMLElement;
@@ -264,7 +264,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
     it('Plano de Execução sem ano válido (calendário dá 0 dias): cai em 252, nunca divide por zero', () => {
         montarPlano();
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
+        fireEvent.click(screen.getByRole('button', { name: '5. Rotina do time' }));
         expect(screen.getByText(/usa 252 dias úteis no ano/)).toBeTruthy();
     });
 
@@ -276,7 +276,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         planoFalso.goals2026 = { financeiras: { metaReceita: mes12(100000) }, pessoas: {} };
         const irPara = vi.fn();
         const { container } = render(<CommercialPlanning onIrPara={irPara} />);
-        for (const aba of [null, '2. Funil de Vendas', '3. Plano de Execução']) {
+        for (const aba of [null, '2. Funil de vendas', '5. Rotina do time']) {
             if (aba) fireEvent.click(screen.getByRole('button', { name: aba }));
             expect(container.textContent).toMatch(/Os canais somam R\$\s?500\.000,00; a sua meta é R\$\s?1\.200\.000,00\./);
         }
@@ -297,15 +297,15 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         const { container } = render(<CommercialPlanning />);
         expect(container.textContent).toMatch(/o que você digita nos canais/);
         expect(container.textContent).not.toMatch(/De onde vêm os números:\s*a meta de faturamento/);
-        fireEvent.click(screen.getByRole('button', { name: '2. Funil de Vendas' }));
+        fireEvent.click(screen.getByRole('button', { name: '2. Funil de vendas' }));
         expect(screen.getByText('Quantas vendas, leads e vendedores os canais pedem.')).toBeTruthy();
-        expect(container.textContent).toMatch(/os canais da aba Demanda e as taxas que você digita aqui/);
+        expect(container.textContent).toMatch(/os canais da aba 1 e as taxas que você digita aqui/);
     });
 
     it('Contratações: no Comercial vale o cálculo do Funil; nos outros, o digitado; e a coluna da equipe inteira tem legenda', () => {
         montarPlano();
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
+        fireEvent.click(screen.getByRole('button', { name: '3. Vendedores e contratações' }));
         expect(document.body.textContent).toMatch(/No departamento Comercial, as novas contratações vêm do Funil/);
         expect(document.body.textContent).toMatch(/substitui o que você digitar\. Nos outros departamentos vale o que você digita/);
         expect(screen.getByText('Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.')).toBeTruthy();
@@ -315,7 +315,7 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
     it('Contratações: entra na folha a partir do mês de entrada, e só as novas contratações', () => {
         montarPlano();
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
+        fireEvent.click(screen.getByRole('button', { name: '3. Vendedores e contratações' }));
         expect(screen.getByText('Cada contratação entra na folha a partir do mês de entrada.')).toBeTruthy();
         expect(screen.getByText(/só as novas contratações/)).toBeTruthy();
         // A frase antiga dizia que o custo multiplicava o headcount final: não era o que a conta faz.
@@ -348,7 +348,7 @@ describe('CommercialPlanning — aba da equipe', () => {
     };
     const abrir = (onIrPara?: any, abaInicial?: string) => {
         render(<CommercialPlanning onIrPara={onIrPara} abaInicial={abaInicial} />);
-        if (!abaInicial) fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
+        if (!abaInicial) fireEvent.click(screen.getByRole('button', { name: '6. Equipe: o que muda no resultado' }));
     };
 
     it('ao lado do custo anual por colaborador, o faturamento por pessoa no ano e por mês; sem equipe, pede a equipe', () => {
@@ -417,7 +417,7 @@ describe('CommercialPlanning — aba da equipe', () => {
         planoFalso.goals2026 = { financeiras: { metaReceita: {} }, pessoas: { metaTurnover: 0, metaRoiTreinamento: 0, metaHeadcount: 0 } };
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
-        fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
+        fireEvent.click(screen.getByRole('button', { name: '6. Equipe: o que muda no resultado' }));
         expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de turnover \(ou ela está em 0%\): não soma pontos\. Para somar, digite a meta de verdade, por exemplo 10%\./);
         expect(document.body.textContent).toMatch(/Você ainda não definiu a meta de ROI\. A conta trata como meta 0x: o ROI de hoje \(1x\) soma 0,5 ponto/);
         fireEvent.click(screen.getByRole('button', { name: 'Definir as metas de pessoas' }));
@@ -594,5 +594,59 @@ describe('CommercialPlanning — um dado, um lugar', () => {
         planoFalso.summary2025 = { ...planoFalso.summary2025, headcountFinal: 0 };
         render(<CommercialPlanning abaInicial="hiring" />);
         expect(document.body.textContent).not.toMatch(/vem da Coleta/);
+    });
+});
+
+describe('CommercialPlanning — abas em ordem, cada uma dizendo o que fazer', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const ABAS = ['1. De onde vêm os clientes', '2. Funil de vendas', '3. Vendedores e contratações', '4. Mês a mês', '5. Rotina do time', '6. Equipe: o que muda no resultado'];
+
+    it('seis abas nesta ordem, com os rótulos novos', () => {
+        montarPlano();
+        render(<CommercialPlanning />);
+        const nav = screen.getByRole('navigation', { name: 'Abas do Comercial e RH' });
+        expect(Array.from(nav.querySelectorAll('button')).map(b => b.textContent)).toEqual(ABAS);
+    });
+
+    it('os ids internos continuam: o atalho de outra tela abre a aba certa', () => {
+        montarPlano();
+        for (const [id, rotulo] of [['demand', ABAS[0]], ['funnel', ABAS[1]], ['hiring', ABAS[2]], ['driver-based', ABAS[3]], ['execution', ABAS[4]], ['people-analytics', ABAS[5]]]) {
+            const { unmount } = render(<CommercialPlanning abaInicial={id} />);
+            expect(screen.getByRole('button', { name: rotulo }).getAttribute('aria-current')).toBe('page');
+            unmount();
+        }
+    });
+
+    it('a faixa "Como preencher": três passos que se digitam, um opcional e dois só de leitura; clicar abre a aba', () => {
+        montarPlano();
+        render(<CommercialPlanning />);
+        const faixa = screen.getByRole('region', { name: 'Como preencher' });
+        expect(faixa.textContent).toMatch(/1\. De onde vêm os clientes[\s\S]*você digita/);
+        expect(faixa.textContent).toMatch(/4\. Mês a mês[\s\S]*opcional/);
+        expect(faixa.textContent).toMatch(/5\. Rotina do time[\s\S]*só mostra/);
+        fireEvent.click(within(faixa).getByRole('button', { name: /3\. Vendedores e contratações/ }));
+        expect(screen.getByRole('button', { name: ABAS[2] }).getAttribute('aria-current')).toBe('page');
+    });
+
+    it('cada aba diz "O que você faz aqui" e "Para onde vai"', () => {
+        montarPlano();
+        for (const id of ['demand', 'funnel', 'hiring', 'driver-based', 'execution', 'people-analytics']) {
+            const { unmount, container } = render(<CommercialPlanning abaInicial={id} />);
+            expect(container.textContent).toMatch(/O que você faz aqui:/);
+            expect(container.textContent).toMatch(/Para onde vai:/);
+            unmount();
+        }
+    });
+
+    it('sem palavras sem acento nem em inglês nas abas 1 a 5', () => {
+        montarPlano();
+        const PROIBIDAS = /\b(Necessarias?|Necessarios?|Medio|Diarias?|Diario|Execucao|Gestao|Projecao|[Cc]onversao|Reunioes|Reuniao|Ligacoes|Otimizacao|Sugestoes|botao|Historica|correlacao|Opcao|Eficiencia|Implicito|Referencia|voce|estrategia|Empresario|interacoes|objecoes|tecnicas|necessario|proximo|mes|Direcionador|Media|Driver-Based|Bottom-Up|Top-Down|Scorecard|Granular|Performance|lead-to-sale|Mkt|Follow-up|Roleplay|pitch|Saudavel|Atencao|Critico|analisara|sugerira|otimizacoes)\b|análise seu/;
+        for (const id of ['demand', 'funnel', 'hiring', 'driver-based', 'execution']) {
+            const { unmount, container } = render(<CommercialPlanning abaInicial={id} />);
+            expect(container.textContent).not.toMatch(PROIBIDAS);
+            unmount();
+        }
     });
 });

@@ -118,7 +118,7 @@ export function sugestoesDeMetas(
         .reduce((s, item) => s + Math.max(0, finito((item as { newHires?: unknown } | null)?.newHires) ?? 0), 0);
     const metaHeadcount = pessoasNoFim !== null && Number.isFinite(pessoasNoFim + contratacoes)
         ? sugerida(Math.max(0, pessoasNoFim) + contratacoes,
-            `${formatNumber(pessoasNoFim)} pessoas no fim de ${anoBase} + ${formatNumber(contratacoes)} contratações da aba Contratações`)
+            `${formatNumber(pessoasNoFim)} pessoas no fim de ${anoBase} + ${formatNumber(contratacoes)} contratações da aba Vendedores e contratações`)
         : faltando(`as pessoas de ${anoBase} em Coleta › Pessoas`, 'data-collection', 'people');
 
     const turnover = finito(summary?.turnoverPercent);

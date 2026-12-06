@@ -172,9 +172,9 @@ const ExecutionPlanTab: React.FC = () => {
         const maxReps = executionData.totalReps * 1.5 || 1;
 
         return [
-            { subject: 'Volume Leads', A: Math.min(100, (executionData.totalLeads / maxLeads) * 100), fullMark: 100 },
-            { subject: 'Conversao', A: Math.min(100, executionData.fullConversion * 100 * 10), fullMark: 100 },
-            { subject: 'Ticket Medio', A: Math.min(100, (executionData.avgTicket / maxTicket) * 100), fullMark: 100 },
+            { subject: 'Volume de leads', A: Math.min(100, (executionData.totalLeads / maxLeads) * 100), fullMark: 100 },
+            { subject: 'Conversão', A: Math.min(100, executionData.fullConversion * 100 * 10), fullMark: 100 },
+            { subject: 'Ticket médio', A: Math.min(100, (executionData.avgTicket / maxTicket) * 100), fullMark: 100 },
             { subject: 'Equipe', A: Math.min(100, (executionData.totalReps / maxReps) * 100), fullMark: 100 },
             { subject: 'LTV/CAC', A: Math.min(100, ((executionData.ltvCacRatio ?? 0) / 5) * 100), fullMark: 100 },
         ];
@@ -185,16 +185,16 @@ const ExecutionPlanTab: React.FC = () => {
             {/* Header KPIs */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 <div className="bg-gradient-to-br from-brand-orange to-orange-600 text-white p-4 rounded-2xl shadow-lg">
-                    <p className="text-xs font-medium opacity-80 uppercase">Meta Receita Anual</p>
+                    <p className="text-xs font-medium opacity-80 uppercase">Meta de receita do ano</p>
                     <p className="text-xl font-extrabold mt-1">{formatCurrency(executionData.totalMetaReceita, true)}</p>
                 </div>
                 <div className="bg-gradient-to-br from-brand-dark to-gray-800 text-white p-4 rounded-2xl shadow-lg">
-                    <p className="text-xs font-medium opacity-80 uppercase">Vendas Necessarias</p>
+                    <p className="text-xs font-medium opacity-80 uppercase">Vendas necessárias</p>
                     <p className="text-xl font-extrabold mt-1">{formatNumber(executionData.salesNeeded)}</p>
-                    <p className="text-[10px] opacity-60">{formatNumber(executionData.monthlySales)}/mes</p>
+                    <p className="text-[10px] opacity-60">{formatNumber(executionData.monthlySales)}/mês</p>
                 </div>
                 <div className="bg-white p-4 rounded-2xl shadow-sm border">
-                    <p className="text-xs font-medium text-gray-500 uppercase">Ticket Medio</p>
+                    <p className="text-xs font-medium text-gray-500 uppercase">Ticket médio</p>
                     <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(executionData.avgTicket, true)}</p>
                 </div>
                 <div className="bg-white p-4 rounded-2xl shadow-sm border">
@@ -230,7 +230,7 @@ const ExecutionPlanTab: React.FC = () => {
                         <span className="w-8 h-8 bg-brand-orange/10 rounded-lg flex items-center justify-center text-brand-orange">
                             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                         </span>
-                        Rotina Diaria do Vendedor
+                        Rotina diária do vendedor
                     </h3>
                     <p className="text-sm text-gray-500 mb-4">O que cada vendedor precisa entregar <strong>TODO DIA</strong> para bater a meta:</p>
                     
@@ -240,7 +240,7 @@ const ExecutionPlanTab: React.FC = () => {
                                 <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center text-white font-bold text-sm">1</div>
                                 <div>
                                     <p className="font-semibold text-gray-900">Prospectar / Contatar Leads</p>
-                                    <p className="text-xs text-gray-500">Ligacoes, emails, mensagens</p>
+                                    <p className="text-xs text-gray-500">Ligações, e-mails, mensagens</p>
                                 </div>
                             </div>
                             <div className="text-right">
@@ -253,8 +253,8 @@ const ExecutionPlanTab: React.FC = () => {
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 bg-purple-500 rounded-xl flex items-center justify-center text-white font-bold text-sm">2</div>
                                 <div>
-                                    <p className="font-semibold text-gray-900">Reunioes / Apresentacoes</p>
-                                    <p className="text-xs text-gray-500">Qualificar e apresentar solucao</p>
+                                    <p className="font-semibold text-gray-900">Reuniões e apresentações</p>
+                                    <p className="text-xs text-gray-500">Qualificar e apresentar a solução</p>
                                 </div>
                             </div>
                             <div className="text-right">
@@ -272,7 +272,7 @@ const ExecutionPlanTab: React.FC = () => {
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 bg-brand-orange rounded-xl flex items-center justify-center text-white font-bold text-sm">3</div>
                                 <div>
-                                    <p className="font-semibold text-gray-900">Propostas Enviadas</p>
+                                    <p className="font-semibold text-gray-900">Propostas enviadas</p>
                                     <p className="text-xs text-gray-500">Propostas comerciais formais</p>
                                 </div>
                             </div>
@@ -286,20 +286,20 @@ const ExecutionPlanTab: React.FC = () => {
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-white font-bold text-sm">4</div>
                                 <div>
-                                    <p className="font-semibold text-gray-900">Fechamentos (Vendas)</p>
-                                    <p className="text-xs text-gray-500">Meta de conversao final</p>
+                                    <p className="font-semibold text-gray-900">Fechamentos (vendas)</p>
+                                    <p className="text-xs text-gray-500">Meta de conversão final</p>
                                 </div>
                             </div>
                             <div className="text-right">
                                 <p className="text-2xl font-extrabold text-green-700">{formatNumber(executionData.salesPerRep, false)}</p>
-                                <p className="text-[10px] text-gray-500">vendas/mes</p>
+                                <p className="text-[10px] text-gray-500">vendas/mês</p>
                             </div>
                         </div>
                     </div>
 
                     <div className="mt-4 p-3 bg-gray-50 rounded-xl border text-center">
-                        <p className="text-sm text-gray-600">Meta de Faturamento por Vendedor</p>
-                        <p className="text-2xl font-extrabold text-gray-900">{formatCurrency(executionData.revenuePerRep, true)}<span className="text-sm font-normal text-gray-500">/mes</span></p>
+                        <p className="text-sm text-gray-600">Meta de faturamento por vendedor</p>
+                        <p className="text-2xl font-extrabold text-gray-900">{formatCurrency(executionData.revenuePerRep, true)}<span className="text-sm font-normal text-gray-500">/mês</span></p>
                     </div>
                 </div>
 
@@ -309,7 +309,7 @@ const ExecutionPlanTab: React.FC = () => {
                         <span className="w-8 h-8 bg-brand-dark/10 rounded-lg flex items-center justify-center text-brand-dark">
                             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                         </span>
-                        Scorecard Comercial
+                        Placar comercial
                     </h3>
 
                     <div className="h-[280px] w-full">
@@ -318,29 +318,29 @@ const ExecutionPlanTab: React.FC = () => {
                                 <PolarGrid stroke="#e5e7eb" />
                                 <PolarAngleAxis dataKey="subject" tick={{ fontSize: 11, fill: '#6b7280' }} />
                                 <PolarRadiusAxis angle={90} domain={[0, 100]} tick={false} axisLine={false} />
-                                <Radar name="Performance" dataKey="A" stroke="#EE7533" fill="#EE7533" fillOpacity={0.3} strokeWidth={2} />
+                                <Radar name="Desempenho" dataKey="A" stroke="#EE7533" fill="#EE7533" fillOpacity={0.3} strokeWidth={2} />
                             </RadarChart>
                         </ResponsiveContainer>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 mt-4">
                         <div className="p-3 bg-gray-50 rounded-lg text-center">
-                            <p className="text-xs text-gray-500">Equipe Comercial</p>
+                            <p className="text-xs text-gray-500">Equipe comercial</p>
                             <p className="text-xl font-extrabold text-gray-900">{executionData.totalReps}</p>
                             <p className="text-[10px] text-gray-500">vendedores</p>
                         </div>
                         <div className="p-3 bg-gray-50 rounded-lg text-center">
-                            <p className="text-xs text-gray-500">Conversao Total</p>
+                            <p className="text-xs text-gray-500">Conversão total</p>
                             <p className="text-xl font-extrabold text-gray-900">{formatPercentage(executionData.fullConversion * 100)}</p>
-                            <p className="text-[10px] text-gray-500">lead-to-sale</p>
+                            <p className="text-[10px] text-gray-500">de lead em venda</p>
                         </div>
                         <div className="p-3 bg-gray-50 rounded-lg text-center">
-                            <p className="text-xs text-gray-500">Leads Necessarios</p>
+                            <p className="text-xs text-gray-500">Leads necessários</p>
                             <p className="text-xl font-extrabold text-gray-900">{formatNumber(executionData.totalLeads)}</p>
                             <p className="text-[10px] text-gray-500">no ano</p>
                         </div>
                         <div className="p-3 bg-gray-50 rounded-lg text-center">
-                            <p className="text-xs text-gray-500">Investimento Mkt</p>
+                            <p className="text-xs text-gray-500">Verba de marketing</p>
                             <p className="text-xl font-extrabold text-gray-900">{formatCurrency(executionData.totalBudget, true)}</p>
                             <p className="text-[10px] text-gray-500">no ano</p>
                         </div>
@@ -354,17 +354,17 @@ const ExecutionPlanTab: React.FC = () => {
                     <span className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center text-green-600">
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
                     </span>
-                    Meta vs Projecao de Receita (Mensal)
+                    Meta x receita projetada (por mês)
                 </h3>
                 
                 <div className={clsx("mb-4 p-4 rounded-xl border", executionData.gap > 0 ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200")}>
                     <div className="flex items-center justify-between">
                         <div>
                             <p className="text-sm font-semibold text-gray-700">
-                                {executionData.gap > 0 ? 'GAP: Sua projeção esta abaixo da meta' : 'Sua projeção supera a meta'}
+                                {executionData.gap > 0 ? 'Falta: sua projeção está abaixo da meta' : 'Sua projeção supera a meta'}
                             </p>
                             <p className="text-xs text-gray-500 mt-1">
-                                Meta: {formatCurrency(executionData.totalMetaReceita)} | Projecao: {formatCurrency(executionData.driverRevenue)}
+                                Meta: {formatCurrency(executionData.totalMetaReceita)} | Projeção (aba Mês a mês): {formatCurrency(executionData.driverRevenue)}
                             </p>
                         </div>
                         <div className="text-right">
@@ -397,7 +397,7 @@ const ExecutionPlanTab: React.FC = () => {
                     <span className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600">
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                     </span>
-                    Plano de Execucao - Desdobramento de Metas
+                    Rotina do time: a meta dividida por ano, trimestre, mês, semana e dia
                 </h3>
 
                 <div className="overflow-x-auto">
@@ -409,7 +409,7 @@ const ExecutionPlanTab: React.FC = () => {
                                 <th className="px-4 py-3 text-right font-semibold">Trimestral</th>
                                 <th className="px-4 py-3 text-right font-semibold">Mensal</th>
                                 <th className="px-4 py-3 text-right font-semibold">Semanal</th>
-                                <th className="px-4 py-3 text-right font-semibold">Diario</th>
+                                <th className="px-4 py-3 text-right font-semibold">Diário</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
@@ -430,7 +430,7 @@ const ExecutionPlanTab: React.FC = () => {
                                 <td className="px-4 py-3 text-right font-bold text-brand-orange">{formatNumber(executionData.dailySales)}</td>
                             </tr>
                             <tr className="hover:bg-gray-50">
-                                <td className="px-4 py-3 font-medium text-gray-900">Leads Necessarios</td>
+                                <td className="px-4 py-3 font-medium text-gray-900">Leads necessários</td>
                                 <td className="px-4 py-3 text-right font-semibold">{formatNumber(executionData.totalLeads)}</td>
                                 <td className="px-4 py-3 text-right">{formatNumber(executionData.totalLeads / 4)}</td>
                                 <td className="px-4 py-3 text-right">{formatNumber(executionData.monthlyLeads)}</td>
@@ -438,7 +438,7 @@ const ExecutionPlanTab: React.FC = () => {
                                 <td className="px-4 py-3 text-right font-bold text-brand-orange">{formatNumber(executionData.dailyLeads)}</td>
                             </tr>
                             <tr className="bg-brand-orange/5 hover:bg-brand-orange/10">
-                                <td className="px-4 py-3 font-bold text-brand-orange">Meta por Vendedor (R$/mes)</td>
+                                <td className="px-4 py-3 font-bold text-brand-orange">Meta por vendedor (R$)</td>
                                 <td className="px-4 py-3 text-right font-bold">{formatCurrency(executionData.revenuePerRep * 12, true)}</td>
                                 <td className="px-4 py-3 text-right font-bold">{formatCurrency(executionData.revenuePerRep * 3, true)}</td>
                                 <td className="px-4 py-3 text-right font-bold text-brand-orange">{formatCurrency(executionData.revenuePerRep, true)}</td>
@@ -456,17 +456,17 @@ const ExecutionPlanTab: React.FC = () => {
                     <span className="w-8 h-8 bg-yellow-100 rounded-lg flex items-center justify-center text-yellow-600">
                         <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
                     </span>
-                    Como o Empresario Deve Executar (Passo a Passo)
+                    Como o dono acompanha (passo a passo)
                 </h3>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-3">
-                        <h4 className="font-bold text-brand-dark text-sm uppercase tracking-wider">Gestão Diaria</h4>
+                        <h4 className="font-bold text-brand-dark text-sm uppercase tracking-wider">Todo dia</h4>
                         {[
-                            { title: 'Reuniao de 15min com a equipe', desc: 'Alinhar metas do dia, revisar pipeline e tirar bloqueios.' },
-                            { title: 'Monitorar atividades no CRM', desc: 'Verificar se cada vendedor esta cumprindo a meta de contatos diarios.' },
-                            { title: 'Acompanhar propostas em aberto', desc: 'Follow-up em propostas com mais de 48h sem resposta.' },
-                            { title: 'Registrar todas as interacoes', desc: 'Garantir que o time registra cada contato, reuniao e proposta.' },
+                            { title: 'Reunião de 15 minutos com a equipe', desc: 'Alinhar as metas do dia, revisar as negociações e tirar bloqueios.' },
+                            { title: 'Acompanhar as atividades no sistema de vendas', desc: 'Ver se cada vendedor está cumprindo a meta de contatos do dia.' },
+                            { title: 'Acompanhar propostas em aberto', desc: 'Retomar o contato nas propostas com mais de 48 horas sem resposta.' },
+                            { title: 'Registrar todos os contatos', desc: 'Garantir que o time registra cada contato, reunião e proposta.' },
                         ].map((item, i) => (
                             <div key={i} className="flex gap-3 p-3 bg-gray-50 rounded-xl border">
                                 <div className="w-6 h-6 bg-brand-orange rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 mt-0.5">{i + 1}</div>
@@ -479,12 +479,12 @@ const ExecutionPlanTab: React.FC = () => {
                     </div>
 
                     <div className="space-y-3">
-                        <h4 className="font-bold text-brand-dark text-sm uppercase tracking-wider">Gestão Semanal</h4>
+                        <h4 className="font-bold text-brand-dark text-sm uppercase tracking-wider">Toda semana</h4>
                         {[
-                            { title: 'Reuniao de pipeline (30min)', desc: 'Revisar todas as oportunidades em aberto e definir prioridades.' },
-                            { title: 'Análise de conversao por etapa', desc: 'Identificar onde o funil esta travando e agir na causa raiz.' },
-                            { title: 'Treinamento/Roleplay', desc: 'Praticar objecoes, pitch e tecnicas de fechamento com o time.' },
-                            { title: 'Revisar metas vs realizado', desc: 'Comparar resultado semanal com a meta e ajustar rota se necessario.' },
+                            { title: 'Reunião das negociações (30 minutos)', desc: 'Revisar todas as oportunidades em aberto e definir prioridades.' },
+                            { title: 'Análise da conversão por etapa', desc: 'Achar onde o funil está travando e agir na causa.' },
+                            { title: 'Treino com simulação', desc: 'Praticar objeções, apresentação e técnicas de fechamento com o time.' },
+                            { title: 'Revisar meta x realizado', desc: 'Comparar o resultado da semana com a meta e ajustar a rota se for preciso.' },
                         ].map((item, i) => (
                             <div key={i} className="flex gap-3 p-3 bg-gray-50 rounded-xl border">
                                 <div className="w-6 h-6 bg-brand-dark rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 mt-0.5">{i + 1}</div>
@@ -498,12 +498,12 @@ const ExecutionPlanTab: React.FC = () => {
                 </div>
 
                 <div className="mt-6 p-4 bg-brand-orange/5 border border-brand-orange/20 rounded-xl">
-                    <h4 className="font-bold text-brand-orange text-sm uppercase tracking-wider mb-3">Gestão Mensal (Fechamento)</h4>
+                    <h4 className="font-bold text-brand-orange text-sm uppercase tracking-wider mb-3">Todo mês (fechamento)</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {[
-                            { title: 'Análise de Resultado', desc: 'Comparar meta x realizado, identificar desvios e documentar aprendizados.' },
-                            { title: 'Ranking de Performance', desc: 'Reconhecer os melhores vendedores e criar plano de ação para os que ficaram abaixo.' },
-                            { title: 'Ajuste de Rota', desc: 'Recalibrar metas, investimento em marketing e estrategia de canais para o proximo mes.' },
+                            { title: 'Análise do resultado', desc: 'Comparar meta x realizado, achar os desvios e anotar o que aprendeu.' },
+                            { title: 'Classificação dos vendedores', desc: 'Reconhecer os melhores e criar um plano de ação para os que ficaram abaixo.' },
+                            { title: 'Ajuste de rota', desc: 'Recalibrar metas, verba de marketing e canais para o próximo mês.' },
                         ].map((item, i) => (
                             <div key={i} className="p-3 bg-white rounded-lg border">
                                 <p className="font-semibold text-gray-900 text-sm">{item.title}</p>
@@ -523,7 +523,9 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
     // Faturamento por pessoa: um número só no app, pela receita BRUTA (o mesmo de summary2025 e da projeção pela
     // equipe em analise.ts). Antes esta aba usava a líquida. Sem equipe: null, "não informado".
     const revenuePerEmployee2025 = summary2025.faturamentoPorPessoa ?? null;
-    const { productivityGainFactor, projectedRevenue } = planData.analysis.peopleAnalytics;
+    // Plano sem a análise gravada (ou com lixo nela) abre com bônus 0, sem derrubar a tela.
+    const productivityGainFactor = num(planData.analysis?.peopleAnalytics?.productivityGainFactor);
+    const projectedRevenue = num(planData.analysis?.peopleAnalytics?.projectedRevenue);
     const revenuePerEmployee2026 = revenuePerEmployee2025 === null ? null : revenuePerEmployee2025 * (1 + productivityGainFactor / 100);
     const faturamentoPorPessoa = (v: number | null) => (v === null ? 'Não informado' : formatCurrency(v, true));
     const headcount2026 = goals2026.pessoas.metaHeadcount || 0;
@@ -828,7 +830,50 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
 
 
 // --- MAIN COMPONENT ---
-const ABAS_DO_COMERCIAL: CommercialPlanningTab[] = ['demand', 'funnel', 'execution', 'hiring', 'driver-based', 'people-analytics'];
+// Os ids não mudam: atalhos de outras telas (Cenários, OKRs, Metas × Funil) abrem as abas por eles.
+const TABS: { id: CommercialPlanningTab; label: string; tipo: 'digita' | 'opcional' | 'leitura' }[] = [
+    { id: 'demand', label: '1. De onde vêm os clientes', tipo: 'digita' },
+    { id: 'funnel', label: '2. Funil de vendas', tipo: 'digita' },
+    { id: 'hiring', label: '3. Vendedores e contratações', tipo: 'digita' },
+    { id: 'driver-based', label: '4. Mês a mês', tipo: 'opcional' },
+    { id: 'execution', label: '5. Rotina do time', tipo: 'leitura' },
+    { id: 'people-analytics', label: '6. Equipe: o que muda no resultado', tipo: 'leitura' },
+];
+const ABAS_DO_COMERCIAL: CommercialPlanningTab[] = TABS.map(t => t.id);
+const TIPO_DO_PASSO: Record<'digita' | 'opcional' | 'leitura', string> = {
+    digita: 'você digita',
+    opcional: 'opcional',
+    leitura: 'só mostra o resultado',
+};
+
+// Duas frases fixas por aba, conferidas no código: Cenários (orcamentoPelaMeta, cenario, contratacoes), Metas (ponte e
+// Metas × Funil), Ritmo por dia (entradaDaDescida, equipePorMes) e OKRs (okrsDasMetas).
+const PASSO_DA_ABA: Record<CommercialPlanningTab, { faz: string; vai: string }> = {
+    demand: {
+        faz: 'digite cada canal de venda: a verba, os leads e a receita esperada no ano.',
+        vai: 'orçamento (a verba vira o marketing, no cenário em modo meta), metas (a receita esperada entra na ponte da meta), ritmo por dia (o ticket) e OKRs (a descida da meta).',
+    },
+    funnel: {
+        faz: 'digite as três taxas de conversão e quantos leads um vendedor contata por dia. Os dias úteis vêm do Calendário.',
+        vai: 'orçamento (a descida da meta, no cenário em modo meta), ritmo por dia (o ticket e a conversão), OKRs (vendas, leads e vendedores) e os vendedores do Comercial na aba 3.',
+    },
+    hiring: {
+        faz: 'por setor, digite quem já trabalha, quantos vão entrar, em que mês e quanto cada um custa por mês.',
+        vai: 'orçamento (a folha de cada cenário que não esteja em modo manual), ritmo por dia (os vendedores do Comercial) e OKRs (as contratações).',
+    },
+    'driver-based': {
+        faz: 'se quiser, ajuste leads, conversão, clientes recorrentes e ticket mês a mês. É opcional.',
+        vai: 'metas (a ponte da meta usa esta receita só quando os canais da aba 1 não têm receita esperada) e a comparação com a meta na aba 5.',
+    },
+    execution: {
+        faz: 'nada: é só leitura. Mostra a meta dividida por mês, semana e dia, e a rotina do time.',
+        vai: 'a lugar nenhum: serve para acompanhar o time no dia a dia.',
+    },
+    'people-analytics': {
+        faz: 'nada: é só leitura. As metas de pessoas se definem em Metas › Pessoas.',
+        vai: 'orçamento: o bônus de produtividade soma ao crescimento dos cenários em modo % de crescimento.',
+    },
+};
 
 const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
     const { planData, goals2026, updateCommercialPlanning, addDemandChannel, removeDemandChannel, updateDemandChannel, generateChannelAnalysis, updateHiringProjectionItem, addHiringProjectionItem, removeHiringProjectionItem, generateFunnelSuggestions, summary2025, updateDriverBasedPlanning, anoPlano, anoBase } = usePlan();
@@ -1044,16 +1089,16 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         return (
             <div className="space-y-6 mt-6">
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                     <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Planejamento de Demanda por Canal</h3>
+                     <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">De onde vêm os clientes: cada canal</h3>
                      <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200 text-sm">
                             <thead className="bg-gray-100">
                                 <tr>
-                                    <th className="px-4 py-2 text-left font-medium text-gray-600 w-1/4">Canal de Aquisição</th>
+                                    <th className="px-4 py-2 text-left font-medium text-gray-600 w-1/4">Canal</th>
                                     <th className="px-4 py-2 text-right font-medium text-gray-600">Orçamento (R$)</th>
-                                    <th className="px-4 py-2 text-right font-medium text-gray-600">N Leads</th>
-                                    <th className="px-4 py-2 text-right font-medium text-gray-600">Receita Esperada (R$)</th>
-                                    <th className="px-4 py-2 text-right font-medium text-gray-600">CPL (R$)</th>
+                                    <th className="px-4 py-2 text-right font-medium text-gray-600">Leads no ano</th>
+                                    <th className="px-4 py-2 text-right font-medium text-gray-600">Receita esperada (R$)</th>
+                                    <th className="px-4 py-2 text-right font-medium text-gray-600">Custo por lead (R$)</th>
                                     <th className="px-4 py-2 text-right font-medium text-gray-600">ROI</th>
                                     <th></th>
                                 </tr>
@@ -1077,7 +1122,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                             </tbody>
                              <tfoot className="bg-gray-100 font-bold">
                                 <tr>
-                                    <td className="px-4 py-2 text-left">TOTAIS</td>
+                                    <td className="px-4 py-2 text-left">Total</td>
                                     <td className="px-4 py-2 text-right">{formatCurrency(demandTotals.totalBudget)}</td>
                                     <td className="px-4 py-2 text-right">{formatNumber(demandTotals.totalLeads)}</td>
                                     <td className="px-4 py-2 text-right">{formatCurrency(demandTotals.totalRevenue)}</td>
@@ -1088,11 +1133,11 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                              </tfoot>
                         </table>
                      </div>
-                     <button onClick={addDemandChannel} className="mt-2 text-brand-orange font-semibold hover:text-orange-700 text-sm">+ Adicionar Canal</button>
+                     <button onClick={addDemandChannel} className="mt-2 text-brand-orange font-semibold hover:text-orange-700 text-sm">+ Adicionar canal</button>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                        <h3 className="text-lg font-bold text-brand-blue mb-4">Mix de Receita por Canal</h3>
+                        <h3 className="text-lg font-bold text-brand-blue mb-4">Receita por canal</h3>
                         <div style={{width: '100%', height: 250}}>
                             <ResponsiveContainer>
                                 <PieChart>
@@ -1107,13 +1152,13 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                      </div>
                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                         <div className="flex justify-between items-center">
-                            <h3 className="text-lg font-bold text-brand-blue">Análise de Canais com IA</h3>
+                            <h3 className="text-lg font-bold text-brand-blue">Análise dos canais com IA</h3>
                             <button onClick={handleGenerateChannelAnalysis} disabled={isLoading.channel} className="flex items-center px-3 py-2 text-xs font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
-                                {isLoading.channel ? 'Analisando...' : 'Gerar Análise'}
+                                {isLoading.channel ? 'Analisando...' : 'Gerar análise'}
                             </button>
                         </div>
                         <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[220px]">
-                            {demandPlanning?.analysis || "A IA analisara seu mix de canais, eficiencia (CPL, ROI) e sugerira otimizacoes de orçamento."}
+                            {demandPlanning?.analysis || "A IA vai analisar seus canais, o custo por lead e o retorno de cada um, e sugerir como dividir a verba."}
                         </div>
                     </div>
                 </div>
@@ -1132,11 +1177,11 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-6">
                 <div className="space-y-6">
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                         <h3 className="text-lg font-bold text-brand-blue">Premissas do Funil Granular</h3>
-                         <InputField label="Tx. Conversao (Lead > MQL)" value={salesFunnel.conversionRateLeadToMql} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateLeadToMql', e.target.value)} hint="Marketing Qualified Lead" suffix="%" />
-                         <InputField label="Tx. Conversao (MQL > SQL)" value={salesFunnel.conversionRateMqlToSql} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateMqlToSql', e.target.value)} hint="Sales Qualified Lead" suffix="%" />
-                         <InputField label="Tx. Conversao (SQL > Venda)" value={salesFunnel.conversionRateSqlToSale} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateSqlToSale', e.target.value)} hint="Taxa de Fechamento" suffix="%" />
-                         <InputField label="Atividades/Dia por Vendedor" value={salesFunnel.activitiesPerRep} onChange={e => updateCommercialPlanning('salesFunnel', 'activitiesPerRep', e.target.value)} hint="N de prospecoes, etc." />
+                         <h3 className="text-lg font-bold text-brand-blue">Taxas do funil</h3>
+                         <InputField label="Conversão de lead em MQL (%)" value={salesFunnel.conversionRateLeadToMql} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateLeadToMql', e.target.value)} hint="MQL: lead que o marketing considera pronto para conversar" suffix="%" />
+                         <InputField label="Conversão de MQL em SQL (%)" value={salesFunnel.conversionRateMqlToSql} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateMqlToSql', e.target.value)} hint="SQL: lead que o vendedor aceita atender" suffix="%" />
+                         <InputField label="Conversão de SQL em venda (%)" value={salesFunnel.conversionRateSqlToSale} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateSqlToSale', e.target.value)} hint="Taxa de fechamento" suffix="%" />
+                         <InputField label="Atividades por dia de um vendedor" value={salesFunnel.activitiesPerRep} onChange={e => updateCommercialPlanning('salesFunnel', 'activitiesPerRep', e.target.value)} hint="Quantos leads um vendedor contata por dia (prospecções)." />
                          {/* Um dado, um lugar: os dias úteis se mudam no Calendário. O funil guarda uma cópia, trocada só
                              no clique, para um plano existente não mudar sozinho os vendedores (e a folha do Comercial). */}
                          <div>
@@ -1152,37 +1197,37 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                                 {onIrPara && <button type="button" onClick={() => onIrPara('calendario-economia')} className="text-brand-orange font-semibold hover:underline">Mudar no Calendário</button>}
                             </div>
                          </div>
-                         <InputField label="Tempo de Ramp-up (meses)" value={salesFunnel.rampUpTime} onChange={e => updateCommercialPlanning('salesFunnel', 'rampUpTime', e.target.value)} hint="Tempo para um novo vendedor ser 100% produtivo." suffix="meses" />
+                         <InputField label="Tempo até um vendedor novo render 100% (meses)" value={salesFunnel.rampUpTime} onChange={e => updateCommercialPlanning('salesFunnel', 'rampUpTime', e.target.value)} hint="Tempo para um novo vendedor ser 100% produtivo." suffix="meses" />
                     </div>
                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                          <div className="flex justify-between items-center">
-                            <h3 className="text-lg font-bold text-brand-blue">Otimizacao do Funil com IA</h3>
+                            <h3 className="text-lg font-bold text-brand-blue">Melhorar o funil com IA</h3>
                             <button onClick={handleGenerateFunnelSuggestions} disabled={isLoading.funnel} className="flex items-center px-3 py-2 text-xs font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
-                                 {isLoading.funnel ? 'Gerando...' : 'Gerar Sugestoes'}
+                                 {isLoading.funnel ? 'Gerando...' : 'Gerar sugestões'}
                              </button>
                          </div>
                          <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[150px]">
-                            {planData.commercialPlanning?.funnelSuggestions || "Clique no botao para que a IA (atuando como um especialista em Growth) análise seu funil e sugira melhorias."}
+                            {planData.commercialPlanning?.funnelSuggestions || "Clique no botão para a IA, como especialista em crescimento, analisar seu funil e sugerir melhorias."}
                          </div>
                      </div>
                 </div>
                 <div className="space-y-6">
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                        <h3 className="text-lg font-bold text-brand-blue">Projeção do Funil</h3>
+                        <h3 className="text-lg font-bold text-brand-blue">O que o funil pede</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <InfoBox label="Meta Anual de Leads" value={formatNumber(funnelCalculations.totalLeadsGoal)} hint="Vinda do Plano de Demanda" />
-                            <InfoBox label="Meta Anual de Receita" value={formatCurrency(funnelCalculations.totalRevenueGoal)} hint="Vinda do Plano de Demanda" />
-                            <InfoBox label="MQLs Necessarios" value={formatNumber(funnelCalculations.mqlsNeeded)} hint="Marketing Qualified" />
-                            <InfoBox label="SQLs Necessarios" value={formatNumber(funnelCalculations.sqlsNeeded)} hint="Sales Qualified" />
-                            <InfoBox label="Vendas Necessarias" value={formatNumber(funnelCalculations.salesNeeded)} hint="Total no ano" />
-                            <InfoBox label="Ticket Medio Implicito" value={formatCurrency(funnelCalculations.avgTicket)} hint="Receita / Vendas" />
+                            <InfoBox label="Leads no ano" value={formatNumber(funnelCalculations.totalLeadsGoal)} hint="Vem dos canais (aba 1)" />
+                            <InfoBox label="Receita esperada no ano" value={formatCurrency(funnelCalculations.totalRevenueGoal)} hint="Vem dos canais (aba 1)" />
+                            <InfoBox label="MQLs necessários" value={formatNumber(funnelCalculations.mqlsNeeded)} hint="Leads prontos para conversar" />
+                            <InfoBox label="SQLs necessários" value={formatNumber(funnelCalculations.sqlsNeeded)} hint="Leads que o vendedor atende" />
+                            <InfoBox label="Vendas necessárias" value={formatNumber(funnelCalculations.salesNeeded)} hint="Total no ano" />
+                            <InfoBox label="Ticket médio por venda" value={formatCurrency(funnelCalculations.avgTicket)} hint="Receita ÷ vendas" />
                         </div>
                     </div>
                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                        <h3 className="text-lg font-bold text-brand-blue">Meta de Comportamento</h3>
+                        <h3 className="text-lg font-bold text-brand-blue">O que o time faz por dia</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                             <InfoBox label="Leads Necessarios / Dia" value={formatNumber(funnelCalculations.dailyActivitiesNeeded)} hint="Para alimentar o funil" />
-                             <InfoBox label="Atividades de Vendas / Dia" value={funnelCalculations.repsNeeded === null ? 'Falta informar' : formatNumber(funnelCalculations.repsNeeded * (salesFunnel.activitiesPerRep || 0))} hint="Total da equipe" />
+                             <InfoBox label="Leads por dia" value={formatNumber(funnelCalculations.dailyActivitiesNeeded)} hint="Para alimentar o funil" />
+                             <InfoBox label="Atividades de venda por dia" value={funnelCalculations.repsNeeded === null ? 'Falta informar' : formatNumber(funnelCalculations.repsNeeded * (salesFunnel.activitiesPerRep || 0))} hint="Total da equipe" />
                         </div>
                     </div>
                     <div className="bg-brand-blue text-white p-6 rounded-2xl shadow-sm border">
@@ -1378,13 +1423,13 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         return (
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mt-6 space-y-4">
                 <div className="flex flex-wrap gap-4 justify-between items-center">
-                    <h2 className="text-lg font-bold text-gray-900">Driver-Based Planning - Projeção {anoPlano}</h2>
+                    <h2 className="text-lg font-bold text-gray-900">Mês a mês: a receita de {anoPlano} por leads, conversão e ticket</h2>
                     <div className="flex gap-2">
                         <button onClick={handleImportFromFunnel} className="text-sm text-brand-orange bg-orange-50 px-3 py-1 rounded hover:bg-orange-100 border border-orange-200 font-medium">
-                            Importar do Funil & Demanda {anoPlano}
+                            Importar do Funil e da Demanda
                         </button>
                         <button onClick={handlePrefillDrivers} className="text-sm text-gray-600 bg-gray-50 px-3 py-1 rounded hover:bg-gray-100 border border-gray-200">
-                            Carregar Base Historica {anoBase}
+                            Carregar o que foi {anoBase}
                         </button>
                     </div>
                 </div>
@@ -1401,9 +1446,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 )}
 
                 <div className="p-4 bg-blue-50 border border-blue-200 text-blue-800 rounded-2xl">
-                    <p className="font-bold">Como funciona a correlacao?</p>
+                    <p className="font-bold">Como funciona?</p>
                     <p className="text-sm mt-1">
-                        Aqui comparamos sua <strong>Meta (Desejo)</strong> com seu <strong>Plano Operacional (Realidade)</strong>. Se houver um GAP, use os Drivers abaixo para encontrar o caminho (aumentar leads? melhorar conversao?).
+                        Aqui a sua <strong>meta</strong> fica ao lado do que os <strong>números do mês a mês</strong> entregam. Se faltar, mude os números abaixo para achar o caminho (mais leads? conversão melhor?).
                     </p>
                 </div>
 
@@ -1411,9 +1456,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                      <table className="min-w-full text-sm">
                         <thead className="bg-brand-blue text-white">
                             <tr>
-                                <th className="p-3 text-left font-semibold sticky left-0 bg-brand-blue z-10 w-[200px]">Direcionador</th>
+                                <th className="p-3 text-left font-semibold sticky left-0 bg-brand-blue z-10 w-[200px]">Item</th>
                                 {MONTHS.map(m => <th key={m} className="p-2 text-center font-medium">{MONTH_LABELS[m].substring(0,3)}</th>)}
-                                <th className="p-3 text-right font-semibold sticky right-0 bg-brand-blue z-10 w-[120px]">Total/Media</th>
+                                <th className="p-3 text-right font-semibold sticky right-0 bg-brand-blue z-10 w-[120px]">Total ou média</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
@@ -1423,10 +1468,10 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                                 const totalVal = driverCalculations.totals[key];
                                 const formatFn = isCurrency ? formatCurrency : (isPercent ? formatPercentage : formatNumber);
                                 const labelMap = {
-                                    leadsQualificados: 'Leads Qualificados (#)',
-                                    taxaConversao: 'Taxa de Conversao (%)',
-                                    clientesRecorrentes: 'Clientes Recorrentes (#)',
-                                    ticketMedio: 'Ticket Medio (R$)',
+                                    leadsQualificados: 'Leads qualificados',
+                                    taxaConversao: 'Taxa de conversão (%)',
+                                    clientesRecorrentes: 'Clientes recorrentes',
+                                    ticketMedio: 'Ticket médio (R$)',
                                 };
                                 return (
                                     <tr key={key}>
@@ -1446,12 +1491,12 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                                 )
                             })}
                              <tr className="bg-gray-50 font-semibold">
-                                <td className="p-3 sticky left-0 bg-gray-50 z-10">(=) Novos Clientes (#)</td>
+                                <td className="p-3 sticky left-0 bg-gray-50 z-10">(=) Clientes novos</td>
                                 {driverCalculations.monthlyResults.map((r, i) => <td key={i} className="p-2 text-right">{formatNumber(r.novosClientes)}</td>)}
                                 <td className="p-3 text-right font-bold sticky right-0 bg-gray-50 z-10">{formatNumber(driverCalculations.totals.novosClientes)}</td>
                             </tr>
                             <tr className="bg-gray-100 font-bold text-gray-900">
-                                <td className="p-3 sticky left-0 bg-gray-50 z-10">(=) Receita Projetada (R$)</td>
+                                <td className="p-3 sticky left-0 bg-gray-50 z-10">(=) Receita projetada (R$)</td>
                                 {driverCalculations.monthlyResults.map((r, i) => <td key={i} className="p-2 text-right">{formatCurrency(r.receitaTotal)}</td>)}
                                 <td className="p-3 text-right sticky right-0 bg-gray-50 z-10">{formatCurrency(driverCalculations.totals.receitaTotal)}</td>
                             </tr>
@@ -1460,9 +1505,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <InfoBox label="Meta de Receita (Top-Down)" value={formatCurrency(totalMetaReceita)} hint="Definida na aba de Metas." />
+                    <InfoBox label="Meta de receita" value={formatCurrency(totalMetaReceita)} hint="Definida em Metas." />
                     <div className={clsx("p-4 rounded-lg text-center border", diff > 0 ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200")}>
-                        <p className="text-sm font-medium">{diff > 0 ? "GAP (Falta Atingir)" : "Excedente (Acima da Meta)"}</p>
+                        <p className="text-sm font-medium">{diff > 0 ? "Falta para a meta" : "Acima da meta"}</p>
                         <p className={clsx("text-2xl font-bold my-1", diff > 0 ? "text-red-700" : "text-green-700")}>{formatCurrency(Math.abs(diff))}</p>
                         <p className="text-xs">{formatPercentage(Math.abs(diffPercent))} da meta</p>
                     </div>
@@ -1470,23 +1515,23 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 
                 <div className={clsx("mt-4 p-4 border rounded-lg", isGap ? "bg-orange-50 border-orange-200" : "bg-green-50 border-green-200")}>
                     <h4 className={clsx("font-bold mb-2", isGap ? "text-orange-800" : "text-green-800")}>
-                        {isGap ? 'Calculadora de Correcao de Rota (GAP)' : 'Análise de Sensibilidade (O que e necessario para a meta exata?)'}
+                        {isGap ? 'Como fechar o que falta' : 'O que bastaria para a meta exata'}
                     </h4>
                     <p className="text-sm text-gray-700 mb-3">
                         {isGap
-                            ? `Para fechar o GAP de ${formatCurrency(diff)} e atingir a meta, você precisa ajustar seus drivers. Veja as opcoes:`
-                            : `Você ja superou a meta em ${formatCurrency(Math.abs(diff))}. Para manter a meta exata (ponto de equilibrio da meta), você precisaria apenas de:`
+                            ? `Para fechar os ${formatCurrency(diff)} que faltam, ajuste os números do mês a mês. Veja as opções:`
+                            : `Você já passou da meta em ${formatCurrency(Math.abs(diff))}. Para bater a meta exata, bastaria:`
                         }
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className={clsx("bg-white p-3 rounded border", isGap ? "border-orange-100" : "border-green-100")}>
-                            <p className="text-xs text-gray-500 font-semibold uppercase">Opcao A: Volume de Leads</p>
+                            <p className="text-xs text-gray-500 font-semibold uppercase">Opção A: mais leads</p>
                             <p className="text-sm mt-1">Gerar <strong className="text-gray-900">{formatNumber(requiredLeads)} leads</strong> no ano.</p>
                             <p className="text-xs text-gray-400">({formatNumber(requiredLeads - currentLeads)} em relação ao atual)</p>
                         </div>
                         <div className={clsx("bg-white p-3 rounded border", isGap ? "border-orange-100" : "border-green-100")}>
-                            <p className="text-xs text-gray-500 font-semibold uppercase">Opcao B: Eficiencia (Conversao)</p>
-                            <p className="text-sm mt-1">Taxa de Conversao de <strong className="text-gray-900">{formatPercentage(requiredConversion)}</strong>.</p>
+                            <p className="text-xs text-gray-500 font-semibold uppercase">Opção B: conversão melhor</p>
+                            <p className="text-sm mt-1">Taxa de conversão de <strong className="text-gray-900">{formatPercentage(requiredConversion)}</strong>.</p>
                             <p className="text-xs text-gray-400">({formatPercentage(requiredConversion - driverCalculations.totals.taxaConversao)} pontos percentuais)</p>
                         </div>
                     </div>
@@ -1495,15 +1540,6 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             </div>
         )
     };
-
-    const TABS: { id: CommercialPlanningTab; label: string; }[] = [
-        { id: 'demand', label: '1. Demanda' },
-        { id: 'funnel', label: '2. Funil de Vendas' },
-        { id: 'execution', label: '3. Plano de Execução' },
-        { id: 'hiring', label: '4. Contratações' },
-        { id: 'people-analytics', label: '5. Equipe: o que muda no resultado' },
-        { id: 'driver-based', label: '6. Drivers' },
-    ];
 
     // Uma faixa por aba: cada afirmação foi conferida no código (orcamentoPelaMeta, contratacoes, cenario).
     // A aba da equipe tem a sua dentro do próprio painel, porque a conta do bônus usa dados que só ele lê.
@@ -1534,11 +1570,11 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 return (
                     <ComoSeConecta
                         paraQueServe="Quantas vendas, leads e vendedores os canais pedem."
-                        vemDe={[{ texto: 'os canais da aba Demanda e as taxas que você digita aqui' }]}
+                        vemDe={[{ texto: 'os canais da aba 1 e as taxas que você digita aqui' }]}
                         vaiPara={[
                             { texto: 'a descida da meta em Orçamento e Cenários (no cenário em modo meta)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                             { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo por dia' },
-                            { texto: 'as novas contratações do departamento Comercial (aba Contratações)' },
+                            { texto: 'as novas contratações do departamento Comercial (aba 3)' },
                         ]}
                         onIrPara={onIrPara}
                     >{linhaCanaisXMeta}</ComoSeConecta>
@@ -1571,7 +1607,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         vemDe={[{ texto: 'o que você digita aqui: quantas pessoas entram, quanto cada uma custa e quando entram' }]}
                         vaiPara={[
                             { texto: 'a folha do orçamento de cada cenário que não esteja em modo manual', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
-                            { texto: 'os vendedores planejados da descida da meta, do Ritmo por dia e do Plano de Execução (departamento Comercial)' },
+                            { texto: 'os vendedores planejados da descida da meta, do Ritmo por dia e da Rotina do time (departamento Comercial)' },
                         ]}
                         onIrPara={onIrPara}
                     >
@@ -1582,9 +1618,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             case 'driver-based':
                 return (
                     <ComoSeConecta
-                        paraQueServe="Uma segunda forma de chegar à receita: leads × conversão × ticket médio."
+                        paraQueServe="Uma segunda forma de chegar à receita: leads × conversão × ticket médio, mês a mês."
                         vemDe={[{ texto: 'o que você digita aqui, mês a mês' }]}
-                        vaiPara={[{ texto: 'a ponte da meta, só quando os canais da aba Demanda não têm receita esperada', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' }]}
+                        vaiPara={[{ texto: 'a ponte da meta, só quando os canais da aba 1 não têm receita esperada', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' }]}
                         onIrPara={onIrPara}
                     />
                 );
@@ -1596,18 +1632,35 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Planejamento Comercial & RH</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Planejamento Comercial e RH</h1>
                 <p className="text-gray-500 mt-2">
-                    Defina sua estrategia de geracao de demanda, estruture seu funil de vendas, crie o plano de execucao e projete as contratacoes para {anoPlano}.
+                    De onde vêm os clientes, quantos vendedores você precisa e quem vai contratar em {anoPlano}.
                 </p>
             </header>
 
+            <section aria-label="Como preencher" className="rounded-2xl border border-gray-200 bg-white p-4 text-sm">
+                <p className="font-semibold text-gray-900">Como preencher</p>
+                <ol className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {TABS.map(tab => (
+                        <li key={tab.id}>
+                            <button type="button" onClick={() => setActiveTab(tab.id)} className="w-full text-left rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 hover:border-brand-orange">
+                                <span className="font-medium text-gray-900">{tab.label}</span>{' '}
+                                <span className={clsx('text-xs', tab.tipo === 'digita' ? 'text-brand-orange font-semibold' : 'text-gray-500')}>{TIPO_DO_PASSO[tab.tipo]}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ol>
+            </section>
+
             <div className="border-b border-gray-200">
-                <nav className="-mb-px flex space-x-4 overflow-x-auto" aria-label="Tabs">
+                {/* Seis abas: no celular a barra rola de lado. */}
+                <nav className="-mb-px flex space-x-4 overflow-x-auto" aria-label="Abas do Comercial e RH">
                     {TABS.map(tab => (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id as CommercialPlanningTab)}
+                            type="button"
+                            aria-current={activeTab === tab.id ? 'page' : undefined}
+                            onClick={() => setActiveTab(tab.id)}
                             className={clsx(
                                 'whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm',
                                 activeTab === tab.id
@@ -1620,6 +1673,11 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     ))}
                 </nav>
             </div>
+
+            <section aria-label="O que fazer nesta aba" className="rounded-2xl border border-brand-orange/20 bg-brand-orange/5 p-4 text-sm text-gray-800 space-y-1">
+                <p><strong>O que você faz aqui:</strong> {PASSO_DA_ABA[activeTab].faz}</p>
+                <p><strong>Para onde vai:</strong> {PASSO_DA_ABA[activeTab].vai}</p>
+            </section>
 
             {faixaDaAba()}
 
