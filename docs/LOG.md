@@ -3,6 +3,35 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Impostos: o total com IRPJ e CSLL à vista e a regra do Presumido
+
+- **O quê:** ramo `feat/impostos-total-com-ir`, sobre `main` (`7b95f24`). Nível Normal (só `Taxes.tsx`,
+  `impostos.ts` e os testes). Plano `docs/superpowers/plans/2026-12-06-impostos-total-com-ir.md`.
+- **Por quê:** Leonardo, 06/12: "tem ali o valor de 8% que aparece, mas acho que não tá certo" e "quero o valor
+  certo de imposto conforme governo". Visto no plano dele (produção, só leitura): Lucro Presumido, 8% sobre a
+  venda, pergunta do IR no "Sim" padrão, e R$ 2.160.000 de IRPJ/CSLL do levantamento fora da conta.
+  - **Total na frente:** bloco 3 e Resumo mostram venda + IRPJ/CSLL = total, lidos do que a DRE do cenário base
+    desconta; se a alíquota cadastrada der outro valor, uma linha explica.
+  - **Aviso:** Presumido sem resposta, com IR no levantamento ou alíquota abaixo de 11%: faixa âmbar com o total
+    que seria e o botão "Usar X%". Com "Sim" explícito e IR no levantamento: nota discreta.
+  - **"Calcular pela regra do governo"** (`irpjCsllPresumido`): base de 32% (serviços) ou 8%/12% (comércio), com
+    o acréscimo sobre o que passa de R$ 5 milhões (LC 224/2025), IRPJ 15% + adicional de 10% acima de R$ 240 mil,
+    CSLL 9%. Mostra as duas versões lado a lado: acréscimo de 10% (lei em vigor) e de 20% (PLP 299/2026,
+    aprovado no Congresso e enviado à sanção em 24/11; sanção não confirmada). "Usar" grava com quatro casas.
+  - **Comparação dos regimes:** o regime atual sem IR respondido mostra "falta o IRPJ e CSLL".
+- **Saiu da tela:** os botões "Regra geral de serviços (4,8% e 2,88%)" e "de comércio (1,2% e 1,08%)", que
+  ignoravam o adicional. Nenhum número gravado muda sem clique.
+- **Verificação:** `tsc` limpo, 126 arquivos / 2186 testes, `vite build` ok (Node 24), em `a0ef11c`.
+  - **Não conferido:** tela no navegador; a conta é anual (o imposto é apurado por trimestre); o texto das leis
+    não foi lido na fonte oficial, só em notícias e alertas de escritórios.
+- **Revisão:** Codex, em processo separado. Base: 1 blocker (total diferente do que a DRE desconta em cenário com
+  imposto manual) e 2 should-fix (arredondamento do "Usar"; `true` legado): corrigidos em `772ff2e`; o do `true`
+  legado aceito em parte (explícito só nasce de clique; entrou a nota discreta). Releitura: 1 should-fix (resumo
+  sem receita mostrava 0% de IR), corrigido em `a0ef11c`, não relido.
+- **Em aberto:** (humano) Leonardo clicar "Usar" no plano dele e atualizar o planejamento financeiro. CBS de
+  11,3% é o cálculo do TCU; o Senado ainda não fixou. Commits: `f8a6cc5`, `7c60e07`, `0b0a4a0`, `19ee2e7`,
+  `772ff2e`, `a0ef11c`.
+
 ## 2026-12-06 — Metas, OKRs, KPIs e Plano de Ação ligados, com a IA ajudando
 
 - **O quê:** ramo `feat/metas-okrs-acoes-ligados`, sobre `main` (`b6955a5`). Nível Estrutural + Sensível
