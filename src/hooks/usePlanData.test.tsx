@@ -32,6 +32,7 @@ import { montarPlanoDoAnoSeguinte } from '../services/planos';
 import { PlanProvider, authService, usePlan } from './usePlanData';
 import { MONTHS } from '../types';
 import { investimento2026Vazio } from '../utils/calculos/investimentos';
+import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 
 // carregarPlano(cliente, uid, ano), salvarPlano(cliente, uid, ano, dados), listarPlanos(cliente, uid).
 const lerMock = banco.carregarPlano;
@@ -3153,5 +3154,47 @@ describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation n�
     act(() => result.current.updateValuation('multiplo', '5'));
     await avancar(3500);
     expect(gravarMock.mock.calls.length).toBe(gravacoes);
+  });
+});
+
+describe('usePlanData — fechar a meta', () => {
+  const docDaMeta = () => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: { ...baseDeExemplo(), receitaBruta: { values2025: { jan: 20_000_000 } } },
+      commercialPlanning: { demandPlanning: { channels: [
+        { id: 'a', name: 'Site', budget: 0, leads: 10, expectedRevenue: 10_000_000 },
+        { id: 'z', name: 'Vazio', budget: 0, leads: 0, expectedRevenue: 0 },
+        { id: 'b', name: 'Feira', budget: 0, leads: 5, expectedRevenue: 5_000_000 },
+      ], analysis: '' } },
+    },
+    goals2026: { financeiras: { metaReceita: { jan: 26_000_000 }, metaMargemEbitda: 0, metaLucroLiquido: 0 } },
+  });
+  const ponteDe = (r: any) => ponteDaMeta(entradaDaPonte({ planData: r.planData, goals2026: r.goals2026 }));
+
+  it("'meta': grava a soma da ponte mês a mês, total exato em centavos, e a meta fica explicada", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    const soma = Math.round(ponteDe(result.current).entregue * 100) / 100;
+    let gravou = false;
+    act(() => { gravou = result.current.aplicarFechamentoDaMeta('meta'); });
+    expect(gravou).toBe(true);
+    const meta = result.current.goals2026.financeiras.metaReceita;
+    expect(Math.round(MONTHS.reduce((s, m) => s + meta[m], 0) * 100)).toBe(Math.round(soma * 100));
+    expect(metaEstaExplicada(ponteDe(result.current))).toBe(true);
+    // Já explicada: não há proposta e nada muda.
+    const antes = result.current.goals2026;
+    act(() => { gravou = result.current.aplicarFechamentoDaMeta('meta'); });
+    expect(gravou).toBe(false);
+    expect(result.current.goals2026).toBe(antes);
+  });
+
+  it("'canais': baixa os canais com receita na mesma proporção; o canal em 0 fica como está", async () => {
+    lerMock.mockResolvedValue(docDaMeta());
+    const { result } = await montar();
+    act(() => { result.current.aplicarFechamentoDaMeta('canais'); });
+    const canais = result.current.planData.commercialPlanning.demandPlanning.channels;
+    expect(canais.map(c => c.expectedRevenue)).toEqual([4_000_000, 0, 2_000_000]);
+    expect(metaEstaExplicada(ponteDe(result.current))).toBe(true);
   });
 });

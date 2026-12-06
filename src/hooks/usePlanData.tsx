@@ -19,6 +19,7 @@ import {
 } from '../types';
 import { projetarCenario } from '../utils/calculos/cenario';
 import { metaAtiva, projetarPelaMeta, totalDoAno, verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
+import { comCanais, comMeta, propostaDaMeta, propostaDosCanais } from '../utils/calculos/fecharAMeta';
 import { mesmaRevisao, realizadoDoMes, revisaoSegura, revisarMes } from '../utils/calculos/forecast';
 import { idsValidos, valorDoLancamento } from '../utils/calculos/lancamentoDoMes';
 import { calendarioComEconomia } from '../services/bancoCentral';
@@ -1619,6 +1620,22 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         setPlanData(prev => ({ ...prev, orcamentoPelaMeta: { ...prev.orcamentoPelaMeta, reajusteMedioPct: numeroOuNulo(valor) } }));
     };
 
+    // Fechar a meta: a proposta é refeita no clique, do plano de agora, pela mesma conta que a tela mostra;
+    // sem proposta (a ponte não fecharia com ela), nada é gravado.
+    const aplicarFechamentoDaMeta = (opcao: 'meta' | 'canais'): boolean => {
+        const plano = { planData, goals2026 };
+        if (opcao === 'meta') {
+            const proposta = propostaDaMeta(plano);
+            if (!proposta) return false;
+            setGoals2026(prev => comMeta({ goals2026: prev }, proposta.meses).goals2026 as Goals2026);
+            return true;
+        }
+        const proposta = propostaDosCanais(plano);
+        if (!proposta) return false;
+        setPlanData(prev => comCanais({ planData: prev }, proposta).planData as PlanData);
+        return true;
+    };
+
     const updateOrcamentoRevisado = (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => {
         setPlanData(prev => {
             const novo = revisarMes(prev.orcamentoRevisado, mes, campo, valor);
@@ -2131,7 +2148,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateValuation, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, aplicarFechamentoDaMeta, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateValuation, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,

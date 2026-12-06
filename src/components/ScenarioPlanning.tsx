@@ -9,7 +9,7 @@ import { useFocoNaLinhaNova } from './shared/useFocoNaLinhaNova';
 import FinancialDataRow from './shared/FinancialDataRow';
 import { DICAS } from './shared/dicasFinanceiras';
 import PonteDaMeta from './orcamento/PonteDaMeta';
-import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
+import ResultadoDaMeta from './orcamento/ResultadoDaMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
@@ -349,8 +349,8 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 </div>
             </div>
 
-            {/* Só leitura, em qualquer modo: de onde vem a receita do ano, para comparar com a meta. */}
-            <DeOndeVemAReceita onIrPara={onIrPara} />
+            {/* O quadro "De onde vem a receita" mora em Fechar a meta; aqui fica o resultado, em qualquer modo. */}
+            <ResultadoDaMeta onIrPara={onIrPara} />
 
             {(['Otimista', 'Conservador', 'Disruptivo'] as ScenarioName[]).map(scenarioName => (
                 <div key={scenarioName} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">

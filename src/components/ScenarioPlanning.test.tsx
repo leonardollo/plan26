@@ -37,10 +37,14 @@ describe('ScenarioPlanning — modo de projeção', () => {
         expect(screen.queryByText(/o lucro de 2027 é/)).toBeNull();
     });
 
-    it('o quadro "De onde vem a receita" aparece uma vez, também com todos os cenários em %', () => {
+    it('o resultado da meta aparece uma vez, também com todos os cenários em %; o quadro foi para Fechar a meta', () => {
         usar(todosEmPercentual);
-        render(<ScenarioPlanning />);
-        expect(screen.getAllByRole('heading', { name: 'De onde vem a receita de 2027' })).toHaveLength(1);
+        const irPara = vi.fn();
+        render(<ScenarioPlanning onIrPara={irPara} />);
+        expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
+        expect(screen.getAllByRole('region', { name: 'Resultado da meta' })).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 
     it('cenário em modo meta mostra a ajuda, a ponte e o "fecha?"', () => {

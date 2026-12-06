@@ -52,10 +52,10 @@ describe('CartaoDaTrilha', () => {
         plano();
         render(<CartaoDaTrilha onIrPara={() => {}} />);
         expect(screen.getByText('Seu plano 2027')).toBeTruthy();
-        expect(screen.getByText('2 de 8 etapas feitas')).toBeTruthy();
+        expect(screen.getByText('2 de 9 etapas feitas')).toBeTruthy();
         const barra = screen.getByRole('progressbar', { name: 'Etapas feitas do plano' });
         expect(barra.getAttribute('aria-valuenow')).toBe('2');
-        expect(barra.getAttribute('aria-valuemax')).toBe('8');
+        expect(barra.getAttribute('aria-valuemax')).toBe('9');
         expect(screen.getByText(/Próximo passo: Impostos/)).toBeTruthy();
     });
 
@@ -73,9 +73,9 @@ describe('CartaoDaTrilha', () => {
         render(<CartaoDaTrilha onIrPara={onIrPara} />);
         expect(screen.queryByRole('list')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Ver as etapas' }));
-        expect(screen.getAllByRole('listitem')).toHaveLength(8);
+        expect(screen.getAllByRole('listitem')).toHaveLength(9);
         expect(screen.getAllByText('Feita')).toHaveLength(2);
-        expect(screen.getAllByText('Em branco')).toHaveLength(6);
+        expect(screen.getAllByText('Em branco')).toHaveLength(7);
         expect(screen.getByText('no menu: Coleta de Dados 2026')).toBeTruthy();
         expect(screen.getByText('no menu: Configurações')).toBeTruthy();
         expect(screen.queryByText('no menu: Impostos')).toBeNull();

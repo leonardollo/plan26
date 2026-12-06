@@ -17,7 +17,7 @@ import { porPessoa } from '../utils/calculos/indicadores';
 import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
-import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
+import ResultadoDaMeta from './orcamento/ResultadoDaMeta';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -1513,7 +1513,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
     const linhaCanaisXMeta = metaDeReceita > 0 && Math.abs(demandTotals.totalRevenue - metaDeReceita) >= 1 ? (
         <p>
-            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}. A diferença vem de quem já é cliente: veja o quadro acima.{' '}
+            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}. A diferença vem de quem já é cliente: veja o quadro em Fechar a meta.{' '}
             {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ver Metas</button>}
         </p>
     ) : null;
@@ -1645,7 +1645,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             </header>
 
             {resumoDoComercial()}
-            <DeOndeVemAReceita onIrPara={onIrPara} />
+            <ResultadoDaMeta onIrPara={onIrPara} />
 
             <section aria-label="Como preencher" className="rounded-2xl border border-gray-200 bg-white p-4 text-sm">
                 <p className="font-semibold text-gray-900">Como preencher</p>

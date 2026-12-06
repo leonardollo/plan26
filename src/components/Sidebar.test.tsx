@@ -208,10 +208,10 @@ describe('Sidebar — trilha', () => {
   it('no alto do menu: contagem e barrinha', () => {
     comProgresso();
     montar();
-    expect(screen.getByText('2 de 8 etapas')).toBeTruthy();
+    expect(screen.getByText('2 de 9 etapas')).toBeTruthy();
     const barra = screen.getByRole('progressbar', { name: 'Etapas feitas, no menu' });
     expect(barra.getAttribute('aria-valuenow')).toBe('2');
-    expect(barra.getAttribute('aria-valuemax')).toBe('8');
+    expect(barra.getAttribute('aria-valuemax')).toBe('9');
   });
 
   it('Execução em ordem: lançar, como está o ano, previsão e ritmo, cada um abrindo a mesma tela de antes', () => {
@@ -241,7 +241,8 @@ describe('Sidebar — trilha', () => {
 
   // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23. O levantamento (.xlsx): 23 → 24.
   // Calendário e economia + Ritmo: 24 → 26. "Trazer meus dados" juntou levantamento e Diagnóstico: 26 → 25.
-  it('nenhum item some: o menu tem os mesmos 25 botões de navegação, com ou sem progresso', () => {
+  // Fechar a meta (06/12/2026): 25 → 26.
+  it('nenhum item some: o menu tem os mesmos 26 botões de navegação, com ou sem progresso', () => {
     const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
     plano();
     montar();
@@ -250,7 +251,16 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(contar()).toBe(semProgresso);
-    expect(semProgresso).toBe(25);
+    expect(semProgresso).toBe(26);
+  });
+
+  it('"Fechar a meta" fica logo depois de "Comercial e RH" e antes de "Funil de Marketing"', () => {
+    plano();
+    montar();
+    const nomes = [...screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button')].map(b => b.textContent?.trim() ?? '');
+    const i = nomes.findIndex(n => n.startsWith('Fechar a meta'));
+    expect(nomes[i - 1]).toMatch(/^Comercial e RH/);
+    expect(nomes[i + 1]).toMatch(/^Funil de Marketing/);
   });
 
   it('um item só, "Trazer meus dados", no lugar de importar levantamento e importar do Diagnóstico', () => {
