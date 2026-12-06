@@ -73,7 +73,9 @@ const MarketComparison: React.FC = () => {
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 h-full">
             <h2 className="text-lg font-bold text-gray-900 mb-1">Desempenho vs. Mercado</h2>
-            <p className="text-xs text-gray-400 mb-5">Compare seus indicadores com benchmarks do setor</p>
+            <p className="text-xs text-gray-400">Compare seus indicadores com uma referência de mercado.</p>
+            {/* Os números de referência são fixos e iguais para todo negócio: não dá para chamá-los de "do setor". */}
+            <p className="text-xs font-semibold text-amber-700 mb-5">Referência geral, não é do seu setor.</p>
             <div className="space-y-5">
                 {benchmarks.map(b => {
                     // Indicador sem base (null): "não medido", sem barra nem cor de bom/ruim.
@@ -110,7 +112,7 @@ const MarketComparison: React.FC = () => {
                                 />
                             </div>
                             <div className="flex justify-between text-[10px] text-gray-400 mt-0.5">
-                                <span>Media do setor: {b.format(b.avg)}</span>
+                                <span>Média geral: {b.format(b.avg)}</span>
                                 <span>Top 10%: {b.format(b.top10)}</span>
                             </div>
                         </div>
@@ -340,13 +342,27 @@ const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) 
             </header>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <KpiCard 
-                    title={`Receita Liquida ${anoBase}`} 
+                    title={`Receita líquida ${anoBase}`} 
                     value={formatCurrency(summary2025.receitaTotal, true)} 
-                    note="Faturamento total do ano" 
+                    note="Receita líquida do ano (faturamento menos impostos)" 
                     color="blue" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1" /></svg>} 
+                />
+                <KpiCard 
+                    title="Faturamento por pessoa" 
+                    value={summary2025.faturamentoPorPessoa == null ? 'não informado' : formatCurrency(summary2025.faturamentoPorPessoa, true)} 
+                    note={summary2025.faturamentoPorPessoa == null
+                        ? 'Precisa da equipe do ano base'
+                        : `${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês; receita bruta ÷ média de pessoas`} 
+                    acao={summary2025.faturamentoPorPessoa == null && onIrPara ? (
+                        <button type="button" onClick={() => onIrPara('data-collection')} className="mt-1 text-xs font-semibold text-brand-orange hover:underline">
+                            Informar a equipe
+                        </button>
+                    ) : undefined}
+                    color="purple" 
+                    icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>} 
                 />
                 <KpiCard 
                     title="Margem EBITDA" 

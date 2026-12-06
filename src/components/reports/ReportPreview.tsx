@@ -402,7 +402,8 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                             : `${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês`}
                                     />
                                     <MetricCard label="Turnover" value={formatPercentage(summary2025.turnoverPercent)} />
-                                    <MetricCard label="Receita/Colaborador" value={formatCurrency(summary2025.receitaTotal / (summary2025.headcountMedio || 1))} highlight />
+                                    {/* Faturamento por pessoa (bruta) fica no cartão acima; este é o da receita líquida, com nome próprio. */}
+                                    <MetricCard label="Receita líquida por pessoa" value={summary2025.headcountMedio > 0 ? formatCurrency(summary2025.receitaTotal / summary2025.headcountMedio) : 'Não informado'} highlight />
                                     <MetricCard label="ROI Treinamento" value={formatPercentage(summary2025.roiTreinamento)} />
                                 </div>
                             </div>

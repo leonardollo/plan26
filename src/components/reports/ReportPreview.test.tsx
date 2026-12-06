@@ -108,6 +108,18 @@ describe('ReportPreview — números do relatório do plano', () => {
             .toContain('informe a equipe em Coleta › Pessoas');
     });
 
+    it('a receita líquida por pessoa tem nome próprio e, sem equipe, não divide por 1', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        Object.assign(planoFalso.summary2025, { receitaTotal: 1000000, headcountMedio: 10 });
+        const { unmount } = render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.queryByText('Receita/Colaborador')).toBeNull();
+        expect(screen.getByText('Receita líquida por pessoa').parentElement!.textContent).toContain(formatCurrency(100000));
+        unmount();
+        Object.assign(planoFalso.summary2025, { headcountMedio: 0 });
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.getByText('Receita líquida por pessoa').parentElement!.textContent).toContain('Não informado');
+    });
+
     it('LTV e LTV/CAC sem base de retenção (null): "não medido", nunca R$ 0 nem 0x', () => {
         montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
         Object.assign(planoFalso.summary2025, { ltv: null, relacaoLtvCac: null, cac: 1000 });

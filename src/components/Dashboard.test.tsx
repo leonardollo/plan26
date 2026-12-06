@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { formatCurrency } from '../utils/formatters';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
@@ -57,5 +58,40 @@ describe('Dashboard — LTV/CAC não medido', () => {
         render(<Dashboard />);
         const bloco = screen.getByRole('heading', { name: 'Desempenho vs. Mercado' }).parentElement!;
         expect(within(bloco).getByText('não medido')).toBeTruthy();
+    });
+});
+
+describe('Dashboard — faturamento por pessoa e rótulos honestos', () => {
+    it('cartão novo "Faturamento por pessoa": no ano e por mês (receita bruta ÷ pessoas)', () => {
+        usar({ faturamentoPorPessoa: 120000 });
+        render(<Dashboard />);
+        const cartao = screen.getByText('Faturamento por pessoa', { selector: 'p' }).parentElement!.textContent!;
+        expect(cartao).toContain('R$ 120k');
+        expect(cartao).toContain(`${formatCurrency(10000)} por mês`);
+    });
+
+    it('sem equipe: "não informado" e atalho para a Coleta', () => {
+        usar({ faturamentoPorPessoa: null });
+        const onIrPara = vi.fn();
+        render(<Dashboard onIrPara={onIrPara} />);
+        const cartao = screen.getByText('Faturamento por pessoa', { selector: 'p' }).parentElement!;
+        expect(within(cartao).getByText('não informado')).toBeTruthy();
+        fireEvent.click(within(cartao).getByRole('button', { name: 'Informar a equipe' }));
+        expect(onIrPara).toHaveBeenCalledWith('data-collection');
+    });
+
+    it('a receita líquida não se chama mais "Faturamento total do ano"', () => {
+        usar();
+        render(<Dashboard />);
+        expect(screen.queryByText('Faturamento total do ano')).toBeNull();
+        expect(screen.getByText('Receita líquida 2026', { selector: 'p' }).parentElement!.textContent).toContain('Receita líquida');
+    });
+
+    it('Desempenho vs. Mercado avisa que a referência é geral, não do setor', () => {
+        usar();
+        render(<Dashboard />);
+        const bloco = screen.getByRole('heading', { name: 'Desempenho vs. Mercado' }).parentElement!;
+        expect(within(bloco).getByText('Referência geral, não é do seu setor.')).toBeTruthy();
+        expect(bloco.textContent).not.toMatch(/do setor:/);
     });
 });

@@ -496,9 +496,12 @@ const ExecutionPlanTab: React.FC = () => {
 const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { planData, goals2026, summary2025, anoPlano, anoBase, baseScenario } = usePlan();
     
-    const revenuePerEmployee2025 = summary2025.headcountMedio > 0 ? summary2025.receitaTotal / summary2025.headcountMedio : 0;
+    // Faturamento por pessoa: um número só no app, pela receita BRUTA (o mesmo de summary2025 e da projeção pela
+    // equipe em analise.ts). Antes esta aba usava a líquida. Sem equipe: null, "não informado".
+    const revenuePerEmployee2025 = summary2025.faturamentoPorPessoa ?? null;
     const { productivityGainFactor, projectedRevenue } = planData.analysis.peopleAnalytics;
-    const revenuePerEmployee2026 = revenuePerEmployee2025 * (1 + productivityGainFactor / 100);
+    const revenuePerEmployee2026 = revenuePerEmployee2025 === null ? null : revenuePerEmployee2025 * (1 + productivityGainFactor / 100);
+    const faturamentoPorPessoa = (v: number | null) => (v === null ? 'Não informado' : formatCurrency(v, true));
     const headcount2026 = goals2026.pessoas.metaHeadcount || 0;
     const salarioMedio2025 = summary2025.salarioMedioMensal || 0;
     const custoAnualColab2025 = summary2025.custoColaboradorAno || 0;
@@ -518,7 +521,7 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
 
     // Comparativo chart data
     const comparisonData = [
-        { name: 'Receita/Colab.', atual: revenuePerEmployee2025, meta: revenuePerEmployee2026 },
+        { name: 'Faturamento por pessoa', atual: revenuePerEmployee2025 ?? 0, meta: revenuePerEmployee2026 ?? 0 },
     ];
 
     const headcountData = [
@@ -631,9 +634,9 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                     <div className="bg-gray-50 p-5 rounded-xl border text-center">
-                        <p className="text-xs font-bold text-gray-500 uppercase mb-1">Receita/Colaborador {anoBase}</p>
-                        <p className="text-2xl font-extrabold text-gray-900">{formatCurrency(revenuePerEmployee2025, true)}</p>
-                        <p className="text-xs text-gray-400 mt-1">Linha de base atual</p>
+                        <p className="text-xs font-bold text-gray-500 uppercase mb-1">{`Faturamento por pessoa ${anoBase}`}</p>
+                        <p className="text-2xl font-extrabold text-gray-900">{faturamentoPorPessoa(revenuePerEmployee2025)}</p>
+                        <p className="text-xs text-gray-400 mt-1">{revenuePerEmployee2025 === null ? 'informe a equipe em Coleta › Pessoas' : 'receita bruta ÷ média de pessoas'}</p>
                     </div>
                     <div className="bg-green-50 p-5 rounded-xl border border-green-200 text-center">
                         <p className="text-xs font-bold text-green-700 uppercase mb-1">Bonus de Produtividade</p>
@@ -641,8 +644,8 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                         <p className="text-xs text-green-600/70 mt-1">Ganho estimado com metas de RH</p>
                     </div>
                     <div className="bg-brand-orange/5 p-5 rounded-xl border border-brand-orange/20 text-center">
-                        <p className="text-xs font-bold text-brand-orange uppercase mb-1">Receita/Colaborador {anoPlano}</p>
-                        <p className="text-2xl font-extrabold text-brand-orange">{formatCurrency(revenuePerEmployee2026, true)}</p>
+                        <p className="text-xs font-bold text-brand-orange uppercase mb-1">{`Faturamento por pessoa ${anoPlano}`}</p>
+                        <p className="text-2xl font-extrabold text-brand-orange">{faturamentoPorPessoa(revenuePerEmployee2026)}</p>
                         <p className="text-xs text-gray-400 mt-1">Base + Bonus de produtividade</p>
                     </div>
                 </div>
@@ -772,8 +775,8 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="bg-white/10 p-4 rounded-xl text-center">
-                        <p className="text-xs font-medium text-white/60 uppercase">Receita/Colab. {anoPlano}</p>
-                        <p className="text-xl font-extrabold mt-1">{formatCurrency(revenuePerEmployee2026, true)}</p>
+                        <p className="text-xs font-medium text-white/60 uppercase">{`Faturamento por pessoa ${anoPlano}`}</p>
+                        <p className="text-xl font-extrabold mt-1">{faturamentoPorPessoa(revenuePerEmployee2026)}</p>
                     </div>
                     <div className="bg-white/10 p-4 rounded-xl text-center">
                         <p className="text-xs font-medium text-white/60 uppercase">x</p>
