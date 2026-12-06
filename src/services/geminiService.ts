@@ -4,6 +4,7 @@ import { PlanData, Summary2025, KeyResult, SalesFunnelData, ScenarioName, Scenar
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
+import { participacaoDeMercado } from '../utils/calculos/analise';
 import { aliquotaSugeridaRedonda, lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
 import { MONTHS, MONTH_LABELS, type Month } from '../types';
 import type { LinhaDoMes, PorMes } from '../utils/calculos/forecast';
@@ -401,6 +402,36 @@ const blocoDaPesquisa = (lista: unknown, recuo = ''): string => {
         `${recuo}--- INÍCIO DA PESQUISA ---`,
         ...linhas,
         `${recuo}--- FIM DA PESQUISA ---`,
+    ].join('\n');
+};
+
+const MAX_PRODUTOS_NO_PROMPT = 30;
+const valorFinito = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * O portfólio (Curva ABC) como bloco do prompt da análise estratégica: um produto por linha, do maior para o menor
+ * em receita, até 30, nome numa linha só e com até 80 caracteres. Linha sem nome e sem número fica de fora antes do
+ * corte. Sem produto válido, texto vazio — e o prompt sai igual ao de antes.
+ */
+const blocoDoPortfolio = (lista: unknown, recuo = ''): string => {
+    if (!Array.isArray(lista)) return '';
+    const produtos = lista
+        .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
+        .map(p => ({
+            nome: linhaCurta(p.name, 80),
+            receita: valorFinito(p.revenue2025),
+            custo: valorFinito(p.cost2025),
+            quantidade: valorFinito(p.quantitySold2025),
+        }))
+        .filter(p => p.nome !== '' || [p.receita, p.custo, p.quantidade].some(v => v !== null && v !== 0))
+        .sort((a, b) => (b.receita ?? 0) - (a.receita ?? 0))
+        .slice(0, MAX_PRODUTOS_NO_PROMPT);
+    if (!produtos.length) return '';
+    const escrito = (v: number | null, f: (n: number) => string) => (v === null ? 'não informado' : f(v));
+    return [
+        '',
+        `${recuo}- **Portfólio de produtos (${produtos.length === 1 ? '1 produto' : `${produtos.length} produtos`}, dados do ano base, do maior para o menor em receita):**`,
+        ...produtos.map(p => `${recuo}  - ${p.nome || '(sem nome)'}: receita ${escrito(p.receita, n => formatCurrency(n))}, custo ${escrito(p.custo, n => formatCurrency(n))}, quantidade ${escrito(p.quantidade, n => formatNumber(n))}`),
     ].join('\n');
 };
 
@@ -876,6 +907,10 @@ Responda APENAS com um objeto JSON neste formato, sem texto antes ou depois:
 // Devolve a resposta crua: quem chama a transforma em propostas campo a campo (utils/calculos/propostasDeMetasDaIa.ts).
 export const getGoalSuggestions = async (planData: PlanData, summary: Summary2025, anos: AnosDoPlano): Promise<unknown> => {
     const { companyProfile, marketAnalysis } = planData;
+    // Participação calculada na hora, como na tela de Mercado; o suaParticipacao gravado é quase sempre 0. Sem os dois
+    // dados, a linha não vai (0% diria à IA que a empresa não vende nada).
+    const participacao = participacaoDeMercado(summary.receitaBrutaTotal, marketAnalysis?.marketCompetition?.tamanhoMercado);
+    const linhaDaParticipacao = participacao === null ? '' : `\n        - Participação de mercado: ${formatPercentage(participacao)}`;
 
     const prompt = `
         Você é um consultor de estratégia de negócios de classe mundial. Com base nos seguintes dados de uma empresa, forneça sugestões de metas realistas e ambiciosas para o próximo ano (${anos.anoPlano}).
@@ -888,8 +923,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
         - Receita Total: ${formatCurrency(summary.receitaTotal)}
         - Margem EBITDA: ${formatPercentage(summary.margemEbitda)}
         - Novos Clientes: ${formatNumber(summary.novosClientesTotal)}
-        - Ticket Médio: ${formatCurrency(summary.ticketMedio)}
-        - Market Share: ${formatPercentage(marketAnalysis.marketCompetition.suaParticipacao)}
+        - Ticket Médio: ${formatCurrency(summary.ticketMedio)}${linhaDaParticipacao}
         - Headcount Final: ${formatNumber(summary.headcountFinal)}
         - Turnover Anual: ${formatPercentage(summary.turnoverPercent)}
 
@@ -1372,7 +1406,7 @@ export const generateComprehensiveStrategicAnalysis = async (
         - **Perfil:** ${serialize(perfilParaPrompt)}${blocoDoContexto(planData.companyProfile, '        ')}
         - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${textoDaMargem(goals2026)}.
         - **Resumo ${anos.anoBase}:** Receita de ${formatCurrency(summary2025.receitaTotal)}, ${summary2025.novosClientesTotal} novos clientes, ${formatPercentage(summary2025.margemEbitda)} margem EBITDA.
-        - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}
+        - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}${blocoDoPortfolio(planData.productPortfolio, '        ')}
         - **Custos ${anos.anoBase}:** CMV Total de ${formatCurrency(summary2025.cmvTotal)}, Custos Variáveis de ${formatCurrency(summary2025.custosVariaveisTotal)}, Custos Fixos de ${formatCurrency(summary2025.custosFixosTotal)}.
         - **Plano Comercial ${anos.anoPlano}:** O funil de vendas precisa gerar ${formatNumber(planData.commercialPlanning.demandPlanning.channels.reduce((s,c) => s + (c.leads || 0), 0))} leads.
         - **Plano de RH ${anos.anoPlano}:** Planeja contratar ${planData.hiringProjection.reduce((s, d) => s + (d.newHires || 0), 0)} novas pessoas.${blocoDaPesquisa(planData.analysis?.pesquisaDoNegocio, '        ')}

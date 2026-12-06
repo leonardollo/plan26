@@ -3,20 +3,18 @@ import { usePlan } from '../hooks/usePlanData';
 import type { MarketCompetitionData } from '../types';
 import { formatPercentage, formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import { participacaoDeMercado } from '../utils/calculos/analise';
 
 const MarketAnalysis: React.FC = () => {
     const { planData, updateMarketCompetitionData, summary2025, anoBase } = usePlan();
     const { marketCompetition } = planData.marketAnalysis;
 
     // Calcular automaticamente a participação de mercado
-    const suaParticipacaoCalc = useMemo(() => {
-        const tamanhoMercado = marketCompetition.tamanhoMercado || 0;
-        const receitaAnual = summary2025.receitaBrutaTotal || 0;
-        if (tamanhoMercado > 0 && receitaAnual > 0) {
-            return (receitaAnual / tamanhoMercado) * 100;
-        }
-        return 0;
-    }, [marketCompetition.tamanhoMercado, summary2025.receitaBrutaTotal]);
+    // A mesma conta que vai para o prompt de metas (participacaoDeMercado).
+    const suaParticipacaoCalc = useMemo(
+        () => participacaoDeMercado(summary2025.receitaBrutaTotal, marketCompetition.tamanhoMercado) ?? 0,
+        [marketCompetition.tamanhoMercado, summary2025.receitaBrutaTotal],
+    );
 
     const renderCurrencyField = (name: keyof MarketCompetitionData, label: string, hint?: string) => {
         const value = marketCompetition[name] as number ?? null;

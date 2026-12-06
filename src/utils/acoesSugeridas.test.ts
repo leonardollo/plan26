@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acaoDoPlano, CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from './acoesSugeridas';
+import { acaoDasQuatroAcoes, acaoDoPlano, CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from './acoesSugeridas';
 
 const acao = (x: Record<string, unknown> = {}) => ({
     what: 'Contratar um vendedor', why: 'Funil não chega à meta', who: 'Sócio', when: 'Março', where: 'Loja', how: 'Anúncio',
@@ -95,5 +95,28 @@ describe('validarAcoesParaResultados', () => {
         for (const x of [null, 'x', [], { acoes: 'x' }, { acoes: [null, 1, { resultado: 'R1' }] }]) {
             expect(validarAcoesParaResultados(x, pedidos)).toEqual([]);
         }
+    });
+});
+
+describe('acaoDasQuatroAcoes (Oceano Azul → Plano de Ação)', () => {
+    it('"Elevar" com duas linhas: uma ação estratégica, o texto numa linha só, nada inventado', () => {
+        expect(acaoDasQuatroAcoes('raise', '- Atendimento\n- Velocidade de resposta')).toEqual({
+            what: 'Elevar: Atendimento; Velocidade de resposta',
+            why: 'Veio da Matriz das Quatro Ações (Oceano Azul).',
+            how: '', where: '', who: '', when: '', howMuch: null, expectedResult: '',
+            category: 'Estratégico', priority: 'Média',
+        });
+    });
+
+    it('texto vazio ou só espaços: sem proposta', () => {
+        expect(acaoDasQuatroAcoes('create', '')).toBeNull();
+        expect(acaoDasQuatroAcoes('create', ' \n - \n')).toBeNull();
+        expect(acaoDasQuatroAcoes('create', undefined)).toBeNull();
+    });
+
+    it('texto longo: cortado no limite da validação (500)', () => {
+        const a = acaoDasQuatroAcoes('eliminate', 'x'.repeat(900))!;
+        expect(a.what.length).toBe(500);
+        expect(validarAcoesSugeridas([a])).toEqual([a]);
     });
 });

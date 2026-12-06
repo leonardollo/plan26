@@ -1,4 +1,4 @@
-import type { AcaoSugerida, ActionPlanCategory, ActionPlanItem, ActionPlanPriority } from '../types';
+import type { AcaoSugerida, ActionPlanCategory, ActionPlanItem, ActionPlanPriority, BlueOceanFourActions } from '../types';
 
 // A resposta da IA é conteúdo de terceiro (pode carregar texto de página pesquisada): só passa o que a tela
 // sabe mostrar, com limite, e nada entra no plano sem o clique do aluno.
@@ -47,6 +47,27 @@ export function validarAcoesSugeridas(lista: unknown): AcaoSugerida[] {
         });
     }
     return validas;
+}
+
+const VERBOS_DAS_QUATRO_ACOES: Record<keyof BlueOceanFourActions, string> = {
+    eliminate: 'Eliminar', reduce: 'Reduzir', raise: 'Elevar', create: 'Criar',
+};
+
+/**
+ * Uma das quatro ações do Oceano Azul como proposta para o Plano de Ação: o texto do aluno (linhas juntadas numa
+ * só, sem os marcadores "- ") no "o quê", categoria Estratégico, prioridade Média e nada inventado nos outros campos.
+ * Passa pela mesma validação das propostas da IA. Sem texto, null (sem proposta).
+ */
+export function acaoDasQuatroAcoes(campo: keyof BlueOceanFourActions, texto: unknown): AcaoSugerida | null {
+    if (typeof texto !== 'string') return null;
+    const linhas = texto.split('\n').map(l => l.replace(/^\s*[-•*]\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!linhas.length) return null;
+    const [acao] = validarAcoesSugeridas([{
+        what: `${VERBOS_DAS_QUATRO_ACOES[campo]}: ${linhas.join('; ')}`,
+        why: 'Veio da Matriz das Quatro Ações (Oceano Azul).',
+        category: 'Estratégico', priority: 'Média', howMuch: null,
+    }]);
+    return acao ?? null;
 }
 
 /** A proposta aceita vira ação do plano no mesmo formato de antes: id novo e "Não Iniciado". */

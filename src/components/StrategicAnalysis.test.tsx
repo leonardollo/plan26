@@ -96,6 +96,42 @@ describe('StrategicAnalysis — para que serve', () => {
         expect(mercado.textContent).toMatch(/tira 1,5 pontos da nota/);
     });
 
+    it('Oceano Azul: "Levar para o Plano de Ação" mostra a proposta inteira e só grava no clique', () => {
+        montar('percentage');
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: '', reduce: '', raise: '- Atendimento', create: '' };
+        planoFalso.adicionarAcoesSugeridas = vi.fn();
+        planoFalso.updateBlueOceanFourActions = vi.fn();
+        const { rerender } = render(<StrategicAnalysis />);
+        const botoes = screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' });
+        expect(botoes).toHaveLength(4);
+        // Sem texto, nada a levar.
+        expect((botoes[0] as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(botoes[2]);
+        expect(planoFalso.adicionarAcoesSugeridas).not.toHaveBeenCalled();
+        expect(screen.getByText('Elevar: Atendimento')).toBeTruthy();
+        expect(screen.getByText('Estratégico')).toBeTruthy();
+        // O texto mudou antes do clique: a proposta é refeita com o texto novo.
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: '', reduce: '', raise: 'Velocidade', create: '' };
+        rerender(<StrategicAnalysis />);
+        expect(screen.queryByText('Elevar: Atendimento')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao plano de ação' }));
+        expect(planoFalso.adicionarAcoesSugeridas).toHaveBeenCalledTimes(1);
+        expect(planoFalso.adicionarAcoesSugeridas.mock.calls[0][0][0]).toMatchObject({ what: 'Elevar: Velocidade', category: 'Estratégico' });
+        expect(screen.queryByRole('button', { name: 'Adicionar ao plano de ação' })).toBeNull();
+        expect(screen.getByText(/Ação adicionada ao Plano de Ação/)).toBeTruthy();
+    });
+
+    it('Oceano Azul: "Ignorar" fecha a proposta sem gravar', () => {
+        montar('percentage');
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: 'Burocracia', reduce: '', raise: '', create: '' };
+        planoFalso.adicionarAcoesSugeridas = vi.fn();
+        render(<StrategicAnalysis />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar' }));
+        expect(planoFalso.adicionarAcoesSugeridas).not.toHaveBeenCalled();
+        expect(screen.queryByText('Eliminar: Burocracia')).toBeNull();
+    });
+
     it('o atalho leva aos cenários', () => {
         montar('percentage');
         const irPara = vi.fn();

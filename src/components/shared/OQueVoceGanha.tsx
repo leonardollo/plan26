@@ -17,7 +17,7 @@ export const O_QUE_CADA_FERRAMENTA_DA: Record<Ferramenta, { ganha: string; usa: 
     },
     portfolio: {
         ganha: 'ver de quais produtos vem o dinheiro e o risco de depender de um só',
-        usa: 'a concentração do maior produto na nota',
+        usa: 'a concentração do maior produto na nota e a lista de produtos na análise da IA',
         componente: 'Risco de Portfólio (ABC)',
     },
     swot: {
@@ -32,7 +32,7 @@ export const O_QUE_CADA_FERRAMENTA_DA: Record<Ferramenta, { ganha: string; usa: 
     },
     bowman: {
         ganha: 'se cada produto está caro, barato ou no ponto para o valor que o cliente percebe',
-        usa: 'a diferença entre valor e preço na nota',
+        usa: 'a diferença entre valor e preço na nota e os produtos no relatório e na análise da IA',
         componente: 'Percepção de Valor (Bowman)',
     },
 };

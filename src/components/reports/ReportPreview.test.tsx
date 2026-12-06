@@ -221,3 +221,41 @@ describe('ReportPreview — números do relatório do plano', () => {
         expect(celulas[1].textContent).toBe(formatCurrency(420000));
     });
 });
+
+describe('ReportPreview — Bowman e as quatro ações do Oceano Azul', () => {
+    const comPosicionamento = () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: 'Burocracia', reduce: '', raise: 'Atendimento', create: '' };
+        planoFalso.planData.marketAnalysis.bowmanClockProducts = [
+            { id: 'b1', name: 'Bolo de noiva', priceLevel: 2, perceivedValue: 5 },
+            { id: 'b2', name: '', priceLevel: null, perceivedValue: null },
+        ];
+    };
+
+    it('relatório do diagnóstico: tabela do Bowman (produto, preço, valor, posição) e das quatro ações preenchidas', () => {
+        comPosicionamento();
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        const bowman = screen.getByRole('table', { name: 'Relógio de Bowman' });
+        const linhas = within(bowman).getAllByRole('row');
+        expect(linhas).toHaveLength(2); // cabeçalho + o produto com nome
+        expect(linhas[1].textContent).toContain('Bolo de noiva');
+        expect(linhas[1].textContent).toContain('Baixo Preço / Alto Valor');
+        const acoes = screen.getByRole('table', { name: 'Oceano Azul: as quatro ações' });
+        expect(within(acoes).getAllByRole('row')).toHaveLength(3);
+        expect(acoes.textContent).toContain('Burocracia');
+        expect(acoes.textContent).toContain('Atendimento');
+    });
+
+    it('relatório do plano: tabela do Bowman no contexto estratégico', () => {
+        comPosicionamento();
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        expect(screen.getByRole('table', { name: 'Relógio de Bowman' }).textContent).toContain('Bolo de noiva');
+    });
+
+    it('plano antigo sem Bowman nem ações: nada aparece e nada quebra', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Relógio de Bowman' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Oceano Azul: as quatro ações' })).toBeNull();
+    });
+});
