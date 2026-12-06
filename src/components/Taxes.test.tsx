@@ -540,6 +540,14 @@ describe('Taxes — correções da revisão', () => {
             });
         });
 
+        it('Resumo no Presumido sem meta e sem cenário: usa os percentuais cadastrados (8% + 7,68% = 15,68%)', () => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 });
+            const { container } = render(<Taxes />);
+            expect(container.textContent).toMatch(/8% sobre a venda \+ 7,68% de IRPJ e CSLL = 15,68%, em 2026/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('15,7%');
+        });
+
         it('"Sim" explícito com IR pago à parte no levantamento: nota discreta, sem a faixa âmbar', () => {
             leonardo({ aliquotaIncluiIrpjCsll: true });
             planoFalso.planData.levantamento = { abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': {

@@ -583,6 +583,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const emPct = (valor: number) => (receitaDoTotal > 0 ? (valor / receitaDoTotal) * 100 : 0);
     const aliquotaDoPlano = doOrcamento ? emPct(vendaDoTotal) : totalDoPlano.sobreAVenda;
     const totalPct = doOrcamento ? emPct(impostoDaMeta) : totalDoPlano.total;
+    // Sem orçamento, o % do IR vem dos percentuais cadastrados: sem meta, os reais dão 0 e o Resumo mostraria "+ 0%".
+    const irPctDoTotal = doOrcamento && irDoTotal !== null ? emPct(irDoTotal) : totalDoPlano.irpjCsll;
     // Mais de R$ 1 entre a alíquota cadastrada e a DRE: o cenário tem imposto digitado à mão.
     const diferencaDoOrcamento = doOrcamento && Math.abs(pelaAliquota - impostoDaMeta) > 1;
     // O campo diz que o IR fica de fora quando fica: no Real sempre; no Presumido, depois do "Não".
@@ -806,7 +808,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         <p className="text-xs font-semibold text-gray-500 uppercase">Total de impostos sobre a receita</p>
                         <p data-testid="resumo-total" className="text-3xl font-extrabold text-brand-orange mt-1">{formatPercentage(totalPct)}</p>
                         <p className="text-xs text-gray-500 mt-1">{totalDoPlano.incluiIr === 'nao'
-                            ? `${formatPercentage(aliquotaDoPlano)} sobre a venda + ${irDoTotal === null ? 'IRPJ e CSLL sobre o lucro' : `${formatPercentage(emPct(irDoTotal))} de IRPJ e CSLL`}, em ${anoPlano}`
+                            ? `${pctCurto(aliquotaDoPlano)}% sobre a venda + ${irPctDoTotal === null ? 'IRPJ e CSLL sobre o lucro' : `${pctCurto(irPctDoTotal)}% de IRPJ e CSLL = ${pctCurto(totalPct)}%`}, em ${anoPlano}`
                             : `Em ${anoPlano}, com IRPJ e CSLL dentro`}</p>
                     </div>
                     <div className="bg-blue-50 p-4 rounded-lg text-center">
