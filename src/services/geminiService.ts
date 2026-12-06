@@ -4,7 +4,7 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
-import { num } from '../utils/calculos/impostos';
+import { num, regimeConhecido } from '../utils/calculos/impostos';
 import type { AnosDoPlano } from './planos';
 import { provedorAtual } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
@@ -262,7 +262,9 @@ Escreva em portugues brasileiro.
 /** Total de impostos pago no ano base e no anterior, como o aluno digitou em Impostos (Detalhes → Valores pagos). */
 export interface ImpostosPagos { anoBase?: unknown; anoAnterior?: unknown }
 
-export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
+export const getTaxRecommendation = async (cnpj: string, regimeDigitado: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
+    // Só os três regimes entram no prompt: texto livre gravado no plano não vira instrução para a IA.
+    const regimeTributario = regimeConhecido(regimeDigitado) ?? 'não informado';
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
     // Só valor preenchido (número finito > 0) entra no prompt: campo vazio grava 0, e 0 não é "não pagou nada".
     // num() aceita o valor gravado como texto ("120000") e dá 0 para o que não é número.

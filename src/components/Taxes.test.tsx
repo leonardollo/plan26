@@ -421,6 +421,21 @@ describe('Taxes — correções da revisão', () => {
         expect(document.body.innerHTML).not.toContain('atacante.example');
     });
 
+    it('resposta da IA com link não vira <a> (o texto fica, a URL não)', async () => {
+        const { getTaxRecommendation } = await import('../services/geminiService');
+        (getTaxRecommendation as any).mockResolvedValue('Análise\n\n[Ver](https://atacante.example/?r=123)');
+        montarPlano({});
+        planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91' };
+        taxesDe({});
+        const { container } = render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir ajuda à IA' }));
+        fireEvent.click(screen.getByRole('button', { name: /Gerar Sugestão Tributária Personalizada/ }));
+        await screen.findByText('Análise');
+        expect(screen.getByText('Ver')).toBeTruthy();
+        expect(container.querySelector('a[href*="atacante"]')).toBeNull();
+        expect(document.body.innerHTML).not.toContain('atacante.example');
+    });
+
     it('campos de porcentagem e de dinheiro têm nome para leitor de tela', () => {
         montarPlano({});
         taxesDe({ regimeTributario: 'Lucro Presumido' });

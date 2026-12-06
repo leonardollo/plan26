@@ -32,6 +32,12 @@ const faseDoAno = (ano: number) => timelineData.find(fase => ano >= fase.inicio 
 const DICA_CBS = 'Estimativa de 11,3% (referência do TCU, a confirmar pelo Senado) sobre a parte da receita que não é custo variável, porque a CBS desconta o crédito das compras. Deixe em branco para usar a sugestão.';
 // ano-real:fim
 
+// O que a resposta da IA pode virar na tela: texto, títulos, listas, tabelas. Sem a, img, html.
+const ELEMENTOS_DA_RESPOSTA = [
+    'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'del', 'ul', 'ol', 'li', 'blockquote',
+    'code', 'pre', 'hr', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+];
+
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const Taxes: React.FC = () => {
@@ -1187,8 +1193,9 @@ const Taxes: React.FC = () => {
                         </button>
                     </div>
                     <div className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-p:text-gray-700 prose-strong:text-gray-900 prose-li:text-gray-700 prose-a:text-brand-orange">
-                        {/* Sem <img>: imagem de outro site na resposta da IA levaria os números do plano na URL. */}
-                        <ReactMarkdown disallowedElements={['img']}>{taxRecommendation}</ReactMarkdown>
+                        {/* Lista de permitidos, sem <img> nem <a>: imagem ou link de outro site na resposta da IA
+                            levaria os números do plano na URL. O texto do link continua legível (unwrapDisallowed). */}
+                        <ReactMarkdown allowedElements={ELEMENTOS_DA_RESPOSTA} unwrapDisallowed>{taxRecommendation}</ReactMarkdown>
                     </div>
                 </div>
             )}

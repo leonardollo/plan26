@@ -6,7 +6,12 @@ const IRPJ_ADICIONAL_ALIQUOTA = 0.10;
 const IRPJ_ADICIONAL_LIMITE_MENSAL = 20000;
 const CSLL_ALIQUOTA = 0.09;
 
-type Regime = 'Simples Nacional' | 'Lucro Presumido' | 'Lucro Real';
+export type Regime = 'Simples Nacional' | 'Lucro Presumido' | 'Lucro Real';
+export const REGIMES: readonly Regime[] = ['Simples Nacional', 'Lucro Presumido', 'Lucro Real'];
+
+/** Um dos três regimes, exatamente como gravado; qualquer outra coisa (vazio, texto livre) dá null. */
+export const regimeConhecido = (valor: unknown): Regime | null =>
+    REGIMES.includes(valor as Regime) ? (valor as Regime) : null;
 
 /** null, undefined, NaN e string vazia valem 0. */
 export const num = (valor: unknown): number => {
@@ -22,10 +27,7 @@ export const num = (valor: unknown): number => {
 };
 
 // Regime vazio ou desconhecido (planos antigos) conta como Simples, o padrão do app.
-const regimeDe = (taxes: Partial<TaxesData>): Regime =>
-    taxes.regimeTributario === 'Lucro Presumido' || taxes.regimeTributario === 'Lucro Real'
-        ? taxes.regimeTributario
-        : 'Simples Nacional';
+const regimeDe = (taxes: Partial<TaxesData>): Regime => regimeConhecido(taxes.regimeTributario) ?? 'Simples Nacional';
 
 /** Alíquota (em %) dos impostos sobre a receita bruta, sem IRPJ e CSLL fora do Simples. */
 export const aliquotaDeducao = (taxes: Partial<TaxesData>): number => {
