@@ -1,12 +1,172 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, MONTHS, MONTH_LABELS, Month, OKR } from '../types';
-import { formatCurrency } from '../utils/formatters';
+import { AcaoSugerida, ActionPlanItem, ActionPlanStatus, ActionPlanCategory, ActionPlanPriority, Investimento2026, MONTHS, MONTH_LABELS, Month, OKR } from '../types';
+import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { coberturaDasMetas, ResultadoNaCobertura } from '../utils/calculos/coberturaDasMetas';
+import { CAMPOS_DA_ACAO_SUGERIDA, type AcaoParaResultado } from '../utils/acoesSugeridas';
+import { iaConfigurada, sugerirAcoesParaResultados } from '../services/geminiService';
+
+// Mesmo teto da validação: no máximo 15 ações por pedido, então no máximo 15 resultados vão à IA de uma vez.
+const RESULTADOS_POR_PEDIDO = 15;
+
+const escreverMeta = (r: ResultadoNaCobertura) => r.meta === null ? '' :
+    ` (meta: ${r.unidade === 'currency' ? formatCurrency(r.meta) : r.unidade === 'percentage' ? formatPercentage(r.meta) : formatNumber(r.meta)})`;
+
+/**
+ * "As metas estão cobertas?": cada resultado-chave com quantas ações o atendem; os sem ação em destaque, com a IA
+ * propondo ações (aceite uma a uma, já ligadas ao resultado).
+ */
+const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
+    const { planData, anoPlano, anoBase, adicionarAcaoSugeridaAoResultado } = usePlan();
+    const cobertura = useMemo(() => coberturaDasMetas(planData.okrsAndKpis?.okrs, planData.actionPlan),
+        [planData.okrsAndKpis?.okrs, planData.actionPlan]);
+    const [propostas, setPropostas] = useState<(AcaoParaResultado & { chave: string })[]>([]);
+    const [pedindo, setPedindo] = useState(false);
+    const [erro, setErro] = useState('');
+    const [semChave, setSemChave] = useState(false);
+    const [adicionadas, setAdicionadas] = useState(0);
+    const geracao = useRef(0);
+    // Trocar de ano descarta as propostas e a resposta que ainda estava a caminho.
+    useEffect(() => {
+        geracao.current += 1;
+        setPropostas([]); setPedindo(false); setErro(''); setAdicionadas(0);
+    }, [anoPlano]);
+
+    const resultadoDe = (okrId: string, krId: string) =>
+        cobertura.objetivos.find(o => o.okrId === okrId)?.resultados.find(r => r.krId === krId);
+    // Proposta para resultado que sumiu depois do pedido não aparece (e o hook recusaria o aceite).
+    const visiveis = propostas.filter(p => resultadoDe(p.okrId, p.keyResultId));
+    const temResultados = cobertura.objetivos.some(o => o.resultados.length > 0);
+
+    const pedir = async () => {
+        setErro('');
+        if (!iaConfigurada(planData.companyProfile)) { setSemChave(true); return; }
+        setSemChave(false);
+        const minha = ++geracao.current;
+        setPedindo(true);
+        setPropostas([]);
+        try {
+            const pedidos = cobertura.semAcao.slice(0, RESULTADOS_POR_PEDIDO).map((r, i) => ({
+                ref: `R${i + 1}`, okrId: r.okrId, keyResultId: r.krId, objetivo: r.objetivo, nome: r.nome, unidade: r.unidade, inicio: r.inicio, meta: r.meta,
+            }));
+            const resposta = await sugerirAcoesParaResultados(pedidos, { perfil: planData.companyProfile }, { anoPlano, anoBase });
+            if (minha !== geracao.current) return;
+            setPropostas(resposta.map((p, i) => ({ ...p, chave: `${minha}-${i}` })));
+            if (resposta.length === 0) setErro('A IA não devolveu nenhuma ação válida. Tente de novo.');
+        } catch (e) {
+            if (minha !== geracao.current) return;
+            setErro(e instanceof Error ? e.message : 'Não foi possível sugerir ações agora.');
+        } finally {
+            if (minha === geracao.current) setPedindo(false);
+        }
+    };
+    const adicionar = (chave: string) => {
+        const p = propostas.find(x => x.chave === chave);
+        if (p && adicionarAcaoSugeridaAoResultado(p.acao, p.okrId, p.keyResultId)) setAdicionadas(n => n + 1);
+        setPropostas(l => l.filter(x => x.chave !== chave));
+    };
+    const ignorar = (chave: string) => setPropostas(l => l.filter(x => x.chave !== chave));
+
+    return (
+        <section aria-label="As metas estão cobertas?" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+            <h2 className="text-lg font-bold text-gray-900">As metas estão cobertas?</h2>
+            {!temResultados ? (
+                <p className="text-sm text-gray-600">
+                    Ainda não há resultados-chave nos OKRs para cobrir com ações.{' '}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="text-brand-orange font-semibold hover:underline">Ir para OKRs</button>}
+                </p>
+            ) : (
+                <>
+                    <p className="text-sm text-gray-600">
+                        {cobertura.semAcao.length === 0
+                            ? 'Todos os resultados-chave têm pelo menos uma ação.'
+                            : `${cobertura.semAcao.length} ${cobertura.semAcao.length === 1 ? 'resultado-chave está' : 'resultados-chave estão'} sem nenhuma ação.`}
+                    </p>
+                    <ul className="space-y-2">
+                        {cobertura.objetivos.filter(o => o.resultados.length > 0).map(o => (
+                            <li key={o.okrId}>
+                                <p className="text-sm font-semibold text-gray-800">{o.objetivo || '(objetivo sem nome)'}</p>
+                                <ul className="mt-1 space-y-1">
+                                    {o.resultados.map(r => (
+                                        <li key={r.krId} className={clsx('flex justify-between gap-2 text-sm px-2 py-1 rounded-md',
+                                            r.acoes === 0 ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'text-gray-700')}>
+                                            <span className="break-words">{r.nome || '(resultado sem nome)'}{escreverMeta(r)}</span>
+                                            <span className="flex-shrink-0 font-semibold">{r.acoes === 0 ? 'sem ação' : r.acoes === 1 ? '1 ação' : `${r.acoes} ações`}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {cobertura.acoesSemMeta > 0 && (
+                <p className="text-sm text-gray-600">
+                    {cobertura.acoesSemMeta === 1 ? '1 ação não está ligada' : `${cobertura.acoesSemMeta} ações não estão ligadas`} a nenhuma meta.
+                </p>
+            )}
+            {cobertura.semAcao.length > 0 && (
+                <div className="space-y-2">
+                    <button type="button" onClick={pedir} disabled={pedindo}
+                        className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 disabled:bg-gray-400">
+                        {pedindo ? 'Pedindo à IA...' : 'Sugerir ações para o que está sem ação'}
+                    </button>
+                    {cobertura.semAcao.length > RESULTADOS_POR_PEDIDO && (
+                        <p className="text-xs text-gray-500">A IA recebe os {RESULTADOS_POR_PEDIDO} primeiros resultados sem ação; peça de novo depois de cobrir estes.</p>
+                    )}
+                </div>
+            )}
+            {semChave && (
+                <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
+                    Para a IA sugerir ações, cole a sua chave em Configurações.{' '}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('settings')} className="font-semibold underline">Ir para Configurações</button>}
+                </p>
+            )}
+            {erro && <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erro}</p>}
+            {visiveis.length > 0 && (
+                <div aria-label="Ações sugeridas pela IA" role="region" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
+                    <h3 className="text-base font-bold text-gray-900">Ações sugeridas pela IA</h3>
+                    <p className="text-sm text-gray-600">Nada entra no plano de ação sem o seu clique. Cada ação já vai ligada ao resultado-chave que ela atende.</p>
+                    <ul className="space-y-3">
+                        {visiveis.map(({ chave, acao, okrId, keyResultId }) => {
+                            const r = resultadoDe(okrId, keyResultId)!;
+                            return (
+                                <li key={chave} className="p-3 bg-white border border-gray-200 rounded-lg space-y-1">
+                                    <p className="text-xs text-gray-500 break-words">Para: {r.objetivo || '(objetivo sem nome)'} › {r.nome || '(resultado sem nome)'}</p>
+                                    {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
+                                    <p className="font-semibold text-gray-900 break-words">{acao.what}</p>
+                                    {CAMPOS_DA_ACAO_SUGERIDA.filter(([campo]) => campo !== 'what').map(([campo, rotulo]) => {
+                                        const valor = acao[campo as keyof AcaoSugerida];
+                                        const escrito = campo === 'howMuch'
+                                            ? (valor === null ? 'não informado' : formatCurrency(valor as number))
+                                            : (valor ? String(valor) : 'não informado');
+                                        return <p key={campo} className="text-sm text-gray-700 break-words"><span className="font-medium">{rotulo}:</span> {escrito}</p>;
+                                    })}
+                                    <div className="flex flex-wrap gap-2 pt-2">
+                                        <button type="button" onClick={() => adicionar(chave)}
+                                            className="px-3 py-2 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">Adicionar ao plano de ação</button>
+                                        <button type="button" onClick={() => ignorar(chave)}
+                                            className="px-3 py-2 text-sm font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Ignorar</button>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
+            {adicionadas > 0 && (
+                <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-lg p-3">
+                    {adicionadas === 1 ? '1 ação adicionada' : `${adicionadas} ações adicionadas`} ao plano de ação, ligadas aos resultados-chave.
+                </p>
+            )}
+        </section>
+    );
+};
 
 // --- CONSTANTS ---
 const CATEGORIES: ActionPlanCategory[] = ['Comercial', 'Financeiro', 'Pessoas', 'Operacional', 'Marketing', 'Estratégico'];
@@ -105,6 +265,9 @@ const ActionCard: React.FC<{
                             <p className="mt-1 text-xs text-gray-500">
                                 {okr ? `Objetivo: ${okr.objective || '(sem nome)'}` : 'objetivo removido'}
                             </p>
+                        )}
+                        {!item.okrId && !item.keyResultId && (
+                            <p className="mt-1 text-xs text-amber-800">Não está ligada a nenhuma meta. Abra a ação para ligar a um resultado-chave.</p>
                         )}
                         {item.keyResultId && (
                             <p className="mt-0.5 text-xs text-gray-500 flex flex-wrap items-center gap-2">
@@ -433,6 +596,8 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 vaiPara={[{ texto: 'a ação que você levar vira investimento do ano e entra no caixa e no resultado do plano financeiro', view: 'financial-planning', aba: 'investimentos', rotuloDoAtalho: `Ver Investimentos de ${anoPlano}` }]}
                 onIrPara={onIrPara}
             />
+
+            <CoberturaDasMetas onIrPara={onIrPara} />
 
             {/* Progress Dashboard */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">

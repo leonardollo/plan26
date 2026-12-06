@@ -2935,3 +2935,34 @@ describe('usePlanData — KPI com real digitado e ligado a um número do sistema
     expect(kpi(result).value2025).toBe(40);
   });
 });
+
+describe('usePlanData — ação sugerida para um resultado-chave', () => {
+  const acaoDaIa = { what: 'Campanha', why: '', who: '', when: '', where: '', how: '', howMuch: 0, category: 'Marketing' as const, priority: 'Alta' as const, expectedResult: '' };
+  const comOkr = () => lerMock.mockResolvedValue(documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [{ id: 'o1', objective: 'Vender', keyResults: [{ id: 'k1', name: 'Faturamento', unit: 'currency' }] }], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
+    },
+  }));
+
+  it('grava ligada ao resultado, no formato de hoje', async () => {
+    comOkr();
+    const { result } = await montar();
+    let ok = false;
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado(acaoDaIa, 'o1', 'k1'); });
+    expect(ok).toBe(true);
+    expect(result.current.planData.actionPlan).toHaveLength(1);
+    expect(result.current.planData.actionPlan[0]).toMatchObject({ ...acaoDaIa, status: 'Não Iniciado', okrId: 'o1', keyResultId: 'k1' });
+  });
+
+  it('resultado que não existe mais, ou ação sem "o quê": nada entra', async () => {
+    comOkr();
+    const { result } = await montar();
+    let ok = true;
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado(acaoDaIa, 'o1', 'apagado'); });
+    expect(ok).toBe(false);
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado({ ...acaoDaIa, what: '' }, 'o1', 'k1'); });
+    expect(ok).toBe(false);
+    expect(result.current.planData.actionPlan).toEqual([]);
+  });
+});

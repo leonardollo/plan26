@@ -66,3 +66,34 @@ describe('acaoDoPlano', () => {
         expect(acaoDoPlano(s, 'id-1')).toEqual({ ...acao(), id: 'id-1', status: 'Não Iniciado' });
     });
 });
+
+describe('validarAcoesParaResultados', () => {
+    const pedidos = [{ ref: 'R1', okrId: 'o1', keyResultId: 'k1' }, { ref: 'R2', okrId: 'o1', keyResultId: 'k2' }];
+
+    it('liga cada ação ao resultado pedido; ref desconhecida ou ausente é descartada', async () => {
+        const { validarAcoesParaResultados } = await import('./acoesSugeridas');
+        const r = validarAcoesParaResultados({ acoes: [
+            acao({ resultado: 'R1', what: 'A' }), acao({ resultado: 'R9', what: 'B' }), acao({ what: 'C' }),
+            acao({ resultado: 'R2', what: 'D', okrId: 'invasor', keyResultId: 'x' }),
+        ] }, pedidos);
+        expect(r.map(x => [x.acao.what, x.okrId, x.keyResultId])).toEqual([['A', 'o1', 'k1'], ['D', 'o1', 'k2']]);
+        // Só os campos do quadro entram na proposta: nada de okrId da IA dentro da ação.
+        expect(Object.keys(r[1].acao).sort()).toEqual(CAMPOS_DA_ACAO_SUGERIDA.map(([c]) => c).sort());
+    });
+
+    it('até 3 por resultado e 15 no total', async () => {
+        const { validarAcoesParaResultados } = await import('./acoesSugeridas');
+        const muitos = Array.from({ length: 10 }, (_, i) => ({ ref: `R${i + 1}`, okrId: 'o', keyResultId: `k${i}` }));
+        const r1 = validarAcoesParaResultados({ acoes: Array.from({ length: 5 }, (_, i) => acao({ resultado: 'R1', what: `A${i}` })) }, muitos);
+        expect(r1).toHaveLength(3);
+        const r2 = validarAcoesParaResultados({ acoes: muitos.flatMap(m => [1, 2].map(i => acao({ resultado: m.ref, what: `${m.ref}-${i}` }))) }, muitos);
+        expect(r2).toHaveLength(15);
+    });
+
+    it('resposta estragada: lista vazia', async () => {
+        const { validarAcoesParaResultados } = await import('./acoesSugeridas');
+        for (const x of [null, 'x', [], { acoes: 'x' }, { acoes: [null, 1, { resultado: 'R1' }] }]) {
+            expect(validarAcoesParaResultados(x, pedidos)).toEqual([]);
+        }
+    });
+});

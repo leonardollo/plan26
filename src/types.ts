@@ -999,6 +999,8 @@ export interface PlanContextType {
     generateStrategicSummaryAndActions: () => Promise<AcaoSugerida[]>;
     /** Grava no plano de ação só as propostas que o aluno escolheu, validadas de novo. */
     adicionarAcoesSugeridas: (acoes: AcaoSugerida[]) => void;
+    /** Grava uma proposta (validada de novo) ligada ao resultado-chave; false se o resultado não existe mais. */
+    adicionarAcaoSugeridaAoResultado: (acao: AcaoSugerida, okrId: string, keyResultId: string) => boolean;
     generateMonthlyAnalysis: (month: Month) => Promise<void>;
     generateDiagnosisReport: () => Promise<void>;
     generatePlanReport: () => Promise<void>;

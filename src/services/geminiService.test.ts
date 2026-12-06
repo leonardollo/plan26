@@ -14,7 +14,7 @@ import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
   sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio, iaConfigurada, pesquisarRegrasDeImpostoDoAno,
-  sugerirResultadosChave,
+  sugerirResultadosChave, sugerirAcoesParaResultados,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -881,5 +881,30 @@ describe('sugerirResultadosChave', () => {
   it('erro da IA vira mensagem em português', async () => {
     generateContent.mockRejectedValue(new Error('chave inválida'));
     await expect(sugerirResultadosChave('X', 'comercial', contexto, ANOS_2027)).rejects.toThrow('Falha ao pedir resultados-chave à IA: chave inválida');
+  });
+});
+
+describe('sugerirAcoesParaResultados', () => {
+  const resultados = [
+    { ref: 'R1', okrId: 'o1', keyResultId: 'k1', objetivo: 'Vender mais', nome: 'Faturamento', unidade: 'currency' as const, inicio: 100, meta: 200 },
+  ];
+
+  it('pede pelo JSON com as referências curtas (nunca os ids do plano) e devolve as ações ligadas ao resultado pedido', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ acoes: [
+      { resultado: 'R1', what: 'Campanha', category: 'Marketing', priority: 'Alta' }, { resultado: 'k1', what: 'Com id do plano' },
+    ] }) });
+    const r = await sugerirAcoesParaResultados(resultados, { perfil: { industry: 'Varejo' } }, ANOS_2027);
+    expect(r.map(x => [x.acao.what, x.okrId, x.keyResultId])).toEqual([['Campanha', 'o1', 'k1']]);
+    const prompt = String(generateContent.mock.calls[0][0].contents);
+    expect(prompt).toContain('R1');
+    expect(prompt).toContain('Faturamento');
+    expect(prompt).toContain('2027');
+    expect(prompt).not.toContain('o1');
+    expect(prompt).not.toContain('k1');
+  });
+
+  it('nada a pedir: não chama a IA', async () => {
+    expect(await sugerirAcoesParaResultados([], {}, ANOS_2027)).toEqual([]);
+    expect(generateContent).not.toHaveBeenCalled();
   });
 });

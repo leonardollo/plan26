@@ -2103,6 +2103,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             if (!validas.length) return;
             setPlanData(p => ({...p, actionPlan: [...p.actionPlan, ...validas.map(a => acaoDoPlano(a, uuidv4()))]}));
         },
+        adicionarAcaoSugeridaAoResultado: (acao, okrId, keyResultId) => {
+            const [valida] = validarAcoesSugeridas([acao]);
+            // O resultado pode ter sido apagado depois da proposta: sem ele, nada entra (a tela some com a proposta).
+            const existe = (okrs: unknown) => typeof okrId === 'string' && typeof keyResultId === 'string' && Array.isArray(okrs)
+                && okrs.some(o => o?.id === okrId && Array.isArray(o.keyResults) && o.keyResults.some((k: KeyResult | null) => k?.id === keyResultId));
+            if (!valida || !existe(planData.okrsAndKpis?.okrs)) return false;
+            setPlanData(p => !existe(p.okrsAndKpis?.okrs) ? p
+                : {...p, actionPlan: [...p.actionPlan, { ...acaoDoPlano(valida, uuidv4()), okrId, keyResultId }]});
+            return true;
+        },
         generateMonthlyAnalysis: async (m) => { const projecaoBase = scenarios2026[baseScenario]?.projection; const resumo = resumoDoCenario(projecaoBase); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] };
             // O realizado pela mesma leitura das telas: mês lançado linha por linha manda os totais, não zeros.
             const real = realizadoDoMes(tracking2026[m], idsValidos(projecaoBase?.customCustosVariaveis), idsValidos(projecaoBase?.customCustosFixos)) ?? { receita: 0, custos: 0, despesas: 0 };
