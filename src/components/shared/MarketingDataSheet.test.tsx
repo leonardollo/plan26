@@ -71,3 +71,20 @@ describe('MarketingDataSheet — ROI de marketing só com receita informada', ()
         expect(celulas[3].textContent).toBe('-');
     });
 });
+
+describe('MarketingDataSheet — receita do marketing gravada estranha', () => {
+    it('{ jan: 400000, fev: { toString: null } }: a planilha abre, janeiro 300% e fevereiro "-"', () => {
+        expect(() => render(
+            <MarketingDataSheet
+                data={{ investimentos: { investimentoTotal: { jan: 100000, fev: 100000 }, midiaPaga: {}, conteudo: {} }, performance: { impressoes: {}, cliques: {}, conversoes: {} }, resultado: { receitaDoMarketing: { jan: '400000', fev: { toString: null } } } } as any}
+                onUpdate={vi.fn()}
+                summary={{ receitaBrutaTotal: 2000000, investimentoMarketingTotal: 200000, cac: 100, ltv: null, relacaoLtvCac: null, roiMarketing: 1 } as any}
+                financialSheet={{ receitaBruta: { values2025: { jan: 1000000, fev: 1000000 } } } as any}
+                commercial={{ clientes: { novosClientes: {} } } as any}
+            />,
+        )).not.toThrow();
+        const celulas = screen.getByText('ROI Marketing (%)').closest('tr')!.querySelectorAll('td');
+        expect(celulas[2].textContent).toBe('300,0%');
+        expect(celulas[3].textContent).toBe('-');
+    });
+});

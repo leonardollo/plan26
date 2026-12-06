@@ -5,6 +5,7 @@ import { formatCurrency, formatNumber, formatPercentage } from '../../utils/form
 import CurrencyInput from './CurrencyInput';
 import { TotalDaPlanilha, ValorDaPlanilha } from './ValorDaPlanilha';
 import { usePlan } from '../../hooks/usePlanData';
+import { serieMensalSegura } from '../../utils/calculos/indicadores';
 
 interface MarketingDataSheetProps {
   data: MarketingData2025;
@@ -20,8 +21,8 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
     const sumMonthlyData = (monthlyData: { [key: string]: number | undefined } | undefined) => Object.values(monthlyData || {}).reduce((sum, val) => sum + (val || 0), 0);
 
     const renderInputRow = (section: keyof MarketingData2025, metric: string, label: string, hint: string) => {
-        // A seção resultado é opcional: plano antigo não a tem.
-        const metricData = (data[section] as any)?.[metric] ?? {};
+        // A seção resultado é opcional (plano antigo não a tem) e é lida mês a mês com o leitor seguro.
+        const metricData = section === 'resultado' ? serieMensalSegura((data[section] as any)?.[metric]) : (data[section] as any)?.[metric] ?? {};
         const total = sumMonthlyData(metricData);
         return (
             <tr className="hover:bg-gray-50">
@@ -136,9 +137,10 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
     });
 
     // ROI só com a receita que veio do marketing, informada no mês; sem ela, "-" (a receita inteira não é do marketing).
+    const receitaDoMarketing = serieMensalSegura(data.resultado?.receitaDoMarketing);
     const monthlyRoi = MONTHS.map(m => {
         const invest = data.investimentos.investimentoTotal[m] || 0;
-        const receita = data.resultado?.receitaDoMarketing?.[m] || 0;
+        const receita = receitaDoMarketing[m] ?? 0;
         return invest > 0 && receita > 0 ? ((receita - invest) / invest) * 100 : undefined;
     });
 

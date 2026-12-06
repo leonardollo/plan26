@@ -1,4 +1,5 @@
-import { TaxesData } from '../../types';
+import { MONTHS, Month, TaxesData } from '../../types';
+import { LIMITE_MENSAL } from './orcamentoPelaMeta';
 import { irpjCsllAnual, num } from './impostos';
 
 /** Lucro operacional depois do IRPJ/CSLL do regime (base do ROIC). */
@@ -55,3 +56,23 @@ export const roiDoMarketing = (receitaDoMarketing: unknown, investimento: unknow
     const invest = num(investimento);
     return receita > 0 && invest > 0 ? (receita - invest) / invest : null;
 };
+
+/**
+ * Série mensal lida do JSON gravado (ex.: receita do marketing): só número ou texto numérico vale, mês a mês, de 0 ao
+ * teto mensal. Bloco ausente, null, lista, texto, objeto (até um sem toString) e valor ≤ 0: null ("não informado").
+ */
+export const serieMensalSegura = (serie: unknown): Record<Month, number | null> => {
+    const obj = serie && typeof serie === 'object' && !Array.isArray(serie) ? (serie as Record<string, unknown>) : {};
+    return MONTHS.reduce((acc, m) => {
+        const v = obj[m];
+        const n = typeof v === 'number' || typeof v === 'string' ? num(v) : 0;
+        return { ...acc, [m]: n > 0 ? Math.min(n, LIMITE_MENSAL) : null };
+    }, {} as Record<Month, number | null>);
+};
+
+/** Soma do ano de uma série lida por `serieMensalSegura`: o "não informado" não soma. */
+export const somaDaSerie = (serie: unknown): number =>
+    Object.values(serieMensalSegura(serie)).reduce((s: number, v) => s + (v ?? 0), 0);
+
+/** Valor digitado numa série nova: só número finito ≥ 0, até o teto mensal; o resto vale 0 ("não informado"). */
+export const valorMensalValido = (digitado: string): number => Math.min(Math.max(0, num(digitado)), LIMITE_MENSAL);

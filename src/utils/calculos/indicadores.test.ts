@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TaxesData } from '../../types';
-import { divergenciaDaFolha, ltvPelaRetencao, roiDoMarketing, nopat, paybackCacMeses, porPessoa, relacaoLtvCac } from './indicadores';
+import { divergenciaDaFolha, ltvPelaRetencao, roiDoMarketing, serieMensalSegura, somaDaSerie, nopat, paybackCacMeses, porPessoa, relacaoLtvCac } from './indicadores';
 
 const simples: Partial<TaxesData> = { regimeTributario: 'Simples Nacional', simplesNacional: 6 };
 const real: Partial<TaxesData> = { regimeTributario: 'Lucro Real' };
@@ -98,5 +98,30 @@ describe('roiDoMarketing', () => {
 
     it('sem investimento: null', () => {
         expect(roiDoMarketing(4800000, 0)).toBeNull();
+    });
+});
+
+describe('serieMensalSegura (receita do marketing lida do JSON gravado)', () => {
+    it('{ jan: 400000, fev: { toString: null } }: janeiro vale, fevereiro é "não informado", sem lançar erro', () => {
+        const serie = { jan: 400000, fev: { toString: null } };
+        expect(() => serieMensalSegura(serie)).not.toThrow();
+        expect(serieMensalSegura(serie).jan).toBe(400000);
+        expect(serieMensalSegura(serie).fev).toBeNull();
+        expect(somaDaSerie(serie)).toBe(400000);
+    });
+
+    it('texto numérico soma como número, não concatena', () => {
+        expect(somaDaSerie({ jan: '400000', fev: 100000 })).toBe(500000);
+    });
+
+    it('bloco ausente, null, lista, texto ou objeto estranho: tudo "não informado"', () => {
+        for (const v of [undefined, null, [400000], 'abc', 42, { jan: [1] }, { jan: {} }]) {
+            expect(somaDaSerie(v), JSON.stringify(v)).toBe(0);
+        }
+    });
+
+    it('negativo, NaN e Infinity não valem; acima do teto mensal, o teto', () => {
+        expect(somaDaSerie({ jan: -5, fev: NaN, mar: Infinity })).toBe(0);
+        expect(serieMensalSegura({ jan: 1e20 }).jan).toBe(1e12);
     });
 });

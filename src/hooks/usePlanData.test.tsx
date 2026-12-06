@@ -635,6 +635,35 @@ describe('usePlanData — ROI de marketing só com receita informada', () => {
     expect(result.current.summary2025.roiMarketing).toBeCloseTo(3, 10);
   });
 
+  it('receita gravada estranha ({ toString: null } em fevereiro) não derruba o plano: só janeiro conta', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: { jan: 1300000, fev: { toString: null } } } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+  });
+
+  it('texto numérico ("1300000") soma como número; null, lista ou texto no bloco valem "não informado"', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: { jan: '1300000' } } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+    for (const estranho of [null, [1300000], 'abc']) {
+      lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: estranho } }));
+      const { result: r } = await montar();
+      expect(r.current.summary2025.roiMarketing).toBeNull();
+    }
+  });
+
+  it('gravação: só número finito ≥ 0, até o teto mensal', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance }));
+    const { result } = await montar();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '-500'));
+    await act(async () => {});
+    expect(result.current.planData.marketing.resultado?.receitaDoMarketing?.jan).toBe(0);
+    expect(result.current.summary2025.roiMarketing).toBeNull();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '1e20'));
+    await act(async () => {});
+    expect(result.current.planData.marketing.resultado?.receitaDoMarketing?.jan).toBe(1e12);
+  });
+
   it('plano antigo, sem o campo: null ("não medido"), e não a receita inteira (que daria uns 15 vezes); preencher o campo não quebra', async () => {
     lerMock.mockResolvedValue(comMarketing({ investimentos, performance }));
     const { result } = await montar();
