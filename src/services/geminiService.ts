@@ -4,6 +4,7 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
+import { num } from '../utils/calculos/impostos';
 import type { AnosDoPlano } from './planos';
 import { provedorAtual } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
@@ -264,7 +265,8 @@ export interface ImpostosPagos { anoBase?: unknown; anoAnterior?: unknown }
 export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
     // Só valor preenchido (número finito > 0) entra no prompt: campo vazio grava 0, e 0 não é "não pagou nada".
-    const pago = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    // num() aceita o valor gravado como texto ("120000") e dá 0 para o que não é número.
+    const pago = (v: unknown) => (num(v) > 0 ? num(v) : null);
     const linhasDosPagos = [
         pago(pagos?.anoBase) !== null ? `- Impostos pagos em ${anos.anoBase}: ${formatCurrency(pago(pagos?.anoBase)!)}` : null,
         pago(pagos?.anoAnterior) !== null ? `- Impostos pagos em ${anos.anoBase - 1}: ${formatCurrency(pago(pagos?.anoAnterior)!)}` : null,
@@ -420,8 +422,9 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
         - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
 
         Principais Metas para ${anos.anoPlano}:
-        - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.
-        - Atingir ${textoDaMargem(goals)}.
+        - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.${
+            // Sem margem nenhuma, a linha some: "Atingir margem não definida" não é meta.
+            margemDasMetas(goals).origem === 'nenhuma' ? '' : `\n        - Atingir ${textoDaMargem(goals)}.`}
         - Conquistar ${formatNumber(sumMonthlyData(comerciais.metaNumClientes))} novos clientes.
         - Aumentar o headcount para ${formatNumber(pessoas.metaHeadcount)} colaboradores.
 

@@ -1187,7 +1187,8 @@ const Taxes: React.FC = () => {
                         </button>
                     </div>
                     <div className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-p:text-gray-700 prose-strong:text-gray-900 prose-li:text-gray-700 prose-a:text-brand-orange">
-                        <ReactMarkdown>{taxRecommendation}</ReactMarkdown>
+                        {/* Sem <img>: imagem de outro site na resposta da IA levaria os números do plano na URL. */}
+                        <ReactMarkdown disallowedElements={['img']}>{taxRecommendation}</ReactMarkdown>
                     </div>
                 </div>
             )}

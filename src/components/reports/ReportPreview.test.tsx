@@ -118,7 +118,20 @@ describe('ReportPreview — números do relatório do plano', () => {
             const texto = cartao('Margem da meta');
             expect(texto).toContain('15,0%');
             expect(texto).toContain('lucro ÷ receita das metas');
-            expect(texto).not.toContain('20,0%');
+            // A digitada diferente continua à vista, ao lado (acrescentar, nunca remover).
+            expect(texto).toContain('margem informada: 20,0%');
+        });
+
+        it('digitada igual à calculada, ou 0: sem a nota da informada', () => {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(225000, 15);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            expect(cartao('Margem da meta')).not.toContain('margem informada');
+            cleanup();
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            metasCom(225000, 0);
+            render(<ReportPreview reportType="plan" onClose={() => {}} />);
+            expect(cartao('Margem da meta')).not.toContain('margem informada');
         });
 
         it('plano antigo sem meta de lucro: a digitada, rotulada "margem informada"', () => {

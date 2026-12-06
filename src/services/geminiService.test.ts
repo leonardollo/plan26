@@ -72,6 +72,15 @@ describe('margem nos prompts: a mesma da tela de Metas (lucro ÷ receita)', () =
     expect(promptEnviado()).toContain('Atingir 15,0% de margem (lucro ÷ receita das metas)');
   });
 
+  it('OKRs sem margem nenhuma: a linha da margem some, sem "margem não definida"', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ okrs: [], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } }) });
+    const semMargem = { ...metas(null), financeiras: { ...metas(null).financeiras, metaMargemEbitda: null } };
+    await getOkrKpiSuggestions(planData, semMargem, resumo, ANOS_2026);
+    expect(promptEnviado()).not.toMatch(/Atingir/);
+    expect(promptEnviado()).not.toContain('não definida');
+    expect(promptEnviado()).toContain('Aumentar a Receita para');
+  });
+
   it('sem meta de lucro: a digitada, dita como informada', async () => {
     await generateComprehensiveStrategicAnalysis(planData, resumo, metas(null), ANOS_2026);
     expect(promptEnviado()).toContain('20,0% de margem EBITDA (margem informada)');
@@ -177,5 +186,15 @@ describe('prompts com os anos do plano aberto (plano 2027, base 2026)', () => {
     await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027);
     vi.unstubAllGlobals();
     expect(promptEnviado()).not.toContain('Impostos pagos');
+  });
+
+  it('getTaxRecommendation aceita valor pago gravado como texto ("120000")', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ razao_social: 'X' }) })));
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: '120000', anoAnterior: 'abc' });
+    vi.unstubAllGlobals();
+    const prompt = promptEnviado().replace(/ /g, ' ');
+    expect(prompt).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(prompt).not.toContain('Impostos pagos em 2025');
   });
 });

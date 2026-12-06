@@ -114,6 +114,14 @@ describe('RitmoDiario — tabela', () => {
         expect(linha('Abril').getByText('10,48')).toBeTruthy();
     });
 
+    it('linha "Ano": atendimentos por vendedor = leads do ano por dia ÷ vendedores (348.000 ÷ 61 ÷ 1.000 ÷ 20% ÷ 3 = 9,51)', () => {
+        usar({ vendedores: 3 });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        const ano = linha('Ano');
+        expect(ano.getByText('28,52')).toBeTruthy();
+        expect(ano.getByText('9,51')).toBeTruthy();
+    });
+
     it('sem vendedores: coluna vazia com o motivo e atalho para Comercial e RH', () => {
         usar();
         const onIrPara = vi.fn();

@@ -40,11 +40,21 @@ export function margemDasMetas(goals: Partial<Goals2026> | null | undefined): Ma
     const lucroMeta = finitoPositivo(goals?.financeiras?.metaLucroLiquido);
     const calculada = lucroMeta !== null && receitaMeta > 0 ? margemSegura(lucroMeta, receitaMeta) : null;
     if (calculada !== null) return { pct: calculada, origem: 'calculada' };
+    const digitada = margemDigitada(goals);
+    return digitada !== null ? { pct: digitada, origem: 'informada' } : { pct: null, origem: 'nenhuma' };
+}
+
+/**
+ * A margem EBITDA digitada no campo antigo, ou null. Só número ou texto numérico acima de 0 vale (0 é o padrão do
+ * plano novo, não uma margem; vazio, objeto ou "abc" também não), limitada a 1000 como a calculada.
+ */
+export function margemDigitada(goals: Partial<Goals2026> | null | undefined): number | null {
     const digitada: unknown = goals?.financeiras?.metaMargemEbitda;
-    // Só número ou texto numérico vale como margem digitada; o resto (vazio, objeto, "abc") é "nenhuma", não 0%.
     const valida = (typeof digitada === 'number' && Number.isFinite(digitada))
         || (typeof digitada === 'string' && Number.isFinite(parseFloat(digitada)));
-    return valida ? { pct: num(digitada), origem: 'informada' } : { pct: null, origem: 'nenhuma' };
+    if (!valida) return null;
+    const n = num(digitada);
+    return n > 0 ? Math.min(1000, n) : null;
 }
 
 /** Clientes ativos no fim do ano base: o último mês preenchido (> 0) da Coleta. */

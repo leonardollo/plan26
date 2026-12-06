@@ -34,6 +34,16 @@ describe('margemDasMetas', () => {
         }
         expect(margemDasMetas(null)).toEqual({ pct: null, origem: 'nenhuma' });
     });
+
+    it('digitada 0 (padrão do plano novo) ou negativa: nenhuma', () => {
+        for (const v of [0, -5, '0', '-5']) {
+            expect(margemDasMetas(comDigitada(metas(), v))).toEqual({ pct: null, origem: 'nenhuma' });
+        }
+    });
+
+    it('digitada enorme: limitada a 1000, como a calculada', () => {
+        expect(margemDasMetas(comDigitada(metas(), 1e300))).toEqual({ pct: 1000, origem: 'informada' });
+    });
 });
 
 describe('conferirMetas', () => {
