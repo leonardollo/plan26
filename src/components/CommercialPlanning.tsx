@@ -14,7 +14,7 @@ import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
 import { porPessoa } from '../utils/calculos/indicadores';
-import { driversDoFunilEDemanda, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
+import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
 import { entradaDaPonte, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
@@ -850,7 +850,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
     // --- Sales Funnel Tab Calculations ---
     const funnelCalculations = useMemo(() => {
-        if (!salesFunnel) return { totalLeadsGoal: 0, totalRevenueGoal: 0, mqlsNeeded: 0, sqlsNeeded: 0, salesNeeded: 0, dailyActivitiesNeeded: 0, repsNeeded: null as number | null, contaDosVendedores: null as ReturnType<typeof vendedoresPelaConta>, avgTicket: 0 };
+        if (!salesFunnel) return { totalLeadsGoal: 0, totalRevenueGoal: 0, mqlsNeeded: 0, sqlsNeeded: 0, salesNeeded: 0, dailyActivitiesNeeded: 0, repsNeeded: null as number | null, contaDosVendedores: null as ReturnType<typeof vendedoresPelaConta>, faltaDaConta: null as string | null, avgTicket: 0 };
         
         const totalLeadsGoal = demandTotals.totalLeads;
         const totalRevenueGoal = demandTotals.totalRevenue;
@@ -870,13 +870,19 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
         const commercialDept = (planData.hiringProjection || []).find(d => (d.department || '').toLowerCase() === 'comercial');
         // Cada lead é uma prospecção e cada SQL é um atendimento: as duas somam as atividades do time.
-        // Sem leads, atividades por dia ou dias úteis: null ("falta informar").
-        const contaDosVendedores = vendedoresPelaConta({
-            leadsDoAno: totalLeadsGoal, sqlsDoAno: sqlsNeeded, atividadesPorDia: salesFunnel.activitiesPerRep,
-            diasUteis: diasDoFunilGravados, vendedoresHoje: commercialDept?.currentHeadcount, rampaMeses: salesFunnel.rampUpTime,
-        });
+        // Taxa Lead > MQL ou MQL > SQL em branco: os SQLs ficam sem número (falta), não zero; 0 digitado é zero.
+        const tx1 = informado(salesFunnel.conversionRateLeadToMql);
+        const tx2 = informado(salesFunnel.conversionRateMqlToSql);
+        const entrada = {
+            leadsDoAno: totalLeadsGoal, sqlsDoAno: tx1 !== null && tx2 !== null ? totalLeadsGoal * tx1 / 100 * tx2 / 100 : null,
+            atividadesPorDia: salesFunnel.activitiesPerRep, diasUteis: diasDoFunilGravados,
+            vendedoresHoje: commercialDept?.currentHeadcount, rampaMeses: salesFunnel.rampUpTime,
+        };
+        const contaDosVendedores = vendedoresPelaConta(entrada);
+        const faltaDaConta = contaDosVendedores ? null
+            : faltaDosVendedores(entrada) ?? 'um tempo até o vendedor novo render 100% menor que 24 meses';
         const repsNeeded: number | null = contaDosVendedores?.vendedores ?? null;
-        return { totalLeadsGoal, totalRevenueGoal, mqlsNeeded, sqlsNeeded, salesNeeded, dailyActivitiesNeeded, repsNeeded, contaDosVendedores, avgTicket };
+        return { totalLeadsGoal, totalRevenueGoal, mqlsNeeded, sqlsNeeded, salesNeeded, dailyActivitiesNeeded, repsNeeded, contaDosVendedores, faltaDaConta, avgTicket };
     }, [demandTotals, salesFunnel, planData.hiringProjection, diasDoFunilGravados]);
 
     // O "Vai contratar" do Comercial só muda no clique em "Usar": a conta não reescreve a folha sozinha.
@@ -885,7 +891,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         const setor = (planData.hiringProjection || []).find(d => (d.department || '').toLowerCase() === 'comercial');
         if (!conta || !setor) return null;
         const hoje = num(setor.currentHeadcount);
-        const noPlano = num(setor.newHires);
+        // "Vai contratar" vazio não é zero: a tela diz que está sem número e oferece gravar o da conta, mesmo 0.
+        const noPlano = informado(setor.newHires);
         return { id: setor.id, pede: conta.vendedores, hoje, noPlano, contratar: conta.contratar, difere: noPlano !== conta.contratar };
     }, [funnelCalculations.contaDosVendedores, planData.hiringProjection]);
 
@@ -894,7 +901,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         if (!v) return null;
         return (
             <div className={clsx('rounded-xl border p-3 text-sm', v.difere ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-white text-gray-700')}>
-                <p>{`A conta pede ${formatNumber(v.pede)} vendedores. Você tem ${formatNumber(v.hoje)} e o plano está com ${formatNumber(v.noPlano)} para contratar.`}</p>
+                <p>{v.noPlano === null
+                    ? `A conta pede ${formatNumber(v.pede)} vendedores. Você tem ${formatNumber(v.hoje)} e o "Vai contratar" do plano ainda está sem número.`
+                    : `A conta pede ${formatNumber(v.pede)} vendedores. Você tem ${formatNumber(v.hoje)} e o plano está com ${formatNumber(v.noPlano)} para contratar.`}</p>
                 {v.difere && (
                     <button type="button" onClick={() => updateHiringProjectionItem(v.id, 'newHires', String(v.contratar))} className="mt-1 text-brand-orange font-semibold hover:underline">
                         {`Usar: contratar ${formatNumber(v.contratar)}`}
@@ -1180,7 +1189,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     <div className="bg-brand-blue text-white p-6 rounded-2xl shadow-sm border">
                         <h3 className="text-lg font-bold">Vendedores necessários</h3>
                         {funnelCalculations.repsNeeded === null ? (
-                            <p className="text-lg font-semibold my-2 text-center">Falta informar os leads dos canais, as atividades por dia de um vendedor e os dias úteis</p>
+                            <p className="text-lg font-semibold my-2 text-center">{`Falta informar ${funnelCalculations.faltaDaConta ?? 'os leads dos canais, as atividades por dia de um vendedor e os dias úteis'}`}</p>
                         ) : (
                             <p className="text-5xl font-extrabold my-2 text-center">{formatNumber(Math.ceil(funnelCalculations.repsNeeded))}</p>
                         )}
@@ -1528,7 +1537,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver a ponte da meta</button>}
                 </> },
             { rotulo: 'Vendedores: tem / precisa', corpo: vendedoresHoje === null || precisa === null
-                ? falta(vendedoresHoje === null ? 'o setor Comercial, na aba 3' : 'os leads dos canais e as atividades por dia do funil')
+                ? falta(vendedoresHoje === null ? 'o setor Comercial, na aba 3' : (funnelCalculations.faltaDaConta ?? 'os leads dos canais e as atividades por dia do funil'))
                 : <>{valor(`${formatNumber(vendedoresHoje)} / ${formatNumber(precisa)}`)}<p className="text-xs text-gray-500">vendedores hoje / necessários pelo funil</p></> },
         ];
         return (

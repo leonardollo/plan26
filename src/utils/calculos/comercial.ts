@@ -86,7 +86,7 @@ export function divergeMaisDe5Pct(aqui: unknown, la: number): boolean {
 export interface EntradaDosVendedores {
     /** Leads do ano (cada um é uma prospecção). */
     leadsDoAno: unknown;
-    /** Leads qualificados para venda (SQL) do ano (cada um é um atendimento); sem taxas no funil, nenhum. */
+    /** Leads qualificados para venda (SQL) do ano (cada um é um atendimento). Vazio: falta a conversão; 0 digitado: zero. */
     sqlsDoAno: unknown;
     /** Atividades por dia de um vendedor: prospecções + atendimentos. */
     atividadesPorDia: unknown;
@@ -105,16 +105,33 @@ export interface ContaDosVendedores {
     contratar: number;
 }
 
+/** Número informado, zero incluído; vazio, nulo, texto e NaN são "sem número". */
+export const informado = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+};
+
+/** O que falta para a conta dos vendedores; null quando dá para fazer a conta. */
+export function faltaDosVendedores(e: EntradaDosVendedores): string | null {
+    if (positivo(e.leadsDoAno) === null || positivo(e.atividadesPorDia) === null || positivo(e.diasUteis) === null) {
+        return 'os leads dos canais, as atividades por dia de um vendedor e os dias úteis';
+    }
+    // Taxa do funil em branco não é zero: sem ela, a conta só com os leads anunciaria vendedores de menos.
+    if (informado(e.sqlsDoAno) === null) return 'a conversão do funil (leads → atendimentos)';
+    return null;
+}
+
 /**
  * Vendedores pela conta do funil: (leads + SQL do ano) ÷ (atividades por dia × dias úteis), para cima.
- * O vendedor novo rende menos no primeiro ano (metade da rampa perdida). Sem leads, atividades ou dias: null.
+ * O vendedor novo rende menos no primeiro ano (metade da rampa perdida). Faltando dado (faltaDosVendedores): null.
  */
 export function vendedoresPelaConta(e: EntradaDosVendedores): ContaDosVendedores | null {
-    const leads = positivo(e.leadsDoAno);
-    const porDia = positivo(e.atividadesPorDia);
-    const dias = positivo(e.diasUteis);
-    if (leads === null || porDia === null || dias === null) return null;
-    const atividadesNoAno = leads + (positivo(e.sqlsDoAno) ?? 0);
+    if (faltaDosVendedores(e) !== null) return null;
+    const leads = positivo(e.leadsDoAno) as number;
+    const porDia = positivo(e.atividadesPorDia) as number;
+    const dias = positivo(e.diasUteis) as number;
+    const atividadesNoAno = leads + Math.max(0, informado(e.sqlsDoAno) as number);
     const hoje = Math.max(0, Math.floor(num(e.vendedoresHoje)));
     const rampa = Math.max(0, num(e.rampaMeses));
 

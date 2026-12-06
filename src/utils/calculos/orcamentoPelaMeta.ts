@@ -259,7 +259,7 @@ export interface EntradaDaDescida {
     receitaNovaPlanejada: number;
     /** activitiesPerRep × workingDays: prospecções + atendimentos de um vendedor no ano. */
     atividadesPorVendedorAoAno: number | null;
-    /** Quanto dos leads vira SQL, em % (Lead > MQL × MQL > SQL); cada SQL é um atendimento. Sem taxas: só prospecções. */
+    /** Quanto dos leads vira SQL, em % (Lead > MQL × MQL > SQL); cada SQL é um atendimento. Ausente: vendedores ficam sem número. */
     sqlPorLeadPct?: number | null;
     /** currentHeadcount + newHires do departamento "comercial". */
     vendedoresPlanejados: number;
@@ -285,7 +285,8 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
     const leadsPlanejados = Math.max(0, finito(num(e.leadsPlanejados)));
     const verbaPlanejada = Math.max(0, finito(num(e.verbaPlanejada)));
     const atividades = positivoOuNulo(e.atividadesPorVendedorAoAno);
-    const sqlPorLead = (positivoOuNulo(e.sqlPorLeadPct) ?? 0) / 100;
+    // Taxa ausente não é zero: a conta só com os leads pediria vendedores de menos. Zero informado vale zero.
+    const sqlPorLead = typeof e.sqlPorLeadPct === 'number' && Number.isFinite(e.sqlPorLeadPct) && e.sqlPorLeadPct >= 0 ? e.sqlPorLeadPct / 100 : null;
 
     const receitaNova = Math.max(0, meta - base);
     // A base já entrega a meta: nada a descer, e nenhuma linha pede dado para chegar a zero.
@@ -296,7 +297,7 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
     const custoPorLead = leadsPlanejados > 0 && verbaPlanejada > 0 ? verbaPlanejada / leadsPlanejados : null;
     const verba = nada ? 0 : leads !== null && custoPorLead !== null ? finito(leads * custoPorLead) : null;
     // Como no Funil: cada lead é uma prospecção e cada SQL é um atendimento do vendedor.
-    const vendedores = nada ? 0 : leads !== null && atividades !== null ? finito(leads * (1 + sqlPorLead) / atividades) : null;
+    const vendedores = nada ? 0 : leads !== null && atividades !== null && sqlPorLead !== null ? finito(leads * (1 + sqlPorLead) / atividades) : null;
 
     const preencherTicket = 'a receita esperada e os leads dos canais, e as taxas do funil (Comercial e RH)';
     const preencherFunil = 'as taxas de conversão do funil (Comercial e RH)';
@@ -326,7 +327,8 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
         linha('vendedores', 'Vendedores', 'numero', vendedores === null ? null : contagem(vendedores),
             Math.max(0, finito(num(e.vendedoresPlanejados))),
             pedido([vendas === null, preencherTicket], [leads === null, preencherFunil],
-                [vendedores === null, 'as atividades por dia e os dias úteis do funil (Comercial e RH)'])),
+                [atividades === null, 'as atividades por dia e os dias úteis do funil (Comercial e RH)'],
+                [vendedores === null, 'a conversão do funil (leads → atendimentos), em Comercial e RH'])),
     ];
 }
 

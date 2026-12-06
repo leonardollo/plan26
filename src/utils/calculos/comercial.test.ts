@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { divergeMaisDe5Pct, driversDoFunilEDemanda, paraGravar, vendedoresPelaConta } from './comercial';
+import { divergeMaisDe5Pct, driversDoFunilEDemanda, faltaDosVendedores, paraGravar, vendedoresPelaConta } from './comercial';
 
 describe('paraGravar: o número vai com ponto decimal, que o parseFloat da gravação entende', () => {
     it.each([
@@ -96,11 +96,16 @@ describe('vendedoresPelaConta: cada lead é uma prospecção e cada SQL é um at
         expect(c.contratar).toBe(1);
     });
 
-    it('sem SQL (taxas do funil em branco) conta só as prospecções: 10.000 ÷ 5.040 → 2, contratar 0', () => {
-        const c = vendedoresPelaConta({ ...base, sqlsDoAno: null })!;
+    it('taxa do funil em branco (SQL sem número): falta a conversão, sem número; zero digitado conta como zero', () => {
+        for (const sqlsDoAno of [null, undefined, '', NaN]) {
+            expect(vendedoresPelaConta({ ...base, sqlsDoAno })).toBeNull();
+            expect(faltaDosVendedores({ ...base, sqlsDoAno })).toBe('a conversão do funil (leads → atendimentos)');
+        }
+        const c = vendedoresPelaConta({ ...base, sqlsDoAno: 0 })!;
         expect(c.atividadesNoAno).toBe(10000);
         expect(c.vendedores).toBe(2);
         expect(c.contratar).toBe(0);
+        expect(faltaDosVendedores({ ...base, sqlsDoAno: 0 })).toBeNull();
     });
 
     it.each([
@@ -114,6 +119,7 @@ describe('vendedoresPelaConta: cada lead é uma prospecção e cada SQL é um at
         ['dias vazios', { diasUteis: undefined }],
     ])('%s: falta informar (null), nunca 0', (_, troca) => {
         expect(vendedoresPelaConta({ ...base, ...troca })).toBeNull();
+        expect(faltaDosVendedores({ ...base, ...troca })).toBe('os leads dos canais, as atividades por dia de um vendedor e os dias úteis');
     });
 
     it('rampa: o novo rende menos no ano (6 meses → 75%), então pede mais gente', () => {

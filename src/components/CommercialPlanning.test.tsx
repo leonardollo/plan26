@@ -187,7 +187,8 @@ describe('CommercialPlanning — aba Contratações clara', () => {
 const comFunil = (newHires: number, aba?: string) => {
     montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 2, newHires });
     planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1000, expectedRevenue: 0 }];
-    planoFalso.planData.commercialPlanning.salesFunnel = { activitiesPerRep: 10, workingDays: 20, rampUpTime: 0 };
+    // Taxas 0 digitadas: nenhum SQL, a conta usa só os leads.
+    planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, activitiesPerRep: 10, workingDays: 20, rampUpTime: 0 };
     render(<CommercialPlanning abaInicial={aba} />);
 };
 
@@ -212,6 +213,27 @@ describe('CommercialPlanning — a conta dos vendedores só muda o plano no cliq
         comFunil(3, 'funnel');
         expect(screen.getByText('A conta pede 5 vendedores. Você tem 2 e o plano está com 3 para contratar.')).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Usar: contratar/ })).toBeNull();
+    });
+
+    it('taxa do funil em branco: falta a conversão, sem número e sem "Usar" (antes anunciava 2 só com os leads)', () => {
+        montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 2, newHires: 0 });
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 10000, expectedRevenue: 0 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: null, conversionRateMqlToSql: 40, activitiesPerRep: 20, workingDays: 252, rampUpTime: 0 };
+        render(<CommercialPlanning abaInicial="funnel" />);
+        expect(document.body.textContent).toContain('Falta informar a conversão do funil (leads → atendimentos)');
+        expect(screen.queryByText(/A conta pede/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /Usar: contratar/ })).toBeNull();
+    });
+
+    it('"Vai contratar" vazio: diz que está sem número e oferece gravar o zero da conta', () => {
+        // 1.000 leads ÷ (10 × 20) = 5 vendedores; 5 hoje → contratar 0.
+        montarPlano({ ...contratacao, department: 'Comercial', currentHeadcount: 5, newHires: null });
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1000, expectedRevenue: 0 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, activitiesPerRep: 10, workingDays: 20, rampUpTime: 0 };
+        render(<CommercialPlanning abaInicial="hiring" />);
+        expect(screen.getByText('A conta pede 5 vendedores. Você tem 5 e o "Vai contratar" do plano ainda está sem número.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar: contratar 0' }));
+        expect(planoFalso.updateHiringProjectionItem).toHaveBeenCalledWith('h1', 'newHires', '0');
     });
 
     it('prospecções + atendimentos: 10.000 leads, 2.000 SQL, 20 por dia, 252 dias, 2 hoje → pede 3, contratar 1', () => {
@@ -691,7 +713,7 @@ describe('CommercialPlanning — resumo que conecta', () => {
         planoFalso.goals2026 = { financeiras: { metaReceita: mes12(100000) }, pessoas: {} };
         planoFalso.planData.financialSheet = { receitaBruta: { values2025: mes12(50000) } };
         planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1000, expectedRevenue: 400000 }];
-        planoFalso.planData.commercialPlanning.salesFunnel = { activitiesPerRep: 10, workingDays: 20 };
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 0, conversionRateMqlToSql: 0, activitiesPerRep: 10, workingDays: 20 };
         const irPara = vi.fn();
         render(<CommercialPlanning onIrPara={irPara} />);
         expect(cartao('Meta de receita')).toMatch(/R\$\s?1\.200\.000,00/);
