@@ -1,5 +1,5 @@
-import { MONTHS } from '../types';
-import type { BP2026, DFC2026, DRE2026, FinancialPlanSheetRow } from '../types';
+import { MONTHS, MONTH_LABELS } from '../types';
+import type { BP2026, DFC2026, DRE2026, FinancialPlan2026, FinancialPlanSheetRow, Month } from '../types';
 import { num } from './calculos/impostos';
 
 /**
@@ -74,11 +74,85 @@ export const LINHAS_BP: LinhaDoPlano<keyof BP2026 & string>[] = [
     { key: 'conferencia', label: 'Conferência (tem de dar zero)', deOndeVem: 'total de ativos − total do passivo e patrimônio' },
 ];
 
+/**
+ * Valor de uma coluna que junta vários meses (trimestre ou ano). Mesma regra da coluna do ano:
+ * fluxo soma; 'janeiro' pega o primeiro mês do período (saldo de início); 'dezembro', o último (saldo de fim).
+ * Saldos nunca são somados.
+ */
+export const totalDoPeriodo = (
+    linha: FinancialPlanSheetRow | undefined, meses: readonly Month[], total: TotalDoAno = 'soma',
+): number => {
+    if (meses.length === 0) return 0;
+    if (total === 'janeiro') return num(linha?.[meses[0]]);
+    if (total === 'dezembro') return num(linha?.[meses[meses.length - 1]]);
+    return meses.reduce((s, m) => s + num(linha?.[m]), 0);
+};
+
 /** Valor da coluna do ano. No balanço (saldo), toda linha vale o de dezembro. */
-export const totalDoAno = (linha: FinancialPlanSheetRow | undefined, total: TotalDoAno = 'soma'): number => {
-    if (total === 'janeiro') return num(linha?.jan);
-    if (total === 'dezembro') return num(linha?.dez);
-    return MONTHS.reduce((s, m) => s + num(linha?.[m]), 0);
+export const totalDoAno = (linha: FinancialPlanSheetRow | undefined, total: TotalDoAno = 'soma'): number =>
+    totalDoPeriodo(linha, MONTHS, total);
+
+export type VisaoDaTabela = 'mes' | 'trimestre' | 'ano';
+
+export interface ColunaDaVisao { chave: string; rotulo: string; meses: Month[] }
+
+/** Colunas da tabela para cada "Ver:": 12 meses, 4 trimestres ou só o ano. */
+export const colunasDaVisao = (visao: VisaoDaTabela): ColunaDaVisao[] => {
+    if (visao === 'ano') return [{ chave: 'ano', rotulo: 'Ano', meses: [...MONTHS] }];
+    if (visao === 'trimestre') {
+        return [0, 1, 2, 3].map(t => ({ chave: `t${t + 1}`, rotulo: `${t + 1}º trimestre`, meses: MONTHS.slice(t * 3, t * 3 + 3) }));
+    }
+    return MONTHS.map(m => ({ chave: m, rotulo: MONTH_LABELS[m], meses: [m] }));
+};
+
+const numeroValido = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Linha calculada: objeto com ao menos um mês numérico. Plano nunca calculado (ou estragado) não tem. */
+const linhaCalculada = (linha: unknown): linha is FinancialPlanSheetRow =>
+    !!linha && typeof linha === 'object' && MONTHS.some(m => numeroValido((linha as Record<string, unknown>)[m]));
+
+const linhaDe = (bloco: unknown, chave: string): FinancialPlanSheetRow | undefined => {
+    if (!bloco || typeof bloco !== 'object') return undefined;
+    const linha = (bloco as Record<string, unknown>)[chave];
+    return linhaCalculada(linha) ? linha : undefined;
+};
+
+export interface ResumoDoAno {
+    lucroLiquido: number | null;
+    caixaNoFim: number | null;
+    menorCaixa: { mes: Month; valor: number } | null;
+    dividaNoFim: number | null;
+    primeiroMesNegativo: { mes: Month; valor: number } | null;
+}
+
+/**
+ * Os cartões do topo do Planejamento Financeiro, lidos das mesmas linhas que as tabelas mostram
+ * (DRE lucro líquido, caixa no fim do mês do fluxo de caixa, empréstimos do balanço).
+ * Plano ainda não calculado: null (a tela mostra "—", não R$ 0).
+ */
+export const resumoDoAno = (plano: Partial<FinancialPlan2026> | undefined): ResumoDoAno => {
+    const lucro = linhaDe(plano?.dre, 'lucroLiquido');
+    const caixa = linhaDe(plano?.dfc, 'saldoFinalCaixa');
+    const curto = linhaDe(plano?.bp, 'emprestimosCurtoPrazo');
+    const longo = linhaDe(plano?.bp, 'emprestimosLongoPrazo');
+
+    let menorCaixa: ResumoDoAno['menorCaixa'] = null;
+    let primeiroMesNegativo: ResumoDoAno['primeiroMesNegativo'] = null;
+    if (caixa) {
+        MONTHS.forEach(m => {
+            const valor = num(caixa[m]);
+            if (!menorCaixa || valor < menorCaixa.valor) menorCaixa = { mes: m, valor };
+            if (!primeiroMesNegativo && valor < 0) primeiroMesNegativo = { mes: m, valor };
+        });
+    }
+
+    return {
+        lucroLiquido: lucro ? totalDoAno(lucro) : null,
+        caixaNoFim: caixa ? totalDoAno(caixa, 'dezembro') : null,
+        menorCaixa,
+        dividaNoFim: curto || longo ? totalDoAno(curto, 'dezembro') + totalDoAno(longo, 'dezembro') : null,
+        primeiroMesNegativo,
+    };
 };
 
 /** Maior diferença do balanço nos 12 meses (em valor absoluto). Plano sem a linha nova vale 0. */
