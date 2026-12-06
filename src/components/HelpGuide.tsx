@@ -235,7 +235,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: `Ferramenta de controle para comparar o que foi PLANEJADO vs. o que foi REALIZADO mês a mês durante ${anoPlano}. Mostra desvios e tendências.`,
     howTo: [
       'Acesse "2. Como está o ano" no menu lateral, bloco Execução.',
-      'A cada mês, preencha a coluna "Realizado" com os valores reais.',
+      'A cada mês, lance o realizado no passo 1, "Lançar o mês"; aqui você vê como está o ano.',
       'O sistema calcula automaticamente: Desvio (R$), Desvio (%) e Tendência.',
       'Veja o gráfico de barras comparando Planejado vs. Realizado.',
       'Use os filtros para ver por trimestre ou semestre.',
@@ -252,7 +252,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     whatIs: `Comparativo detalhado do DRE (Demonstração do Resultado do Exercício) entre ${anoBase} (real) e ${anoPlano} (projetado). Permite entender as variações linha a linha.`,
     howTo: [
       'Acesse "1. Lançar o mês" no menu lateral, bloco Execução.',
-      'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: só o resumo (três números) ou linha por linha.',
+      'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: no jeito rápido (3 números) ou no jeito detalhado (linha por linha).',
       'Na aba "Ver o ano", veja os 12 meses lado a lado.',
       `Visualize a tabela com: Conta, Valor ${anoBase}, Valor ${anoPlano} Projetado, Variação (R$) e Variação (%).`,
       'Use o filtro de trimestre para focar em períodos específicos.',

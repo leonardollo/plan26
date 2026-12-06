@@ -150,10 +150,10 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
     // Em "Linha por linha", grupo cujo total ainda vem do resumo diz isso, para as linhas não parecerem somadas.
     const avisoDoGrupo = (g: typeof GRUPOS[number]['id']): string | null => {
         if (g === 'variaveis' && origem.custos === 'resumo') {
-            return `O total deste grupo (${formatCurrency(real?.custos ?? 0)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`;
+            return `O total deste grupo (${formatCurrency(real?.custos ?? 0)}) ainda vem do jeito rápido (3 números). Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`;
         }
         if (g === 'fixas' && origem.despesas === 'resumo') {
-            return `O total deste grupo (${formatCurrency(real?.despesas ?? 0)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar folha, aluguel, marketing, administrativo ou despesas operacionais.`;
+            return `O total deste grupo (${formatCurrency(real?.despesas ?? 0)}) ainda vem do jeito rápido (3 números). Ele passa a ser a soma das linhas quando você lançar folha, aluguel, marketing, administrativo ou despesas operacionais.`;
         }
         return null;
     };
@@ -219,8 +219,9 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
 
             <section className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`Lançamento de ${nomeDoMes(mes)}`}>
                 <div className="flex flex-wrap items-center gap-2">
+                    {/* Os dois jeitos gravam nos mesmos campos (updateTracking2026); trocar de jeito só muda a vista, não grava. */}
                     <span className="text-sm font-medium text-gray-700">Como lançar:</span>
-                    {([['resumo', 'Só o resumo'], ['linhas', 'Linha por linha']] as const).map(([id, rotulo]) => (
+                    {([['resumo', 'Jeito rápido (3 números)'], ['linhas', 'Jeito detalhado (linha por linha)']] as const).map(([id, rotulo]) => (
                         <button
                             key={id}
                             type="button"
@@ -247,7 +248,7 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
                 )}
                 {modo === 'resumo' && (grupos.custos || grupos.despesas) && (
                     <p className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                        Este mês já tem lançamento linha por linha. O resumo mostra o total dele; para mudar, edite as linhas.
+                        Este mês já tem lançamento linha por linha. O jeito rápido mostra o total dele; para mudar, edite as linhas no jeito detalhado.
                     </p>
                 )}
 

@@ -38,6 +38,9 @@ const montar = (meses: Record<string, Record<string, number>>, extra: Record<str
     return render(<LancarOMes />);
 };
 
+const RAPIDO = 'Jeito rápido (3 números)';
+const DETALHADO = 'Jeito detalhado (linha por linha)';
+
 const campo = (rotulo: string, mes = 'março') => screen.getByLabelText(`${rotulo} realizado em ${mes}`) as HTMLInputElement;
 const digitar = (input: HTMLInputElement, valor: string) => {
     fireEvent.focus(input);
@@ -119,8 +122,8 @@ describe('Lançar o mês', () => {
     it('mês com detalhe visto pelo resumo: aviso e os grupos lançados por linha só de leitura, com o total', () => {
         montar({ mar: { receitaBruta: 100000, impostos: 8000, cmv: 30000, folha: 20000 } });
         fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
-        fireEvent.click(screen.getByRole('button', { name: 'Só o resumo' }));
-        expect(screen.getByText('Este mês já tem lançamento linha por linha. O resumo mostra o total dele; para mudar, edite as linhas.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: RAPIDO }));
+        expect(screen.getByText('Este mês já tem lançamento linha por linha. O jeito rápido mostra o total dele; para mudar, edite as linhas no jeito detalhado.')).toBeTruthy();
         const custos = screen.getByLabelText('Custos variáveis e impostos realizado em março');
         expect(custos.tagName).not.toBe('INPUT');
         expect(custos.textContent).toBe(formatCurrency(38000));
@@ -156,17 +159,17 @@ describe('Lançar o mês — achados das revisões', () => {
     it('o jeito de lançar não troca sozinho enquanto se digita', () => {
         const { rerender } = montar({ jan: { receitaBruta: 100000, cmv: 30000 } });
         // fev vazio abre em "Linha por linha" (como o último mês lançado).
-        expect(screen.getByRole('button', { name: 'Linha por linha' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: DETALHADO }).getAttribute('aria-pressed')).toBe('true');
         digitar(campo('Receita Bruta Total', 'fevereiro'), '90000');
         planoFalso.tracking2026 = { ...planoFalso.tracking2026, fev: { ...vazio, receitaBruta: 90000 } };
         rerender(<LancarOMes />);
-        expect(screen.getByRole('button', { name: 'Linha por linha' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: DETALHADO }).getAttribute('aria-pressed')).toBe('true');
     });
 
     it('trava por grupo no resumo: folha lançada trava só as despesas', () => {
         montar({ mar: { receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, folha: 25000 } });
         fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
-        fireEvent.click(screen.getByRole('button', { name: 'Só o resumo' }));
+        fireEvent.click(screen.getByRole('button', { name: RAPIDO }));
         expect(campo('Receita bruta').tagName).toBe('INPUT');
         expect(campo('Custos variáveis e impostos').tagName).toBe('INPUT');
         expect(screen.getByLabelText('Despesas fixas realizado em março').tagName).not.toBe('INPUT');
@@ -175,7 +178,7 @@ describe('Lançar o mês — achados das revisões', () => {
     it('linha por linha: grupo cujo total ainda vem do resumo avisa no cabeçalho', () => {
         montar({ mar: { receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, folha: 25000 } });
         fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
-        expect(screen.getByText(exato(`O total deste grupo (${formatCurrency(40000)}) ainda vem do resumo. Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`))).toBeTruthy();
+        expect(screen.getByText(exato(`O total deste grupo (${formatCurrency(40000)}) ainda vem do jeito rápido (3 números). Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`))).toBeTruthy();
         expect(screen.queryByText(/quando você lançar folha/)).toBeNull();
     });
 
@@ -183,5 +186,45 @@ describe('Lançar o mês — achados das revisões', () => {
         montar({ mar: { receitaBruta: 100000, custom_velho: 300 } });
         fireEvent.click(screen.getByRole('button', { name: /^Março/ }));
         expect(screen.getByText(exato(`Há ${formatCurrency(300)} lançados neste mês em itens que não existem mais no orçamento. Eles não entram no total.`))).toBeTruthy();
+    });
+});
+
+describe('Lançar o mês — um lugar só para digitar', () => {
+    const resultado = (mes: string) => within(screen.getByRole('region', { name: `Resultado de ${mes}` }))
+        .getByRole('rowheader', { name: 'Resultado' }).closest('tr')!.textContent;
+
+    it('a escolha do jeito fica no topo do lançamento, com os dois nomes novos', () => {
+        montar({});
+        const lancamento = screen.getByRole('region', { name: 'Lançamento de janeiro' });
+        const botoes = within(lancamento).getAllByRole('button').map(b => b.textContent);
+        expect(botoes.slice(0, 2)).toEqual([RAPIDO, DETALHADO]);
+    });
+
+    it('mês com só os 3 totais (lançado no Acompanhamento) abre no rápido; trocar de jeito e voltar não grava nem muda o resultado', () => {
+        // jan: 90.000 − 40.000 − 30.000 = 20.000
+        montar({ jan: { receitaRealizada: 90000, custosRealizados: 40000, despesasRealizadas: 30000 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Janeiro/ }));
+        expect(screen.getByRole('button', { name: RAPIDO }).getAttribute('aria-pressed')).toBe('true');
+        expect(resultado('janeiro')).toContain(formatCurrency(20000));
+        fireEvent.click(screen.getByRole('button', { name: DETALHADO }));
+        // No detalhado a receita é a mesma (mesma chave) e os grupos avisam que o total ainda vem do jeito rápido.
+        expect(campo('Receita Bruta Total', 'janeiro').value).not.toBe('');
+        expect(screen.getAllByText(/O total deste grupo .* ainda vem do jeito rápido/, { selector: 'span' })).toHaveLength(2);
+        expect(resultado('janeiro')).toContain(formatCurrency(20000));
+        fireEvent.click(screen.getByRole('button', { name: RAPIDO }));
+        expect(resultado('janeiro')).toContain(formatCurrency(20000));
+        expect(planoFalso.updateTracking2026).not.toHaveBeenCalled();
+    });
+
+    it('mês lançado linha por linha abre no detalhado; ver no rápido mostra os mesmos totais', () => {
+        // jan: 100.000 − (8.000 + 30.000) − 20.000 = 42.000
+        montar({ jan: { receitaBruta: 100000, impostos: 8000, cmv: 30000, folha: 20000 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Janeiro/ }));
+        expect(screen.getByRole('button', { name: DETALHADO }).getAttribute('aria-pressed')).toBe('true');
+        expect(resultado('janeiro')).toContain(formatCurrency(42000));
+        fireEvent.click(screen.getByRole('button', { name: RAPIDO }));
+        expect(screen.getByLabelText('Custos variáveis e impostos realizado em janeiro').textContent).toBe(formatCurrency(38000));
+        expect(resultado('janeiro')).toContain(formatCurrency(42000));
+        expect(planoFalso.updateTracking2026).not.toHaveBeenCalled();
     });
 });

@@ -26,6 +26,8 @@ const comCenario = (cenario: Record<string, unknown>) => Object.assign(planoFals
 });
 
 const AVISO = 'Dados de cenário não encontrados';
+// Os campos dos 3 totais ficam recolhidos: o lugar de lançar é o passo 1.
+const abrirCorrecao = () => fireEvent.click(screen.getByRole('button', { name: 'Corrigir os totais aqui' }));
 
 // Sem globals no Vitest, o Testing Library não desmonta sozinho entre os testes.
 afterEach(cleanup);
@@ -68,6 +70,7 @@ describe('MonthlyTracking — a mesma leitura do Lançar o mês', () => {
         comMeses({ jan: { receitaBruta: 100000, impostos: 8000, cmv: 30000, folha: 20000 } });
         const onIrPara = vi.fn();
         const { container } = render(<MonthlyTracking onIrPara={onIrPara} />);
+        abrirCorrecao();
         // A trava é por grupo: a receita é um campo só e continua editável.
         expect(screen.getByLabelText('Receita Realizada').tagName).toBe('INPUT');
         expect(screen.queryByLabelText('Custos Variáveis Realizados')).toBeNull();
@@ -82,6 +85,7 @@ describe('MonthlyTracking — a mesma leitura do Lançar o mês', () => {
     it('mês lançado pelo resumo: campos editáveis gravando as mesmas chaves (a da receita é a que o mês usa)', () => {
         comMeses({ jan: { receitaBruta: 100000, custosRealizados: 40000 } });
         render(<MonthlyTracking />);
+        abrirCorrecao();
         const receita = screen.getByLabelText('Receita Realizada') as HTMLInputElement;
         fireEvent.focus(receita);
         fireEvent.change(receita, { target: { value: '110000' } });
@@ -97,6 +101,7 @@ describe('MonthlyTracking — a mesma leitura do Lançar o mês', () => {
     it('mês não lançado: a receita grava receitaRealizada, como hoje', () => {
         comMeses({});
         render(<MonthlyTracking />);
+        abrirCorrecao();
         const receita = screen.getByLabelText('Receita Realizada') as HTMLInputElement;
         fireEvent.focus(receita);
         fireEvent.change(receita, { target: { value: '5000' } });
@@ -115,6 +120,7 @@ describe('MonthlyTracking — achados das revisões', () => {
     it('passar pelos campos sem digitar não grava', () => {
         comMeses({});
         render(<MonthlyTracking />);
+        abrirCorrecao();
         ['Receita Realizada', 'Custos Variáveis Realizados', 'Despesas Fixas Realizadas'].forEach(r => {
             const c = screen.getByLabelText(r);
             fireEvent.focus(c);
@@ -126,6 +132,7 @@ describe('MonthlyTracking — achados das revisões', () => {
     it('trava por grupo: folha lançada trava só as despesas; receita e custos continuam editáveis', () => {
         comMeses({ jan: { receitaBruta: 100000, custosRealizados: 40000, despesasRealizadas: 30000, folha: 25000 } });
         render(<MonthlyTracking />);
+        abrirCorrecao();
         expect(screen.getByLabelText('Receita Realizada').tagName).toBe('INPUT');
         expect(screen.getByLabelText('Custos Variáveis Realizados').tagName).toBe('INPUT');
         expect(screen.queryByLabelText('Despesas Fixas Realizadas')).toBeNull();
@@ -135,5 +142,37 @@ describe('MonthlyTracking — achados das revisões', () => {
         comMeses({ jan: { receitaRealizada: 1, analysisText: 42 } });
         const { container } = render(<MonthlyTracking />);
         expect(container.textContent).toContain('Preencha os dados realizados do mês');
+    });
+});
+
+describe('MonthlyTracking — o lugar de lançar é o passo 1', () => {
+    const vazio = { receitaRealizada: null, custosRealizados: null, despesasRealizadas: null, analysisText: null };
+
+    it('os 3 totais ficam recolhidos sob "Corrigir os totais aqui", com a frase e o atalho para o passo 1', () => {
+        comCenario({ growthPercentage: 0, projection: { ...projecaoVazia(), receitaBruta: mesesIguais(100000) } });
+        planoFalso.tracking2026 = { jan: { ...vazio, receitaRealizada: 90000, custosRealizados: 40000, despesasRealizadas: 30000 } };
+        const onIrPara = vi.fn();
+        const { container } = render(<MonthlyTracking onIrPara={onIrPara} />);
+        expect(screen.getByText('O lugar de lançar é o passo 1.')).toBeTruthy();
+        const botao = screen.getByRole('button', { name: 'Corrigir os totais aqui' });
+        expect(botao.getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByLabelText('Receita Realizada')).toBeNull();
+        // O mês lançado continua aparecendo igual: o comparativo mostra os 3 totais.
+        expect(container.textContent).toContain(formatCurrency(90000));
+        expect(container.textContent).toContain(formatCurrency(40000));
+        expect(container.textContent).toContain(formatCurrency(30000));
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para Lançar o mês' }));
+        expect(onIrPara).toHaveBeenCalledWith('dre-comparison');
+        fireEvent.click(botao);
+        expect(botao.getAttribute('aria-expanded')).toBe('true');
+        expect((screen.getByLabelText('Receita Realizada') as HTMLInputElement).value).not.toBe('');
+    });
+
+    it('sem inglês na tela: "Forecast" vira "Previsão de fechamento"', () => {
+        comCenario({ growthPercentage: 0, projection: { ...projecaoVazia(), receitaBruta: mesesIguais(100000) } });
+        planoFalso.tracking2026 = {};
+        const { container } = render(<MonthlyTracking />);
+        expect(container.textContent).not.toMatch(/Forecast/);
+        expect(container.textContent).toContain('Previsão de fechamento');
     });
 });
