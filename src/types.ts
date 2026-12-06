@@ -955,7 +955,8 @@ export interface PlanContextType {
     escolherTipoDoCusto: (acaoId: string, tipo: 'bem' | 'gasto') => void;
     /** Desfaz o levar: apaga o item de Investimentos que a ação criou e tira o gasto da projeção. */
     tirarAcaoDoOrcamento: (acaoId: string) => void;
-    generateGoalSuggestions: () => Promise<void>;
+    /** Pede metas à IA e devolve a resposta crua, sem gravar (a tela faz as propostas campo a campo). */
+    generateGoalSuggestions: () => Promise<unknown>;
     updateGoal: (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => void;
     updateObjective: (metric: keyof StrategicObjectives, value: string) => void;
     updateInflation: (value: string) => void;

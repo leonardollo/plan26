@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import MetasXFunil from './shared/MetasXFunil';
@@ -11,6 +11,7 @@ import { jaEhOkr } from '../utils/calculos/okrsDasMetas';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
+import { PropostaDeMeta, UnidadeDaMeta, propostasDeMetasDaIa } from '../utils/calculos/propostasDeMetasDaIa';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
 
@@ -45,6 +46,9 @@ const SugestaoDoCampo: React.FC<{
         </p>
     );
 };
+
+const escreverValor = (v: number | null, unidade: UnidadeDaMeta) =>
+    v === null ? 'vazio' : unidade === 'moeda' ? formatCurrency(v) : unidade === 'percentual' ? formatPercentage(v, 2) : formatNumber(v);
 
 const destaque = (vazio: boolean, sugestao: SugestaoDeMeta) =>
     vazio && sugestao.valor !== null ? 'p-2 -m-2 rounded-xl bg-orange-50 ring-1 ring-orange-200' : '';
@@ -122,11 +126,56 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     // Títulos que viraram OKR neste clique: o botão some na hora, antes do plano voltar atualizado.
     const [viraramOkr, setViraramOkr] = useState<string[]>([]);
 
-    const handleGenerateSuggestions = async () => {
-        setIsLoading(true);
-        await generateGoalSuggestions();
+    // Resposta da IA vive só na tela; as propostas são refeitas contra as metas de agora a cada mudança do plano.
+    // Campo usado ou ignorado sai da lista e não volta: um clique depois nunca reaplica resposta antiga.
+    const [respostaDaIa, setRespostaDaIa] = useState<unknown>(null);
+    const [resolvidas, setResolvidas] = useState<string[]>([]);
+    const [erroDaIa, setErroDaIa] = useState('');
+    const geracao = useRef(0);
+    useEffect(() => {
+        geracao.current += 1;
+        setRespostaDaIa(null);
+        setResolvidas([]);
+        setErroDaIa('');
         setIsLoading(false);
+    }, [anoPlano]);
+    const propostasDaIa = useMemo(
+        () => propostasDeMetasDaIa(respostaDaIa, goals2026).filter(p => !resolvidas.includes(p.campo)),
+        [respostaDaIa, goals2026, resolvidas],
+    );
+
+    const handleGenerateSuggestions = async () => {
+        const minha = ++geracao.current;
+        setIsLoading(true);
+        setErroDaIa('');
+        setRespostaDaIa(null);
+        setResolvidas([]);
+        try {
+            const resposta = await generateGoalSuggestions();
+            if (minha !== geracao.current) return;
+            setRespostaDaIa(resposta ?? {});
+        } catch (error) {
+            if (minha !== geracao.current) return;
+            setErroDaIa(error instanceof Error ? error.message : 'Não foi possível gerar as sugestões agora.');
+        } finally {
+            if (minha === geracao.current) setIsLoading(false);
+        }
     };
+
+    // Grava só o campo da proposta (nos mensais, só os meses que a IA devolveu).
+    const usarProposta = (p: PropostaDeMeta) => {
+        if (p.mensal && p.meses) {
+            Object.entries(p.meses).forEach(([m, v]) => updateGoal(p.categoria, p.campo, String(v), m as Month));
+        } else {
+            updateGoal(p.categoria, p.campo, String(p.sugerido));
+        }
+        setResolvidas(r => [...r, p.campo]);
+    };
+    const usarTodas = () => {
+        propostasDaIa.forEach(usarProposta);
+        setRespostaDaIa(null);
+    };
+    const ignorarProposta = (p: PropostaDeMeta) => setResolvidas(r => [...r, p.campo]);
 
     const inputClass = "mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange sm:text-sm p-2.5 bg-white text-gray-900";
 
@@ -359,6 +408,40 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                      </button>
                 </div>
             </header>
+
+            {erroDaIa && <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erroDaIa}</p>}
+            {respostaDaIa !== null && (
+                <section aria-label="Sugestões da IA" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
+                    <div className="flex flex-wrap gap-3 justify-between items-center">
+                        <h2 className="text-lg font-bold text-gray-900">Sugestões da IA</h2>
+                        {propostasDaIa.length > 0 && (
+                            <button type="button" onClick={usarTodas}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700">Usar todas</button>
+                        )}
+                    </div>
+                    {propostasDaIa.length === 0
+                        ? <p className="text-sm text-gray-600">Nenhuma sugestão diferente das metas de hoje.</p>
+                        : <p className="text-sm text-gray-600">Nada muda sem o seu clique. Só o campo que você usar é trocado; o resto fica como está.</p>}
+                    <ul className="space-y-2">
+                        {propostasDaIa.map(p => (
+                            <li key={p.campo} className="p-3 bg-white border border-gray-200 rounded-lg">
+                                <p className="font-semibold text-gray-900">{p.rotulo}</p>
+                                <p className="text-sm text-gray-700">
+                                    Hoje: {escreverValor(p.atual, p.unidade)}{p.mensal ? ' no ano' : ''} → sugestão: <strong>{escreverValor(p.sugerido, p.unidade)}</strong>{p.mensal ? ' no ano' : ''}
+                                </p>
+                                {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
+                                {p.motivo && <p className="text-sm text-gray-600 break-words">Motivo: {p.motivo}</p>}
+                                <div className="flex gap-2 pt-2">
+                                    <button type="button" onClick={() => usarProposta(p)} aria-label={`Usar: ${p.rotulo}`}
+                                        className="px-3 py-1.5 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">Usar</button>
+                                    <button type="button" onClick={() => ignorarProposta(p)} aria-label={`Ignorar: ${p.rotulo}`}
+                                        className="px-3 py-1.5 text-sm font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Ignorar</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             <ComoSeConecta
                 paraQueServe="Aqui você diz o que quer do ano. O orçamento e os OKRs partem daqui."

@@ -655,6 +655,7 @@ describe('perfil completo da empresa nos prompts', () => {
               Com base nisso, gere um objeto JSON com metas para 2027 para as seguintes categorias: 'financeiras', 'comerciais' e 'pessoas'.
               Seja otimista, mas realista. A meta de receita deve considerar a taxa de crescimento do setor e o desempenho passado da empresa. As outras métricas devem estar alinhadas com a meta de receita.
               Retorne apenas números nos campos, sem formatação de moeda ou percentual.
+              Em 'motivos', para cada campo que você sugerir, escreva em uma frase curta (português do Brasil, texto simples, sem links) por que esse número.
           "
     `);
   });

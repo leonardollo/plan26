@@ -2861,3 +2861,22 @@ describe('usePlanData — ciclo financeiro sempre dos três prazos', () => {
     expect(result.current.financialIndicators.liquidity.cycleSummary.prazosFaltando).toEqual([]);
   });
 });
+
+describe('usePlanData — sugestão de metas da IA só pergunta', () => {
+  it('a resposta volta crua e as metas não mudam: ROI do treinamento e absenteísmo digitados ficam', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo() },
+      goals2026: { financeiras: { metaReceita: mesesIguais(100), metaLucroLiquido: 50 }, pessoas: { metaHeadcount: 20, metaRoiTreinamento: 2.5, metaAbsenteismo: 3 } },
+    }));
+    const resposta = { pessoas: { metaHeadcount: 30, metaTurnover: 5, metaInvestimentoTD: 1000 }, financeiras: { metaLucroLiquido: 80 } };
+    vi.mocked(api.getGoalSuggestions).mockResolvedValue(resposta);
+    const { result } = await montar();
+    const antes = result.current.goals2026;
+    let volta: unknown;
+    await act(async () => { volta = await result.current.generateGoalSuggestions(); });
+    expect(volta).toEqual(resposta);
+    expect(result.current.goals2026).toEqual(antes);
+    expect(result.current.goals2026.pessoas.metaRoiTreinamento).toBe(2.5);
+    expect(result.current.goals2026.pessoas.metaAbsenteismo).toBe(3);
+  });
+});

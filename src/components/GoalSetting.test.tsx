@@ -311,3 +311,88 @@ describe('GoalSetting — sugestão calculada ao lado de cada campo', () => {
         expect(texto(container)).not.toMatch(/Sugestoes|estrategicos|Inflacao|Liquido/);
     });
 });
+
+describe('GoalSetting — sugestões da IA campo a campo', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; planoFalso.updateGoal.mockClear(); planoFalso.generateGoalSuggestions = vi.fn(); });
+
+    const comMetas = () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(100_000), metaLucroLiquido: 150_000 },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: 3000 },
+            pessoas: { metaHeadcount: 20, metaRoiTreinamento: 2.5, metaAbsenteismo: 3 },
+            objetivosEstrategicos: {},
+        };
+    };
+    const resposta = {
+        financeiras: { metaReceita: { jan: 120_000 } },
+        pessoas: { metaHeadcount: 25, metaTurnover: 8 },
+        motivos: { metaHeadcount: '<b>acompanhar</b> as vendas' },
+    };
+
+    it('mostra hoje, sugestão e motivo; nada grava antes do clique', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        const { container } = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        expect(texto(container)).toMatch(/Pessoas na equipe\s*Hoje: 20 → sugestão: 25/);
+        expect(texto(container)).toMatch(/Motivo: <b>acompanhar<\/b> as vendas/);
+        expect(container.querySelector('section[aria-label="Sugestões da IA"] b')).toBeNull();
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+
+    it('"Usar todas" troca só o que a IA devolveu: ROI do treinamento e absenteísmo digitados sobrevivem', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Usar todas' }));
+        const chamadas = planoFalso.updateGoal.mock.calls;
+        expect(chamadas).toEqual(expect.arrayContaining([
+            ['financeiras', 'metaReceita', '120000', 'jan'],
+            ['pessoas', 'metaHeadcount', '25'],
+            ['pessoas', 'metaTurnover', '8'],
+        ]));
+        expect(chamadas).toHaveLength(3);
+        expect(chamadas.some((c: unknown[]) => c[1] === 'metaRoiTreinamento' || c[1] === 'metaAbsenteismo')).toBe(false);
+        expect(screen.queryByRole('region', { name: 'Sugestões da IA' })).toBeNull();
+    });
+
+    it('usado ou ignorado sai da lista; mudar o campo à mão depois não traz a resposta antiga de volta', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        const r = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Usar: Pessoas na equipe' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar: Rotatividade (turnover)' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(1);
+        // O aluno muda o headcount à mão para 22: a proposta de 25 não reaparece.
+        planoFalso.goals2026 = { ...planoFalso.goals2026, pessoas: { ...planoFalso.goals2026.pessoas, metaHeadcount: 22 } };
+        r.rerender(<GoalSetting />);
+        expect(screen.queryByRole('button', { name: 'Usar: Pessoas na equipe' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Usar: Rotatividade (turnover)' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar todas' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(2);
+        expect(planoFalso.updateGoal).toHaveBeenLastCalledWith('financeiras', 'metaReceita', '120000', 'jan');
+    });
+
+    it('o valor de hoje acompanha o plano: se a meta mudar antes do aceite, a proposta mostra o novo valor', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue({ pessoas: { metaHeadcount: 25 } });
+        const r = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        planoFalso.goals2026 = { ...planoFalso.goals2026, pessoas: { ...planoFalso.goals2026.pessoas, metaHeadcount: 23 } };
+        r.rerender(<GoalSetting />);
+        expect(texto(r.container)).toMatch(/Hoje: 23 → sugestão: 25/);
+    });
+
+    it('erro da IA aparece e nada é gravado', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockRejectedValue(new Error('Falha ao gerar sugestões com a IA: chave'));
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/Falha ao gerar sugestões/);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+});

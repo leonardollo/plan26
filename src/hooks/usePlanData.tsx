@@ -1489,10 +1489,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const anosAbertos = anosDoPlano(anoCarregado ?? anoPedido ?? anoDoPlanoAtual(new Date()));
     const { anoPlano, anoBase } = anosAbertos;
 
-    const generateGoalSuggestions = async () => {
-        const suggestions = await api.getGoalSuggestions(planData, summary2025, anosAbertos);
-        setGoals2026(prev => ({ ...prev, ...suggestions }));
-    };
+    // Só pergunta: a resposta volta para a tela de Metas, que mostra campo a campo e grava só o que o aluno aceitar.
+    // (Antes ela substituía as categorias inteiras e apagava ROI do treinamento e absenteísmo.)
+    const generateGoalSuggestions = async (): Promise<unknown> => api.getGoalSuggestions(planData, summary2025, anosAbertos);
 
     const updateGoal = (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => {
         setGoals2026(prev => {

@@ -1,6 +1,6 @@
 
 import { GoogleGenAI, Modality, Type } from "@google/genai";
-import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, SalesFunnelData, ScenarioName, Scenarios2026, ScenarioData, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
+import { PlanData, Summary2025, SalesFunnelData, ScenarioName, Scenarios2026, ScenarioData, OKR, KPI, Goals2026, CompanyProfile, DemandChannel, ActionPlanItem, FinancialPlanSheetRow, MonthlyData } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
@@ -871,7 +871,8 @@ Responda APENAS com um objeto JSON neste formato, sem texto antes ou depois:
     return { mercado, concorrentes: cidade ? concorrentesDaIa : [], ferramentas, semCidade: !cidade, descartados };
 };
 
-export const getGoalSuggestions = async (planData: PlanData, summary: Summary2025, anos: AnosDoPlano): Promise<{ financeiras: FinancialGoals, comerciais: CommercialGoals, pessoas: PeopleGoals }> => {
+// Devolve a resposta crua: quem chama a transforma em propostas campo a campo (utils/calculos/propostasDeMetasDaIa.ts).
+export const getGoalSuggestions = async (planData: PlanData, summary: Summary2025, anos: AnosDoPlano): Promise<unknown> => {
     const { companyProfile, marketAnalysis } = planData;
 
     const prompt = `
@@ -897,6 +898,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
         Com base nisso, gere um objeto JSON com metas para ${anos.anoPlano} para as seguintes categorias: 'financeiras', 'comerciais' e 'pessoas'.
         Seja otimista, mas realista. A meta de receita deve considerar a taxa de crescimento do setor e o desempenho passado da empresa. As outras métricas devem estar alinhadas com a meta de receita.
         Retorne apenas números nos campos, sem formatação de moeda ou percentual.
+        Em 'motivos', para cada campo que você sugerir, escreva em uma frase curta (português do Brasil, texto simples, sem links) por que esse número.
     `;
 
     // Helper to generate monthly properties schema to avoid "should be non-empty for OBJECT type" error
@@ -912,7 +914,6 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
                 type: Type.OBJECT,
                 properties: {
                     metaReceita: { type: Type.OBJECT, properties: monthlyProperties }, // Added properties
-                    metaMargemEbitda: { type: Type.NUMBER },
                     metaLucroLiquido: { type: Type.NUMBER },
                 },
             },
@@ -931,6 +932,12 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
                     metaTurnover: { type: Type.NUMBER },
                     metaInvestimentoTD: { type: Type.NUMBER },
                 },
+            },
+            // Uma frase por campo sugerido; a tela mostra como texto puro.
+            motivos: {
+                type: Type.OBJECT,
+                properties: Object.fromEntries(['metaReceita', 'metaLucroLiquido', 'metaNumClientes', 'metaTicketMedio',
+                    'metaTaxaConversao', 'metaHeadcount', 'metaTurnover', 'metaInvestimentoTD'].map(c => [c, { type: Type.STRING }])),
             },
         },
     };
