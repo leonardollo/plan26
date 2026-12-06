@@ -6,6 +6,7 @@ import {
     irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda, compararRegimes, LIMITE_DO_SIMPLES,
     totalDeImpostosSobreAReceita,
 } from './impostos';
+import { calcularPlanoFinanceiro2026 } from './planoFinanceiro';
 
 const mesesIguais = (valor: number): MonthlyData =>
     MONTHS.reduce((acc, m) => ({ ...acc, [m]: valor }), {} as MonthlyData);
@@ -533,5 +534,21 @@ describe('totalDeImpostosSobreAReceita (o total com IRPJ e CSLL)', () => {
         });
         expect(Number.isNaN(t.total)).toBe(false);
         expect(t.total).toBe(0);
+    });
+});
+
+describe('plano antigo: responder "Sim" à pergunta do IR não muda nenhum número', () => {
+    // Presumido com 8% e a resposta ausente, como o plano do Leonardo; o "Sim" explícito é o clique novo da tela.
+    const antigo: Partial<TaxesData> = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0 };
+    const projecao = {
+        receitaBruta: mesesIguais(150000), impostosSobreFaturamento: mesesIguais(12000), cmv: mesesIguais(90000),
+    } as any;
+
+    it('DRE, fluxo de caixa e balanço idênticos; IR da DRE zerado', () => {
+        const antes = calcularPlanoFinanceiro2026(projecao, antigo, undefined as any);
+        const depois = calcularPlanoFinanceiro2026(projecao, { ...antigo, aliquotaIncluiIrpjCsll: true }, undefined as any);
+        expect(depois).toEqual(antes);
+        expect(soma(irpjCsllMensal(antigo, mesesIguais(150000), mesesIguais(0)))).toBe(0);
+        expect(aliquotaDoAnoDoPlano(antigo, 2026, {})).toBe(8);
     });
 });

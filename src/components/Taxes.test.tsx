@@ -1149,10 +1149,77 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         // 36.000 ÷ 1.200.000 = 3%.
         expect(container.textContent).toMatch(/No levantamento você informou R\$\s36\.000 de IRPJ e CSLL pagos à parte \(3,00% da receita\)\./);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('irpj', expect.anything());
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 3,00%' }));
+        // Sem resposta, a faixa do aviso repete o botão: o da pergunta é o último.
+        const botoes = screen.getAllByRole('button', { name: 'Usar 3,00%' });
+        expect(botoes).toHaveLength(2);
+        fireEvent.click(botoes[1]);
         expect(planoFalso.updateTaxes.mock.calls).toEqual(expect.arrayContaining([
             ['aliquotaIncluiIrpjCsll', 'nao'], ['irpj', '3.00'], ['csll', '0'],
         ]));
+    });
+
+    describe('aviso quando o imposto de renda ficou de fora', () => {
+        // 10.800 por mês de IR à parte sobre a receita de 1.200.000: 10,8%.
+        const levantamentoCom10_8 = {
+            abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': {
+                chave: 'x', nome: null, colunas: Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, 10800])),
+            } }, listas: {} } },
+        };
+        const AVISO = 'Parece que falta o imposto de renda. No Lucro Presumido de serviços, só IRPJ e CSLL costumam passar de 7% da receita.';
+
+        it('8% sem resposta e IR no levantamento: a faixa diz que o total seria 18,8% e o botão grava só no clique', () => {
+            presumido({ aliquotaEfetiva: 8 }, levantamentoCom10_8);
+            planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+            render(<Taxes />);
+            const aviso = screen.getByTestId('aviso-ir');
+            expect(aviso.textContent).toContain(`${AVISO} Com o que você informou no levantamento (10,8%), o total seria 18,8%, e não 8%.`);
+            expect(within(screen.getByTestId('aviso-ir-total')).getByText(/Parece que falta o imposto de renda/)).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+            fireEvent.click(within(aviso).getByRole('button', { name: 'Usar 10,80%' }));
+            expect(planoFalso.updateTaxes.mock.calls).toEqual([['aliquotaIncluiIrpjCsll', 'nao'], ['irpj', '10.80'], ['csll', '0']]);
+        });
+
+        it('sem levantamento e alíquota abaixo de 11%: a faixa aponta para a pergunta e a regra do governo', () => {
+            presumido({ aliquotaEfetiva: 8 });
+            render(<Taxes />);
+            expect(screen.getByTestId('aviso-ir').textContent).toMatch(/Responda a pergunta logo abaixo/);
+            expect(within(screen.getByTestId('aviso-ir')).queryByRole('button')).toBeNull();
+        });
+
+        it('alíquota de 11% ou mais, sem levantamento: sem faixa', () => {
+            presumido({ aliquotaEfetiva: 11 });
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
+
+        it('respondido ("Sim" ou "Não"): a faixa some', () => {
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: true }, levantamentoCom10_8);
+            const { unmount } = render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+            unmount();
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 10.8, csll: 0 }, levantamentoCom10_8);
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
+
+        it('sem resposta, clicar no "Sim" já marcado grava o "sim" explícito', () => {
+            presumido({ aliquotaEfetiva: 8 });
+            render(<Taxes />);
+            fireEvent.click(screen.getByRole('radio', { name: 'Sim' }));
+            expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
+        });
+
+        it('Simples e Lucro Real: nenhuma faixa', () => {
+            montarPlano({});
+            planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 8 };
+            planoFalso.planData.levantamento = levantamentoCom10_8;
+            const { unmount } = render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+            unmount();
+            planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Real' };
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
     });
 
     it('levantamento sem a linha (ou zerada): nada do levantamento aparece', () => {

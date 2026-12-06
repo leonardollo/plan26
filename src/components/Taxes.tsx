@@ -391,6 +391,31 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         updateTaxes('irpj', irpj);
         updateTaxes('csll', csll);
     };
+    const usarIrDoLevantamento = (percentual: number) => {
+        updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
+        preencherIr(percentual.toFixed(2), '0');
+    };
+    // Resposta ausente é o padrão de plano antigo: a conta segue "sim", mas o aluno nunca respondeu. Um clique em
+    // "Sim" grava o true explícito, e isso já conta como resposta (nenhum número muda: ausente e true contam igual).
+    const irNaoRespondido = perguntaDoIrNoPresumido && taxes.aliquotaIncluiIrpjCsll === undefined;
+    // Abaixo de 11% é difícil caber o IR do Presumido (só ele passa de 7% em serviços) junto com o imposto da venda.
+    const ALIQUOTA_QUE_PARECE_SEM_IR = 11;
+    const avisoDoIr = irNaoRespondido && (irDoLevantamento !== null || num(taxes.aliquotaEfetiva) < ALIQUOTA_QUE_PARECE_SEM_IR);
+    const renderAvisoDoIr = (testId: string) => (
+        <div data-testid={testId} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <p>
+                {'Parece que falta o imposto de renda. No Lucro Presumido de serviços, só IRPJ e CSLL costumam passar de 7% da receita. '}
+                {irDoLevantamento
+                    ? `Com o que você informou no levantamento (${pctCurto(irDoLevantamento.percentual)}%), o total seria ${pctCurto(num(taxes.aliquotaEfetiva) + irDoLevantamento.percentual)}%, e não ${pctCurto(num(taxes.aliquotaEfetiva))}%.`
+                    : 'Responda a pergunta logo abaixo do percentual: se ele não inclui o imposto de renda, marque "Não" e calcule pela regra do governo.'}
+            </p>
+            {irDoLevantamento && (
+                <button type="button" onClick={() => usarIrDoLevantamento(irDoLevantamento.percentual)} className={BOTAO_SECUNDARIO}>
+                    {`Usar ${pct(irDoLevantamento.percentual)}%`}
+                </button>
+            )}
+        </div>
+    );
     const RADIO = 'flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium cursor-pointer has-[:checked]:border-brand-orange has-[:checked]:bg-orange-50';
     const BOTAO_SECUNDARIO = 'rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50';
 
@@ -407,6 +432,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 value={valor}
                                 checked={respostaDoIr === valor}
                                 onChange={() => updateTaxes('aliquotaIncluiIrpjCsll', valor)}
+                                // O "Sim" de plano antigo já vem marcado e não dispara onChange: o clique grava a resposta.
+                                onClick={() => { if (irNaoRespondido && valor === 'sim') updateTaxes('aliquotaIncluiIrpjCsll', 'sim'); }}
                             />
                             {rotulo}
                         </label>
@@ -435,10 +462,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     <p className="text-xs text-gray-500">O botão marca "Não" e põe tudo no IRPJ, com a CSLL em 0: para a conta, o que importa é o total.</p>
                     <button
                         type="button"
-                        onClick={() => {
-                            updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
-                            preencherIr(irDoLevantamento.percentual.toFixed(2), '0');
-                        }}
+                        onClick={() => usarIrDoLevantamento(irDoLevantamento.percentual)}
                         className={BOTAO_SECUNDARIO}
                     >
                         {`Usar ${pct(irDoLevantamento.percentual)}%`}
@@ -617,6 +641,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {/* 2. O número único: é o que o plano usa; o item 3 mostra o efeito dele. */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-2">2. Quanto de imposto você paga sobre cada R$ 100 que vende?</h2>
+                {avisoDoIr && renderAvisoDoIr('aviso-ir')}
                 <div className="max-w-sm">
                     {renderPercentInput('aliquotaEfetiva', rotuloSemIr ?'Imposto sobre a venda (%), sem IRPJ e CSLL' : 'Imposto sobre a venda (%)','Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
                 </div>
@@ -647,6 +672,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                     : `Imposto de renda e contribuição social (IRPJ e CSLL): já está dentro dos ${pctCurto(aliquotaDoPlano)}%`}</p>
                             <p data-testid="total-geral" className="font-bold text-gray-900">{`Total: ${pctCurto(totalDoPlano.total)}% → ${reais(impostoDaMeta)} por ano, ${reais(impostoDaMeta / 12)} por mês`}</p>
                         </div>
+                        {avisoDoIr && renderAvisoDoIr('aviso-ir-total')}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="bg-red-50 p-4 rounded-lg text-center">
                                 <p className="text-xs font-semibold text-gray-500 uppercase">Total por ano</p>
