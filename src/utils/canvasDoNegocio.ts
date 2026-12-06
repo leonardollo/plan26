@@ -12,7 +12,9 @@ export type BlocoDoCanvas = keyof CanvasDoNegocio;
  * subdomínio podem levar dado do plano para fora, e a IA não precisa deles.
  */
 export const semLinks = (v: unknown): string =>
-    typeof v === 'string' ? v.replace(/(?:https?:\/\/|www\.)\S*/gi, ' ') : '';
+    // Qualquer esquema ("ftp://", "https : //"), "//host" e "www.", com o endereço até o próximo espaço (tolera um
+    // espaço logo após "//"). Uma barra só ("custo/receita", "10/12") e "meta:" ficam.
+    typeof v === 'string' ? v.replace(/(?:[a-z][a-z0-9+.-]*\s*:\s*)?\/\/\s?\S*|www\.\S*/gi, ' ') : '';
 
 /** Os nove blocos, na ordem de leitura do desenho clássico, com o título e a pergunta-guia da tela. */
 export const BLOCOS_DO_CANVAS: readonly { campo: BlocoDoCanvas; titulo: string; pergunta: string }[] = [

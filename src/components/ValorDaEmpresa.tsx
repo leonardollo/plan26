@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { formatCurrency } from '../utils/formatters';
 import { dividaLiquidaSugerida, ebitdasDoValuation, valuation, type ColunaDoValuation, type ResultadoDoValuation } from '../utils/calculos/valuation';
@@ -71,16 +71,14 @@ const ValorDaEmpresa: React.FC = () => {
     const ebitdas = useMemo(() => ebitdasDoValuation(summary2025, scenarios2026?.[baseScenario]?.projection), [summary2025, scenarios2026, baseScenario]);
     const r = valuation({ ...ebitdas, multiplo, dividaLiquida });
     const sugestao = dividaLiquidaSugerida(planData?.investment?.financing);
-    // O CurrencyInput tira as letras antes de avisar ("1e9" chegaria como 19): o texto original é lido aqui, na
-    // captura do evento, e conferido antes de gravar.
-    const multiploDigitado = useRef<string | null>(null);
-    const [multiploInvalido, setMultiploInvalido] = useState(false);
-    const gravarMultiplo = (v: string) => {
-        const original = multiploDigitado.current;
-        multiploDigitado.current = null;
-        if (original !== null && !multiploDigitadoValido(original)) { setMultiploInvalido(true); return; }
-        setMultiploInvalido(false);
-        updateValuation('multiplo', v);
+    // Campo próprio, não o CurrencyInput: aquele tira as letras a cada tecla ("1e9" virava 19). Aqui o texto fica
+    // como digitado (null = mostra o guardado) e só número válido é gravado, ao sair do campo.
+    const [multiploTexto, setMultiploTexto] = useState<string | null>(null);
+    const multiploInvalido = multiploTexto !== null && !multiploDigitadoValido(multiploTexto);
+    const gravarMultiplo = () => {
+        if (multiploTexto === null || multiploInvalido) return;
+        updateValuation('multiplo', multiploTexto.trim().replace(',', '.'));
+        setMultiploTexto(null);
     };
 
     return (
@@ -95,11 +93,12 @@ const ValorDaEmpresa: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label className="block text-sm font-medium text-gray-700">Múltiplo (quantas vezes o resultado anual)</label>
-                    <div onChangeCapture={e => { multiploDigitado.current = (e.target as HTMLInputElement).value; }}>
-                        <CurrencyInput aria-label="Múltiplo (quantas vezes o resultado anual)" value={multiplo} percentual soGravaSeEditou placeholder=""
-                            onChange={gravarMultiplo}
-                            className="mt-1 block w-full rounded-xl border border-gray-300 p-2 sm:text-sm" />
-                    </div>
+                    <input type="text" inputMode="decimal" aria-label="Múltiplo (quantas vezes o resultado anual)"
+                        aria-invalid={multiploInvalido}
+                        value={multiploTexto ?? (multiplo === null ? '' : String(multiplo).replace('.', ','))}
+                        onChange={e => setMultiploTexto(e.target.value)}
+                        onBlur={gravarMultiplo}
+                        className="mt-1 block w-full rounded-xl border border-gray-300 p-2 sm:text-sm" />
                     {multiploInvalido && (
                         <p role="alert" className="mt-1 text-xs text-red-700">Número inválido: use só algarismos, com vírgula para os decimais (por exemplo, 5 ou 5,5).</p>
                     )}

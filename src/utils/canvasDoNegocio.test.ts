@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocoDoCanvas, canvasComMudancas, sugestoesDoCanvas, validarSugestaoDoCanvas } from './canvasDoNegocio';
+import { blocoDoCanvas, canvasComMudancas, semLinks, sugestoesDoCanvas, validarSugestaoDoCanvas } from './canvasDoNegocio';
 
 const mes = (v: number) => Object.fromEntries(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map(m => [m, v]));
 
@@ -95,6 +95,17 @@ describe('blocoDoCanvas (prompt)', () => {
         const texto = blocoDoCanvas({ canais: 'Loja https://x.example/a?b=1 e http://y.example e www.z.example/c no centro' });
         expect(texto).toContain('- Canais: Loja e e no centro');
         expect(texto).not.toMatch(/example|https?:|www\./);
+    });
+
+    it('qualquer esquema (FTP://), //host e espaços em volta de ":" e "//" também saem, com o endereço', () => {
+        for (const link of ['FTP://fora.example/plano', '//fora.example/plano', 'https : //fora.example/plano', 'https:// fora.example/plano']) {
+            const t = semLinks(`antes ${link} depois`);
+            expect(t.replace(/\s+/g, ' ')).toBe('antes depois');
+        }
+    });
+
+    it('texto comum com dois-pontos e barras fica intacto', () => {
+        expect(semLinks('meta: 10/12 e custo/receita')).toBe('meta: 10/12 e custo/receita');
     });
 
     it('cada bloco numa linha só, com até 600 caracteres, marcado como informação', () => {

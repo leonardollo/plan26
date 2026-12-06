@@ -114,6 +114,40 @@ describe('ValorDaEmpresa', () => {
         }
     });
 
+    // Tecla por tecla, como o navegador: cada tecla soma um caractere ao que o campo mostra naquele momento.
+    // (@testing-library/user-event não está instalado; isto reproduz o mesmo caminho do "1e9" virar 19.)
+    const digitarTeclaPorTecla = (campo: HTMLInputElement, texto: string) => {
+        fireEvent.focus(campo);
+        for (const tecla of texto) fireEvent.change(campo, { target: { value: campo.value + tecla } });
+        fireEvent.blur(campo);
+    };
+
+    it('"1e9" tecla por tecla: o texto fica como digitado, "Número inválido" e nada gravado', () => {
+        montar({ multiplo: 5, dividaLiquida: 0 });
+        render(<ValorDaEmpresa />);
+        const campo = screen.getByLabelText('Múltiplo (quantas vezes o resultado anual)') as HTMLInputElement;
+        fireEvent.change(campo, { target: { value: '' } });
+        digitarTeclaPorTecla(campo, '1e9');
+        expect(campo.value).toBe('1e9');
+        expect(planoFalso.updateValuation).not.toHaveBeenCalledWith('multiplo', '19');
+        expect(planoFalso.updateValuation).not.toHaveBeenCalledWith('multiplo', expect.stringMatching(/9/));
+        expect(screen.getByText(/Número inválido/)).toBeTruthy();
+        expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+    });
+
+    it('"5,5" tecla por tecla grava 5.5', () => {
+        montar({ multiplo: null as any });
+        render(<ValorDaEmpresa />);
+        const campo = screen.getByLabelText('Múltiplo (quantas vezes o resultado anual)') as HTMLInputElement;
+        fireEvent.focus(campo);
+        for (const tecla of '5,5') fireEvent.change(campo, { target: { value: campo.value + tecla } });
+        expect(campo.value).toBe('5,5');
+        fireEvent.blur(campo);
+        expect(planoFalso.updateValuation).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateValuation).toHaveBeenLastCalledWith('multiplo', '5.5');
+        expect(screen.queryByText(/Número inválido/)).toBeNull();
+    });
+
     it('digitar o múltiplo grava; passar pelo campo sem digitar não regrava', () => {
         montar({ multiplo: 5 });
         render(<ValorDaEmpresa />);
