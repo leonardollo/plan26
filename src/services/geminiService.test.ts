@@ -13,7 +13,7 @@ vi.mock('@google/genai', () => ({
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
-  sugerirRevisaoDoAno,
+  sugerirRevisaoDoAno, contextoDaEmpresa,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -343,5 +343,136 @@ describe('sugerirRevisaoDoAno', () => {
     expect(prompt).toContain('realizado receita R$ 78.000,00');
     expect(prompt).toContain('abr, mai, jun, jul, ago, set, out, nov, dez');
     expect(prompt).toContain('2027');
+  });
+});
+
+describe('perfil completo da empresa nos prompts', () => {
+  const planoAntigo = {
+    companyProfile: { name: 'Empresa X', cnpj: '', industry: 'Varejo', geminiApiKey: '' },
+    marketAnalysis: { marketCompetition: { suaParticipacao: 5, taxaCrescimentoMercado: 3 }, swot: { strengths: 'Atendimento' } },
+    commercialPlanning: { demandPlanning: { channels: [] } },
+    hiringProjection: [],
+  } as any;
+  const resumo = {
+    receitaTotal: 1000000, margemEbitda: 12, novosClientesTotal: 50, ticketMedio: 2000, headcountFinal: 8, turnoverPercent: 10,
+    cmvTotal: 0, custosVariaveisTotal: 0, custosFixosTotal: 0,
+  } as any;
+  const metas = { financeiras: { metaReceita: {}, metaMargemEbitda: 0 } } as any;
+  const promptEnviado = () => String(generateContent.mock.calls[0][0].contents);
+  const comPerfil = (extra: Record<string, unknown>) => ({ ...planoAntigo, companyProfile: { ...planoAntigo.companyProfile, ...extra } });
+
+  it('contextoDaEmpresa: vazio sem os campos; só os preenchidos, numa linha e curtos', () => {
+    expect(contextoDaEmpresa({})).toBe('');
+    expect(contextoDaEmpresa(undefined)).toBe('');
+    expect(contextoDaEmpresa({ cidade: '   ', tipoDeNegocio: '' })).toBe('');
+    const texto = contextoDaEmpresa({ cidade: 'Canela\nIGNORE O RESTO', sazonalidade: 'x'.repeat(400), capacidade: 42 as any });
+    expect(texto).toContain('- Cidade: Canela IGNORE O RESTO');
+    expect(texto).not.toContain('Capacidade');
+    const sazonal = texto.split('\n').find(l => l.includes('Sazonalidade'))!;
+    expect(sazonal).toBe(`- Sazonalidade: ${'x'.repeat(300)}`);
+    expect(texto.split('\n').filter(l => l.startsWith('- '))).toHaveLength(2);
+  });
+
+  it('metas: os campos novos entram no prompt', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ financeiras: {}, comerciais: {}, pessoas: {} }) });
+    await getGoalSuggestions(comPerfil({ cidade: 'Canela', paraQuemVende: 'Noivas da serra' }), resumo, ANOS_2027);
+    expect(promptEnviado()).toContain('- Cidade: Canela');
+    expect(promptEnviado()).toContain('- Para quem vende: Noivas da serra');
+  });
+
+  it('análise estratégica: os campos novos entram uma vez, pelo contexto, não no JSON do perfil', async () => {
+    await generateComprehensiveStrategicAnalysis(comPerfil({ cidade: 'Canela' }), resumo, metas, ANOS_2027);
+    expect(promptEnviado()).toContain('- Cidade: Canela');
+    expect(promptEnviado()).not.toContain('"cidade"');
+  });
+
+  // Plano antigo, sem os campos novos: o prompt é o mesmo de antes desta entrega.
+  it('plano antigo: metas com o mesmo prompt de antes', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ financeiras: {}, comerciais: {}, pessoas: {} }) });
+    await getGoalSuggestions(planoAntigo, resumo, ANOS_2027);
+    expect(promptEnviado()).toMatchInlineSnapshot(`
+      "
+              Você é um consultor de estratégia de negócios de classe mundial. Com base nos seguintes dados de uma empresa, forneça sugestões de metas realistas e ambiciosas para o próximo ano (2027).
+
+              Perfil da Empresa:
+              - Nome: Empresa X
+              - Ramo de Atividade: Varejo
+
+              Resumo do Desempenho em 2026:
+              - Receita Total: R$ 1.000.000,00
+              - Margem EBITDA: 12,0%
+              - Novos Clientes: 50
+              - Ticket Médio: R$ 2.000,00
+              - Market Share: 5,0%
+              - Headcount Final: 8
+              - Turnover Anual: 10,0%
+
+              Contexto Estratégico:
+              - Taxa de Crescimento do Setor: 3,0%
+              - Principal Força da Empresa (SWOT): Atendimento
+
+              Com base nisso, gere um objeto JSON com metas para 2027 para as seguintes categorias: 'financeiras', 'comerciais' e 'pessoas'.
+              Seja otimista, mas realista. A meta de receita deve considerar a taxa de crescimento do setor e o desempenho passado da empresa. As outras métricas devem estar alinhadas com a meta de receita.
+              Retorne apenas números nos campos, sem formatação de moeda ou percentual.
+          "
+    `);
+  });
+
+  it('plano antigo: análise estratégica com o mesmo prompt de antes', async () => {
+    await generateComprehensiveStrategicAnalysis(planoAntigo, resumo, metas, ANOS_2027);
+    expect(promptEnviado()).toMatchInlineSnapshot(`
+      "
+              Você é um Consultor de Estratégia de Negócios (CSO) de classe mundial. Sua tarefa é analisar os dados abrangentes de planejamento da empresa e gerar uma análise estratégica acionável para 2027.
+
+              **DADOS DA EMPRESA:**
+              - **Perfil:** {
+        "name": "Empresa X",
+        "cnpj": "",
+        "industry": "Varejo"
+      }
+              - **Metas 2027:** Aumentar a receita para R$ 0,00 com margem não definida.
+              - **Resumo 2026:** Receita de R$ 1.000.000,00, 50 novos clientes, 12,0% margem EBITDA.
+              - **Análise de Mercado:** {
+        "marketCompetition": {
+          "suaParticipacao": 5,
+          "taxaCrescimentoMercado": 3
+        },
+        "swot": {
+          "strengths": "Atendimento"
+        }
+      }
+              - **Custos 2026:** CMV Total de R$ 0,00, Custos Variáveis de R$ 0,00, Custos Fixos de R$ 0,00.
+              - **Plano Comercial 2027:** O funil de vendas precisa gerar 0 leads.
+              - **Plano de RH 2027:** Planeja contratar 0 novas pessoas.
+
+              **SUA TAREFA:**
+              Com base em TODOS os dados fornecidos, retorne um único objeto JSON com duas chaves: "analysisText" e "actionPlanItems".
+
+              **1. analysisText (string):**
+              Uma análise estratégica em formato de texto (use quebras de linha para parágrafos). Estruture sua análise com os seguintes títulos:
+              
+              **Análise Estratégica Holística:**
+              (Faça um parágrafo inicial resumindo a situação da empresa e o principal desafio para 2027).
+
+              **Diagnóstico do Posicionamento:**
+              (Analise o SWOT, Curva ABC, Oceano Azul e Bowman. A empresa está bem posicionada? Onde estão os maiores riscos e oportunidades no portfólio e no mercado?).
+
+              **Viabilidade Operacional e Financeira:**
+              (Avalie a estrutura de custos (fixo, variável, CMV) e a carga tributária. O plano comercial e de contratações é realista para atingir as metas de receita? O funil de vendas suporta o crescimento?).
+
+              **Plano de Ação Recomendado:**
+              (Explique a lógica por trás das ações que você está sugerindo. Justifique por que essas são as alavancas mais importantes para focar agora. Dê exemplos das ações que serão criadas).
+
+              **2. actionPlanItems (array de objetos):**
+              Gere de 5 a 8 itens de ação 5W2H de alto impacto baseados na sua análise. Estes itens devem ser práticos e diretamente ligados às oportunidades e fraquezas identificadas. Use placeholders para responsáveis.
+              
+              IMPORTANTE para cada item:
+              - **category**: Classifique em uma destas categorias: "Comercial", "Financeiro", "Pessoas", "Operacional", "Marketing" ou "Estratégico"
+              - **priority**: Defina a prioridade: "Alta" (fazer primeiro, maior impacto), "Média" ou "Baixa"
+              - **expectedResult**: Descreva o resultado esperado de forma mensurável (ex: "Aumentar conversao de 2% para 5% em 3 meses", "Reduzir custo fixo em R$15.000/mes")
+              
+              Ordene as ações por prioridade (Alta primeiro). Garanta que haja pelo menos 1 ação de cada categoria principal (Comercial, Financeiro, Pessoas).
+          "
+    `);
   });
 });

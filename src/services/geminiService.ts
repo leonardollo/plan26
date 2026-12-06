@@ -352,6 +352,33 @@ const linhaCurta = (valor: unknown, max = 300): string =>
     // \s cobre \r, \n e os separadores de linha do Unicode.
     typeof valor === 'string' ? valor.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
+/** Os campos de "Sobre a empresa", na ordem em que entram no prompt e aparecem em Configurações. */
+export const CAMPOS_SOBRE_A_EMPRESA = [
+    ['tipoDeNegocio', 'Tipo de negócio'],
+    ['cidade', 'Cidade'],
+    ['paraQuemVende', 'Para quem vende'],
+    ['comoOClienteCompra', 'Como o cliente compra'],
+    ['capacidade', 'Capacidade'],
+    ['sazonalidade', 'Sazonalidade'],
+] as const;
+
+/**
+ * O que o aluno contou sobre a empresa, para os prompts: só campos preenchidos, cada um numa linha e com até
+ * 300 caracteres. Sem nenhum campo, texto vazio — e o prompt sai igual ao de antes.
+ */
+export const contextoDaEmpresa = (perfil: Partial<CompanyProfile> | undefined, recuo = ''): string => {
+    const linhas = CAMPOS_SOBRE_A_EMPRESA
+        .map(([campo, rotulo]) => [rotulo, linhaCurta(perfil?.[campo])] as const)
+        .filter(([, valor]) => valor !== '')
+        .map(([rotulo, valor]) => `${recuo}- ${rotulo}: ${valor}`);
+    return linhas.length ? `${recuo}Sobre a empresa (contado pelo dono):\n${linhas.join('\n')}` : '';
+};
+/** O contexto como bloco extra num prompt: com quebra antes; vazio quando não há o que contar. */
+const blocoDoContexto = (perfil: Partial<CompanyProfile> | undefined, recuo = ''): string => {
+    const texto = contextoDaEmpresa(perfil, recuo);
+    return texto ? `\n${texto}` : '';
+};
+
 /** Há uma chave de IA para usar: a do plano (Gemini ou Claude) ou a do ambiente. */
 export const iaConfigurada = (perfil: Partial<CompanyProfile> | undefined): boolean =>
     temChaveDeIA(perfil ?? {}) || Boolean(chaveDoGemini());
@@ -426,7 +453,7 @@ para o plano de ${anos.anoPlano} desta empresa. Responda so com o JSON pedido.
 
 DADOS DA EMPRESA:
 - Nome: ${linhaCurta(entrada.perfil?.name) || 'Não informado'}
-- Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry) || 'Não informado'}
+- Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry) || 'Não informado'}${blocoDoContexto(entrada.perfil)}
 - CNPJ: ${cnpj.length === 14 ? cnpj : 'não informado'}
 - Regime atual: ${regime}
 - Receita bruta de ${anos.anoBase}: ${formatCurrency(num(entrada.receitaAnoBase))}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}
@@ -535,7 +562,7 @@ export const sugerirRevisaoDoAno = async (entrada: EntradaDaRevisaoDoAno): Promi
 Voce e um consultor financeiro de pequenas e medias empresas. O plano de ${anos.anoPlano} desta empresa esta com a
 receita lancada mais de 10% fora do orcado. Sugira a revisao dos meses que faltam. Responda so com o JSON pedido.
 
-${linhaCurta(entrada.perfil?.industry) ? `Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry)}\n` : ''}MESES ATE ${MONTH_LABELS[mesFechado].toUpperCase()} (FECHADO):
+${linhaCurta(entrada.perfil?.industry) ? `Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry)}\n` : ''}${contextoDaEmpresa(entrada.perfil) ? `${contextoDaEmpresa(entrada.perfil)}\n\n` : ''}MESES ATE ${MONTH_LABELS[mesFechado].toUpperCase()} (FECHADO):
 ${linhasFechadas}
 
 MESES QUE FALTAM (ORCADO ORIGINAL):
@@ -585,7 +612,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
 
         Perfil da Empresa:
         - Nome: ${companyProfile.name || 'Não informado'}
-        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
+        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}
 
         Resumo do Desempenho em ${anos.anoBase}:
         - Receita Total: ${formatCurrency(summary.receitaTotal)}
@@ -658,7 +685,7 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
         Você é um consultor de estratégia e performance de classe mundial. Com base nos dados da empresa, sugira OKRs (Objectives and Key Results) estratégicos para o ano e KPIs (Key Performance Indicators) departamentais relevantes.
 
         Perfil da Empresa:
-        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
+        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}
 
         Principais Metas para ${anos.anoPlano}:
         - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.${
@@ -792,7 +819,7 @@ export const getChannelMixAnalysis = async (companyProfile: CompanyProfile, chan
     }).join('\n');
 
     const prompt = `
-        Você é um especialista em marketing digital e growth. Analise o seguinte mix de canais de aquisição para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.
+        Você é um especialista em marketing digital e growth. Analise o seguinte mix de canais de aquisição para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.${blocoDoContexto(companyProfile, '        ')}
 
         Planejamento de Demanda:
         ${channelsSummary}
@@ -825,7 +852,7 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
         : `Sugira 3 a 4 "Gatilhos de Decisão" para cada um dos 3 cenários (Otimista, Conservador, Disruptivo).`;
 
     const prompt = `
-        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).
+        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).${blocoDoContexto(companyProfile, '        ')}
         O desempenho em ${anos.anoBase} teve uma receita de ${formatCurrency(summary2025.receitaTotal)} e ${summary2025.novosClientesTotal} novos clientes.
 
         ${context}
@@ -915,7 +942,7 @@ export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis'
 
 export const getBenchmarkAnalysis = async (companyProfile: CompanyProfile, summary: Summary2025, anos: AnosDoPlano): Promise<string> => {
     const prompt = `
-        Você é um analista de negócios e especialista em benchmarking de mercado. Analise os seguintes KPIs de ${anos.anoBase} para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.
+        Você é um analista de negócios e especialista em benchmarking de mercado. Analise os seguintes KPIs de ${anos.anoBase} para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.${blocoDoContexto(companyProfile, '        ')}
 
         KPIs da Empresa (${anos.anoBase}):
         - Margem EBITDA: ${formatPercentage(summary.margemEbitda)}
@@ -952,13 +979,18 @@ export const generateComprehensiveStrategicAnalysis = async (
     
     const serialize = (obj: any) => JSON.stringify(obj, null, 2);
     // As chaves de IA moram no perfil; mandá-las no prompt as entregaria ao modelo e aos logs dele.
-    const { geminiApiKey: _semChave, claudeApiKey: _semChaveDoClaude, provedorDeIA: _semProvedor, ...perfilParaPrompt } = planData.companyProfile;
+    // Os campos de "Sobre a empresa" entram pelo contexto (curtos, numa linha), não pelo JSON do perfil.
+    const {
+        geminiApiKey: _semChave, claudeApiKey: _semChaveDoClaude, provedorDeIA: _semProvedor,
+        tipoDeNegocio: _t, cidade: _c, paraQuemVende: _p, comoOClienteCompra: _cc, capacidade: _cap, sazonalidade: _s,
+        ...perfilParaPrompt
+    } = planData.companyProfile;
 
     const prompt = `
         Você é um Consultor de Estratégia de Negócios (CSO) de classe mundial. Sua tarefa é analisar os dados abrangentes de planejamento da empresa e gerar uma análise estratégica acionável para ${anos.anoPlano}.
 
         **DADOS DA EMPRESA:**
-        - **Perfil:** ${serialize(perfilParaPrompt)}
+        - **Perfil:** ${serialize(perfilParaPrompt)}${blocoDoContexto(planData.companyProfile, '        ')}
         - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${textoDaMargem(goals2026)}.
         - **Resumo ${anos.anoBase}:** Receita de ${formatCurrency(summary2025.receitaTotal)}, ${summary2025.novosClientesTotal} novos clientes, ${formatPercentage(summary2025.margemEbitda)} margem EBITDA.
         - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}
@@ -1148,7 +1180,7 @@ export const getPricingModelRecommendation = async (
 
 export const generateDiagnosisReportAnalysis = async (planData: PlanData, summary2025: Summary2025, anos: AnosDoPlano): Promise<string> => {
     const prompt = `
-        Você é um consultor sênior de negócios. Analise os dados de ${anos.anoBase} da empresa "${planData.companyProfile.name}" do setor de "${planData.companyProfile.industry}".
+        Você é um consultor sênior de negócios. Analise os dados de ${anos.anoBase} da empresa "${planData.companyProfile.name}" do setor de "${planData.companyProfile.industry}".${blocoDoContexto(planData.companyProfile, '        ')}
         Gere um relatório de diagnóstico conciso.
 
         **Resumo Financeiro ${anos.anoBase}:**

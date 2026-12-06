@@ -170,3 +170,29 @@ describe('Settings — chave do Gemini', () => {
     expect(localStorage.getItem('google_gemini_api_key')).toBe('kA');
   });
 });
+
+describe('Settings — sobre a empresa', () => {
+  const ROTULOS = ['Tipo de negócio', 'Cidade', 'Para quem vende', 'Como o cliente compra', 'Capacidade', 'Sazonalidade'];
+
+  it('plano antigo: o bloco aparece com os seis campos vazios e a frase de que tudo é opcional', () => {
+    render(<Settings />);
+    expect(screen.getByRole('heading', { name: 'Sobre a empresa' })).toBeTruthy();
+    expect(screen.getByText('Quanto mais você contar, melhores as sugestões da IA. Tudo opcional.')).toBeTruthy();
+    for (const r of ROTULOS) expect((screen.getByLabelText(r) as HTMLInputElement).value).toBe('');
+  });
+
+  it('cada campo tem uma frase de exemplo', () => {
+    render(<Settings />);
+    for (const r of ROTULOS) expect((screen.getByLabelText(r) as HTMLInputElement).placeholder).toMatch(/^Ex\.: /);
+  });
+
+  it('digitar grava no perfil, campo a campo', () => {
+    perfil({ cidade: 'Gramado' });
+    render(<Settings />);
+    expect((screen.getByLabelText('Cidade') as HTMLInputElement).value).toBe('Gramado');
+    fireEvent.change(screen.getByLabelText('Cidade'), { target: { value: 'Canela' } });
+    fireEvent.change(screen.getByLabelText('Sazonalidade'), { target: { value: 'Dezembro forte' } });
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('cidade', 'Canela');
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('sazonalidade', 'Dezembro forte');
+  });
+});

@@ -33,6 +33,14 @@ export interface CompanyProfile {
     // Opcionais: plano antigo não tem e abre no Gemini, como sempre.
     claudeApiKey?: string;
     provedorDeIA?: 'gemini' | 'claude';
+    // "Sobre a empresa": texto livre curto, opcional; plano antigo não tem e os prompts saem como antes.
+    // Dias e horas de funcionamento não moram aqui: estão no Calendário.
+    tipoDeNegocio?: string;
+    cidade?: string;
+    paraQuemVende?: string;
+    comoOClienteCompra?: string;
+    capacidade?: string;
+    sazonalidade?: string;
 }
 
 export interface FinancialSheetRow {

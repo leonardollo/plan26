@@ -63,7 +63,7 @@ type MesesDe<T> = { [G in keyof T]?: { [L in keyof T[G]]?: MonthlyData } };
  * arquivo. O do diagnóstico troca blocos mensais inteiros; aqui um mês em branco não pode apagar nada.
  */
 export interface PatchDoLevantamento {
-  companyProfile?: Partial<Pick<CompanyProfile, 'name' | 'cnpj' | 'industry'>>;
+  companyProfile?: Partial<Pick<CompanyProfile, 'name' | 'cnpj' | 'industry' | CampoSobreAEmpresa>>;
   financialSheet?: Partial<Record<LinhaFixa, MonthlyData>>;
   /** `chave`: a da linha na planilha; o item do plano guarda essa chave para casar mesmo com o nome trocado */
   customCustosFixos?: { chave: string; name: string; values2025: MonthlyData }[];
@@ -122,6 +122,14 @@ export interface ResultadoDoLevantamento {
 /* ------------------------------------------------------------------ */
 /* Ajudantes                                                           */
 /* ------------------------------------------------------------------ */
+
+type CampoSobreAEmpresa = 'tipoDeNegocio' | 'cidade' | 'paraQuemVende' | 'comoOClienteCompra' | 'capacidade' | 'sazonalidade';
+/** "Sobre a empresa": rótulo na prévia; o texto vai até 300 caracteres, o mesmo corte do prompt. */
+const SOBRE_A_EMPRESA: [CampoSobreAEmpresa, string][] = [
+  ['tipoDeNegocio', 'Tipo de negócio'], ['cidade', 'Cidade'], ['paraQuemVende', 'Para quem vende'],
+  ['comoOClienteCompra', 'Como o cliente compra'], ['capacidade', 'Capacidade'], ['sazonalidade', 'Sazonalidade'],
+];
+const LIMITE_SOBRE_A_EMPRESA = 300;
 
 const COLUNAS_DOS_MESES = 'BCDEFGHIJKLM'.split('');
 /** Nome e ramo da empresa aparecem em títulos e relatórios: 120 caracteres bastam. */
@@ -245,6 +253,21 @@ export function levantamentoParaOPlano(
   } else if (texto(cnpjBruto)) perfil.cnpj = texto(cnpjBruto)!;
   const ramo = txt(campo(E, K.EMPRESA.ramo));
   if (ramo) perfil.industry = ramo.slice(0, LIMITE_DE_NOME);
+  // "Sobre a empresa" só preenche o que o perfil ainda não tem: o que o aluno escreveu em Configurações fica.
+  const fortes = txt(campo(E, K.EMPRESA.mesesFortes));
+  const fracos = txt(campo(E, K.EMPRESA.mesesFracos));
+  const sobre: Record<CampoSobreAEmpresa, string | undefined> = {
+    tipoDeNegocio: txt(campo(E, K.EMPRESA.tipoDeNegocio)),
+    cidade: txt(campo(E, K.EMPRESA.cidade)),
+    paraQuemVende: txt(campo(E, K.EMPRESA.vendePara)),
+    comoOClienteCompra: txt(campo(E, K.EMPRESA.comoOClienteCompra)),
+    capacidade: txt(campo(E, K.EMPRESA.capacidade)),
+    sazonalidade: [fortes && `Meses mais fortes: ${fortes}.`, fracos && `Meses mais fracos: ${fracos}.`].filter(Boolean).join(' ') || undefined,
+  };
+  for (const [k] of SOBRE_A_EMPRESA) {
+    const atual = plano.companyProfile?.[k];
+    if (sobre[k] && !(typeof atual === 'string' && atual.trim())) perfil[k] = sobre[k]!.slice(0, LIMITE_SOBRE_A_EMPRESA);
+  }
   if (Object.keys(perfil).length) patch.companyProfile = perfil;
 
   const regime = txt(campo(E, K.EMPRESA.regime));
@@ -580,7 +603,15 @@ export function juntarNoPlano(plano: PlanData, r: ResultadoDoLevantamento): Plan
   const { patch, extras } = r;
   const novo: PlanData = { ...plano };
 
-  if (patch.companyProfile) novo.companyProfile = comOQueVeio(plano.companyProfile, patch.companyProfile);
+  if (patch.companyProfile) {
+    // Conferido de novo na hora de juntar: o aluno pode ter escrito em Configurações depois da prévia.
+    const vindo = { ...patch.companyProfile };
+    for (const [k] of SOBRE_A_EMPRESA) {
+      const atual = plano.companyProfile?.[k];
+      if (typeof atual === 'string' && atual.trim()) delete vindo[k];
+    }
+    novo.companyProfile = comOQueVeio(plano.companyProfile, vindo);
+  }
 
   if (patch.financialSheet || patch.customCustosFixos) {
     const fs = { ...plano.financialSheet } as FinancialSheetData;
@@ -806,6 +837,7 @@ function destinos(r: ResultadoDoLevantamento, anoBase: number, observacoes: Reco
 
   const perfil: [keyof CompanyProfile, string][] = [['name', 'Nome da empresa'], ['cnpj', 'CNPJ'], ['industry', 'Ramo de atividade']];
   for (const [k, rot] of perfil) if (patch.companyProfile?.[k as 'name'] !== undefined) add(`Configurações › ${rot}`, E, 'texto', (e) => e.plano.companyProfile?.[k]);
+  for (const [k, rot] of SOBRE_A_EMPRESA) if (patch.companyProfile?.[k] !== undefined) add(`Configurações › ${rot}`, E, 'texto', (e) => e.plano.companyProfile?.[k]);
   if (t.regimeTributario !== undefined) add('Impostos › Regime tributário', E, 'texto', (e) => e.impostos.regimeTributario, observacoes.regime);
   if (t.anexoSimples !== undefined) add('Impostos › Anexo do Simples', E, 'texto', (e) => e.impostos.anexoSimples);
   if (t.aliquotaEfetiva !== undefined) add('Impostos › Alíquota efetiva', E, 'pct', (e) => e.impostos.aliquotaEfetiva, 'É a alíquota que o orçamento usa sobre a receita.');
