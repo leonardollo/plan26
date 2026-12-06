@@ -140,3 +140,39 @@ describe('StrategicAnalysis — para que serve', () => {
         expect(irPara).toHaveBeenCalledWith('scenario-planning');
     });
 });
+
+describe('StrategicAnalysis — o que entra na nota estratégica', () => {
+    it('mostra as cinco parcelas, o total igual à soma e as quatro linhas do "não entra"', () => {
+        montar('percentage');
+        // SWOT (4-1+3-2)*1,5 = 6; Oceano Azul (4-2)*1,2 = 2,4; mercado 12% = 2*1,5 = 3; ABC 60% no 1º = -2; Bowman 5-3 = 2 → 2,4.
+        planoFalso.planData.marketAnalysis = {
+            swot: { strengthsImpact: 4, weaknessesImpact: 1, opportunitiesImpact: 3, threatsImpact: 2 },
+            blueOcean: { factors: [{ yourCompanyScore: 4, competitorScore: 2 }], fourActions: {} },
+            marketCompetition: { taxaCrescimentoMercado: 12 },
+            bowmanClockProducts: [{ perceivedValue: 5, priceLevel: 3 }],
+        };
+        planoFalso.planData.productPortfolio = [{ revenue2025: 600 }, { revenue2025: 400 }];
+        render(<StrategicAnalysis />);
+        const entra = screen.getByTestId('entra-na-nota');
+        expect(entra.textContent).toContain('Análise SWOT+6,0');
+        expect(entra.textContent).toContain('Oceano Azul+2,4');
+        expect(entra.textContent).toContain('Tendência de mercado+3,0');
+        expect(entra.textContent).toContain('Curva ABC (concentração dos produtos)-2,0');
+        expect(entra.textContent).toContain('Bowman (valor × preço)+2,4');
+        // 6 + 2,4 + 3 - 2 + 2,4 = 11,8: o total do componente, não o 5 gravado.
+        expect(entra.textContent).toContain('Nota de hoje: +11,8 pontos');
+        const nao = screen.getByTestId('nao-entra-na-nota').textContent ?? '';
+        expect(nao).toContain('Canvas do modelo de negócio: serve para a IA e para o relatório.');
+        expect(nao).toContain('Como crescer (caminhos da IA): vira ação no Plano de Ação, por clique.');
+        expect(nao).toContain('Quanto a empresa vale: é só uma conta de referência.');
+        expect(nao).toContain('Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você informa.');
+        expect(screen.getByTestId('o-que-entra-na-nota').textContent).toContain('o percentual que você digita + esta nota + o bônus de produtividade da equipe');
+    });
+
+    it('plano vazio: parcelas pequenas aparecem como 0', () => {
+        montar('percentage');
+        render(<StrategicAnalysis />);
+        // Mercado sem taxa = -1 * 1,5; o resto 0.
+        expect(screen.getByTestId('entra-na-nota').textContent).toContain('Análise SWOT0');
+    });
+});
