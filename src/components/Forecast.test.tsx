@@ -40,6 +40,14 @@ afterEach(cleanup);
 const resumo = () => within(screen.getByRole('region', { name: 'Resumo do forecast' }));
 
 describe('Forecast — resumo', () => {
+    it('o título é o rótulo do menu, com a faixa dos passos no topo e o ano na frase', () => {
+        usar();
+        render(<Forecast />);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3. Previsão de fechamento');
+        expect(screen.getByRole('navigation', { name: 'Passos da execução' }).querySelector('[aria-current="step"]')?.textContent).toBe('3Previsão de fechamento');
+        expect(screen.getByText('No ritmo atual, 2027 fecha em quanto? E quanto falta por mês para bater a meta?')).toBeTruthy();
+    });
+
     it('exemplo da spec: os quatro números do quadro', () => {
         usar();
         render(<Forecast />);
@@ -74,7 +82,7 @@ describe('Forecast — resumo', () => {
         expect(r.getByText('Orçamento do ano')).toBeTruthy();
         expect(r.queryByText(/No ritmo atual/)).toBeNull();
         expect(r.queryByText(/Realizado até/)).toBeNull();
-        expect(screen.getByText('Lance o que já aconteceu em Lançar o mês (DRE) para ver o ritmo do ano.')).toBeTruthy();
+        expect(screen.getByText('Lance o que já aconteceu no passo 1, Lançar o mês, para ver o ritmo do ano.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Lançar o realizado' }));
         expect(onIrPara).toHaveBeenCalledWith('dre-comparison');
     });

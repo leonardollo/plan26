@@ -1454,7 +1454,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         vemDe={[{ texto: 'os canais da aba Demanda e as taxas que você digita aqui' }]}
                         vaiPara={[
                             { texto: 'a descida da meta em Orçamento e Cenários (no cenário em modo meta)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
-                            { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                            { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo por dia' },
                             { texto: 'as novas contratações do departamento Comercial (aba Contratações)' },
                         ]}
                         onIrPara={onIrPara}
@@ -1488,7 +1488,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         vemDe={[{ texto: 'o que você digita aqui: quantas pessoas entram, quanto cada uma custa e quando entram' }]}
                         vaiPara={[
                             { texto: 'a folha do orçamento de cada cenário que não esteja em modo manual', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
-                            { texto: 'os vendedores planejados da descida da meta, do Ritmo diário e do Plano de Execução (departamento Comercial)' },
+                            { texto: 'os vendedores planejados da descida da meta, do Ritmo por dia e do Plano de Execução (departamento Comercial)' },
                         ]}
                         onIrPara={onIrPara}
                     >

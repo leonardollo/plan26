@@ -245,7 +245,7 @@ describe('GoalSetting — de onde vem e para onde vai', () => {
         expect(container.textContent).toMatch(/a inflação entra nos cenários que não estão em modo manual/);
         expect(container.textContent).toMatch(/soma ao crescimento dos cenários em modo % de crescimento/);
         expect(container.textContent).not.toMatch(/todos os cenários/);
-        for (const [nome, view] of [['Abrir Calendário e economia', 'calendario-economia'], ['Ver Cenários', 'scenario-planning'], ['Ver OKRs', 'okrs-kpis'], ['Ver Ritmo diário', 'ritmo-diario']]) {
+        for (const [nome, view] of [['Abrir Calendário e economia', 'calendario-economia'], ['Ver Cenários', 'scenario-planning'], ['Ver OKRs', 'okrs-kpis'], ['Ver Ritmo por dia', 'ritmo-diario']]) {
             fireEvent.click(screen.getByRole('button', { name: nome }));
             expect(irPara).toHaveBeenLastCalledWith(view);
         }

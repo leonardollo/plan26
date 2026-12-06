@@ -51,6 +51,13 @@ const linha = (mes: string) => {
 afterEach(cleanup);
 
 describe('RitmoDiario — tabela', () => {
+    it('o título é o rótulo do menu, com a faixa dos passos no topo', () => {
+        usar();
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('4. Ritmo por dia');
+        expect(screen.getByRole('navigation', { name: 'Passos da execução' }).querySelector('[aria-current="step"]')?.textContent).toBe('4Ritmo por dia');
+    });
+
     it('exemplo da spec: abril de 2027 (21 dias úteis), meta 132.000, 8 h', () => {
         usar({ vendedores: 3 });
         render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);

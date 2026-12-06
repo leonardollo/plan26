@@ -120,7 +120,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'Edite os valores das metas conforme necessário.',
       'Na seção de KPIs, defina os indicadores que você vai acompanhar mensalmente.',
     ],
-    connection: 'Os OKRs são gerados a partir dos Objetivos Estratégicos definidos na aba Metas. Os KPIs são usados no Acompanhamento Mensal para medir o progresso.',
+    connection: 'Os OKRs são gerados a partir dos Objetivos Estratégicos definidos na aba Metas. Os KPIs são usados em "Como está o ano" para medir o progresso.',
     tips: [
       'Cada OKR deve ter no máximo 4 Resultados-Chave.',
       'Os Resultados-Chave devem ser numéricos (ex: "Aumentar NPS de 7 para 9").',
@@ -230,11 +230,11 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     tips: ['Use esta tela para apresentações ao conselho ou investidores.'],
   },
   {
-    id: 'acompanhamento', number: 12, title: 'Acompanhamento Mensal', phase: 'execução',
+    id: 'acompanhamento', number: 12, title: 'Como está o ano', phase: 'execução',
     icon: '📅',
     whatIs: `Ferramenta de controle para comparar o que foi PLANEJADO vs. o que foi REALIZADO mês a mês durante ${anoPlano}. Mostra desvios e tendências.`,
     howTo: [
-      'Acesse a aba "Acompanhamento Mensal" no menu lateral.',
+      'Acesse "2. Como está o ano" no menu lateral, bloco Execução.',
       'A cada mês, preencha a coluna "Realizado" com os valores reais.',
       'O sistema calcula automaticamente: Desvio (R$), Desvio (%) e Tendência.',
       'Veja o gráfico de barras comparando Planejado vs. Realizado.',
@@ -251,7 +251,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     icon: '📊',
     whatIs: `Comparativo detalhado do DRE (Demonstração do Resultado do Exercício) entre ${anoBase} (real) e ${anoPlano} (projetado). Permite entender as variações linha a linha.`,
     howTo: [
-      'Acesse "Lançar o mês (DRE)" no menu lateral.',
+      'Acesse "1. Lançar o mês" no menu lateral, bloco Execução.',
       'Na aba "Lançar o mês", escolha o mês e digite o realizado ao lado do orçado: só o resumo (três números) ou linha por linha.',
       'Na aba "Ver o ano", veja os 12 meses lado a lado.',
       `Visualize a tabela com: Conta, Valor ${anoBase}, Valor ${anoPlano} Projetado, Variação (R$) e Variação (%).`,

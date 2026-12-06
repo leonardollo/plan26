@@ -8,6 +8,7 @@ import { realizadoDoMes } from '../utils/calculos/forecast';
 import { entradaDaDescida } from '../utils/calculos/orcamentoPelaMeta';
 import { DIAS_POR_SEMANA_PADRAO, HORAS_POR_DIA_PADRAO, calendarioSeguro, diasUteisPorMes, diasUteisRestantes } from '../utils/calculos/calendario';
 import { RitmoDoMes, dividir, ritmoDoAno, ritmoDoQueFalta } from '../utils/calculos/ritmo';
+import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 
 const positivo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 const nomeDoMes = (m: keyof typeof MONTH_LABELS) => MONTH_LABELS[m].toLowerCase();
@@ -128,8 +129,9 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
 
     return (
         <div className="space-y-6">
+            <PassosDaExecucao atual="ritmo-diario" onIrPara={onIrPara} />
             <header>
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Ritmo: quanto por dia</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{tituloDoPasso('ritmo-diario')}</h1>
                 <p className="text-gray-500 mt-2">{`Quanto a empresa precisa vender por dia útil e por hora para bater a meta de ${anoPlano}.`}</p>
                 <p className="text-xs text-gray-500 mt-1 flex flex-wrap items-center gap-2">
                     <span>{`${diasPorSemana} dias por semana, ${horasPorDia.toLocaleString('pt-BR')} horas por dia, feriados nacionais descontados.`}</span>

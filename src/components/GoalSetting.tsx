@@ -296,7 +296,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 vaiPara={[
                     { texto: 'o cenário em modo meta, que projeta a receita a partir da meta de faturamento (e a inflação entra nos cenários que não estão em modo manual)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                     { texto: 'os OKRs montados a partir das metas', view: 'okrs-kpis', rotuloDoAtalho: 'Ver OKRs' },
-                    { texto: 'o ritmo por semana e por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo diário' },
+                    { texto: 'o ritmo por semana e por dia', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo por dia' },
                     { texto: 'as metas de pessoas entram na conta do bônus de produtividade, que soma ao crescimento dos cenários em modo % de crescimento' },
                 ]}
                 onIrPara={onIrPara}

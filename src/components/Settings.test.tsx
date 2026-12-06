@@ -151,7 +151,7 @@ describe('Settings — funcionamento da empresa (o mesmo dado do Calendário)', 
   it('diz onde é usado, com atalho para o Calendário', () => {
     const irPara = vi.fn();
     render(<Settings onIrPara={irPara} />);
-    expect(screen.getByText(/Usado no Calendário e no Ritmo diário/)).toBeTruthy();
+    expect(screen.getByText(/Usado no Calendário e no Ritmo por dia/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir o Calendário' }));
     expect(irPara).toHaveBeenCalledWith('calendario-economia');
   });

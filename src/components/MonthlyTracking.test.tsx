@@ -56,10 +56,12 @@ describe('MonthlyTracking — a mesma leitura do Lançar o mês', () => {
         planoFalso.tracking2026 = Object.fromEntries(Object.entries(meses).map(([m, t]) => [m, { ...vazio, ...t }]));
     };
 
-    it('o título não tem mais o número fixo', () => {
+    it('o título é o rótulo do menu, com a faixa dos passos no topo', () => {
         comMeses({});
         render(<MonthlyTracking />);
-        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Acompanhamento mensal: gráficos e análise');
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2. Como está o ano');
+        const faixa = screen.getByRole('navigation', { name: 'Passos da execução' });
+        expect(faixa.querySelector('[aria-current="step"]')?.textContent).toBe('2Como está o ano');
     });
 
     it('mês lançado linha por linha: mostra os totais, campos só de leitura e o atalho para Lançar o mês', () => {

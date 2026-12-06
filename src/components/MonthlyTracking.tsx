@@ -5,6 +5,7 @@ import { usePlan } from '../hooks/usePlanData';
 import { Month, MONTHS, MONTH_LABELS, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 import clsx from 'clsx';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { LinhaDoMes, gruposDetalhados, realizadoDoMes } from '../utils/calculos/forecast';
@@ -201,8 +202,9 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
 
     return (
         <div className="space-y-8">
+            <PassosDaExecucao atual="monthly-tracking" onIrPara={onIrPara} />
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Acompanhamento mensal: gráficos e análise</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{tituloDoPasso('monthly-tracking')}</h1>
                 <p className="text-gray-500 mt-2">
                     Acompanhe o realizado vs. projetado (cenário <span className="font-bold text-brand-orange">{baseScenario}</span>), analise desvios e crie uma previsão (Forecast) para o restante do ano.
                 </p>

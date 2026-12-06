@@ -83,9 +83,9 @@ describe('ScenarioPlanning — de onde vem e para onde vai', () => {
             ['Abrir os canais', ['commercial-planning', 'demand']],
             ['Abrir as contratações', ['commercial-planning', 'hiring']],
             ['Ver Planejamento Financeiro', ['financial-planning']],
-            ['Ver Lançar o mês (DRE)', ['dre-comparison']],
-            ['Ver Forecast', ['forecast']],
-            ['Ver Ritmo diário', ['ritmo-diario']],
+            ['Ver Lançar o mês', ['dre-comparison']],
+            ['Ver Previsão de fechamento', ['forecast']],
+            ['Ver Ritmo por dia', ['ritmo-diario']],
         ];
         for (const [nome, args] of casos) {
             fireEvent.click(screen.getByRole('button', { name: nome }));
