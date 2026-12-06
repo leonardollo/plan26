@@ -197,14 +197,14 @@ describe('RitmoDiario — cartão do mês', () => {
 
 describe('RitmoDiario — vendas só da receita nova, por pessoa e leitura clara', () => {
     it('com a receita do ano base: vendas e leads só da parte nova da meta (40%), e a tela diz isso', () => {
-        // Meta 264.000 no ano; o ano base entregou 158.400 → 40% é venda nova.
-        usar({ receitaBase: 158400 });
+        // Alvo do ano 348.000 (meta de jan e abr + orçamento de fev); o ano base entregou 208.800 → 40% é venda nova.
+        usar({ receitaBase: 208800 });
         render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
         const abril = linha('Abril');
         expect(abril.getByText(formatCurrency(6285.714285))).toBeTruthy();
         expect(abril.getByText('2,51')).toBeTruthy(); // 6.285,71 × 40% ÷ 1.000 (antes 6,29)
         expect(abril.getByText('12,57')).toBeTruthy(); // 2,51 ÷ 20% (antes 31,43)
-        expect(screen.getByText(/Vendas e leads contam só a receita nova: 40% da meta/)).toBeTruthy();
+        expect(screen.getByText(/Vendas e leads contam só a receita nova: 40% do alvo do ano/)).toBeTruthy();
         expect(screen.queryByText(/não sei quanto da meta vem de clientes atuais/i)).toBeNull();
     });
 
@@ -262,5 +262,28 @@ describe('RitmoDiario — vendas só da receita nova, por pessoa e leitura clara
         const cartao = within(screen.getByRole('region', { name: 'Este mês' }));
         expect(cartao.queryByText(/No ritmo de hoje/)).toBeNull();
         expect(cartao.getByText('Por pessoa: informe a equipe.')).toBeTruthy();
+    });
+});
+
+describe('RitmoDiario — a fração de receita nova usa os mesmos alvos da tabela', () => {
+    const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const orcamentoCheio = Object.fromEntries(MESES.map(m => [m, 1000000]));
+
+    it('meta só em janeiro, orçamento de 1.000.000 por mês, base 7.200.000: 40% e nenhum mês zera as vendas', () => {
+        usar({ meta: { jan: 1000000 }, orcamento: orcamentoCheio, receitaBase: 7200000 });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(screen.getByText(/receita nova: 40% do alvo do ano/)).toBeTruthy();
+        for (const mes of ['Janeiro', 'Fevereiro', 'Dezembro']) {
+            const vendas = linha(mes).getAllByRole('cell')[7].textContent;
+            expect(vendas, mes).not.toBe('0');
+            expect(vendas, mes).not.toBe('—');
+        }
+    });
+
+    it('sem meta nenhuma, com orçamento e histórico: a fração sai do orçamento (40%), não 100%', () => {
+        usar({ meta: {}, orcamento: orcamentoCheio, receitaBase: 7200000 });
+        render(<RitmoDiario hoje={new Date(2026, 11, 3)} />);
+        expect(screen.getByText(/receita nova: 40% do alvo do ano/)).toBeTruthy();
+        expect(screen.queryByText(/Não sei quanto da meta vem de clientes atuais/)).toBeNull();
     });
 });

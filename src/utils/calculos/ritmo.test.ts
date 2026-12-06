@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MONTHS, Month, MonthlyData } from '../../types';
-import { dividir, equipePorMes, fechamentoNoRitmo, fracaoDeReceitaNova, ritmoDoAno, ritmoDoQueFalta } from './ritmo';
+import { alvoDoAnoEfetivo, dividir, equipePorMes, fechamentoNoRitmo, fracaoDeReceitaNova, ritmoDoAno, ritmoDoQueFalta } from './ritmo';
 
 const todos = <T,>(v: T) => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as Record<Month, T>);
 const entrada = (e: Partial<Parameters<typeof ritmoDoAno>[0]> = {}) => ({
@@ -188,5 +188,20 @@ describe('fechamentoNoRitmo', () => {
     it('nenhum dia útil passado ou nada realizado: null', () => {
         expect(fechamentoNoRitmo(60000, 0, 21)).toBeNull();
         expect(fechamentoNoRitmo(0, 10, 21)).toBeNull();
+    });
+});
+
+describe('alvoDoAnoEfetivo', () => {
+    it('meta só em janeiro (1.000.000) e orçamento de 1.000.000 por mês: 12.000.000, a mesma soma da tabela', () => {
+        expect(alvoDoAnoEfetivo({ jan: 1000000 }, todos(1000000))).toBe(12000000);
+    });
+
+    it('sem meta nenhuma: o orçamento; sem os dois: 0', () => {
+        expect(alvoDoAnoEfetivo(undefined, todos(500))).toBe(6000);
+        expect(alvoDoAnoEfetivo(undefined, undefined)).toBe(0);
+    });
+
+    it('com a base de 7.200.000, 40% do alvo é receita nova', () => {
+        expect(fracaoDeReceitaNova({ meta: alvoDoAnoEfetivo({ jan: 1000000 }, todos(1000000)), receitaDaBaseAtual: 7200000, temHistorico: true })).toBeCloseTo(0.4, 10);
     });
 });

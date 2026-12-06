@@ -617,6 +617,25 @@ describe('usePlanData — R$ por pessoa no ano base', () => {
 });
 
 describe('usePlanData — LTV pela retenção', () => {
+  it('bases iguais: bruta 24.000.000, impostos 2.400.000, contribuição 14.400.000, 200 ativos, 40 perdidos → LTV 360.000 (não 400.000)', async () => {
+    // Ticket bruto 24.000.000 ÷ 12 ÷ 200 = 10.000; margem 14.400.000 ÷ 24.000.000 = 60% da BRUTA; vida 12 ÷ (40/200) = 60 meses.
+    lerMock.mockResolvedValue(documentoCom({
+      planData: {
+        companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+        financialSheet: { ...baseDeExemplo(), receitaBruta: linha(2000000), impostosSobreFaturamento: linha(200000), cmv: linha(600000) },
+        commercial: {
+          clientes: { totalClientesAtivos: mesesIguais(200), novosClientes: {}, clientesPerdidos: { jan: 40 } },
+          funilComercial: { leadsGerados: {}, leadsQualificados: {}, propostasEnviadas: {}, vendasFechadas: {} },
+          pipeline: { pipelineAtual: {}, ticketMedioPipeline: {}, cicloVendas: {} },
+        },
+      },
+      taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+      scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
+    }));
+    const { result } = await montar();
+    expect(result.current.summary2025.ltv).toBeCloseTo(360000, 2);
+  });
+
   it('sem clientes perdidos na Coleta: LTV e LTV/CAC null ("não medido"), não 3 anos fixos', async () => {
     lerMock.mockResolvedValue(documentoComBonusDesatualizado());
     const { result } = await montar();

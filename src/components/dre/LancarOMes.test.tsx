@@ -228,3 +228,37 @@ describe('Lançar o mês — um lugar só para digitar', () => {
         expect(planoFalso.updateTracking2026).not.toHaveBeenCalled();
     });
 });
+
+describe('Lançar o mês — editar depois de trocar de jeito', () => {
+    const resultado = (mes: string) => within(screen.getByRole('region', { name: `Resultado de ${mes}` }))
+        .getByRole('rowheader', { name: 'Resultado' }).closest('tr')!.textContent;
+    const exato = (texto: string) => (_: string, el: Element | null) => el?.textContent === texto && ![...(el?.children ?? [])].some(c => c.textContent === texto);
+    const jan = { receitaRealizada: 90000, custosRealizados: 40000, despesasRealizadas: 30000 };
+
+    it('(a) lançado no rápido com 40.000 de custos; no detalhado, CMV 10.000: a tela diz os dois números e os 40.000 ficam gravados', () => {
+        const { rerender } = montar({ jan });
+        fireEvent.click(screen.getByRole('button', { name: /^Janeiro/ }));
+        fireEvent.click(screen.getByRole('button', { name: DETALHADO }));
+        digitar(campo('CMV', 'janeiro'), '10000');
+        expect(planoFalso.updateTracking2026.mock.calls).toEqual([['jan', 'cmv', '10000']]);
+        planoFalso.tracking2026 = { jan: { ...vazio, ...jan, cmv: 10000 } };
+        rerender(<LancarOMes />);
+        expect(screen.getByText(exato(`O total de custos do mês era ${formatCurrency(40000)} pelo jeito rápido; passa a ser ${formatCurrency(10000)}, a soma das linhas. Os ${formatCurrency(40000)} continuam guardados: apagar as linhas volta ao total do jeito rápido.`))).toBeTruthy();
+        // 90.000 − 10.000 − 30.000
+        expect(resultado('janeiro')).toContain(formatCurrency(50000));
+        expect(planoFalso.tracking2026.jan.custosRealizados).toBe(40000);
+    });
+
+    it('(b) apagar a linha digitada devolve o total do jeito rápido', () => {
+        const { rerender } = montar({ jan: { ...jan, cmv: 10000 } });
+        fireEvent.click(screen.getByRole('button', { name: /^Janeiro/ }));
+        expect(screen.getByRole('button', { name: DETALHADO }).getAttribute('aria-pressed')).toBe('true');
+        digitar(campo('CMV', 'janeiro'), '');
+        expect(planoFalso.updateTracking2026).toHaveBeenCalledWith('jan', 'cmv', '');
+        planoFalso.tracking2026 = { jan: { ...vazio, ...jan, cmv: null } };
+        rerender(<LancarOMes />);
+        // 90.000 − 40.000 − 30.000, e o aviso volta a dizer que o total vem do jeito rápido.
+        expect(resultado('janeiro')).toContain(formatCurrency(20000));
+        expect(screen.getAllByText(/ainda vem do jeito rápido/, { selector: 'span' }).length).toBeGreaterThan(0);
+    });
+});

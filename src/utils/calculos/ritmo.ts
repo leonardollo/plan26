@@ -48,13 +48,21 @@ export const dividir = (a: number | null, b: unknown): number | null => {
     return Number.isFinite(r) ? r : null;
 };
 
+/** O alvo de um mês: a meta; sem ela, o orçamento; sem os dois, nenhum. O sistema não inventa alvo. */
+function alvoDoMes(meta: MonthlyData | undefined, orcamento: MonthlyData | undefined, mes: Month): { alvo: number; origem: RitmoDoMes['origem'] } {
+    const daMeta = positivo(meta?.[mes]);
+    const doOrcamento = positivo(orcamento?.[mes]);
+    return { alvo: daMeta ?? doOrcamento ?? 0, origem: daMeta !== null ? 'meta' : doOrcamento !== null ? 'orcamento' : 'nenhuma' };
+}
+
+/** O alvo do ano como a tabela do ritmo o vê: a soma dos alvos efetivos de cada mês (meta ou orçamento). */
+export const alvoDoAnoEfetivo = (meta: MonthlyData | undefined, orcamento: MonthlyData | undefined): number =>
+    MONTHS.reduce((s, m) => s + alvoDoMes(meta, orcamento, m).alvo, 0);
+
 export function ritmoDoAno(e: EntradaDoRitmo): RitmoDoMes[] {
     return MONTHS.map(mes => {
-        const daMeta = positivo(e.meta?.[mes]);
-        const doOrcamento = positivo(e.orcamento?.[mes]);
-        // O sistema não inventa alvo: sem meta usa o orçamento, e a tela diz de onde veio.
-        const origem: RitmoDoMes['origem'] = daMeta !== null ? 'meta' : doOrcamento !== null ? 'orcamento' : 'nenhuma';
-        const alvo = daMeta ?? doOrcamento ?? 0;
+        // Sem meta usa o orçamento, e a tela diz de onde veio.
+        const { alvo, origem } = alvoDoMes(e.meta, e.orcamento, mes);
         const diasUteis = positivo(e.diasUteis?.[mes]) ?? 0;
         const porDia = origem === 'nenhuma' ? null : dividir(alvo, diasUteis);
         // Venda é só a receita nova: a de quem já é cliente não precisa de venda (ritmo.ts antes dividia tudo).
@@ -85,8 +93,9 @@ export function ritmoDoQueFalta(alvoDoMes: number, realizadoAteAgora: number, di
 }
 
 /**
- * Quanto da meta do ano é venda nova: (meta − o que a base atual já entrega) ÷ meta, a mesma `receitaNova` da descida
- * da meta. Sem receita do ano base (não dá para saber quanto vem de clientes atuais) ou sem meta: null.
+ * Quanto do alvo do ano é venda nova: (alvo − o que a base atual já entrega) ÷ alvo, a conta da `receitaNova` da descida
+ * da meta. O alvo deve ser `alvoDoAnoEfetivo` (os mesmos alvos da tabela), não só a soma das metas preenchidas.
+ * Sem receita do ano base (não dá para saber quanto vem de clientes atuais) ou sem alvo: null.
  */
 export function fracaoDeReceitaNova(e: { meta: number; receitaDaBaseAtual: number; temHistorico: boolean }): number | null {
     const meta = Number.isFinite(e.meta) ? e.meta : 0;

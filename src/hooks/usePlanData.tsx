@@ -1079,8 +1079,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const clientesPerdidosTotal = sumRawMonthlyData(commercial.clientes.clientesPerdidos);
         const temBaseRetencao = mediaClientesAtivos > 0 && clientesPerdidosTotal > 0;
         // LTV pela vida real do cliente (retenção), não 3 anos fixos; sem base de retenção, null ("não medido").
+        // Bases iguais: o ticket sai da receita BRUTA, então a margem também é sobre a bruta (contribuição ÷ bruta);
+        // a margem sobre a líquida inflaria o LTV.
         const ltv = ltvPelaRetencao({
-            ticketMensal: ticketMedio, margemContribuicaoPct: margemContribuicaoPercent * 100,
+            ticketMensal: ticketMedio, margemContribuicaoPct: receitaBrutaTotal > 0 ? (margemBruta / receitaBrutaTotal) * 100 : 0,
             clientesPerdidosNoAno: clientesPerdidosTotal, mediaClientesAtivos,
         });
         const taxaRetencao = temBaseRetencao

@@ -7,7 +7,7 @@ import { resumoDoCenario } from '../utils/calculos/resumo';
 import { realizadoDoMes } from '../utils/calculos/forecast';
 import { entradaDaDescida, entradaDaPonte, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import { DIAS_POR_SEMANA_PADRAO, HORAS_POR_DIA_PADRAO, calendarioSeguro, diasUteisPorMes, diasUteisRestantes } from '../utils/calculos/calendario';
-import { RitmoDoMes, dividir, equipePorMes, fechamentoNoRitmo, fracaoDeReceitaNova, ritmoDoAno, ritmoDoQueFalta } from '../utils/calculos/ritmo';
+import { RitmoDoMes, alvoDoAnoEfetivo, dividir, equipePorMes, fechamentoNoRitmo, fracaoDeReceitaNova, ritmoDoAno, ritmoDoQueFalta } from '../utils/calculos/ritmo';
 import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 
 const positivo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
@@ -43,7 +43,11 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
     // Venda é só a receita nova (a mesma da descida da meta); sem a receita do ano base, não se sabe quanto vem de
     // clientes atuais e a conta segue a de antes, com aviso.
     const semHistorico = ponteDaMeta(entradaDaPonte({ planData, goals2026 })).semHistorico;
-    const fracaoNova = fracaoDeReceitaNova({ meta: descida.meta, receitaDaBaseAtual: descida.receitaDaBaseAtual, temHistorico: !semHistorico });
+    // A proporção usa os mesmos alvos da tabela (meta ou orçamento mês a mês), não só as metas preenchidas.
+    const fracaoNova = fracaoDeReceitaNova({
+        meta: alvoDoAnoEfetivo(goals2026?.financeiras?.metaReceita, orcamento),
+        receitaDaBaseAtual: descida.receitaDaBaseAtual, temHistorico: !semHistorico,
+    });
     const equipe = equipePorMes(planData?.hiringProjection);
 
     const ritmo = ritmoDoAno({
@@ -192,7 +196,7 @@ const RitmoDiario: React.FC<Props> = ({ onIrPara, hoje: hojeDoTeste }) => {
                 <h2 className="text-lg font-bold text-gray-900">Mês a mês</h2>
                 <p className="text-sm text-gray-500">Mês sem meta usa o orçamento do cenário base, e a coluna "de onde vem" diz isso.</p>
                 {ticket !== null && fracaoNova !== null && (
-                    <p className="text-sm text-gray-600">{`Vendas e leads contam só a receita nova: ${pct(fracaoNova)} da meta. O resto vem de clientes atuais, que não precisam de venda nova.`}</p>
+                    <p className="text-sm text-gray-600">{`Vendas e leads contam só a receita nova: ${pct(fracaoNova)} do alvo do ano. O resto vem de clientes atuais, que não precisam de venda nova.`}</p>
                 )}
                 {ticket !== null && fracaoNova === null && (
                     <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-wrap items-center gap-3">

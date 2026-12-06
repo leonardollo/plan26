@@ -148,7 +148,17 @@ const LancarOMes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) =>
 
     const linhas = linhasDoMes(projecao, track, mes);
     // Em "Linha por linha", grupo cujo total ainda vem do resumo diz isso, para as linhas não parecerem somadas.
+    // Total do jeito rápido gravado no mês (diferente de zero): ao passar a contar as linhas, a tela diz os dois números.
+    const doJeitoRapido = (chave: string): number | null => {
+        const v = track?.[chave];
+        const n = typeof v === 'number' ? v : v === null || v === undefined || v === '' ? NaN : parseFloat(String(v));
+        return Number.isFinite(n) && n !== 0 ? n : null;
+    };
+    const trocaDeTotal = (oQue: string, era: number | null, passa: number) => era === null ? null
+        : `O total de ${oQue} do mês era ${formatCurrency(era)} pelo jeito rápido; passa a ser ${formatCurrency(passa)}, a soma das linhas. Os ${formatCurrency(era)} continuam guardados: apagar as linhas volta ao total do jeito rápido.`;
     const avisoDoGrupo = (g: typeof GRUPOS[number]['id']): string | null => {
+        if (g === 'variaveis' && origem.custos === 'linhas') return trocaDeTotal('custos', doJeitoRapido('custosRealizados'), real?.custos ?? 0);
+        if (g === 'fixas' && origem.despesas === 'linhas') return trocaDeTotal('despesas', doJeitoRapido('despesasRealizadas'), real?.despesas ?? 0);
         if (g === 'variaveis' && origem.custos === 'resumo') {
             return `O total deste grupo (${formatCurrency(real?.custos ?? 0)}) ainda vem do jeito rápido (3 números). Ele passa a ser a soma das linhas quando você lançar CMV, comissões ou fretes.`;
         }
