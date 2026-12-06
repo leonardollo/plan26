@@ -434,7 +434,11 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             {podeUsarPelaColeta && aliquotaPelaColeta !== null && taxes.regimeTributario === 'Lucro Presumido' && irpjMaisCsll > 0 && (
                                 <button
                                     type="button"
-                                    onClick={() => updateTaxes('aliquotaEfetiva', (aliquotaPelaColeta + irpjMaisCsll).toFixed(2))}
+                                    onClick={() => {
+                                        updateTaxes('aliquotaEfetiva', (aliquotaPelaColeta + irpjMaisCsll).toFixed(2));
+                                        // O percentual já embute IRPJ e CSLL: a resposta volta a "sim" para não descontar o IR duas vezes.
+                                        updateTaxes('aliquotaIncluiIrpjCsll', 'sim');
+                                    }}
                                     className="w-full rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
                                 >
                                     {`Usar ${pct(aliquotaPelaColeta)}% + IRPJ e CSLL = ${pct(aliquotaPelaColeta + irpjMaisCsll)}%`}

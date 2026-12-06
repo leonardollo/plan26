@@ -14,6 +14,7 @@ vi.mock('../services/geminiService', async (importOriginal) => ({
 }));
 
 import Taxes from './Taxes';
+import { irpjCsllAnual } from '../utils/calculos/impostos';
 
 const montarPlano = (impostos2025: Record<string, any>) => {
     Object.assign(planoFalso, {
@@ -625,5 +626,24 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         presumido({}, { abas: { '2-financeiro': { campos: {}, listas: {} } } });
         const { container } = render(<Taxes />);
         expect(container.textContent).not.toMatch(/No levantamento você informou/);
+    });
+});
+
+describe('Taxes — percentual que já embute o IR volta a resposta para "Sim"', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('"Não" → "Usar 6,65% + IRPJ e CSLL = 14,33%": grava 14,33 com "sim" e o IR à parte da DRE fica 0', () => {
+        montarPlano(mesesIguais(6650));
+        planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 };
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 6,65% + IRPJ e CSLL = 14,33%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14.33');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
+        // Aplica o que a tela gravou, como o atualizador faz, e confere o IR à parte.
+        const gravado = planoFalso.updateTaxes.mock.calls.reduce((t: any, [campo, valor]: [string, string]) => ({
+            ...t, [campo]: campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : parseFloat(valor),
+        }), { ...planoFalso.taxes });
+        expect(irpjCsllAnual(gravado, 1200000, 0)).toBe(0);
     });
 });

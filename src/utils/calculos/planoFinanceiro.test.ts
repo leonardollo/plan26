@@ -284,6 +284,27 @@ describe('capital de giro', () => {
         expect(dfc.variacaoFornecedores.jan).toBeCloseTo(((800000 + 60000 + 40000 + 90000 + 60000) - (780000 + 57000 + 38000 + 85000 + 57000)) * 28 / 30);
     });
 
+    it('dezembro do ano base informado como 0 é posição válida: contas a receber iniciais 0', () => {
+        const proj = { receitaBruta: mesesIguais(100000) } as unknown as ScenarioProjectionData;
+        const inv = { workingCapital: prazos(30, 0, 0), financing: { saldoCaixaFinal2025: 0 } } as unknown as PlanData['investment'];
+        const base = { ...baseDeExemplo(), receitaBruta: { values2025: { ...mesesIguais(100000), dez: 0 } } };
+        const { dfc, bp } = calcularPlanoFinanceiro2026(proj, simples, inv, undefined, base);
+        expect(dfc.variacaoContasAReceber.jan).toBeCloseTo(-100000);
+        // Patrimônio inicial 0: não ganha 100.000 inventados.
+        expect(bp.capitalSocial.jan).toBeCloseTo(0);
+    });
+
+    [undefined, null, '', 'abc'].forEach(ausente => {
+        it(`dezembro do ano base ausente (${JSON.stringify(ausente)}): posição inicial de janeiro`, () => {
+            const proj = { receitaBruta: mesesIguais(100000) } as unknown as ScenarioProjectionData;
+            const inv = { workingCapital: prazos(30, 0, 0), financing: { saldoCaixaFinal2025: 0 } } as unknown as PlanData['investment'];
+            const base = { ...baseDeExemplo(), receitaBruta: { values2025: { ...mesesIguais(100000), dez: ausente as any } } };
+            const { dfc, bp } = calcularPlanoFinanceiro2026(proj, simples, inv, undefined, base);
+            expect(dfc.variacaoContasAReceber.jan).toBe(0);
+            expect(bp.capitalSocial.jan).toBeCloseTo(100000);
+        });
+    });
+
     it('sem o ano base, a posição inicial é a de janeiro: nada varia em janeiro', () => {
         const { dfc } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria());
         expect(dfc.variacaoContasAReceber.jan).toBe(0);

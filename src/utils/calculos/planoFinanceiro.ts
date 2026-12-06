@@ -181,15 +181,18 @@ type Giro = { contasAReceber: number; estoques: number; fornecedores: number };
 
 /**
  * Capital de giro do fim do ano base, pelas mesmas fórmulas aplicadas a dezembro do ano base.
- * Sem dezembro com receita (ano base ainda correndo, empresa nova ou dado não informado), devolve
- * `undefined` e a posição inicial vira a de janeiro: o sistema não inventa variação em janeiro.
+ * Receita de dezembro ausente (vazia ou não numérica: o ano base pode ainda estar correndo) devolve
+ * `undefined` e a posição inicial vira a de janeiro. Dezembro com 0 informado é posição válida (zerada).
  */
 const giroDoAnoBase = (
     anoBase: FinancialSheetData | undefined,
     giroDoMes: (receita: number, cmv: number, comprasEOperacao: number) => Giro,
 ): Giro | undefined => {
     const dez = (linha: { values2025?: MonthlyData } | undefined) => num(linha?.values2025?.dez);
-    if (!anoBase || dez(anoBase.receitaBruta) <= 0) return undefined;
+    const receitaDez = anoBase?.receitaBruta?.values2025?.dez as unknown;
+    const informada = typeof receitaDez === 'number' ? Number.isFinite(receitaDez)
+        : typeof receitaDez === 'string' && receitaDez.trim() !== '' && Number.isFinite(parseFloat(receitaDez));
+    if (!anoBase || !informada) return undefined;
     const cmv = dez(anoBase.cmv);
     return giroDoMes(
         dez(anoBase.receitaBruta), cmv,

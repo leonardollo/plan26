@@ -602,6 +602,17 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                         <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(custoAnualColab2025, true)}</p>
                         <p className="text-xs text-gray-400">salario + encargos + beneficios</p>
                     </div>
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                        <p className="text-xs font-medium text-gray-500 uppercase">Faturamento por pessoa</p>
+                        {summary2025.faturamentoPorPessoa == null ? (
+                            <p className="text-sm text-amber-700 mt-1">Não informado: informe a equipe em Coleta › Pessoas</p>
+                        ) : (
+                            <>
+                                <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(summary2025.faturamentoPorPessoa)}</p>
+                                <p className="text-xs text-gray-400">{`R$/pessoa no ano; ${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês`}</p>
+                            </>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -1224,7 +1235,14 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                                         </select>
                                     </td>
                                     {/* Mensal e anual são o mesmo dado (avgAnnualCost = mensal × 12): mudar um muda o outro. */}
-                                    <td className="px-4 py-2"><CurrencyInput aria-label="Custo por pessoa por mês (R$)" value={custoMensalPorPessoa(item.avgAnnualCost)} onChange={(v) => updateHiringProjectionItem(item.id, 'avgAnnualCost', anualDoMensal(v))} className={clsx(CAMPO_DA_TABELA, 'font-semibold')} /></td>
+                                    <td className="px-4 py-2"><CurrencyInput aria-label="Custo por pessoa por mês (R$)" value={custoMensalPorPessoa(item.avgAnnualCost)} onChange={(v) => {
+                                        // O campo entrega o mensal arredondado em centavos mesmo sem digitação: sem mudança real,
+                                        // não regrava (senão 100.000 viraria 99.999,96).
+                                        const atual = custoMensalPorPessoa(item.avgAnnualCost);
+                                        const digitado = parseFloat(v);
+                                        if (atual === null ? v === '' : Number.isFinite(digitado) && Math.abs(digitado - atual) < 0.005) return;
+                                        updateHiringProjectionItem(item.id, 'avgAnnualCost', anualDoMensal(v));
+                                    }} className={clsx(CAMPO_DA_TABELA, 'font-semibold')} /></td>
                                     <td className="px-4 py-2"><CurrencyInput aria-label="Custo por pessoa por ano (R$)" value={item.avgAnnualCost ?? null} onChange={(v) => updateHiringProjectionItem(item.id, 'avgAnnualCost', v)} className={CAMPO_DA_TABELA} /></td>
                                     <td className="px-4 py-2 text-right font-bold text-gray-900">{formatCurrency(custoDasNovasNoAno(item))}</td>
                                     <td className="px-4 py-2 text-right font-semibold text-gray-700">{formatNumber(equipeNoFim)}</td>

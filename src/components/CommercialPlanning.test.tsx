@@ -142,6 +142,16 @@ describe('CommercialPlanning — aba Contratações clara', () => {
         expect(planoFalso.updateHiringProjectionItem).toHaveBeenCalledWith('h1', 'avgAnnualCost', '120000');
     });
 
+    it('focar e sair do custo por mês sem digitar não regrava o anual (100.000 não vira 99.999,96)', () => {
+        montarPlano({ id: 'h1', department: 'TI', currentHeadcount: 5, newHires: 3, avgAnnualCost: 100000, mesEntrada: 'fev' });
+        Object.assign(planoFalso, { anoPlano: 2027, anoBase: 2026 });
+        abrirContratacoes();
+        const mensal = screen.getByLabelText('Custo por pessoa por mês (R$)');
+        fireEvent.focus(mensal);
+        fireEvent.blur(mensal);
+        expect(planoFalso.updateHiringProjectionItem).not.toHaveBeenCalledWith('h1', 'avgAnnualCost', expect.anything());
+    });
+
     it('custo das novas só nos meses trabalhados, o total igual e a frase de que é este que vai para o orçamento', () => {
         montarEquipe();
         const linha = screen.getByDisplayValue('TI').closest('tr')!;
@@ -330,6 +340,20 @@ describe('CommercialPlanning — aba da equipe', () => {
         render(<CommercialPlanning onIrPara={onIrPara} abaInicial={abaInicial} />);
         if (!abaInicial) fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
     };
+
+    it('ao lado do custo anual por colaborador, o faturamento por pessoa no ano e por mês; sem equipe, pede a equipe', () => {
+        montarEquipe();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, faturamentoPorPessoa: 416666.67 };
+        const { unmount } = render(<CommercialPlanning abaInicial="people-analytics" />);
+        const cartao = () => screen.getByText('Faturamento por pessoa').parentElement!.textContent;
+        expect(cartao()).toContain(formatCurrency(416666.67));
+        expect(cartao()).toContain(`${formatCurrency(416666.67 / 12)} por mês`);
+        unmount();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, faturamentoPorPessoa: null };
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+        expect(cartao()).toContain('informe a equipe em Coleta › Pessoas');
+        expect(cartao()).not.toMatch(/NaN|Infinity/);
+    });
 
     it('o rótulo da aba mudou e a conta do bônus vem com os números do plano e o efeito em reais', () => {
         montarEquipe();
