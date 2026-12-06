@@ -12,6 +12,8 @@ import PesquisaDoNegocio from './PesquisaDoNegocio';
 import ComoSeConecta, { LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
 import type { View } from '../types';
+import OQueVoceGanha from './shared/OQueVoceGanha';
+import { scoreEstrategico, type ScoreEstrategico } from '../utils/calculos/analise';
 
 // Sub-componente para Pontuação Estratégica
 const StrategicScoreSummary: React.FC = () => {
@@ -71,7 +73,7 @@ const StrategicScoreSummary: React.FC = () => {
 };
 
 // Sub-componente para SWOT
-const SwotAnalysis: React.FC = () => {
+const SwotAnalysis: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
     const { planData, updateSWOTData, updateSwotImpact } = usePlan();
     const swot = planData.marketAnalysis?.swot;
     
@@ -126,6 +128,7 @@ const SwotAnalysis: React.FC = () => {
                 Identifique os fatores internos (Forças e Fraquezas) e externos (Oportunidades e Ameaças) que impactam seu negócio.
                 O nível de impacto influencia diretamente o Fator Estratégico.
             </p>
+            <OQueVoceGanha ferramenta="swot" score={score} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {renderTextarea('strengths', 'strengthsImpact', 'Forças', 'Fatores internos positivos - O que sua empresa faz bem?', 'bg-green-50', 'border-green-300', '- Equipe qualificada\n- Marca reconhecida\n- Processos eficientes')}
                 {renderTextarea('weaknesses', 'weaknessesImpact', 'Fraquezas', 'Fatores internos negativos - O que precisa melhorar?', 'bg-red-50', 'border-red-300', '- Falta de capital de giro\n- Alta rotatividade\n- Dependência de poucos clientes')}
@@ -137,7 +140,7 @@ const SwotAnalysis: React.FC = () => {
 };
 
 // Sub-componente para Blue Ocean
-const BlueOcean: React.FC = () => {
+const BlueOcean: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
     const { planData, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions } = usePlan();
     const blueOcean = planData.marketAnalysis?.blueOcean;
     const marketCompetition = planData.marketAnalysis?.marketCompetition;
@@ -194,6 +197,7 @@ const BlueOcean: React.FC = () => {
                         </div>
                     </div>
                 </div>
+                <div className="mt-4"><OQueVoceGanha ferramenta="oceanoAzul" score={score} /></div>
             </div>
 
             {/* CURVA DE VALOR */}
@@ -299,7 +303,7 @@ const BlueOcean: React.FC = () => {
 };
 
 // Sub-componente para Bowman's Clock
-const BowmanClock: React.FC = () => {
+const BowmanClock: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
     const { planData, updateBowmanClockProduct, addBowmanClockProduct, removeBowmanClockProduct } = usePlan();
     const bowmanClockProducts = planData.marketAnalysis?.bowmanClockProducts || [];
 
@@ -362,6 +366,7 @@ const BowmanClock: React.FC = () => {
                         O Relógio Estratégico de Bowman mapeia <strong>8 posições competitivas</strong> com base na relação entre <strong>preço praticado</strong> e <strong>valor percebido pelo cliente</strong>. Diferente do Oceano Azul (que foca em criar novos mercados), o Bowman analisa <strong>onde você está posicionado dentro do mercado existente</strong>.
                     </p>
                 </div>
+                <div className="mt-4"><OQueVoceGanha ferramenta="bowman" score={score} /></div>
             </div>
 
             {/* 8 POSIÇÕES DO RELÓGIO */}
@@ -468,7 +473,7 @@ const ToolComparison: React.FC = () => {
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6 mt-6">
             <h2 className="text-xl font-bold text-gray-900 border-b pb-3 flex items-center gap-2">
                 <span className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600 text-lg">&#9878;</span>
-                Oceano Azul vs Bowman: Quando Usar Cada Ferramenta
+                Qual a diferença entre as duas: Oceano Azul e Relógio de Bowman
             </h2>
             <p className="text-sm text-gray-600">
                 As duas ferramentas se complementam. Use a tabela abaixo para entender como cada uma contribui para sua estratégia.
@@ -522,10 +527,15 @@ const ToolComparison: React.FC = () => {
 export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
   const { planData, baseScenario, goals2026 } = usePlan();
   const efeito = efeitoDaNotaEstrategica(planData, baseScenario, planData?.scenariosInputMode, goals2026);
+  // A mesma conta que alimenta os cenários (usePlanData), feita na hora: os pontos de cada ferramenta somam a nota.
+  const score = useMemo(
+      () => scoreEstrategico(planData.marketAnalysis, planData.productPortfolio ?? []),
+      [planData.marketAnalysis, planData.productPortfolio],
+  );
   return (
     <div className="space-y-8">
         <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-            <h1 className="text-4xl font-bold text-gray-900">3. Análise Estratégica</h1>
+            <h1 className="text-4xl font-bold text-gray-900">Análise Estratégica</h1>
             <p className="text-lg text-gray-600 mt-2">
                 Analise seu mercado, concorrência e portfólio para encontrar oportunidades de crescimento.
                 Cada análise abaixo alimenta automaticamente o <strong>Fator Estratégico</strong> que impacta seus cenários de orçamento.
@@ -535,10 +545,11 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         {/* Cada afirmação confere com o código: a nota soma ao crescimento dos cenários em modo % (usePlanData) e o
             crescimento do mercado entra na ponte da meta (orcamentoPelaMeta). */}
         <ComoSeConecta
+            titulo="Para que serve esta etapa"
             paraQueServe="Esta tela dá uma nota à sua posição no mercado. A nota aumenta ou diminui o crescimento dos cenários em modo % de crescimento."
             vemDe={[{ texto: 'portfólio de produtos, concorrência (Oceano Azul e Bowman), SWOT e o crescimento do mercado' }]}
             vaiPara={[
-                { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                { texto: 'o crescimento dos cenários em modo % de crescimento, em Orçamento e Cenários', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                 { texto: 'a ponte da meta, que usa o crescimento do mercado', view: 'scenario-planning' },
             ]}
             onIrPara={onIrPara}
@@ -550,12 +561,14 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         <StrategicScoreSummary />
 
         {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > SWOT > Oceano Azul > Bowman */}
+        <OQueVoceGanha ferramenta="mercado" score={score} />
         <MarketAnalysis />
         <PesquisaDoNegocio onIrPara={onIrPara} />
+        <OQueVoceGanha ferramenta="portfolio" score={score} />
         <ProductPortfolio />
-        <SwotAnalysis />
-        <BlueOcean />
-        <BowmanClock />
+        <SwotAnalysis score={score} />
+        <BlueOcean score={score} />
+        <BowmanClock score={score} />
         <ToolComparison />
     </div>
   );

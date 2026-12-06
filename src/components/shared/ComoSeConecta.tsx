@@ -8,6 +8,8 @@ export type IrPara = (v: View, aba?: string) => void;
 export interface Conexao { texto: string; view?: View; aba?: string; rotuloDoAtalho?: string }
 
 interface Props {
+    /** Título opcional da faixa (sem ele, a faixa sai como sempre). */
+    titulo?: string;
     /** Uma frase: o que esta tela faz no plano. */
     paraQueServe: string;
     /** De onde saem os números desta tela. */
@@ -38,8 +40,9 @@ const Itens: React.FC<{ titulo: string; itens: Conexao[]; onIrPara?: IrPara }> =
 );
 
 /** Faixa do topo de cada tela: para que ela serve, de onde vêm os números e o que eles mudam. Não pede preenchimento. */
-const ComoSeConecta: React.FC<Props> = ({ paraQueServe, vemDe, vaiPara, onIrPara, children }) => (
+const ComoSeConecta: React.FC<Props> = ({ titulo, paraQueServe, vemDe, vaiPara, onIrPara, children }) => (
     <section aria-label="Como esta tela se conecta ao plano" className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-gray-700 space-y-1.5">
+        {titulo && <h2 className="text-base font-bold text-blue-900">{titulo}</h2>}
         <p className="font-semibold text-blue-900">{paraQueServe}</p>
         {vemDe && vemDe.length > 0 && <Itens titulo="De onde vêm os números" itens={vemDe} onIrPara={onIrPara} />}
         {vaiPara && vaiPara.length > 0 && <Itens titulo="O que eles mudam" itens={vaiPara} onIrPara={onIrPara} />}
