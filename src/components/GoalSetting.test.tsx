@@ -215,8 +215,9 @@ describe('GoalSetting — retorno esperado do treinamento', () => {
         const { container } = render(<GoalSetting />);
         const t = texto(container);
         expect(t).toMatch(/Vazio, o bônus vem do retorno de hoje: metade dele, até 2 pontos/);
+        expect(t).toMatch(/Preencher a meta nunca diminui o bônus/);
         expect(t).toMatch(/1,5 ponto para cada 1x de diferença entre a meta e o retorno de hoje, até 3 pontos/);
-        expect(t).toMatch(/uma meta só um pouco acima do retorno de hoje rende menos bônus do que deixar vazio/);
+        expect(t).not.toMatch(/rende menos bônus do que deixar vazio/);
     });
 
     it('mostra o valor salvo', () => {
