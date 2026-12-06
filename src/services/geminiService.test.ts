@@ -265,6 +265,18 @@ describe('sugerirImpostos', () => {
     expect((await sugerirImpostos(entrada)).sugestoes[0].valor).toBe(6.5);
   });
 
+  it('alíquota positiva que o meio ponto zeraria fica com uma casa (0,2); se ainda der 0 (0,04 ou 0), sai com aviso', async () => {
+    responder({ aliquotaEfetiva: item(0.2) });
+    expect((await sugerirImpostos(entrada)).sugestoes.map(s => s.valor)).toEqual([0.2]);
+    for (const zera of [0.04, 0]) {
+      generateContent.mockClear();
+      responder({ aliquotaEfetiva: item(zera) });
+      const { sugestoes, avisos } = await sugerirImpostos(entrada);
+      expect(sugestoes).toEqual([]);
+      expect(avisos).toEqual(['A IA devolveu um valor fora do esperado para Alíquota efetiva; não usei.']);
+    }
+  });
+
   it('número sem a conta feita é descartado: o sistema não chuta', async () => {
     responder({ aliquotaEfetiva: item(8, 'x', '  '), csll: { valor: 2.88, explicacao: 'x' } });
     const { sugestoes, avisos } = await sugerirImpostos(entrada);

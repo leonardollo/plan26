@@ -4,7 +4,7 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
-import { arredondarParaMeioPonto, lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
+import { aliquotaSugeridaRedonda, lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
 import { MONTHS, MONTH_LABELS, type Month } from '../types';
 import type { LinhaDoMes, PorMes } from '../utils/calculos/forecast';
 import { LIMITE_MENSAL } from '../utils/calculos/orcamentoPelaMeta';
@@ -484,7 +484,16 @@ export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImposto
             continue;
         }
         // O número único chega redondo (meio ponto); IRPJ e CSLL são percentuais de lei (4,8 e 2,88) e ficam como vieram.
-        const final = campo === 'aliquotaEfetiva' ? arredondarParaMeioPonto(valor as number) : valor as string | number;
+        // Alíquota 0 é lida pelas contas como "sem alíquota" (cai nos Detalhes): positiva que o meio ponto zeraria fica
+        // com uma casa (0,2); se ainda der 0, a linha sai com o mesmo aviso.
+        let final: string | number = valor as string | number;
+        if (campo === 'aliquotaEfetiva') {
+            final = aliquotaSugeridaRedonda(valor as number);
+            if (!(final > 0)) {
+                avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULOS_DOS_IMPOSTOS[campo]}; não usei.`);
+                continue;
+            }
+        }
         sugestoes.push({ campo, valor: final, explicacao, contaFeita });
     }
     let aliquotaIncluiIrpjCsll: RespostaDoIrDaIa | null = null;

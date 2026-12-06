@@ -15,7 +15,7 @@ vi.mock('../services/geminiService', async (importOriginal) => ({
 }));
 
 import Taxes from './Taxes';
-import { irpjCsllAnual } from '../utils/calculos/impostos';
+import { aliquotaDeducao, irpjCsllAnual } from '../utils/calculos/impostos';
 
 const montarPlano = (impostos2025: Record<string, any>) => {
     Object.assign(planoFalso, {
@@ -797,6 +797,48 @@ describe('Taxes — Lucro Presumido: a alíquota da IA vem com a resposta do IR'
         await screen.findByTestId('sugestao-aliquotaEfetiva');
         fireEvent.click(screen.getByRole('button', { name: 'Usar todos' }));
         expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
+    });
+
+    it('Simples 6% nos Detalhes e IA com 0,2%: a tela mostra 0,2%, grava 0.2 e é 0,2 que a conta aplica', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [{ campo: 'aliquotaEfetiva', valor: 0.2, explicacao: 'x', contaFeita: 'c' }],
+            avisos: [], aliquotaIncluiIrpjCsll: null, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+        });
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        const linha = await screen.findByTestId('sugestao-aliquotaEfetiva');
+        expect(within(linha).getByText('vazio → 0,2%')).toBeTruthy();
+        fireEvent.click(within(linha).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '0.2');
+        expect(aliquotaDeducao(aplicarGravacoes())).toBe(0.2);
+    });
+
+    it('a resposta do IR só é gravada no clique que aceita a alíquota: aceitar a CSLL depois não desfaz o "Sim" do aluno', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [
+                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'Sem o IR.', contaFeita: 'c' },
+                { campo: 'csll', valor: 2.88, explicacao: 'Presunção.', contaFeita: '32% × 9%' },
+            ],
+            avisos: [], aliquotaIncluiIrpjCsll: { valor: false, explicacao: 'Não inclui.', contaFeita: '' },
+            oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+        });
+        montarPresumidoComNao();
+        const { rerender } = render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        fireEvent.click(within(await screen.findByTestId('sugestao-aliquotaEfetiva')).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
+        // O aluno muda à mão para 14% e marca "Sim".
+        planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 14, aliquotaIncluiIrpjCsll: true };
+        rerender(<Taxes />);
+        planoFalso.updateTaxes.mockClear();
+        fireEvent.click(within(screen.getByTestId('sugestao-csll')).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha')).toEqual([['csll', '2.88']]);
+        expect(irpjCsllAnual(aplicarGravacoes(), 1200000, 0)).toBe(0);
     });
 
     it('IA sem a resposta do IR: a alíquota não entra e a tela explica', async () => {

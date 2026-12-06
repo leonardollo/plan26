@@ -4,7 +4,7 @@ import { MONTHS } from '../types';
 import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
-    aliquotaDeducao, aliquotaDoAnoDoPlano, arredondarParaMeioPonto, textoDoMeioPonto, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
+    aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaSugeridaRedonda, textoDoMeioPonto, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
     cbsSugerida, conferirAliquotaSugerida, faixaDoSimplesDoAnexo, impostosPagosPorTipoDoLevantamento, irpjCsllAnual,
     irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
@@ -51,8 +51,8 @@ const reais = (valor: number | null | undefined, compacto = false): string => {
 };
 
 // O percentual sugerido (tabela, números do ano base, IA) aparece e grava no meio ponto; o digitado fica como está.
-const meioPonto = (valor: number) => textoDoMeioPonto(arredondarParaMeioPonto(valor));
-const gravarMeioPonto = (valor: number) => String(arredondarParaMeioPonto(valor));
+const meioPonto = (valor: number) => textoDoMeioPonto(aliquotaSugeridaRedonda(valor));
+const gravarMeioPonto = (valor: number) => String(aliquotaSugeridaRedonda(valor));
 
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -146,9 +146,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         const avisos = [...sugestaoDaIa.avisos];
         const regimeDepois = aUsar.find(l => l.campo === 'regimeTributario')?.valor ?? taxes.regimeTributario;
         const { irDaIa } = sugestaoDaIa;
-        // No Lucro Presumido a alíquota só entra com a resposta da IA sobre o IR, gravada junto.
-        const aliquotaNoPresumido = regimeDepois === 'Lucro Presumido'
-            && (aUsar.some(l => l.campo === 'aliquotaEfetiva') || sugestaoDaIa.linhas.some(l => l.usada && l.campo === 'aliquotaEfetiva'));
+        // No Lucro Presumido a alíquota só entra com a resposta da IA sobre o IR, gravada junto. Só no clique que aceita
+        // a própria alíquota: aceitar outra linha depois não pode desfazer o que o aluno mudou à mão.
+        const aliquotaNoPresumido = regimeDepois === 'Lucro Presumido' && aUsar.some(l => l.campo === 'aliquotaEfetiva');
         if (aliquotaNoPresumido && !irDaIa) {
             aUsar = aUsar.filter(l => l.campo !== 'aliquotaEfetiva');
             if (!avisos.includes(SEM_RESPOSTA_DO_IR)) avisos.push(SEM_RESPOSTA_DO_IR);

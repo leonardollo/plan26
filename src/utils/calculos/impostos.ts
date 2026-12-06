@@ -244,6 +244,15 @@ export const irpjCsllDoLevantamento = (
 /** Percentual sugerido no meio ponto mais próximo (6,65 → 6,5; 13,87 → 14); empate sobe (6,25 → 6,5). */
 export const arredondarParaMeioPonto = (valor: number): number => Math.round(valor * 2) / 2;
 
+/**
+ * Alíquota sugerida como aparece e grava: o meio ponto; positiva que o meio ponto zeraria (0,2) fica com uma casa,
+ * porque 0 é lido pelas contas como "sem alíquota". Pode dar 0 (0,04): quem chama descarta.
+ */
+export const aliquotaSugeridaRedonda = (valor: number): number => {
+    const meio = arredondarParaMeioPonto(valor);
+    return meio > 0 ? meio : Math.round(valor * 10) / 10;
+};
+
 /** O percentual de meio ponto como texto, sem zero sobrando: 6,5 e 14. */
 export const textoDoMeioPonto = (valor: number): string =>
     valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });

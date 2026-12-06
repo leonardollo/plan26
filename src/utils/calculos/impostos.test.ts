@@ -3,7 +3,7 @@ import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types'
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
-    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida,
+    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -369,4 +369,9 @@ describe('conferirAliquotaSugerida', () => {
         // Regime vazio (plano antigo) vale Simples, como nas contas.
         expect(conferirAliquotaSugerida({ ...simples, regime: '' }).pelaTabelaDoSimples).toBeCloseTo(13.624);
     });
+});
+
+describe('aliquotaSugeridaRedonda', () => {
+    it.each([[6.65, 6.5], [13.87, 14], [0.2, 0.2], [0.24, 0.2], [0.26, 0.5], [0.04, 0], [0, 0]])('%s → %s', (de, para) =>
+        expect(aliquotaSugeridaRedonda(de)).toBe(para));
 });
