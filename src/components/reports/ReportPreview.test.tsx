@@ -108,6 +108,24 @@ describe('ReportPreview — números do relatório do plano', () => {
             .toContain('informe a equipe em Coleta › Pessoas');
     });
 
+    it('LTV e LTV/CAC sem base de retenção (null): "não medido", nunca R$ 0 nem 0x', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        Object.assign(planoFalso.summary2025, { ltv: null, relacaoLtvCac: null, cac: 1000 });
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.getByText('Lifetime Value (LTV)').parentElement!.textContent).toContain('não medido');
+        const relacao = screen.getByText('Relação LTV/CAC').parentElement!.textContent!;
+        expect(relacao).toContain('não medido');
+        expect(relacao).not.toContain('0x');
+    });
+
+    it('LTV e LTV/CAC medidos: os números', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        Object.assign(planoFalso.summary2025, { ltv: 360000, relacaoLtvCac: 30, cac: 12000 });
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.getByText('Lifetime Value (LTV)').parentElement!.textContent).toContain(formatCurrency(360000));
+        expect(screen.getByText('Relação LTV/CAC').parentElement!.textContent).toContain('30,0x');
+    });
+
     it('sem custos personalizados, a linha mostra só os custos variáveis (30 mil)', () => {
         montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000, { custosVariaveis: { jan: 30000 } });
         render(<ReportPreview reportType="plan" onClose={() => {}} />);

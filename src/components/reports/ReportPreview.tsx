@@ -382,8 +382,8 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                     <MetricCard label="Conversão Lead → Cliente" value={summary2025.temBaseConversao ? formatPercentage(summary2025.taxaConversaoLeadCliente) : "não medido"} />
                                     <MetricCard label="Investimento em Marketing" value={formatCurrency(summary2025.investimentoMarketingTotal)} />
                                     <MetricCard label="Custo de Aquisição (CAC)" value={formatCurrency(summary2025.cac)} />
-                                    <MetricCard label="Lifetime Value (LTV)" value={formatCurrency(summary2025.ltv)} />
-                                    <MetricCard label="Relação LTV/CAC" value={`${(summary2025.relacaoLtvCac || 0).toFixed(1).replace('.', ',')}x`} highlight />
+                                    <MetricCard label="Lifetime Value (LTV)" value={summary2025.ltv == null ? "não medido" : formatCurrency(summary2025.ltv)} />
+                                    <MetricCard label="Relação LTV/CAC" value={summary2025.relacaoLtvCac == null ? "não medido" : `${summary2025.relacaoLtvCac.toFixed(1).replace('.', ',')}x`} highlight />
                                 </div>
                             </div>
 

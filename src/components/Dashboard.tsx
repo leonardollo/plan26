@@ -14,7 +14,9 @@ const KpiCard: React.FC<{
     icon: React.ReactNode;
     color: 'orange' | 'blue' | 'green' | 'red' | 'purple' | 'yellow';
     note?: string;
-}> = ({ title, value, icon, color, note }) => {
+    /** Atalho para onde informar o dado que falta (indicador "não medido"). */
+    acao?: React.ReactNode;
+}> = ({ title, value, icon, color, note, acao }) => {
     const colorMap = {
         orange: { bg: 'bg-orange-50', icon: 'bg-orange-100 text-orange-600', border: 'border-orange-100' },
         blue: { bg: 'bg-blue-50', icon: 'bg-blue-100 text-blue-600', border: 'border-blue-100' },
@@ -34,14 +36,17 @@ const KpiCard: React.FC<{
             <p className="text-3xl font-extrabold text-gray-900 tracking-tight">{value}</p>
             <p className="text-sm font-medium text-gray-500 mt-1">{title}</p>
             {note && <p className="text-xs text-gray-400 mt-0.5">{note}</p>}
+            {acao}
         </div>
     );
 };
 
+const NAO_MEDIDO = 'não medido';
+
 const MarketComparison: React.FC = () => {
     const { summary2025 } = usePlan();
 
-    const benchmarks = [
+    const benchmarks: { label: string; user: number | null; avg: number; top10: number; format: (v: number) => string; higherBetter: boolean }[] = [
         { 
             label: 'Margem EBITDA', 
             user: summary2025.margemEbitda, 
@@ -71,6 +76,15 @@ const MarketComparison: React.FC = () => {
             <p className="text-xs text-gray-400 mb-5">Compare seus indicadores com benchmarks do setor</p>
             <div className="space-y-5">
                 {benchmarks.map(b => {
+                    // Indicador sem base (null): "não medido", sem barra nem cor de bom/ruim.
+                    if (b.user === null) {
+                        return (
+                            <div key={b.label} className="flex justify-between items-baseline">
+                                <span className="text-sm font-semibold text-gray-700">{b.label}</span>
+                                <span className="text-sm font-semibold text-gray-400">{NAO_MEDIDO}</span>
+                            </div>
+                        );
+                    }
                     const maxVal = Math.max(b.user, b.avg, b.top10) * 1.2 || 1;
                     const userPct = (Math.abs(b.user) / maxVal) * 100;
                     const avgPct = (Math.abs(b.avg) / maxVal) * 100;
@@ -238,9 +252,10 @@ const FinancialAlerts: React.FC = () => {
         }
 
         // LTV/CAC
-        if (summary2025.relacaoLtvCac > 0 && summary2025.relacaoLtvCac < 2) {
+        // LTV/CAC não medido (null) não dispara alerta.
+        if (summary2025.relacaoLtvCac != null && summary2025.relacaoLtvCac > 0 && summary2025.relacaoLtvCac < 2) {
             list.push({ type: 'danger', title: 'LTV/CAC Insustentavel', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. Abaixo de 2x significa que você gasta mais para adquirir clientes do que eles geram de valor.` });
-        } else if (summary2025.relacaoLtvCac >= 2 && summary2025.relacaoLtvCac < 3) {
+        } else if (summary2025.relacaoLtvCac != null && summary2025.relacaoLtvCac >= 2 && summary2025.relacaoLtvCac < 3) {
             list.push({ type: 'warning', title: 'LTV/CAC Precisa Melhorar', message: `Relação LTV/CAC de ${formatNumber(summary2025.relacaoLtvCac)}x. O ideal e acima de 3x. Invista em retencao ou reduza o custo de aquisição.` });
         }
 
@@ -342,8 +357,13 @@ const Dashboard: React.FC<{ onIrPara?: (view: View) => void }> = ({ onIrPara }) 
                 />
                 <KpiCard 
                     title="LTV / CAC" 
-                    value={`${formatNumber(summary2025.relacaoLtvCac)}x`} 
-                    note="Ideal: acima de 3x" 
+                    value={summary2025.relacaoLtvCac == null ? NAO_MEDIDO : `${formatNumber(summary2025.relacaoLtvCac)}x`} 
+                    note={summary2025.relacaoLtvCac == null ? 'Precisa dos clientes perdidos e do investimento em marketing do ano base' : 'Ideal: acima de 3x'} 
+                    acao={summary2025.relacaoLtvCac == null && onIrPara ? (
+                        <button type="button" onClick={() => onIrPara('data-collection')} className="mt-1 text-xs font-semibold text-brand-orange hover:underline">
+                            Informar clientes perdidos
+                        </button>
+                    ) : undefined}
                     color="orange" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>} 
                 />

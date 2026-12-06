@@ -648,6 +648,8 @@ export interface Summary2025 {
     turnoverPercent: number;
     salarioMedioMensal: number;
     custoColaboradorAno: number;
+    /** Folha anual em Pessoas e a do financeiro quando diferem mais de 5%; null quando batem ou falta um dos dois. */
+    divergenciaDaFolha: { pessoas: number; financeiro: number } | null;
     /** Receita bruta do ano base ÷ nº médio de colaboradores (o mesmo do custo por colaborador). null sem equipe. */
     faturamentoPorPessoa: number | null;
     /** Resultado da operação (EBITDA) do ano base ÷ o mesmo nº de colaboradores. null sem equipe. */
@@ -655,8 +657,10 @@ export interface Summary2025 {
     roiTreinamento: number;
     investimentoMarketingTotal: number;
     cac: number;
-    ltv: number;
-    relacaoLtvCac: number;
+    /** Pela retenção (ticket × margem × vida em meses). null sem base de retenção: mostrar "não medido". */
+    ltv: number | null;
+    /** null quando o LTV não é medido ou não há CAC: mostrar "não medido" e não disparar alerta. */
+    relacaoLtvCac: number | null;
     roiMarketing: number;
     /** Receita MENSAL mínima para não dar prejuízo. */
     pontoEquilibrioContabil: number;

@@ -616,6 +616,16 @@ describe('usePlanData — R$ por pessoa no ano base', () => {
   });
 });
 
+describe('usePlanData — LTV pela retenção', () => {
+  it('sem clientes perdidos na Coleta: LTV e LTV/CAC null ("não medido"), não 3 anos fixos', async () => {
+    lerMock.mockResolvedValue(documentoComBonusDesatualizado());
+    const { result } = await montar();
+    expect(result.current.summary2025.ltv).toBeNull();
+    expect(result.current.summary2025.relacaoLtvCac).toBeNull();
+    expect(result.current.summary2025.divergenciaDaFolha).toBeNull();
+  });
+});
+
 describe('usePlanData — score e produtividade na abertura', () => {
   it('score desatualizado: abrir mostra o score novo (3) no cenário e não grava; a próxima edição grava', async () => {
     lerMock.mockResolvedValue(documentoComScoreDesatualizado());

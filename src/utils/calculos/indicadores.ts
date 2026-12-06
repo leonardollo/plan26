@@ -17,3 +17,31 @@ export const porPessoa = (valor: unknown, pessoas: unknown): number | null => {
     const n = num(pessoas);
     return n > 0 ? num(valor) / n : null;
 };
+
+/**
+ * LTV pela retenção: ticket mensal × margem de contribuição % × tempo de vida em meses, com
+ * vida = 12 ÷ (clientes perdidos no ano ÷ média de clientes ativos). Sem perdidos, sem ativos ou sem ticket: null
+ * ("não medido"); antes o LTV supunha 3 anos fixos para todo cliente.
+ */
+export const ltvPelaRetencao = (e: { ticketMensal: unknown; margemContribuicaoPct: unknown; clientesPerdidosNoAno: unknown; mediaClientesAtivos: unknown }): number | null => {
+    const ticket = num(e.ticketMensal);
+    const perdidos = num(e.clientesPerdidosNoAno);
+    const ativos = num(e.mediaClientesAtivos);
+    if (ticket <= 0 || perdidos <= 0 || ativos <= 0) return null;
+    const vidaEmMeses = 12 / (perdidos / ativos);
+    return ticket * (num(e.margemContribuicaoPct) / 100) * vidaEmMeses;
+};
+
+/** LTV ÷ CAC. LTV não medido ou CAC zero: null, para a tela dizer "não medido" e os alertas não dispararem. */
+export const relacaoLtvCac = (ltv: number | null, cac: unknown): number | null => {
+    const c = num(cac);
+    return ltv === null || c <= 0 ? null : ltv / c;
+};
+
+/** Folha anual em Pessoas × folha do financeiro: mais de 5% de diferença devolve os dois para a tela avisar. */
+export const divergenciaDaFolha = (folhaPessoas: unknown, folhaFinanceiro: unknown): { pessoas: number; financeiro: number } | null => {
+    const pessoas = num(folhaPessoas);
+    const financeiro = num(folhaFinanceiro);
+    if (pessoas <= 0 || financeiro <= 0) return null;
+    return Math.abs(pessoas - financeiro) / financeiro > 0.05 ? { pessoas, financeiro } : null;
+};

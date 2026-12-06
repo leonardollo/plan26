@@ -62,14 +62,14 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
         )
     }
 
-     const renderPerformanceRow = (label: string, hint: string, value: number, monthlyValues: (number|undefined)[], formatFn: (v: number) => string, numerico = false) => {
+     const renderPerformanceRow = (label: string, hint: string, value: number | null, monthlyValues: (number|undefined)[], formatFn: (v: number) => string, numerico = false) => {
         return (
              <tr className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
                 </td>
-                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{numerico ? <TotalDaPlanilha valor={value} /> : formatFn(value)}</td>
+                <td className="px-1 py-1.5 align-top text-right text-xs text-brand-dark font-bold">{value === null ? <span className="font-normal text-gray-400">não medido</span> : numerico ? <TotalDaPlanilha valor={value} /> : formatFn(value)}</td>
                 {MONTHS.map((month, index) => (
                     <td key={month} className="px-0.5 py-2 text-right text-[11px] tracking-tight tabular-nums text-gray-700 @[1150px]:text-xs @[1150px]:tracking-normal">
                         {monthlyValues[index] !== undefined && monthlyValues[index] !== Infinity && !isNaN(monthlyValues[index]!) ? (numerico ? <ValorDaPlanilha valor={monthlyValues[index]} /> : formatFn(monthlyValues[index]!)) : '-'}
@@ -128,7 +128,8 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
 
     const monthlyLtvCac = MONTHS.map((m, i) => {
         const cac = monthlyCac[i];
-        if (!cac || cac === 0) return undefined;
+        // LTV não medido (sem base de retenção): o mês fica "-".
+        if (!cac || cac === 0 || summary.ltv == null) return undefined;
         // Using average annual LTV for monthly estimation simplicity
         return summary.ltv / cac;
     });

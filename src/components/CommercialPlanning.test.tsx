@@ -118,6 +118,16 @@ describe('CommercialPlanning — aba Contratações clara', () => {
         expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
     });
 
+    it('folha de Pessoas que não bate com a do financeiro (mais de 5%): a tela avisa com os dois números', () => {
+        montarEquipe({ summary2025: { divergenciaDaFolha: { pessoas: 1000000, financeiro: 900000 } } });
+        expect(document.body.textContent).toContain(`A folha em Pessoas (${formatCurrency(1000000)}) não bate com a do financeiro (${formatCurrency(900000)}).`);
+    });
+
+    it('folhas que batem: sem aviso', () => {
+        montarEquipe({ summary2025: { divergenciaDaFolha: null } });
+        expect(screen.queryByText(/não bate com a do financeiro/)).toBeNull();
+    });
+
     it('as colunas da tabela, nesta ordem', () => {
         montarEquipe();
         expect(screen.getAllByRole('columnheader').map(c => c.textContent).filter(Boolean)).toEqual([

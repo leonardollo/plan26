@@ -601,6 +601,9 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                         <p className="text-xs font-medium text-gray-500 uppercase">Custo Anual/Colab.</p>
                         <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(custoAnualColab2025, true)}</p>
                         <p className="text-xs text-gray-400">salario + encargos + beneficios</p>
+                        {summary2025.divergenciaDaFolha && (
+                            <p className="text-xs text-amber-700 mt-1">{`A folha em Pessoas (${formatCurrency(summary2025.divergenciaDaFolha.pessoas)}) não bate com a do financeiro (${formatCurrency(summary2025.divergenciaDaFolha.financeiro)}).`}</p>
+                        )}
                     </div>
                     <div className="bg-white p-4 rounded-2xl shadow-sm border">
                         <p className="text-xs font-medium text-gray-500 uppercase">Faturamento por pessoa</p>
@@ -1201,6 +1204,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 <p>Digite o custo de uma pessoa por mês: salário + encargos + benefícios.</p>
                 <p>{`O sistema soma na folha só as novas contratações, a partir do mês de entrada; quem já trabalha entra pela folha de ${anoBase} corrigida.`}</p>
                 <p className="font-medium text-blue-900">{`Em ${anoBase}, cada pessoa custou em média ${formatCurrency(custoMensalReferencia)} por mês (${formatCurrency(summary2025.custoColaboradorAno || 0)} por ano).`}</p>
+                {summary2025.divergenciaDaFolha && (
+                    <p className="font-medium text-amber-800">{`A folha em Pessoas (${formatCurrency(summary2025.divergenciaDaFolha.pessoas)}) não bate com a do financeiro (${formatCurrency(summary2025.divergenciaDaFolha.financeiro)}).`}</p>
+                )}
             </div>
 
             <div className="overflow-x-auto">
