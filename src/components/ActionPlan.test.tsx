@@ -309,12 +309,48 @@ describe('ActionPlan — as metas estão cobertas?', () => {
         expect(irPara).toHaveBeenCalledWith('settings');
     });
 
-    it('sem resultados-chave: diz e leva aos OKRs', () => {
+    it('plano sem OKR nenhum: "Monte os OKRs a partir das metas", com o atalho', () => {
         planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [] }, actionPlan: [] };
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        expect(quadro().textContent).toMatch(/Monte os OKRs a partir das metas/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para OKRs' }));
+        expect(irPara).toHaveBeenCalledWith('okrs-kpis');
+    });
+
+    it('OKRs sem resultados-chave: diz e leva aos OKRs', () => {
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [{ id: 'o', objective: 'Crescer', keyResults: [] }] }, actionPlan: [] };
         const irPara = vi.fn();
         render(<ActionPlan onIrPara={irPara} />);
         expect(quadro().textContent).toMatch(/Ainda não há resultados-chave nos OKRs/);
         fireEvent.click(screen.getByRole('button', { name: 'Ir para OKRs' }));
         expect(irPara).toHaveBeenCalledWith('okrs-kpis');
+    });
+
+    it('o botão da IA fica no topo do quadro, antes da lista, com a frase de como funciona', () => {
+        comOkrs([acao({ id: 'a', what: 'Campanha', okrId: 'o1', keyResultId: 'k1' })]);
+        render(<ActionPlan />);
+        const t = quadro().textContent ?? '';
+        expect(t).toMatch(/A IA propõe as ações; você aceita uma a uma\./);
+        expect(t.indexOf('Sugerir ações para o que está sem ação')).toBeGreaterThanOrEqual(0);
+        expect(t.indexOf('Sugerir ações para o que está sem ação')).toBeLessThan(t.indexOf('Faturamento'));
+    });
+
+    it('a lista fica recolhida por objetivo, dizendo quantos estão sem ação, e abre no clique', () => {
+        comOkrs([acao({ id: 'a', what: 'Campanha', okrId: 'o1', keyResultId: 'k1' })]);
+        render(<ActionPlan />);
+        const grupo = quadro().querySelector('details') as HTMLDetailsElement;
+        expect(grupo.open).toBe(false);
+        const resumo = grupo.querySelector('summary')!;
+        expect(resumo.textContent).toMatch(/Vender mais/);
+        expect(resumo.textContent).toMatch(/1 resultado sem ação/);
+        fireEvent.click(resumo);
+        expect(grupo.open).toBe(true);
+    });
+
+    it('objetivo com tudo coberto: o resumo diz "todos com ação"', () => {
+        comOkrs([acao({ id: 'a', what: 'A', okrId: 'o1', keyResultId: 'k1' }), acao({ id: 'b', what: 'B', okrId: 'o1', keyResultId: 'k2' })]);
+        render(<ActionPlan />);
+        expect(quadro().querySelector('summary')!.textContent).toMatch(/todos com ação/);
     });
 });
