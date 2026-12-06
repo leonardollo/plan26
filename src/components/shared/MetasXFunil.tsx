@@ -7,7 +7,7 @@ import type { IrPara } from './ComoSeConecta';
 
 interface Props {
     /** Em qual tela o quadro está: muda o atalho que leva à outra ponta. */
-    onde: 'metas' | 'descida';
+    onde: 'metas' | 'descida' | 'funil';
     onIrPara?: IrPara;
 }
 
@@ -55,7 +55,8 @@ const O_QUE_FALTA_NAS_METAS: Record<LinhaMetasXFunil['campo'], string> = {
 const MetasXFunil: React.FC<Props> = ({ onde, onIrPara }) => {
     const { planData, goals2026 } = usePlan();
     const linhas = compararMetasComFunil({ planData, goals2026 });
-    const atalho = (rotulo: string, ir: () => void) => onIrPara && (
+    // No próprio funil, "Ajustar no funil" não leva a lugar nenhum: some.
+    const atalho = (rotulo: string, ir: () => void) => onIrPara && !(onde === 'funil' && ir === irAoFunil) && (
         <button type="button" onClick={ir} className="text-brand-orange font-semibold hover:underline no-print">{rotulo}</button>
     );
     const irAoFunil = () => onIrPara?.('commercial-planning', 'funnel');
@@ -83,7 +84,7 @@ const MetasXFunil: React.FC<Props> = ({ onde, onIrPara }) => {
                             </div>
                             <div className="text-gray-700">
                                 Nas metas: {metas ?? <span className="text-gray-500">{O_QUE_FALTA_NAS_METAS[l.campo]}{onde === 'metas' ? ' aqui em cima' : ''}</span>}
-                                {faltaNasMetas && onde === 'descida' && <> {atalho('Ir para Metas', irAsMetas)}</>}
+                                {faltaNasMetas && onde !== 'metas' && <> {atalho('Ir para Metas', irAsMetas)}</>}
                             </div>
                             <div className="text-gray-700">
                                 No funil: {funil ?? <span className="text-gray-500">{O_QUE_FALTA_NO_FUNIL[l.campo]}</span>}

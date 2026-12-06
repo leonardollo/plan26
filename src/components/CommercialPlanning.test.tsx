@@ -236,13 +236,13 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         fireEvent.click(screen.getByRole('button', { name: '3. Plano de Execução' }));
         expect(screen.getByText('O que os canais e o funil planejam, dividido por mês, semana e dia.')).toBeTruthy();
         expect(screen.getByText(new RegExp(`A conta usa ${total} dias úteis no ano, os do Calendário de ${ANO}\\.`))).toBeTruthy();
-        expect(screen.getByText(/O campo do Funil de Vendas \(220\) continua valendo para as contas do funil\./)).toBeTruthy();
+        expect(screen.getByText(/O Funil de Vendas usa 220 nas contas dele\./)).toBeTruthy();
         expect(screen.getByText(/não muda o orçamento/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Abrir Calendário e economia' }));
         expect(irPara).toHaveBeenCalledWith('calendario-economia');
         // O atalho para mudar os dias troca de aba aqui mesmo.
-        fireEvent.click(screen.getByRole('button', { name: 'Mudar os dias úteis no Funil de Vendas' }));
-        expect(screen.getByText(/Dias Uteis em/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver os dias úteis do Funil de Vendas' }));
+        expect(screen.getByText(/Dias úteis em/)).toBeTruthy();
     });
 
     it('Plano de Execução: a meta diária divide o mês pelos dias do calendário (12.000 leads, sem vendedores)', () => {
@@ -513,5 +513,86 @@ describe('CommercialPlanning — números sem vírgula perdida e sem número inv
         planoFalso.planData.commercialPlanning.salesFunnel = { activitiesPerRep: 10, workingDays: 20 };
         render(<CommercialPlanning />);
         expect(planoFalso.updateHiringProjectionItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('CommercialPlanning — um dado, um lugar', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+    const ANO = 2027;
+    const totalDoCalendario = () => Object.values(diasUteisPorMes(ANO, undefined)).reduce((s, n) => s + n, 0);
+
+    it('Funil: os dias úteis não se digitam; mostra o do Calendário, com atalho, e copia só no clique', () => {
+        montarPlano();
+        planoFalso.anoPlano = ANO;
+        planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: 220 };
+        const irPara = vi.fn();
+        render(<CommercialPlanning abaInicial="funnel" onIrPara={irPara} />);
+        const total = totalDoCalendario();
+        const bloco = screen.getByText(/Dias úteis em 2027/).parentElement!;
+        expect(bloco.querySelector('input')).toBeNull();
+        expect(bloco.textContent).toMatch(new RegExp(`O funil usa 220`));
+        expect(bloco.textContent).toMatch(new RegExp(`o Calendário tem ${total}`));
+        expect(planoFalso.updateCommercialPlanning).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: `Usar os ${total} do Calendário` }));
+        expect(planoFalso.updateCommercialPlanning).toHaveBeenCalledWith('salesFunnel', 'workingDays', String(total));
+        fireEvent.click(screen.getByRole('button', { name: 'Mudar no Calendário' }));
+        expect(irPara).toHaveBeenCalledWith('calendario-economia');
+    });
+
+    it('Funil com os mesmos dias do Calendário: sem botão de copiar', () => {
+        montarPlano();
+        planoFalso.anoPlano = ANO;
+        planoFalso.planData.commercialPlanning.salesFunnel = { workingDays: totalDoCalendario() };
+        render(<CommercialPlanning abaInicial="funnel" />);
+        expect(screen.queryByRole('button', { name: /Usar os \d+ do Calendário/ })).toBeNull();
+    });
+
+    it('Funil sem dias gravados: "falta informar", com o botão do Calendário', () => {
+        montarPlano();
+        planoFalso.anoPlano = ANO;
+        render(<CommercialPlanning abaInicial="funnel" />);
+        const bloco = screen.getByText(/Dias úteis em 2027/).parentElement!;
+        expect(bloco.textContent).toMatch(/falta informar/i);
+        expect(screen.getByRole('button', { name: `Usar os ${totalDoCalendario()} do Calendário` })).toBeTruthy();
+    });
+
+    it('Funil mostra no topo a comparação das metas com o funil', () => {
+        montarPlano();
+        render(<CommercialPlanning abaInicial="funnel" />);
+        expect(screen.getByRole('region', { name: /Suas metas comerciais × o funil que o plano usa/ })).toBeTruthy();
+    });
+
+    it('Drivers dizem de onde vêm a conversão e o ticket, e que o mês a mês é opcional', () => {
+        montarPlano();
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1200, expectedRevenue: 11111.04 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 50, conversionRateMqlToSql: 30, conversionRateSqlToSale: 5 };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        expect(document.body.textContent).toMatch(/conversão de 0,75% vem do Funil/);
+        expect(document.body.textContent).toMatch(/ticket de R\$\s?1\.234,56 vem da Demanda/);
+        expect(document.body.textContent).toMatch(/ajustar mês a mês é opcional/);
+    });
+
+    it('Contratações: com equipe na Coleta, mostra "vem da Coleta" e avisa quando os setores somam outro número', () => {
+        montarPlano({ ...contratacao, currentHeadcount: 8 });
+        planoFalso.summary2025 = { ...planoFalso.summary2025, headcountFinal: 10 };
+        const irPara = vi.fn();
+        render(<CommercialPlanning abaInicial="hiring" onIrPara={irPara} />);
+        expect(document.body.textContent).toMatch(/Na Coleta › Pessoas estão 10 pessoas \(vem da Coleta\)/);
+        expect(document.body.textContent).toMatch(/Aqui os setores somam 8; na Coleta estão 10: qual vale\?/);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir Coleta › Pessoas' }));
+        expect(irPara).toHaveBeenCalledWith('data-collection', 'people');
+    });
+
+    it('Contratações: setores somando o mesmo da Coleta, sem aviso; sem Coleta, sem a linha', () => {
+        montarPlano({ ...contratacao, currentHeadcount: 10 });
+        planoFalso.summary2025 = { ...planoFalso.summary2025, headcountFinal: 10 };
+        const { unmount } = render(<CommercialPlanning abaInicial="hiring" />);
+        expect(document.body.textContent).toMatch(/vem da Coleta/);
+        expect(document.body.textContent).not.toMatch(/qual vale\?/);
+        unmount();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, headcountFinal: 0 };
+        render(<CommercialPlanning abaInicial="hiring" />);
+        expect(document.body.textContent).not.toMatch(/vem da Coleta/);
     });
 });

@@ -6,6 +6,7 @@ import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatt
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
+import MetasXFunil from './shared/MetasXFunil';
 import { efeitoDaProdutividade, linhasDaContaDoBonus } from '../utils/calculos/efeitosNoCenario';
 import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
@@ -33,10 +34,16 @@ const avgMonthlyData = (data?: MonthlyData): number => {
  * O campo do Funil de Vendas não entra aqui: ele vale só para as contas do próprio funil.
  */
 const diasUteisDoPlanoDeExecucao = (anoPlano: number | undefined, calendario: unknown): number => {
+    const total = diasUteisDoCalendario(anoPlano, calendario);
+    return total > 0 ? total : 252;
+};
+
+/** Total de dias úteis do Calendário no ano do plano; 0 quando não há conta (ano sem número). */
+function diasUteisDoCalendario(anoPlano: number | undefined, calendario: unknown): number {
     const uteis = diasUteisPorMes(Number(anoPlano), calendarioSeguro(calendario));
     const total = MONTHS.reduce((s, m) => s + (uteis[m] || 0), 0);
-    return Number.isFinite(total) && total > 0 ? total : 252;
-};
+    return Number.isFinite(total) && total > 0 ? total : 0;
+}
 
 // --- SUB-COMPONENTS ---
 const InfoBox: React.FC<{ label: string; value: string; hint: string; color?: string }> = ({ label, value, hint, color }) => (
@@ -832,6 +839,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     const [faltasDaImportacao, setFaltasDaImportacao] = useState<string[]>([]);
 
     const { demandPlanning, salesFunnel, driverBasedPlanning } = planData.commercialPlanning || {};
+    // Dias úteis: o Calendário manda; o funil usa o número gravado nele (copiado do Calendário no clique).
+    const diasDoCalendario = diasUteisDoCalendario(anoPlano, planData.calendario);
+    const diasDoFunilGravados = salesFunnel?.workingDays != null && num(salesFunnel.workingDays) > 0 ? num(salesFunnel.workingDays) : null;
 
     // --- Demand Planning Tab Calculations ---
     const demandTotals = useMemo(() => {
@@ -861,9 +871,10 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         
         const avgTicket = salesNeeded > 0 ? totalRevenueGoal / salesNeeded : (salesFunnel.avgTicket || 0);
 
-        const dailyActivitiesNeeded = salesFunnel.workingDays ? totalLeadsGoal / salesFunnel.workingDays : 0;
+        const dias = diasDoFunilGravados ?? 0;
+        const dailyActivitiesNeeded = dias > 0 ? totalLeadsGoal / dias : 0;
 
-        const activitiesPerSenior = (salesFunnel.activitiesPerRep || 0) * (salesFunnel.workingDays || 0);
+        const activitiesPerSenior = (salesFunnel.activitiesPerRep || 0) * dias;
         const rampUpMonths = salesFunnel.rampUpTime || 0;
         const productivityLossFactor = (rampUpMonths / 12) / 2;
         const activitiesPerNewbie = activitiesPerSenior * (1 - productivityLossFactor);
@@ -884,7 +895,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         const temConta = totalLeadsGoal > 0 && activitiesPerSenior > 0;
         const repsNeeded: number | null = temConta ? newRepsNeeded + currentReps : null;
         return { totalLeadsGoal, totalRevenueGoal, mqlsNeeded, sqlsNeeded, salesNeeded, dailyActivitiesNeeded, repsNeeded, avgTicket };
-    }, [demandTotals, salesFunnel, planData.hiringProjection]);
+    }, [demandTotals, salesFunnel, planData.hiringProjection, diasDoFunilGravados]);
 
      // Suggest sales headcount in hiring projection
     // Sem laço: repsNeeded vem de canais, funil e headcount atual, nunca da folha/projeção que newHires altera.
@@ -998,16 +1009,18 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         });
     };
 
+    // O que os Drivers recebem do Funil e da Demanda: a mesma conta no texto da aba e no botão de importar.
+    const driversPropostos = driversDoFunilEDemanda({
+        leadsDoAno: demandTotals.totalLeads,
+        taxas: [salesFunnel?.conversionRateLeadToMql, salesFunnel?.conversionRateMqlToSql, salesFunnel?.conversionRateSqlToSale],
+        conversaoDoAnoBase: summary2025.temBaseConversao ? summary2025.taxaConversaoLeadCliente : null,
+        ticketDoFunil: funnelCalculations.avgTicket,
+        ticketDoAnoBase: summary2025.ticketMedio,
+        receitaDoAnoBase: summary2025.receitaTotal,
+    });
+
     const handleImportFromFunnel = () => {
-        const funnel = planData.commercialPlanning.salesFunnel;
-        const proposta = driversDoFunilEDemanda({
-            leadsDoAno: demandTotals.totalLeads,
-            taxas: [funnel?.conversionRateLeadToMql, funnel?.conversionRateMqlToSql, funnel?.conversionRateSqlToSale],
-            conversaoDoAnoBase: summary2025.temBaseConversao ? summary2025.taxaConversaoLeadCliente : null,
-            ticketDoFunil: funnelCalculations.avgTicket,
-            ticketDoAnoBase: summary2025.ticketMedio,
-            receitaDoAnoBase: summary2025.receitaTotal,
-        });
+        const proposta = driversPropostos;
 
         MONTHS.forEach(m => {
             if (proposta.leadsQualificados !== null) updateDriverBasedPlanning('leadsQualificados', m, paraGravar(proposta.leadsQualificados, 0));
@@ -1111,6 +1124,11 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     const renderFunnelTab = () => {
         if (!salesFunnel) return <div className="p-4 text-center text-gray-500">Carregando dados do funil...</div>;
         return (
+            <>
+            <div className="mt-6">
+                {/* Conversão e ticket se digitam aqui e na Demanda; as metas só conferem se o funil chega lá. */}
+                <MetasXFunil onde="funil" onIrPara={onIrPara} />
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-6">
                 <div className="space-y-6">
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
@@ -1119,7 +1137,21 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                          <InputField label="Tx. Conversao (MQL > SQL)" value={salesFunnel.conversionRateMqlToSql} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateMqlToSql', e.target.value)} hint="Sales Qualified Lead" suffix="%" />
                          <InputField label="Tx. Conversao (SQL > Venda)" value={salesFunnel.conversionRateSqlToSale} onChange={e => updateCommercialPlanning('salesFunnel', 'conversionRateSqlToSale', e.target.value)} hint="Taxa de Fechamento" suffix="%" />
                          <InputField label="Atividades/Dia por Vendedor" value={salesFunnel.activitiesPerRep} onChange={e => updateCommercialPlanning('salesFunnel', 'activitiesPerRep', e.target.value)} hint="N de prospecoes, etc." />
-                         <InputField label={`Dias Uteis em ${anoPlano}`} value={salesFunnel.workingDays} onChange={e => updateCommercialPlanning('salesFunnel', 'workingDays', e.target.value)} hint="Ex: 252 dias" />
+                         {/* Um dado, um lugar: os dias úteis se mudam no Calendário. O funil guarda uma cópia, trocada só
+                             no clique, para um plano existente não mudar sozinho os vendedores (e a folha do Comercial). */}
+                         <div>
+                            <p className="block text-sm font-medium text-gray-700">{`Dias úteis em ${anoPlano}`}</p>
+                            <p className="mt-1 text-sm text-gray-800">
+                                {diasDoFunilGravados === null ? 'Falta informar: o funil ainda não tem dias úteis.' : `O funil usa ${diasDoFunilGravados} dias úteis`}
+                                {diasDoCalendario > 0 && `; o Calendário tem ${diasDoCalendario}.`}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-3 text-xs">
+                                {diasDoCalendario > 0 && diasDoFunilGravados !== diasDoCalendario && (
+                                    <button type="button" onClick={() => updateCommercialPlanning('salesFunnel', 'workingDays', String(diasDoCalendario))} className="text-brand-orange font-semibold hover:underline">{`Usar os ${diasDoCalendario} do Calendário`}</button>
+                                )}
+                                {onIrPara && <button type="button" onClick={() => onIrPara('calendario-economia')} className="text-brand-orange font-semibold hover:underline">Mudar no Calendário</button>}
+                            </div>
+                         </div>
                          <InputField label="Tempo de Ramp-up (meses)" value={salesFunnel.rampUpTime} onChange={e => updateCommercialPlanning('salesFunnel', 'rampUpTime', e.target.value)} hint="Tempo para um novo vendedor ser 100% produtivo." suffix="meses" />
                     </div>
                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
@@ -1164,6 +1196,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     </div>
                 </div>
             </div>
+            </>
         );
     }
 
@@ -1171,6 +1204,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         const CAMPO_DA_TABELA = 'w-32 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset rounded-md';
         const TH_DIREITA = 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider';
         const custoMensalReferencia = (summary2025.custoColaboradorAno || 0) / 12;
+        // Pessoas no fim do ano base, da Coleta › Pessoas; sem dado lá, a linha não aparece.
+        const pessoasNaColeta = num(summary2025.headcountFinal) > 0 ? num(summary2025.headcountFinal) : null;
         const variacao = produtividade.variacao;
         return (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mt-6">
@@ -1220,6 +1255,16 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     )}
                 </div>
             </div>
+
+            {pessoasNaColeta !== null && (
+                <div className="mb-4 rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-700 space-y-1">
+                    <p>{`Na Coleta › Pessoas estão ${formatNumber(pessoasNaColeta)} pessoas (vem da Coleta). A coluna "Pessoas hoje" continua editável por setor.`}</p>
+                    {pessoasNaColeta !== hiringTotals.totalCurrent && (
+                        <p className="font-medium text-amber-800">{`Aqui os setores somam ${formatNumber(hiringTotals.totalCurrent)}; na Coleta estão ${formatNumber(pessoasNaColeta)}: qual vale?`}</p>
+                    )}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('data-collection', 'people')} className="text-brand-orange font-semibold hover:underline">Abrir Coleta › Pessoas</button>}
+                </div>
+            )}
 
             <div className="mb-4 p-4 bg-blue-50 border-l-4 border-blue-400 text-blue-800 text-sm rounded-r-lg space-y-1">
                 <p>Digite o custo de uma pessoa por mês: salário + encargos + benefícios.</p>
@@ -1343,6 +1388,13 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         </button>
                     </div>
                 </div>
+
+                <p className="text-sm text-gray-700">
+                    {driversPropostos.taxaConversao !== null ? `A conversão de ${formatPercentage(driversPropostos.taxaConversao, 2)} vem do Funil` : 'A conversão vem do Funil (falta informar as três taxas)'}
+                    {'; '}
+                    {driversPropostos.ticketMedio !== null ? `o ticket de ${formatCurrency(driversPropostos.ticketMedio)} vem da Demanda` : 'o ticket vem da Demanda (falta informar a receita esperada dos canais)'}
+                    {'. Clique em "Importar do Funil" para preencher os meses; ajustar mês a mês é opcional.'}
+                </p>
 
                 {faltasDaImportacao.length > 0 && (
                     <p className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-sm">{`Falta informar: ${faltasDaImportacao.join('; ')}. Esses campos não foram preenchidos.`}</p>
@@ -1501,8 +1553,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     >
                         {linhaCanaisXMeta}
                         <p>
-                            {`A conta usa ${diasUteisDoPlanoDeExecucao(anoPlano, planData.calendario)} dias úteis no ano, os do Calendário de ${anoPlano}. Para mudar, ajuste o Calendário. O campo do Funil de Vendas (${salesFunnel?.workingDays || 252}) continua valendo para as contas do funil.`}{' '}
-                            <button type="button" onClick={() => setActiveTab('funnel')} className="text-brand-orange font-semibold hover:underline">Mudar os dias úteis no Funil de Vendas</button>
+                            {`A conta usa ${diasUteisDoPlanoDeExecucao(anoPlano, planData.calendario)} dias úteis no ano, os do Calendário de ${anoPlano}. Para mudar, ajuste o Calendário. ${diasDoFunilGravados === null ? 'O Funil de Vendas ainda não tem dias úteis: falta informar.' : `O Funil de Vendas usa ${diasDoFunilGravados} nas contas dele.`}`}{' '}
+                            <button type="button" onClick={() => setActiveTab('funnel')} className="text-brand-orange font-semibold hover:underline">Ver os dias úteis do Funil de Vendas</button>
                             {onIrPara && (
                                 <>
                                     {' '}
