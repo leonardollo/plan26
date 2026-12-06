@@ -5,6 +5,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+const { iaFalsa } = vi.hoisted(() => ({ iaFalsa: { configurada: true, sugerir: null as any } }));
+vi.mock('../services/geminiService', () => ({
+    iaConfigurada: () => iaFalsa.configurada,
+    sugerirAcoesParaResultados: (...a: unknown[]) => iaFalsa.sugerir(...a),
+}));
 
 import ActionPlan from './ActionPlan';
 
@@ -228,5 +233,88 @@ describe('ActionPlan — de onde vem e para onde vai', () => {
         expect(irPara).toHaveBeenLastCalledWith('okrs-kpis');
         fireEvent.click(screen.getByRole('button', { name: 'Ver Investimentos de 2027' }));
         expect(irPara).toHaveBeenLastCalledWith('financial-planning', 'investimentos');
+    });
+});
+
+describe('ActionPlan — as metas estão cobertas?', () => {
+    const okrs = [
+        { id: 'o1', objective: 'Vender mais', keyResults: [
+            { id: 'k1', name: 'Faturamento', unit: 'currency', startValue: 100, targetValue: 200 },
+            { id: 'k2', name: 'Clientes novos', unit: 'number', targetValue: 50 },
+        ] },
+    ];
+    const comOkrs = (acoes: unknown[]) => {
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs }, actionPlan: acoes };
+        planoFalso.anoBase = 2026;
+        planoFalso.adicionarAcaoSugeridaAoResultado = vi.fn(() => true);
+    };
+    const quadro = () => screen.getByRole('region', { name: 'As metas estão cobertas?' });
+    afterEach(() => { iaFalsa.configurada = true; iaFalsa.sugerir = null; });
+
+    it('conta ações por resultado e destaca o que está sem ação; ação solta e ligada a OKR apagado contam como sem meta', () => {
+        comOkrs([acao({ id: 'a', what: 'Campanha', okrId: 'o1', keyResultId: 'k1' }), acao({ id: 'b', what: 'Solta' }), acao({ id: 'c', what: 'Órfã', okrId: 'apagado', keyResultId: 'z' })]);
+        render(<ActionPlan />);
+        const t = quadro().textContent ?? '';
+        expect(t).toMatch(/1 resultado-chave está sem nenhuma ação\./);
+        expect(t).toMatch(/Faturamento.*1 ação/);
+        expect(t).toMatch(/Clientes novos.*sem ação/);
+        expect(t).toMatch(/2 ações não estão ligadas a nenhuma meta\./);
+        expect(screen.getAllByText(/Não está ligada a nenhuma meta/)).toHaveLength(1);
+    });
+
+    it('a IA propõe ações já ligadas ao resultado; nada grava sem o clique; aceita uma a uma', async () => {
+        comOkrs([]);
+        iaFalsa.sugerir = vi.fn().mockResolvedValue([
+            { acao: { what: '<b>Campanha</b>', why: '', who: '', when: '', where: '', how: '', howMuch: null, category: 'Marketing', priority: 'Alta', expectedResult: '' }, okrId: 'o1', keyResultId: 'k2' },
+            { acao: { what: 'Indicação', why: '', who: '', when: '', where: '', how: '', howMuch: 0, category: 'Comercial', priority: 'Média', expectedResult: '' }, okrId: 'o1', keyResultId: 'k1' },
+        ]);
+        const { container } = render(<ActionPlan />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sugerir ações para o que está sem ação' }));
+        await screen.findByRole('region', { name: 'Ações sugeridas pela IA' });
+        const pedidos = iaFalsa.sugerir.mock.calls[0][0];
+        expect(pedidos.map((p: any) => [p.ref, p.okrId, p.keyResultId])).toEqual([['R1', 'o1', 'k1'], ['R2', 'o1', 'k2']]);
+        expect(container.querySelector('[aria-label="Ações sugeridas pela IA"] b')).toBeNull();
+        expect(screen.getByText('<b>Campanha</b>')).toBeTruthy();
+        expect(screen.getByText('Para: Vender mais › Clientes novos')).toBeTruthy();
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado).not.toHaveBeenCalled();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Adicionar ao plano de ação' })[0]);
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado).toHaveBeenCalledTimes(1);
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado).toHaveBeenCalledWith(expect.objectContaining({ what: '<b>Campanha</b>' }), 'o1', 'k2');
+        expect(screen.queryByText('<b>Campanha</b>')).toBeNull();
+        expect(screen.getByText('Indicação')).toBeTruthy();
+    });
+
+    it('resultado apagado depois do pedido: a proposta dele some', async () => {
+        comOkrs([]);
+        iaFalsa.sugerir = vi.fn().mockResolvedValue([
+            { acao: { what: 'Indicação', why: '', who: '', when: '', where: '', how: '', howMuch: 0, category: 'Comercial', priority: 'Média', expectedResult: '' }, okrId: 'o1', keyResultId: 'k2' },
+        ]);
+        const r = render(<ActionPlan />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sugerir ações para o que está sem ação' }));
+        await screen.findByText('Indicação');
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [{ ...okrs[0], keyResults: [okrs[0].keyResults[0]] }] } };
+        r.rerender(<ActionPlan />);
+        expect(screen.queryByText('Indicação')).toBeNull();
+    });
+
+    it('sem IA configurada: não chama a IA e leva a Configurações', () => {
+        comOkrs([]);
+        iaFalsa.configurada = false;
+        iaFalsa.sugerir = vi.fn();
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sugerir ações para o que está sem ação' }));
+        expect(iaFalsa.sugerir).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para Configurações' }));
+        expect(irPara).toHaveBeenCalledWith('settings');
+    });
+
+    it('sem resultados-chave: diz e leva aos OKRs', () => {
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [] }, actionPlan: [] };
+        const irPara = vi.fn();
+        render(<ActionPlan onIrPara={irPara} />);
+        expect(quadro().textContent).toMatch(/Ainda não há resultados-chave nos OKRs/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para OKRs' }));
+        expect(irPara).toHaveBeenCalledWith('okrs-kpis');
     });
 });

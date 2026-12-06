@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import MetasXFunil from './shared/MetasXFunil';
@@ -7,11 +7,177 @@ import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, Mont
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import { clientesAtivosNoFimDoAnoBase, conferirMetas, contaDasMetasComerciais } from '../utils/calculos/metas';
-import { jaEhOkr } from '../utils/calculos/okrsDasMetas';
+import { jaEhOkr, SETORES_DO_OKR, situacaoDoObjetivo } from '../utils/calculos/okrsDasMetas';
+import { iaConfigurada, sugerirResultadosChave } from '../services/geminiService';
+import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
+import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
+import { PropostaDeMeta, UnidadeDaMeta, propostasDeMetasDaIa } from '../utils/calculos/propostasDeMetasDaIa';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
+
+// Plano novo nasce com 0 em todas as metas: para o destaque, 0 e vazio contam igual (o destaque não grava nada).
+const semValor = (v: unknown): boolean => v === null || v === undefined || v === '' || Number(v) === 0;
+
+/** A sugestão calculada ao lado do campo: valor com a conta e o botão "Usar", ou o que falta informar. */
+const SugestaoDoCampo: React.FC<{
+    nome: string;
+    sugestao: SugestaoDeMeta;
+    formatar: (v: number) => string;
+    onUsar: (valor: number) => void;
+    onIrPara?: IrPara;
+}> = ({ nome, sugestao, formatar, onUsar, onIrPara }) => {
+    if (sugestao.valor === null) {
+        return (
+            <p className="mt-1 text-xs text-gray-500">
+                Sem sugestão: falta informar {sugestao.falta}.
+                {sugestao.view && onIrPara && (
+                    <button type="button" onClick={() => onIrPara(sugestao.view!, sugestao.aba)}
+                        className="ml-1 text-brand-orange font-semibold hover:underline">Abrir</button>
+                )}
+            </p>
+        );
+    }
+    const valor = sugestao.valor;
+    return (
+        <p className="mt-1 text-xs text-gray-600">
+            Sugestão: <strong>{formatar(valor)}</strong> ({sugestao.conta}).
+            <button type="button" onClick={() => onUsar(valor)} aria-label={`Usar a sugestão em ${nome}`}
+                className="ml-2 px-2 py-0.5 text-xs font-semibold text-white bg-brand-blue rounded-md hover:opacity-90">Usar</button>
+        </p>
+    );
+};
+
+const escreverValor = (v: number | null, unidade: UnidadeDaMeta) =>
+    v === null ? 'vazio' : unidade === 'moeda' ? formatCurrency(v) : unidade === 'percentual' ? formatPercentage(v, 2) : formatNumber(v);
+
+const UNIDADE_DO_RESULTADO: Record<ResultadoChaveSugerido['unidade'], string> = { number: 'número', currency: 'R$', percentage: '%' };
+const escreverDoResultado = (v: number | null, unidade: ResultadoChaveSugerido['unidade']) =>
+    v === null ? 'não informado' : unidade === 'currency' ? formatCurrency(v) : unidade === 'percentage' ? formatPercentage(v) : formatNumber(v);
+
+/**
+ * "Virar OKR" de um objetivo: escolhe o setor e, com IA configurada, recebe resultados-chave propostos, aceitos um a
+ * um. Nada é gravado até "Criar OKR"; propostas pedidas para outro título ou setor são descartadas.
+ */
+const VirarOkr: React.FC<{ titulo: unknown; onIrPara?: IrPara }> = ({ titulo, onIrPara }) => {
+    const { planData, goals2026, summary2025, anoPlano, anoBase, criarOkrDoObjetivo } = usePlan();
+    const [aberto, setAberto] = useState(false);
+    const [setor, setSetor] = useState<SetorDoOkr | ''>('');
+    const [propostas, setPropostas] = useState<{ chave: string; resultado: ResultadoChaveSugerido; aceito: boolean }[]>([]);
+    const [pedidoPara, setPedidoPara] = useState('');
+    const [pedindo, setPedindo] = useState(false);
+    const [erro, setErro] = useState('');
+    const [semChave, setSemChave] = useState(false);
+    // Título que virou OKR neste clique: a tela já diz "Já é OKR" antes de o plano voltar atualizado.
+    const [criadoPara, setCriadoPara] = useState('');
+    const geracao = useRef(0);
+    const limpo = typeof titulo === 'string' ? titulo.trim() : '';
+    const chaveAtual = `${limpo.toLowerCase()}|${setor}`;
+    // Pedido para outro título ou setor não vale mais: some da tela (e do que "Criar OKR" grava).
+    const validas = pedidoPara === chaveAtual ? propostas : [];
+    useEffect(() => { geracao.current += 1; setPedindo(false); }, [chaveAtual, anoPlano]);
+
+    if (!limpo) return null;
+    const situacao = situacaoDoObjetivo(planData?.okrsAndKpis?.okrs, planData?.actionPlan, limpo);
+    if (situacao || criadoPara === limpo.toLowerCase() || jaEhOkr(planData?.okrsAndKpis?.okrs, limpo)) {
+        return (
+            <p className="mt-1 text-xs text-gray-500">
+                {situacao ? `Já é OKR: ${situacao.resultados} ${situacao.resultados === 1 ? 'resultado' : 'resultados'}, ${situacao.acoes} ${situacao.acoes === 1 ? 'ação' : 'ações'}.` : 'Já é OKR.'}
+                {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="ml-1 text-brand-orange font-semibold hover:underline">Abrir em OKRs</button>}
+            </p>
+        );
+    }
+    if (!criarOkrDoObjetivo) return null;
+    if (!aberto) {
+        return (
+            <button type="button" onClick={() => setAberto(true)}
+                className="mt-1 text-xs text-brand-orange font-semibold hover:underline">Virar OKR</button>
+        );
+    }
+
+    const pedir = async () => {
+        setErro('');
+        if (!iaConfigurada(planData?.companyProfile)) { setSemChave(true); return; }
+        setSemChave(false);
+        const minha = ++geracao.current;
+        const para = chaveAtual;
+        setPedindo(true);
+        try {
+            const nomeDoSetor = SETORES_DO_OKR.find(s => s.id === setor)?.nome ?? '';
+            const resultados = await sugerirResultadosChave(limpo, nomeDoSetor, {
+                perfil: planData?.companyProfile,
+                receitaBase: summary2025?.receitaBrutaTotal ?? 0,
+                metaReceita: totalDoAno(goals2026?.financeiras?.metaReceita),
+            }, { anoPlano, anoBase });
+            if (minha !== geracao.current) return;
+            setPropostas(resultados.map((resultado, i) => ({ chave: `${minha}-${i}`, resultado, aceito: false })));
+            setPedidoPara(para);
+        } catch (e) {
+            if (minha !== geracao.current) return;
+            setErro(e instanceof Error ? e.message : 'Não foi possível pedir à IA agora.');
+        } finally {
+            if (minha === geracao.current) setPedindo(false);
+        }
+    };
+    const alternar = (chave: string) => setPropostas(l => l.map(p => p.chave === chave ? { ...p, aceito: !p.aceito } : p));
+    const aceitos = validas.filter(p => p.aceito).map(p => p.resultado);
+    const criar = () => {
+        if (criarOkrDoObjetivo(limpo, setor || undefined, aceitos)) { setCriadoPara(limpo.toLowerCase()); setAberto(false); }
+    };
+
+    return (
+        <div role="group" aria-label={`Virar OKR: ${limpo}`} className="mt-2 p-3 border border-orange-200 bg-orange-50 rounded-lg space-y-2 text-sm">
+            <label className="block text-xs font-medium text-gray-700">
+                Setor do OKR
+                <select value={setor} onChange={e => setSetor(e.target.value as SetorDoOkr | '')}
+                    className="mt-1 block w-full max-w-xs p-1.5 border border-gray-300 rounded-md bg-white">
+                    <option value="">Sem setor</option>
+                    {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                </select>
+            </label>
+            <button type="button" onClick={pedir} disabled={pedindo}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-orange rounded-lg disabled:bg-gray-400">
+                {pedindo ? 'Pedindo...' : 'Pedir resultados-chave à IA'}
+            </button>
+            {semChave && (
+                <p className="text-xs text-gray-700">
+                    Para pedir à IA, cole a sua chave em Configurações. Sem IA, o OKR nasce com um resultado-chave em branco para você preencher.
+                    {onIrPara && <button type="button" onClick={() => onIrPara('settings')} className="ml-1 font-semibold underline">Ir para Configurações</button>}
+                </p>
+            )}
+            {erro && <p role="alert" className="text-xs text-red-700">{erro}</p>}
+            {validas.length > 0 && (
+                <ul className="space-y-1">
+                    {validas.map(({ chave, resultado, aceito }) => (
+                        <li key={chave} className="p-2 bg-white border border-gray-200 rounded-md">
+                            {/* Texto da IA sempre como texto puro. */}
+                            <p className="font-medium text-gray-900 break-words">{resultado.nome}</p>
+                            <p className="text-xs text-gray-600">
+                                Unidade: {UNIDADE_DO_RESULTADO[resultado.unidade]} · ponto de partida: {escreverDoResultado(resultado.valorAtual, resultado.unidade)} · meta: {escreverDoResultado(resultado.meta, resultado.unidade)}
+                            </p>
+                            <button type="button" onClick={() => alternar(chave)} aria-pressed={aceito}
+                                className={`mt-1 px-2 py-1 text-xs font-semibold rounded-md ${aceito ? 'text-white bg-brand-blue' : 'text-gray-700 bg-gray-100'}`}>
+                                {aceito ? 'Aceito (clique para tirar)' : 'Aceitar'}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <div className="flex gap-2">
+                <button type="button" onClick={criar}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-blue rounded-lg">
+                    {aceitos.length > 0 ? `Criar OKR com ${aceitos.length} ${aceitos.length === 1 ? 'resultado-chave' : 'resultados-chave'}` : 'Criar OKR com um resultado-chave em branco'}
+                </button>
+                <button type="button" onClick={() => setAberto(false)} className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg">Cancelar</button>
+            </div>
+        </div>
+    );
+};
+
+const destaque = (vazio: boolean, sugestao: SugestaoDeMeta) =>
+    vazio && sugestao.valor !== null ? 'p-2 -m-2 rounded-xl bg-orange-50 ring-1 ring-orange-200' : '';
 
 const DiagnosticItem: React.FC<{ label: string; value: string | number; hint?: string }> = ({ label, value, hint }) => (
     <div className="flex justify-between items-baseline py-2 border-b border-gray-100">
@@ -57,7 +223,7 @@ const MonthlyGoalInput: React.FC<{
 
 
 const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes, criarOkrDoObjetivo } = usePlan();
+    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
     const conferencia = useMemo(() => {
@@ -74,14 +240,66 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     }, [goals2026, summary2025, planData, taxes]);
 
     const conta = useMemo(() => contaDasMetasComerciais(conferencia, goals2026), [conferencia, goals2026]);
-    // Títulos que viraram OKR neste clique: o botão some na hora, antes do plano voltar atualizado.
-    const [viraramOkr, setViraramOkr] = useState<string[]>([]);
+    const sugestoes = useMemo(() => sugestoesDeMetas(planData, goals2026, summary2025, anoBase), [planData, goals2026, summary2025, anoBase]);
+    // "Usar" grava só o campo da sugestão, e só no clique.
+    const usar = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao) => (valor: number) => {
+        if (campo === 'metaNumClientes') MONTHS.forEach(m => updateGoal('comerciais', 'metaNumClientes', String(valor), m));
+        else updateGoal(categoria, campo, String(valor));
+    };
+    const sugestaoDe = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao, nome: string, formatar: (v: number) => string) => (
+        <SugestaoDoCampo nome={nome} sugestao={sugestoes[campo]} formatar={formatar} onUsar={usar(categoria, campo)} onIrPara={onIrPara} />
+    );
+
+    // Resposta da IA vive só na tela; as propostas são refeitas contra as metas de agora a cada mudança do plano.
+    // Campo usado ou ignorado sai da lista e não volta: um clique depois nunca reaplica resposta antiga.
+    const [respostaDaIa, setRespostaDaIa] = useState<unknown>(null);
+    const [resolvidas, setResolvidas] = useState<string[]>([]);
+    const [erroDaIa, setErroDaIa] = useState('');
+    const geracao = useRef(0);
+    useEffect(() => {
+        geracao.current += 1;
+        setRespostaDaIa(null);
+        setResolvidas([]);
+        setErroDaIa('');
+        setIsLoading(false);
+    }, [anoPlano]);
+    const propostasDaIa = useMemo(
+        () => propostasDeMetasDaIa(respostaDaIa, goals2026).filter(p => !resolvidas.includes(p.campo)),
+        [respostaDaIa, goals2026, resolvidas],
+    );
 
     const handleGenerateSuggestions = async () => {
+        const minha = ++geracao.current;
         setIsLoading(true);
-        await generateGoalSuggestions();
-        setIsLoading(false);
+        setErroDaIa('');
+        setRespostaDaIa(null);
+        setResolvidas([]);
+        try {
+            const resposta = await generateGoalSuggestions();
+            if (minha !== geracao.current) return;
+            setRespostaDaIa(resposta ?? {});
+        } catch (error) {
+            if (minha !== geracao.current) return;
+            setErroDaIa(error instanceof Error ? error.message : 'Não foi possível gerar as sugestões agora.');
+        } finally {
+            if (minha === geracao.current) setIsLoading(false);
+        }
     };
+
+    // Grava só o campo da proposta (nos mensais, só os meses que a IA devolveu).
+    const usarProposta = (p: PropostaDeMeta) => {
+        if (p.mensal && p.meses) {
+            Object.entries(p.meses).forEach(([m, v]) => updateGoal(p.categoria, p.campo, String(v), m as Month));
+        } else {
+            updateGoal(p.categoria, p.campo, String(p.sugerido));
+        }
+        setResolvidas(r => [...r, p.campo]);
+    };
+    const usarTodas = () => {
+        propostasDaIa.forEach(usarProposta);
+        setRespostaDaIa(null);
+    };
+    const ignorarProposta = (p: PropostaDeMeta) => setResolvidas(r => [...r, p.campo]);
 
     const inputClass = "mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange sm:text-sm p-2.5 bg-white text-gray-900";
 
@@ -94,7 +312,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 isCurrency={true}
             />
             <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Lucro Liquido (R$)</label>
+                <label className="block text-sm font-medium text-gray-700">Meta de lucro líquido (R$)</label>
                 <CurrencyInput
                     value={goals.metaLucroLiquido ?? null}
                     onChange={(v) => updateGoal('financeiras', 'metaLucroLiquido', v)}
@@ -138,29 +356,37 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
     const renderCommercialGoals = (goals: CommercialGoals) => (
          <div className="space-y-4">
-            <MonthlyGoalInput
-                label="Meta de Clientes novos por mês"
-                monthlyData={goals.metaNumClientes}
-                onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
-            />
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Ticket Medio (R$)</label>
+            <div className={destaque(sumMonthlyData(goals.metaNumClientes ?? {}) === 0, sugestoes.metaNumClientes)}>
+                <MonthlyGoalInput
+                    label="Meta de Clientes novos por mês"
+                    monthlyData={goals.metaNumClientes}
+                    onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
+                />
+                {sugestaoDe('comerciais', 'metaNumClientes', 'clientes novos por mês', v => `${formatNumber(v)} por mês`)}
+            </div>
+            <div className={destaque(semValor(goals.metaTicketMedio), sugestoes.metaTicketMedio)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de ticket médio (R$)</label>
                 <CurrencyInput
                     value={goals.metaTicketMedio ?? null}
                     onChange={(v) => updateGoal('comerciais', 'metaTicketMedio', v)}
                     className={inputClass}
                     placeholder="Ex: 3.000"
+                    soGravaSeEditou
                 />
                 <p className="text-xs text-gray-500 mt-1">Quanto cada cliente paga por mês, em média.</p>
+                {sugestaoDe('comerciais', 'metaTicketMedio', 'ticket médio', v => formatCurrency(v))}
             </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Taxa de Conversao (%)</label>
+            <div className={destaque(semValor(goals.metaTaxaConversao), sugestoes.metaTaxaConversao)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de taxa de conversão (%)</label>
                 <CurrencyInput
                     value={goals.metaTaxaConversao ?? null}
                     onChange={(v) => updateGoal('comerciais', 'metaTaxaConversao', v)}
                     className={inputClass}
                     placeholder="Ex: 5"
+                    percentual
+                    soGravaSeEditou
                 />
+                {sugestaoDe('comerciais', 'metaTaxaConversao', 'taxa de conversão', v => formatPercentage(v, 2))}
             </div>
             <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
                 {textoDaConferencia()}
@@ -174,32 +400,52 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     
     const renderPeopleGoals = (goals: PeopleGoals) => (
         <div className="space-y-4">
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Headcount</label>
+            <div className={destaque(semValor(goals.metaHeadcount), sugestoes.metaHeadcount)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de pessoas na equipe (headcount)</label>
                 <CurrencyInput
                     value={goals.metaHeadcount ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaHeadcount', v)}
                     className={inputClass}
                     placeholder="Ex: 25"
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaHeadcount', 'pessoas na equipe', v => `${formatNumber(v)} pessoas`)}
             </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Turnover (%)</label>
+            <div className={destaque(semValor(goals.metaTurnover), sugestoes.metaTurnover)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de rotatividade, turnover (%)</label>
                 <CurrencyInput
                     value={goals.metaTurnover ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaTurnover', v)}
                     className={inputClass}
                     placeholder="Ex: 10"
+                    percentual
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaTurnover', 'rotatividade', v => formatPercentage(v))}
             </div>
-             <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Investimento T&D (R$)</label>
+             <div className={destaque(semValor(goals.metaInvestimentoTD), sugestoes.metaInvestimentoTD)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de investimento em treinamento (R$)</label>
                 <CurrencyInput
                     value={goals.metaInvestimentoTD ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaInvestimentoTD', v)}
                     className={inputClass}
                     placeholder="Ex: 50.000"
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaInvestimentoTD', 'investimento em treinamento', v => formatCurrency(v))}
+            </div>
+            <div>
+                <label className="block text-sm font-medium text-gray-700">Meta de absenteísmo (%)</label>
+                <CurrencyInput
+                    value={goals.metaAbsenteismo ?? null}
+                    onChange={(v) => updateGoal('pessoas', 'metaAbsenteismo', v)}
+                    className={inputClass}
+                    placeholder="Ex: 3"
+                    aria-label="Meta de absenteísmo (%)"
+                    percentual
+                    soGravaSeEditou
+                />
+                <p className="text-xs text-gray-500 mt-1">Faltas ao trabalho sobre os dias previstos. Aparece em Comercial e RH e no relatório.</p>
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Retorno esperado do treinamento (vezes o investido)</label>
@@ -224,16 +470,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         </div>
     );
     
-    const virarOkr = (titulo: unknown) => {
-        if (typeof titulo !== 'string' || !titulo.trim()) return null;
-        const jaE = jaEhOkr(planData?.okrsAndKpis?.okrs, titulo) || viraramOkr.includes(titulo.trim().toLowerCase());
-        if (jaE) return <p className="mt-1 text-xs text-gray-500">Já é um OKR</p>;
-        if (!criarOkrDoObjetivo) return null;
-        return (
-            <button type="button" onClick={() => { if (criarOkrDoObjetivo(titulo)) setViraramOkr(v => [...v, titulo.trim().toLowerCase()]); }}
-                className="mt-1 text-xs text-brand-orange font-semibold hover:underline">Virar OKR</button>
-        );
-    };
+    const virarOkr = (titulo: unknown) => <VirarOkr titulo={titulo} onIrPara={onIrPara} />;
 
      const renderStrategicObjectives = (objectives: StrategicObjectives) => (
         <div className="space-y-4">
@@ -255,7 +492,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     value={objectives.objective2}
                     onChange={(e) => updateObjective('objective2', e.target.value)}
                     className={inputClass}
-                    placeholder="Ex: Lancar novo produto X"
+                    placeholder="Ex: Lançar novo produto X"
                 />
                 {virarOkr(objectives.objective2)}
             </div>
@@ -278,14 +515,55 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
-                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">4. Metas & Objetivos para {anoPlano}</h1>
-                        <p className="text-gray-500 mt-2">Defina as metas macro e os objetivos estrategicos que guiarao seu planejamento.</p>
+                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Metas & Objetivos para {anoPlano}</h1>
+                        <p className="text-gray-500 mt-2">Defina as metas do ano e os objetivos estratégicos que vão guiar o seu planejamento.</p>
                     </div>
                      <button onClick={handleGenerateSuggestions} disabled={isLoading} className="flex-shrink-0 px-5 py-2.5 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm disabled:bg-gray-400 transition-colors">
-                        {isLoading ? 'Gerando...' : 'Gerar Sugestoes com IA'}
+                        {isLoading ? 'Gerando...' : 'Gerar sugestões com IA'}
                      </button>
                 </div>
             </header>
+
+            {erroDaIa && <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erroDaIa}</p>}
+            {respostaDaIa !== null && (
+                <section aria-label="Sugestões da IA" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
+                    <div className="flex flex-wrap gap-3 justify-between items-center">
+                        <h2 className="text-lg font-bold text-gray-900">Sugestões da IA</h2>
+                        {propostasDaIa.length > 0 && (
+                            <button type="button" onClick={usarTodas}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700">Usar todas</button>
+                        )}
+                    </div>
+                    {propostasDaIa.length === 0
+                        ? <p className="text-sm text-gray-600">Nenhuma sugestão diferente das metas de hoje.</p>
+                        : <p className="text-sm text-gray-600">Nada muda sem o seu clique. Só o campo que você usar é trocado; o resto fica como está.</p>}
+                    <ul className="space-y-2">
+                        {propostasDaIa.map(p => (
+                            <li key={p.campo} className="p-3 bg-white border border-gray-200 rounded-lg">
+                                <p className="font-semibold text-gray-900">{p.rotulo}</p>
+                                <p className="text-sm text-gray-700">
+                                    Hoje: {escreverValor(p.atual, p.unidade)}{p.mensal ? ' no ano' : ''} → sugestão: <strong>{escreverValor(p.sugerido, p.unidade)}</strong>{p.mensal ? ' no ano' : ''}
+                                </p>
+                                {p.mudancas && (
+                                    <ul aria-label={`Meses que mudam em ${p.rotulo}`} className="mt-1 text-sm text-gray-700">
+                                        {p.mudancas.map(x => (
+                                            <li key={x.mes}>{MONTH_LABELS[x.mes]}: {escreverValor(x.hoje, p.unidade)} → <strong>{escreverValor(x.sugerido, p.unidade)}</strong></li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
+                                {p.motivo && <p className="text-sm text-gray-600 break-words">Motivo: {p.motivo}</p>}
+                                <div className="flex gap-2 pt-2">
+                                    <button type="button" onClick={() => usarProposta(p)} aria-label={`Usar: ${p.rotulo}`}
+                                        className="px-3 py-1.5 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">Usar</button>
+                                    <button type="button" onClick={() => ignorarProposta(p)} aria-label={`Ignorar: ${p.rotulo}`}
+                                        className="px-3 py-1.5 text-sm font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Ignorar</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             <ComoSeConecta
                 paraQueServe="Aqui você diz o que quer do ano. O orçamento e os OKRs partem daqui."
@@ -302,16 +580,27 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 onIrPara={onIrPara}
             />
 
+            <section aria-label="Como preencher" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                <h2 className="text-lg font-bold text-gray-900 mb-3">Como preencher</h2>
+                <ol className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-sm text-gray-700">
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>1. Receita e lucro.</strong> Para onde vai: o orçamento (cenário em modo meta), os OKRs financeiros e o ritmo por dia.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>2. Comercial.</strong> Para onde vai: a conferência com o funil de Comercial e RH e os OKRs comerciais.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>3. Pessoas.</strong> Para onde vai: os OKRs de pessoas e o bônus de produtividade dos cenários.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>4. Objetivos.</strong> Para onde vai: cada objetivo pode virar um OKR, com resultados-chave e ações.</li>
+                </ol>
+                <p className="mt-3 text-xs text-gray-500">Ao lado de cada campo aparece uma sugestão calculada com os seus números de {anoBase}. Nada é preenchido sozinho: use o botão "Usar" se fizer sentido.</p>
+            </section>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                     <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Diagnóstico Rápido {anoBase}</h2>
                     <dl className="space-y-1">
-                        <DiagnosticItem label="Receita Liquida" value={formatCurrency(summary2025.receitaTotal)} />
+                        <DiagnosticItem label="Receita líquida" value={formatCurrency(summary2025.receitaTotal)} />
                         <DiagnosticItem label="Margem EBITDA" value={formatPercentage(summary2025.margemEbitda)} />
-                        <DiagnosticItem label="Novos Clientes" value={formatNumber(summary2025.novosClientesTotal)} />
-                        <DiagnosticItem label="Ticket Medio" value={formatCurrency(summary2025.ticketMedio)} />
-                        <DiagnosticItem label="Turnover Anual" value={formatPercentage(summary2025.turnoverPercent)} hint="Rotatividade de pessoal" />
-                        <DiagnosticItem label="Headcount Final" value={formatNumber(summary2025.headcountFinal)} hint="Total de colaboradores" />
+                        <DiagnosticItem label="Clientes novos" value={formatNumber(summary2025.novosClientesTotal)} />
+                        <DiagnosticItem label="Ticket médio" value={formatCurrency(summary2025.ticketMedio)} />
+                        <DiagnosticItem label="Turnover do ano" value={formatPercentage(summary2025.turnoverPercent)} hint="Rotatividade de pessoal" />
+                        <DiagnosticItem label="Pessoas no fim do ano" value={formatNumber(summary2025.headcountFinal)} hint="Total de colaboradores" />
                     </dl>
                 </div>
 
@@ -319,7 +608,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                         <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Metas de Crescimento {anoPlano}</h2>
                         <div className="mb-4">
-                             <label className="block text-sm font-medium text-gray-700">Inflacao Prevista para {anoPlano} (%)</label>
+                             <label className="block text-sm font-medium text-gray-700">Inflação prevista para {anoPlano} (%)</label>
                             <CurrencyInput
                                 value={goals2026.inflacaoPrevista ?? null}
                                 onChange={(v) => updateInflation(v)}
@@ -344,7 +633,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         </div>
                     </div>
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Objetivos Estrategicos</h2>
+                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Objetivos estratégicos</h2>
                         {renderStrategicObjectives(goals2026.objetivosEstrategicos)}
                     </div>
                 </div>

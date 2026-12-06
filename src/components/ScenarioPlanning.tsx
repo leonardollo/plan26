@@ -13,6 +13,61 @@ import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { acaoDaLinha, linhaJaEstaNoPlano, linhasDasAcoesDoCenario, LOTE_DE_LINHAS } from '../utils/acoesDoCenario';
+
+/**
+ * "Levar para o Plano de Ação": cada linha do texto vira uma proposta de ação (o quê = a linha), aceita uma a uma.
+ * As propostas saem do texto de agora, então editar o texto refaz a lista; o texto digitado nunca é apagado.
+ */
+const LevarParaOPlano: React.FC<{ cenario: ScenarioName; onIrPara?: IrPara }> = ({ cenario, onIrPara }) => {
+    const { planData, adicionarAcoesSugeridas } = usePlan();
+    const [aberto, setAberto] = useState(false);
+    const [ignoradas, setIgnoradas] = useState<string[]>([]);
+    const linhas = linhasDasAcoesDoCenario(planData.scenarioRelatedData?.[cenario]?.strategicActions);
+    const jaNoPlano = linhas.filter(l => linhaJaEstaNoPlano(l, planData.actionPlan));
+    // Primeiro tira as já aceitas e as ignoradas, depois limita o lote: assim a 16ª linha aparece quando abre vaga.
+    const pendentes = linhas.filter(l => !ignoradas.includes(l) && !linhaJaEstaNoPlano(l, planData.actionPlan));
+    const lote = pendentes.slice(0, LOTE_DE_LINHAS);
+    const visiveis = [...jaNoPlano, ...lote];
+    return (
+        <div className="mt-2 space-y-2 no-print">
+            <button type="button" onClick={() => { setAberto(true); setIgnoradas([]); }} disabled={linhas.length === 0}
+                className="text-xs px-2 py-1 bg-brand-blue text-white rounded hover:opacity-80 disabled:bg-gray-400">
+                Levar para o Plano de Ação
+            </button>
+            {linhas.length === 0 && <p className="text-xs text-gray-500">Escreva uma ação por linha para levar ao Plano de Ação.</p>}
+            {aberto && visiveis.length > 0 && (
+                <div role="region" aria-label={`Ações do cenário ${cenario} para o Plano de Ação`} className="p-3 bg-orange-50 border border-orange-200 rounded-lg space-y-2">
+                    <p className="text-xs text-gray-600">Cada linha vira uma ação no Plano de Ação (categoria Estratégico). Nada entra sem o seu clique.</p>
+                    {pendentes.length > LOTE_DE_LINHAS && (
+                        <p className="text-xs text-gray-600">Mostrando {LOTE_DE_LINHAS} de {pendentes.length}; aceite ou ignore para ver as próximas.</p>
+                    )}
+                    <ul className="space-y-2">
+                        {visiveis.map(linha => (
+                            <li key={linha} className="flex flex-wrap items-center justify-between gap-2 text-sm bg-white border border-gray-200 rounded-md p-2">
+                                {/* A linha é texto digitado: sempre texto puro, nunca HTML nem link. */}
+                                <span className="break-words min-w-0">{linha}</span>
+                                {jaNoPlano.includes(linha) ? (
+                                    <span className="text-xs font-semibold text-green-700">já está no Plano de Ação</span>
+                                ) : (
+                                    <span className="flex gap-2">
+                                        <button type="button" onClick={() => adicionarAcoesSugeridas([acaoDaLinha(linha)])}
+                                            aria-label={`Adicionar ao Plano de Ação: ${linha}`}
+                                            className="text-xs px-2 py-1 bg-brand-blue text-white rounded hover:opacity-80">Adicionar</button>
+                                        <button type="button" onClick={() => setIgnoradas(l => [...l, linha])}
+                                            aria-label={`Ignorar: ${linha}`}
+                                            className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">Ignorar</button>
+                                    </span>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    {onIrPara && <button type="button" onClick={() => onIrPara('action-plan')} className="text-xs font-semibold text-brand-orange hover:underline">Abrir o Plano de Ação</button>}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
@@ -205,7 +260,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Orçamento e Cenários {anoPlano}</h1>
                     <p className="text-gray-500 mt-1">
-                        Projete o orcamento para {anoPlano} em diferentes cenarios e defina gatilhos e acoes estrategicas.
+                        Projete o orçamento de {anoPlano} em diferentes cenários e defina gatilhos e ações estratégicas.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -422,7 +477,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                 <div className="flex justify-between items-center mb-1">
                                     <label className="block text-sm font-medium text-gray-700">Gatilhos de Decisão</label>
                                     <button onClick={() => handleGenerateTriggers(scenarioName)} disabled={isLoading[`triggers-${scenarioName}`]} className="text-xs px-2 py-1 bg-brand-orange text-white rounded hover:opacity-80 disabled:bg-gray-400 no-print">
-                                        {isLoading[`triggers-${scenarioName}`] ? 'Gerando...' : 'Gerar com IA'}
+                                        {isLoading[`triggers-${scenarioName}`] ? 'Gerando...' : 'Sugerir gatilhos de decisão com IA'}
                                     </button>
                                 </div>
                                 <textarea
@@ -440,20 +495,22 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                     onChange={e => updateStrategicAction(scenarioName, e.target.value)}
                                     rows={5}
                                     className="w-full p-2 border border-gray-300 rounded-md mt-1 bg-white text-gray-900"
-                                    placeholder={`Ex: Acelerar contratações em vendas; Aumentar budget de marketing.`}
+                                    placeholder={`Uma ação por linha. Ex.:\nAcelerar contratações em vendas\nAumentar a verba de marketing`}
                                 />
+                                <LevarParaOPlano cenario={scenarioName} onIrPara={onIrPara} />
                             </div>
                              <div className="md:col-span-2 bg-gray-50 p-4 rounded-lg border">
                                 <div className="flex flex-wrap gap-4 justify-between items-center">
                                     <div>
                                         <h4 className="font-bold text-sm text-gray-800">Análise do Cenário com IA</h4>
+                                        <p className="text-xs text-gray-500">Isto não cria ações; para ações, use o botão acima.</p>
                                     </div>
                                     <button onClick={() => handleGenerateAnalysis(scenarioName)} disabled={isLoading[`analysis-${scenarioName}`]} className="text-xs px-2 py-1 bg-brand-orange text-white rounded hover:opacity-80 disabled:bg-gray-400 no-print">
-                                        {isLoading[`analysis-${scenarioName}`] ? 'Analisando...' : 'Analisar Impacto'}
+                                        {isLoading[`analysis-${scenarioName}`] ? 'Analisando...' : 'Explicar o efeito da nota estratégica com IA'}
                                     </button>
                                 </div>
                                 <div className="mt-2 text-xs text-gray-700 whitespace-pre-wrap bg-white p-3 rounded-md min-h-[70px] border">
-                                    {planData.scenarioRelatedData[scenarioName].scenarioAnalysis || "Clique no botão para que a IA explique como sua pontuação estratégica influência este cenário."}
+                                    {planData.scenarioRelatedData[scenarioName].scenarioAnalysis || "Clique no botão para que a IA explique como a sua nota estratégica influencia este cenário."}
                                 </div>
                             </div>
                         </div>

@@ -8,8 +8,9 @@ import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatt
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta, { type IrPara } from './shared/ComoSeConecta';
-import { ehAcumuladoNoAno, faltasParaMontar, progressoDoResultado, vendasEClientesDivergem, okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
+import { ehAcumuladoNoAno, ORIGENS_AINDA_NAO_MEDIDAS, RealizadoDoAno, faltasParaMontar, progressoDoResultado, vendasEClientesDivergem, okrsDasMetasDoPlano, realizadoDoAnoDoPlano, realizadoDoResultado, resultadosDesatualizados, ResultadoDesatualizado, SETORES_DO_OKR } from '../utils/calculos/okrsDasMetas';
 import { metaSegura, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { ehIndicadorDoKpi, indicadorMedidoNoAnoDoPlano, INDICADORES_DO_KPI, realDoAnoBase, realizadoDoIndicador } from '../utils/calculos/indicadoresDosKpis';
 
 type KpiDepartment = keyof OkrsAndKpis['kpis'];
 
@@ -40,7 +41,8 @@ const KeyResultRow: React.FC<{
     realizado?: { valor: number; ateMes: Month } | null;
     /** Ações do Plano de Ação ligadas a este resultado. */
     acoes?: ActionPlanItem[];
-}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado, acoes = [] }) => {
+    anoPlano?: number;
+}> = ({ okrId, kr, onUpdate, onRemove, onIrPara, onNovaAcao, aviso, onAtualizar, realizado, acoes = [], anoPlano }) => {
     // Valor gravado que não é número finito (vazio, NaN, objeto estranho) conta como vazio.
     const atualDigitado = numeroFinito(kr.currentValue);
     // O digitado vence; vazio, vale o realizado lançado só para a barra (não grava no plano).
@@ -108,6 +110,9 @@ const KeyResultRow: React.FC<{
                     {onIrPara && <button type="button" onClick={() => onIrPara('dre-comparison')} className="text-brand-orange font-semibold hover:underline">Abrir Lançar o mês</button>}
                 </p>
             ))}
+            {!realizado && typeof kr.origemDaMeta === 'string' && ORIGENS_AINDA_NAO_MEDIDAS.has(kr.origemDaMeta) && (
+                <p className="text-xs text-gray-500">Realizado: ainda não medido em {anoPlano} (o Lançar o mês não guarda clientes nem ticket).</p>
+            )}
             {/* Duas colunas: em quatro, o cartão estreito cortava "1.572.000" e o nome da unidade. */}
             <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
@@ -153,8 +158,8 @@ const KeyResultRow: React.FC<{
     );
 };
 
-const KpiDashboard: React.FC = () => {
-    const { planData, addKpi, updateKpi, removeKpi, anoPlano, anoBase } = usePlan();
+const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ realizadoDoAno }) => {
+    const { planData, summary2025, addKpi, updateKpi, removeKpi, anoPlano, anoBase } = usePlan();
     const [activeTab, setActiveTab] = useState<KpiDepartment>('financeiro');
     const TABS: { id: KpiDepartment; label: string; }[] = [
         { id: 'financeiro', label: 'Financeiro' }, { id: 'comercial', label: 'Comercial' }, { id: 'pessoas', label: 'Pessoas' }, { id: 'operacoes', label: 'Operações' }
@@ -177,7 +182,9 @@ const KpiDashboard: React.FC = () => {
                         <tr>
                             <th className="px-4 py-2 text-left font-medium text-gray-600 w-2/5">Indicador (KPI)</th>
                             <th className="px-4 py-2 text-center font-medium text-gray-600">Unidade</th>
+                            <th className="px-4 py-2 text-left font-medium text-gray-600">Ligar a um número do sistema</th>
                             <th className="px-4 py-2 text-right font-medium text-gray-600">Real {anoBase}</th>
+                            <th className="px-4 py-2 text-right font-medium text-gray-600">Realizado até agora em {anoPlano}</th>
                             <th className="px-4 py-2 text-right font-medium text-gray-600">Meta {anoPlano}</th>
                             <th></th>
                         </tr>
@@ -185,6 +192,11 @@ const KpiDashboard: React.FC = () => {
                      <tbody className="bg-white divide-y divide-gray-200">
                         {planData.okrsAndKpis.kpis[activeTab].map(kpi => {
                             const formatter = getUnitFormatter(kpi.unit);
+                            // Indicador gravado fora da lista conta como não ligado: o KPI abre como antes.
+                            const ligado = ehIndicadorDoKpi(kpi.indicador) ? kpi.indicador : null;
+                            const real = ligado ? realDoAnoBase(ligado, summary2025) : null;
+                            const realizado = ligado ? realizadoDoIndicador(ligado, realizadoDoAno) : null;
+                            const nome = kpi.name?.trim() || 'KPI';
                             return (
                                 <tr key={kpi.id}>
                                     <td><input type="text" value={kpi.name} onChange={e => updateKpi(activeTab, kpi.id, 'name', e.target.value)} className="w-full bg-transparent p-2 border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/></td>
@@ -195,8 +207,30 @@ const KpiDashboard: React.FC = () => {
                                             <option value="percentage">Percentual</option>
                                         </select>
                                     </td>
-                                    <td className="text-right p-2 text-gray-600 font-semibold">{formatter(kpi.value2025)}</td>
-                                    <td><CurrencyInput value={kpi.target2026 ?? null} onChange={(v) => updateKpi(activeTab, kpi.id, 'target2026', v)} className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/></td>
+                                    <td className="p-2">
+                                        <select aria-label={`Ligar ${nome} a um número do sistema`} value={ligado ?? ''}
+                                            onChange={(e) => updateKpi(activeTab, kpi.id, 'indicador', e.target.value)} className="p-1 border-gray-300 rounded-md text-sm">
+                                            <option value="">Não ligado (digitar)</option>
+                                            {INDICADORES_DO_KPI.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                                        </select>
+                                    </td>
+                                    <td className="text-right p-2 text-gray-600">
+                                        {ligado
+                                            ? (real !== null
+                                                ? <span className="font-semibold" title={`Vem da Coleta de ${anoBase}`}>{formatter(real)}</span>
+                                                : <span className="text-xs text-gray-500">não medido em {anoBase}</span>)
+                                            : <CurrencyInput value={numeroFinito(kpi.value2025)} onChange={(v) => updateKpi(activeTab, kpi.id, 'value2025', v)}
+                                                aria-label={`Real ${anoBase} de ${nome}`} soGravaSeEditou percentual={kpi.unit === 'percentage'}
+                                                className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/>}
+                                    </td>
+                                    <td className="text-right p-2 text-gray-600">
+                                        {!ligado
+                                            ? <span className="text-xs text-gray-400">ligue a um número do sistema</span>
+                                            : realizado !== null && realizadoDoAno?.ultimoMes
+                                                ? <span className="font-semibold">{formatter(realizado)} <span className="text-xs font-normal text-gray-500">(até {MONTH_LABELS[realizadoDoAno.ultimoMes].toLowerCase()})</span></span>
+                                                : <span className="text-xs text-gray-500">{indicadorMedidoNoAnoDoPlano(ligado) ? `nenhum mês lançado em ${anoPlano}` : `ainda não medido em ${anoPlano}`}</span>}
+                                    </td>
+                                    <td><CurrencyInput value={numeroFinito(kpi.target2026)} onChange={(v) => updateKpi(activeTab, kpi.id, 'target2026', v)} soGravaSeEditou percentual={kpi.unit === 'percentage'} aria-label={`Meta ${anoPlano} de ${nome}`} className="w-full bg-transparent p-2 text-right border-0 focus:ring-1 focus:ring-brand-orange rounded-md"/></td>
                                     <td className="text-center"><button onClick={() => removeKpi(activeTab, kpi.id)} className="text-red-400 hover:text-red-600">&times;</button></td>
                                 </tr>
                             )
@@ -245,9 +279,9 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">5. OKRs & KPIs</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">OKRs e KPIs</h1>
                 <p className="text-gray-500 mt-2">
-                    Defina seus Objetivos e Resultados-Chave (OKRs) e monitore seus Indicadores-Chave de Performance (KPIs).
+                    Defina os seus objetivos e resultados-chave (OKRs) e acompanhe os seus indicadores (KPIs).
                 </p>
             </header>
 
@@ -271,7 +305,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                             </button>
                         )}
                         <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
-                            {isLoading ? 'Gerando...' : 'Gerar Sugestões com IA'}
+                            {isLoading ? 'Gerando...' : 'Gerar sugestões com IA'}
                         </button>
                     </div>
                 </div>
@@ -341,8 +375,8 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                             {okr.keyResults.map(kr => <KeyResultRow key={kr.id} okrId={okr.id} kr={kr} onUpdate={updateKeyResult} onRemove={removeKeyResult} onIrPara={onIrPara}
                                 onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}
                                 aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])} realizado={realizadoDe(kr)}
-                                acoes={acoesLigadas.filter(a => a.okrId === okr.id && a.keyResultId === kr.id)}/>)}
-                            <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Key Result</button>
+                                acoes={acoesLigadas.filter(a => a.okrId === okr.id && a.keyResultId === kr.id)} anoPlano={anoPlano}/>)}
+                            <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar resultado-chave</button>
                         </div>
                     ))}
                 </div>
@@ -351,7 +385,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
              <div>
                 <h2 className="text-lg font-bold text-gray-900 mb-4">Dashboard de KPIs {anoPlano}</h2>
-                <KpiDashboard />
+                <KpiDashboard realizadoDoAno={realizadoDoAno} />
              </div>
         </div>
     );

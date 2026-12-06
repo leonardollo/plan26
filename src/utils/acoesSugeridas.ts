@@ -51,3 +51,35 @@ export function validarAcoesSugeridas(lista: unknown): AcaoSugerida[] {
 
 /** A proposta aceita vira ação do plano no mesmo formato de antes: id novo e "Não Iniciado". */
 export const acaoDoPlano = (acao: AcaoSugerida, id: string): ActionPlanItem => ({ ...acao, id, status: 'Não Iniciado' });
+
+/** Ação proposta para um resultado-chave: a ação e a ligação (só com resultado que estava no pedido). */
+export interface AcaoParaResultado { acao: AcaoSugerida; okrId: string; keyResultId: string }
+/** Referência curta que vai no pedido à IA ("R1", "R2"...): a IA nunca vê nem devolve os ids do plano. */
+export interface ResultadoPedido { ref: string; okrId: string; keyResultId: string }
+
+const MAXIMO_POR_RESULTADO = 3;
+
+/**
+ * Valida a resposta de "Sugerir ações para o que está sem ação": cada ação precisa citar um resultado pedido
+ * (ref), até 3 por resultado e 15 no total, e passa pela mesma validação das outras propostas.
+ */
+export function validarAcoesParaResultados(resposta: unknown, pedidos: ResultadoPedido[]): AcaoParaResultado[] {
+    const lista = resposta && typeof resposta === 'object' ? (resposta as { acoes?: unknown }).acoes : null;
+    if (!Array.isArray(lista)) return [];
+    const saida: AcaoParaResultado[] = [];
+    const porResultado = new Map<string, number>();
+    for (const item of lista) {
+        if (saida.length >= MAXIMO_DE_PROPOSTAS) break;
+        if (!item || typeof item !== 'object') continue;
+        const ref = (item as Record<string, unknown>).resultado;
+        const pedido = pedidos.find(p => p.ref === ref);
+        if (!pedido) continue;
+        const usadas = porResultado.get(pedido.ref) ?? 0;
+        if (usadas >= MAXIMO_POR_RESULTADO) continue;
+        const [acao] = validarAcoesSugeridas([item]);
+        if (!acao) continue;
+        porResultado.set(pedido.ref, usadas + 1);
+        saida.push({ acao, okrId: pedido.okrId, keyResultId: pedido.keyResultId });
+    }
+    return saida;
+}

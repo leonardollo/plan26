@@ -2006,6 +2006,37 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(gravarMock).toHaveBeenCalled();
   });
 
+  it('montar cria os KPIs das metas que existem, já ligados; duas vezes não duplica; KPI existente (mesmo indicador ou nome) fica intacto', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: {
+        companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+        financialSheet: baseDeExemplo(),
+        okrsAndKpis: { okrs: [], kpis: {
+          financeiro: [{ id: 'k-meu', name: 'Faturamento', value2025: 7, target2026: 9, unit: 'currency' }],
+          comercial: [{ id: 'k-ticket', name: 'Meu ticket', value2025: 1, target2026: 2, unit: 'currency', indicador: 'ticketMedio' }],
+          pessoas: [], operacoes: [] } },
+      },
+      goals2026: {
+        financeiras: { metaReceita: mesesIguais(125000), metaMargemEbitda: 18, metaLucroLiquido: 150000 },
+        comerciais: { metaNumClientes: {}, metaTicketMedio: 3000, metaTaxaConversao: 4 },
+        pessoas: { metaHeadcount: 10, metaTurnover: null },
+      },
+    }));
+    const { result } = await montar();
+    act(() => result.current.mesclarOkrsDasMetas());
+    act(() => result.current.mesclarOkrsDasMetas());
+    const kpis = result.current.planData.okrsAndKpis.kpis;
+    // Faturamento já existe pelo nome e ticket pelo indicador: ficam como estavam, sem cópia.
+    expect(kpis.financeiro[0]).toEqual({ id: 'k-meu', name: 'Faturamento', value2025: 7, target2026: 9, unit: 'currency' });
+    expect(kpis.comercial[0]).toEqual({ id: 'k-ticket', name: 'Meu ticket', value2025: 1, target2026: 2, unit: 'currency', indicador: 'ticketMedio' });
+    const resumo = (l: any[]) => l.map(k => [k.indicador, k.target2026, k.unit]);
+    expect(resumo(kpis.financeiro)).toEqual([[undefined, 9, 'currency'], ['margemEbitda', 18, 'percentage']]);
+    expect(resumo(kpis.comercial)).toEqual([['ticketMedio', 2, 'currency'], ['taxaConversao', 4, 'percentage']]);
+    // Sem meta de turnover, não cria; faturamento por pessoa = 1.500.000 ÷ 10.
+    expect(resumo(kpis.pessoas)).toEqual([['faturamentoPorPessoa', 150000, 'currency']]);
+    expect(kpis.operacoes).toEqual([]);
+  });
+
   it('meta mudou: montar de novo atualiza o alvo e preserva o valor atual digitado', async () => {
     lerMock.mockResolvedValue(docComMeta(125000));
     const { result } = await montar();
@@ -2018,7 +2049,7 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(receita.targetValue).toBeCloseTo(1_525_000, 2);
   });
 
-  it('"Virar OKR": cria o objetivo sem setor e sem resultados, uma vez só; vazio não cria', async () => {
+  it('"Virar OKR" sem setor e sem resultados aceitos: um resultado em branco, uma vez só; vazio não cria', async () => {
     lerMock.mockResolvedValue(docComMeta(125000));
     const { result } = await montar();
     let criou = false;
@@ -2032,8 +2063,29 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(criou).toBe(false);
     const okrs = result.current.planData.okrsAndKpis.okrs;
     expect(okrs).toHaveLength(2);
-    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste', keyResults: [] });
+    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste' });
+    expect(okrs[1].keyResults).toHaveLength(1);
+    expect(okrs[1].keyResults[0]).toMatchObject({ name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' });
     expect(okrs[1].setor).toBeUndefined();
+  });
+
+  it('"Virar OKR" com setor e resultados aceitos: grava os resultados validados de novo; setor inválido é ignorado', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => { result.current.criarOkrDoObjetivo('Atingir NPS 80', 'operacao', [
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 },
+      { nome: '', unidade: 'number', valorAtual: null, meta: null },
+      { nome: 'Indicações', unidade: 'kg' as any, valorAtual: NaN, meta: 30 },
+    ]); });
+    act(() => { result.current.criarOkrDoObjetivo('Outro', 'invalido' as any); });
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    const nps = okrs.find(o => o.objective === 'Atingir NPS 80')!;
+    expect(nps.setor).toBe('operacao');
+    expect(nps.keyResults.map(k => [k.name, k.unit, k.startValue, k.targetValue, k.currentValue])).toEqual([
+      ['NPS', 'number', 60, 80, null], ['Indicações', 'number', null, 30, null],
+    ]);
+    expect(new Set(nps.keyResults.map(k => k.id)).size).toBe(2);
+    expect(okrs.find(o => o.objective === 'Outro')!.setor).toBeUndefined();
   });
 
   it('apagar o "Atual" (o campo envia texto vazio ao desfocar) grava vazio, não NaN; número continua número', async () => {
@@ -2132,9 +2184,9 @@ describe('usePlanData — OKRs: carga, IA e filtros (revisão)', () => {
     const acoes = result.current.planData.actionPlan;
     expect(acoes).toHaveLength(6);
     expect(acoes.every(a => antes.some(o => o.id === a.okrId))).toBe(true);
-    // KPIs digitados ficam; os da IA entram depois.
+    // KPIs digitados ficam; o "Montar" acrescentou o de faturamento (já ligado); os da IA entram depois.
     const kpis = result.current.planData.okrsAndKpis.kpis;
-    expect(kpis.financeiro.map(k => k.id)).toEqual(['kp1']);
+    expect(kpis.financeiro.map(k => k.id === 'kp1' ? 'kp1' : k.indicador)).toEqual(['kp1', 'receita']);
     expect(kpis.comercial).toHaveLength(1);
     expect(kpis.comercial[0].name).toBe('Conversão');
   });
@@ -2859,5 +2911,113 @@ describe('usePlanData — ciclo financeiro sempre dos três prazos', () => {
     const { result } = await montar();
     expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(0);
     expect(result.current.financialIndicators.liquidity.cycleSummary.prazosFaltando).toEqual([]);
+  });
+});
+
+describe('usePlanData — sugestão de metas da IA só pergunta', () => {
+  it('a resposta volta crua e as metas não mudam: ROI do treinamento e absenteísmo digitados ficam', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo() },
+      goals2026: { financeiras: { metaReceita: mesesIguais(100), metaLucroLiquido: 50 }, pessoas: { metaHeadcount: 20, metaRoiTreinamento: 2.5, metaAbsenteismo: 3 } },
+    }));
+    const resposta = { pessoas: { metaHeadcount: 30, metaTurnover: 5, metaInvestimentoTD: 1000 }, financeiras: { metaLucroLiquido: 80 } };
+    vi.mocked(api.getGoalSuggestions).mockResolvedValue(resposta);
+    const { result } = await montar();
+    const antes = result.current.goals2026;
+    let volta: unknown;
+    await act(async () => { volta = await result.current.generateGoalSuggestions(); });
+    expect(volta).toEqual(resposta);
+    expect(result.current.goals2026).toEqual(antes);
+    expect(result.current.goals2026.pessoas.metaRoiTreinamento).toBe(2.5);
+    expect(result.current.goals2026.pessoas.metaAbsenteismo).toBe(3);
+  });
+});
+
+describe('usePlanData — KPI com real digitado e ligado a um número do sistema', () => {
+  const kpisVazios = { financeiro: [], comercial: [], pessoas: [], operacoes: [] };
+  const comKpi = () => lerMock.mockResolvedValue(documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [], kpis: { ...kpisVazios, financeiro: [{ id: 'kp', name: 'NPS', value2025: 40, target2026: 70, unit: 'number' }] } },
+    },
+  }));
+  const kpi = (r: any) => r.current.planData.okrsAndKpis.kpis.financeiro[0];
+
+  it('real digitado grava número; vazio grava null, nunca NaN; zero é zero', async () => {
+    comKpi();
+    const { result } = await montar();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', '45.5'));
+    expect(kpi(result).value2025).toBe(45.5);
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', '0'));
+    expect(kpi(result).value2025).toBe(0);
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', ''));
+    expect(kpi(result).value2025).toBeNull();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'target2026', 'abc'));
+    expect(kpi(result).target2026).toBeNull();
+  });
+
+  it('ligar traz a unidade do indicador e não mexe no real gravado; valor fora da lista desliga', async () => {
+    comKpi();
+    const { result } = await montar();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'indicador', 'margemEbitda'));
+    expect(kpi(result)).toMatchObject({ indicador: 'margemEbitda', unit: 'percentage', value2025: 40, target2026: 70 });
+    act(() => result.current.updateKpi('financeiro', 'kp', 'indicador', '<script>'));
+    expect('indicador' in kpi(result)).toBe(false);
+    expect(kpi(result).value2025).toBe(40);
+  });
+});
+
+describe('usePlanData — ação sugerida para um resultado-chave', () => {
+  const acaoDaIa = { what: 'Campanha', why: '', who: '', when: '', where: '', how: '', howMuch: 0, category: 'Marketing' as const, priority: 'Alta' as const, expectedResult: '' };
+  const comOkr = () => lerMock.mockResolvedValue(documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [{ id: 'o1', objective: 'Vender', keyResults: [{ id: 'k1', name: 'Faturamento', unit: 'currency' }] }], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } },
+    },
+  }));
+
+  it('grava ligada ao resultado, no formato de hoje', async () => {
+    comOkr();
+    const { result } = await montar();
+    let ok = false;
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado(acaoDaIa, 'o1', 'k1'); });
+    expect(ok).toBe(true);
+    expect(result.current.planData.actionPlan).toHaveLength(1);
+    expect(result.current.planData.actionPlan[0]).toMatchObject({ ...acaoDaIa, status: 'Não Iniciado', okrId: 'o1', keyResultId: 'k1' });
+  });
+
+  it('resultado que não existe mais, ou ação sem "o quê": nada entra', async () => {
+    comOkr();
+    const { result } = await montar();
+    let ok = true;
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado(acaoDaIa, 'o1', 'apagado'); });
+    expect(ok).toBe(false);
+    act(() => { ok = result.current.adicionarAcaoSugeridaAoResultado({ ...acaoDaIa, what: '' }, 'o1', 'k1'); });
+    expect(ok).toBe(false);
+    expect(result.current.planData.actionPlan).toEqual([]);
+  });
+});
+
+describe('usePlanData — explicação da nota estratégica por cenário', () => {
+  it('passa à IA o nome, o modo e o crescimento do cenário pedido, e grava só nele', async () => {
+    lerMock.mockResolvedValue(documentoCom({
+      planData: { companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo() },
+    }));
+    vi.mocked(api.getStrategicScoreImpactAnalysis).mockResolvedValue('texto do Otimista');
+    const { result } = await montar();
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Otimista'); });
+    const [, , cenario] = vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[0];
+    expect(cenario).toMatchObject({ nome: 'Otimista', modo: result.current.planData.scenariosInputMode.Otimista });
+    // Sem meta de receita, nenhum cenário projeta pela meta.
+    expect(cenario).toMatchObject({ metaAtiva: false });
+    expect(result.current.planData.scenarioRelatedData.Otimista.scenarioAnalysis).toBe('texto do Otimista');
+    expect(result.current.planData.scenarioRelatedData.Conservador.scenarioAnalysis).not.toBe('texto do Otimista');
+    // Modo meta com a meta vazia projeta pelo %: metaAtiva falso; com a meta, verdadeiro.
+    act(() => { result.current.updateScenarioInputMode('Conservador', 'meta'); });
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Conservador'); });
+    expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[1][2]).toMatchObject({ nome: 'Conservador', modo: 'meta', metaAtiva: false });
+    act(() => { MONTHS.forEach(m => result.current.updateGoal('financeiras', 'metaReceita', '100000', m)); });
+    await act(async () => { await result.current.getStrategicScoreAnalysis('Conservador'); });
+    expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[2][2]).toMatchObject({ modo: 'meta', metaAtiva: true });
   });
 });

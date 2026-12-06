@@ -5,6 +5,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+const { iaFalsa } = vi.hoisted(() => ({ iaFalsa: { configurada: true, sugerir: null as any } }));
+vi.mock('../services/geminiService', () => ({
+    iaConfigurada: () => iaFalsa.configurada,
+    sugerirResultadosChave: (...a: unknown[]) => iaFalsa.sugerir(...a),
+}));
 
 import GoalSetting from './GoalSetting';
 
@@ -163,18 +168,27 @@ describe('GoalSetting — conta por extenso e "Virar OKR"', () => {
         expect(texto(container)).toMatch(/100 clientes de hoje \+ 2,5 novos por mês \(em média\) × ticket/);
     });
 
-    it('"Virar OKR" cria pelo hook o objetivo com o título digitado; já virou: mostra "Já é um OKR"', () => {
+    it('"Virar OKR" abre o quadro; sem IA, cria pelo hook com o setor e um resultado em branco; já virou: "Já é OKR"', () => {
         const criar = vi.fn(() => true);
         planoFalso.criarOkrDoObjetivo = criar;
-        planoFalso.planData = { okrsAndKpis: { okrs: [{ id: 'o', objective: 'Atingir NPS 80', keyResults: [] }] } };
+        planoFalso.planData = {
+            okrsAndKpis: { okrs: [{ id: 'o', objective: 'Atingir NPS 80', keyResults: [{ id: 'k1' }, { id: 'k2' }] }] },
+            actionPlan: [{ id: 'a', okrId: 'o', keyResultId: 'k1' }],
+        };
         planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Expandir para o Sudeste', objective2: '', objective3: ' atingir nps 80' } };
-        render(<GoalSetting />);
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(texto(container)).toMatch(/Já é OKR: 2 resultados, 1 ação\./);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir em OKRs' }));
+        expect(irPara).toHaveBeenLastCalledWith('okrs-kpis');
         const botoes = screen.getAllByRole('button', { name: 'Virar OKR' });
         expect(botoes).toHaveLength(1);
-        expect(screen.getAllByText('Já é um OKR')).toHaveLength(1);
         fireEvent.click(botoes[0]);
-        expect(criar).toHaveBeenCalledWith('Expandir para o Sudeste');
-        expect(screen.getAllByText('Já é um OKR')).toHaveLength(2);
+        expect(criar).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'comercial' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com um resultado-chave em branco' }));
+        expect(criar).toHaveBeenCalledWith('Expandir para o Sudeste', 'comercial', []);
+        expect(screen.getAllByText(/Já é OKR/)).toHaveLength(2);
         expect(screen.queryByRole('button', { name: 'Virar OKR' })).toBeNull();
     });
 });
@@ -249,5 +263,224 @@ describe('GoalSetting — de onde vem e para onde vai', () => {
             fireEvent.click(screen.getByRole('button', { name: nome }));
             expect(irPara).toHaveBeenLastCalledWith(view);
         }
+    });
+});
+
+describe('GoalSetting — sugestão calculada ao lado de cada campo', () => {
+    afterEach(() => {
+        planoFalso.goals2026 = metasVazias; delete planoFalso.planData;
+        planoFalso.summary2025 = { receitaTotal: 0, margemEbitda: 0, novosClientesTotal: 0, ticketMedio: 0, turnoverPercent: 0, headcountFinal: 0 };
+        planoFalso.updateGoal.mockClear();
+    });
+
+    it('receita 20.000.000 e 200 clientes: sugere ticket de R$ 8.333,33 e só grava no clique em "Usar"', () => {
+        planoFalso.summary2025 = { ...planoFalso.summary2025, ticketMedio: 20_000_000 / 12 / 200 };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Sugestão: R\$ 8\.333,33 \(receita de 2026 ÷ 12 meses ÷ clientes ativos/);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar a sugestão em ticket médio' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaTicketMedio', '8333.33');
+    });
+
+    it('sem leads no ano base: conversão diz o que falta e leva à Coleta › Comercial', () => {
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(texto(container)).toMatch(/Sem sugestão: falta informar leads e vendas em Coleta › Comercial\./);
+        expect(texto(container)).not.toMatch(/NaN/);
+    });
+
+    it('"Usar" em clientes novos grava o mesmo número nos 12 meses', () => {
+        planoFalso.planData = {
+            financialSheet: { receitaBruta: { values2025: todoMes(20_000_000 / 12) } },
+            commercial: { clientes: { totalClientesAtivos: todoMes(200) } },
+        };
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(27_800_000 / 12) },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: 10_000 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar a sugestão em clientes novos por mês' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(12);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaNumClientes', '10', 'dez');
+    });
+
+    it('campo de absenteísmo: grava o que foi digitado; passar pelo campo sem digitar não grava', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Meta de absenteísmo (%)');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '3,5' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('pessoas', 'metaAbsenteismo', '3.5');
+    });
+
+    it('mostra "Como preencher" com o que vai para onde', () => {
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Como preencher/);
+        expect(texto(container)).toMatch(/1\. Receita e lucro\..*2\. Comercial\..*3\. Pessoas\..*4\. Objetivos\./);
+        expect(texto(container)).not.toMatch(/Sugestoes|estrategicos|Inflacao|Liquido/);
+    });
+});
+
+describe('GoalSetting — sugestões da IA campo a campo', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; planoFalso.updateGoal.mockClear(); planoFalso.generateGoalSuggestions = vi.fn(); });
+
+    const comMetas = () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(100_000), metaLucroLiquido: 150_000 },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: 3000 },
+            pessoas: { metaHeadcount: 20, metaRoiTreinamento: 2.5, metaAbsenteismo: 3 },
+            objetivosEstrategicos: {},
+        };
+    };
+    const resposta = {
+        financeiras: { metaReceita: { jan: 120_000 } },
+        pessoas: { metaHeadcount: 25, metaTurnover: 8 },
+        motivos: { metaHeadcount: '<b>acompanhar</b> as vendas' },
+    };
+
+    it('mostra hoje, sugestão e motivo; nada grava antes do clique', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        const { container } = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        expect(texto(container)).toMatch(/Pessoas na equipe\s*Hoje: 20 → sugestão: 25/);
+        expect(texto(container)).toMatch(/Motivo: <b>acompanhar<\/b> as vendas/);
+        expect(container.querySelector('section[aria-label="Sugestões da IA"] b')).toBeNull();
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+
+    it('"Usar todas" troca só o que a IA devolveu: ROI do treinamento e absenteísmo digitados sobrevivem', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Usar todas' }));
+        const chamadas = planoFalso.updateGoal.mock.calls;
+        expect(chamadas).toEqual(expect.arrayContaining([
+            ['financeiras', 'metaReceita', '120000', 'jan'],
+            ['pessoas', 'metaHeadcount', '25'],
+            ['pessoas', 'metaTurnover', '8'],
+        ]));
+        expect(chamadas).toHaveLength(3);
+        expect(chamadas.some((c: unknown[]) => c[1] === 'metaRoiTreinamento' || c[1] === 'metaAbsenteismo')).toBe(false);
+        expect(screen.queryByRole('region', { name: 'Sugestões da IA' })).toBeNull();
+    });
+
+    it('usado ou ignorado sai da lista; mudar o campo à mão depois não traz a resposta antiga de volta', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue(resposta);
+        const r = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Usar: Pessoas na equipe' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar: Rotatividade (turnover)' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(1);
+        // O aluno muda o headcount à mão para 22: a proposta de 25 não reaparece.
+        planoFalso.goals2026 = { ...planoFalso.goals2026, pessoas: { ...planoFalso.goals2026.pessoas, metaHeadcount: 22 } };
+        r.rerender(<GoalSetting />);
+        expect(screen.queryByRole('button', { name: 'Usar: Pessoas na equipe' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Usar: Rotatividade (turnover)' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar todas' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(2);
+        expect(planoFalso.updateGoal).toHaveBeenLastCalledWith('financeiras', 'metaReceita', '120000', 'jan');
+    });
+
+    it('o valor de hoje acompanha o plano: se a meta mudar antes do aceite, a proposta mostra o novo valor', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue({ pessoas: { metaHeadcount: 25 } });
+        const r = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        planoFalso.goals2026 = { ...planoFalso.goals2026, pessoas: { ...planoFalso.goals2026.pessoas, metaHeadcount: 23 } };
+        r.rerender(<GoalSetting />);
+        expect(texto(r.container)).toMatch(/Hoje: 23 → sugestão: 25/);
+    });
+
+    it('proposta mensal que redistribui os meses mostra cada mês que muda, e o aceite grava só esses', async () => {
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: { jan: 100_000, fev: 100_000 }, metaLucroLiquido: 0 },
+            comerciais: { metaNumClientes: {} }, pessoas: {}, objetivosEstrategicos: {},
+        };
+        planoFalso.generateGoalSuggestions = vi.fn().mockResolvedValue({ financeiras: { metaReceita: { jan: 0, fev: 200_000, mar: 0 } } });
+        const { container } = render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        await screen.findByRole('region', { name: 'Sugestões da IA' });
+        const t = texto(container);
+        expect(t).toMatch(/Janeiro: R\$\s100\.000,00 → R\$\s0,00/);
+        expect(t).toMatch(/Fevereiro: R\$\s100\.000,00 → R\$\s200\.000,00/);
+        expect(t).not.toMatch(/Março:/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar: Meta de receita (ano)' }));
+        expect(planoFalso.updateGoal.mock.calls).toEqual([
+            ['financeiras', 'metaReceita', '0', 'jan'], ['financeiras', 'metaReceita', '200000', 'fev'],
+        ]);
+    });
+
+    it('erro da IA aparece e nada é gravado', async () => {
+        comMetas();
+        planoFalso.generateGoalSuggestions = vi.fn().mockRejectedValue(new Error('Falha ao gerar sugestões com a IA: chave'));
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/Falha ao gerar sugestões/);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+});
+
+describe('GoalSetting — "Virar OKR" com resultados-chave da IA', () => {
+    afterEach(() => {
+        planoFalso.goals2026 = metasVazias; delete planoFalso.planData; delete planoFalso.criarOkrDoObjetivo;
+        iaFalsa.configurada = true; iaFalsa.sugerir = null;
+    });
+    const abrir = () => {
+        planoFalso.criarOkrDoObjetivo = vi.fn(() => true);
+        planoFalso.planData = { okrsAndKpis: { okrs: [] }, actionPlan: [] };
+        planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Atingir NPS 80', objective2: '', objective3: '' } };
+        const r = render(<GoalSetting onIrPara={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Virar OKR' }));
+        return r;
+    };
+    const daIa = [
+        { nome: 'NPS <script>x</script>', unidade: 'number', valorAtual: 60, meta: 80 },
+        { nome: 'Indicações', unidade: 'percentage', valorAtual: null, meta: 30 },
+    ];
+
+    it('propostas aparecem como texto; só as aceitas vão para o OKR, e só no "Criar OKR"', async () => {
+        iaFalsa.sugerir = vi.fn().mockResolvedValue(daIa);
+        const { container } = abrir();
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'operacao' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        await screen.findByText('NPS <script>x</script>');
+        expect(container.querySelector('script')).toBeNull();
+        expect(iaFalsa.sugerir.mock.calls[0][0]).toBe('Atingir NPS 80');
+        expect(iaFalsa.sugerir.mock.calls[0][1]).toBe('Operação');
+        expect(planoFalso.criarOkrDoObjetivo).not.toHaveBeenCalled();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Aceitar' })[1]);
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com 1 resultado-chave' }));
+        expect(planoFalso.criarOkrDoObjetivo).toHaveBeenCalledWith('Atingir NPS 80', 'operacao', [daIa[1]]);
+    });
+
+    it('trocar o setor depois do pedido descarta as propostas (foram pedidas para outro setor)', async () => {
+        iaFalsa.sugerir = vi.fn().mockResolvedValue(daIa);
+        abrir();
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        fireEvent.click((await screen.findAllByRole('button', { name: 'Aceitar' }))[0]);
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'pessoas' } });
+        expect(screen.queryByText('Indicações')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com um resultado-chave em branco' }));
+        expect(planoFalso.criarOkrDoObjetivo).toHaveBeenCalledWith('Atingir NPS 80', 'pessoas', []);
+    });
+
+    it('sem IA configurada: não chama a IA e leva a Configurações', () => {
+        iaFalsa.configurada = false;
+        iaFalsa.sugerir = vi.fn();
+        abrir();
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        expect(iaFalsa.sugerir).not.toHaveBeenCalled();
+        expect(screen.getByText(/cole a sua chave em Configurações/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Ir para Configurações' })).toBeTruthy();
     });
 });

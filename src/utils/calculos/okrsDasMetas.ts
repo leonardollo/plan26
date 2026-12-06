@@ -188,6 +188,21 @@ export const jaEhOkr = (okrs: unknown, titulo: string): boolean => {
     return procurado !== '' && (Array.isArray(okrs) ? okrs : []).some(o => ehObjeto(o) && tituloComparavel(o.objective) === procurado);
 };
 
+/**
+ * O OKR que nasceu de um objetivo das Metas (mesmo título), com quantos resultados-chave tem e quantas ações do
+ * plano de ação estão ligadas a ele. null quando o objetivo ainda não é OKR. Dado estragado conta como ausente.
+ */
+export function situacaoDoObjetivo(okrs: unknown, acoes: unknown, titulo: string): { okrId: string; resultados: number; acoes: number } | null {
+    const procurado = tituloComparavel(titulo);
+    if (!procurado) return null;
+    const okr = (Array.isArray(okrs) ? okrs : []).find(o => ehObjeto(o) && tituloComparavel(o.objective) === procurado) as Record<string, unknown> | undefined;
+    if (!okr) return null;
+    const okrId = typeof okr.id === 'string' ? okr.id : '';
+    const resultados = Array.isArray(okr.keyResults) ? okr.keyResults.filter(ehObjeto).length : 0;
+    const ligadas = okrId ? (Array.isArray(acoes) ? acoes : []).filter(a => ehObjeto(a) && a.okrId === okrId).length : 0;
+    return { okrId, resultados, acoes: ligadas };
+}
+
 /** Os OKRs que as metas dão hoje para este plano: a mesma chamada no botão "Montar" e no aviso da tela. */
 export const okrsDasMetasDoPlano = (plano: PlanoParaPonte, anoPlano: number, turnoverBasePct?: number | null, projecaoBase?: unknown): OKR[] =>
     okrsDasMetas(plano, anoPlano, totalDoAno(plano.planData?.financialSheet?.receitaBruta?.values2025), turnoverBasePct, projecaoBase);
@@ -275,6 +290,9 @@ export function resultadosDesatualizados(okrs: OKR[] | null | undefined, novos: 
 // Origens que somam o ano (o realizado é o acumulado de janeiro até o último mês): o progresso parte do zero.
 const ORIGENS_ACUMULADAS = new Set(['receita', 'lucro', 'vendas', 'leads', 'contratacoes', 'verba', 'clientes']);
 
+/** Origens que o sistema ainda não mede no ano do plano: a tela diz "ainda não medido" em vez de mostrar 0. */
+export const ORIGENS_AINDA_NAO_MEDIDAS: ReadonlySet<string> = new Set(['ticket', 'clientes']);
+
 /** O resultado das metas é um total acumulado no ano (faturamento, lucro, vendas, leads, contratações, verba, clientes novos)? */
 export const ehAcumuladoNoAno = (kr: Partial<KeyResult> | null | undefined): boolean =>
     ehObjeto(kr) && typeof kr.origemDaMeta === 'string' && ORIGENS_ACUMULADAS.has(kr.origemDaMeta);
@@ -319,7 +337,8 @@ export function atualizarResultadosDaMeta(okrs: OKR[], novos: OKR[], krIds?: str
 }
 
 /** O realizado acumulado do ano do plano, pela leitura do Forecast; `ultimoMes` é o último mês lançado. */
-export interface RealizadoDoAno { receita: number; lucroLiquido: number; ultimoMes: Month | null }
+/** `resultado` é receita − custos − despesas lançados (antes de impostos sobre o lucro), a mesma do Forecast. */
+export interface RealizadoDoAno { receita: number; lucroLiquido: number; resultado?: number; ultimoMes: Month | null }
 
 // Dado gravado: só número ou texto chega às contas do Forecast (um objeto quebraria o String() de lá).
 const soPrimitivos = (v: unknown): Record<string, number | string> =>
@@ -350,7 +369,7 @@ export function realizadoDoAnoDoPlano(
         lucroLiquido: (receita, resultado) => lucroLiquidoMensal(impostos, receita, resultado),
     });
     if (f.ultimoMes === null) return null;
-    return { receita: f.realizado.receita, lucroLiquido: f.realizado.lucroLiquido, ultimoMes: f.ultimoMes };
+    return { receita: f.realizado.receita, lucroLiquido: f.realizado.lucroLiquido, resultado: f.realizado.resultado, ultimoMes: f.ultimoMes };
 }
 
 /**
@@ -369,6 +388,8 @@ export function realizadoDoResultado(kr: Partial<KeyResult> | null | undefined, 
             const m = lucro * 100 / receita;
             return Number.isFinite(m) ? m : null;
         }
+        // Ticket e clientes novos do ano do plano não são lançados em lugar nenhum (o Lançar o mês só guarda
+        // dinheiro): ficam "ainda não medido", sem inventar fonte.
         default: return null;
     }
 }

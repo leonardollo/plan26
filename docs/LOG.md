@@ -3,6 +3,37 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Metas, OKRs, KPIs e Plano de Ação ligados, com a IA ajudando
+
+- **O quê:** ramo `feat/metas-okrs-acoes-ligados`, sobre `main` (`b6955a5`). Nível Estrutural + Sensível
+  (`usePlanData.tsx`, `geminiService.ts`). Plano `docs/superpowers/plans/2026-12-06-metas-okrs-acoes-ligados.md`.
+  Itens 12 a 15, 19 e 20 da fila.
+- **Por quê:** Leonardo, 06/12: "metas e objetivos, de onde é preenchido isso? As OKRs e KPIs não estão sendo
+  alimentadas, isso tem que conectar com plano de ação. O plano de ação a IA tem que me ajudar a fazer. Em
+  orçamento tem um botão pra gerar ações com IA, isso vai para o plano de ação?"
+  - **Metas:** sugestão calculada ao lado de cada campo (`sugestoesDeMetas.ts`), com a conta e "Usar"; sem dado,
+    "falta informar"; meta de absenteísmo; faixa "Como preencher".
+  - **IA de metas:** vira proposta campo a campo; a mensal lista cada mês que muda e grava só esses.
+  - **"Virar OKR":** pede setor e, com IA, resultados-chave como propostas.
+  - **KPIs:** "Real" editável; ligação a um número do sistema (`indicador`); "Montar a partir das metas" cria os
+    KPIs já ligados, sem tocar nos existentes.
+  - **Plano de Ação:** quadro "As metas estão cobertas?" (`coberturaDasMetas`) e IA sugerindo até 3 ações por
+    resultado sem ação (máx. 15), aceitas uma a uma.
+  - **Cenários:** linhas de "Ações Estratégicas" vão para o Plano de Ação por proposta; botões de IA renomeados;
+    prompt sem "Peso: 0%"; `getScenarioAnalysis` (morto) removido.
+- **Muda em plano existente:** nada sozinho. A IA de metas deixa de sobrescrever categorias inteiras (apagava
+  `metaRoiTreinamento`). Saiu da tela: "Aba 7" no Resumo; só rótulos mudaram.
+- **Decisões do implementador:** a IA não propõe mais margem EBITDA; margem do KPI sobre o faturamento bruto;
+  categoria "Estratégico" (a lista não tem "Estratégia").
+- **Verificação:** `tsc` limpo, 126 arquivos / 2150 testes, `vite build` ok (Node 24), em `83e888c`.
+  - **Não conferido:** telas no navegador; nenhuma IA com chave real; `test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 1 blocker (proposta mensal mostrava o total e
+  sobrescrevia mês a mês) e 5 should-fix (KPIs não criados pelo Montar; dado vazio virando sugestão 0; 16ª linha
+  do cenário inalcançável; percentual 12.5 gravando 125; prompt da nota contradizendo o orçamento em modo meta
+  vazio): corrigidos em `83e888c`. Releitura do commit: nada.
+- **Em aberto:** próxima entrega: impostos com o total (venda + IRPJ/CSLL) e a conta pela regra do Presumido.
+  Commits: `937b6d4`, `b5806b0`, `39bb8bb`, `f6393aa`, `f9fcf25`, `9e6823d`, `83e888c`.
+
 ## 2026-12-06 — Importação num lugar só e Coleta › Caixa e dívidas
 
 - **O quê:** ramo `feat/importacao-e-coleta`, sobre `main` (`3d176d7`). Nível Estrutural + Sensível

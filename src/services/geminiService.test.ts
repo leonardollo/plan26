@@ -12,8 +12,9 @@ vi.mock('@google/genai', () => ({
 
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
-  getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
+  getGoalSuggestions, getOkrKpiSuggestions, getStrategicScoreImpactAnalysis, getTaxRecommendation, sugerirImpostos,
   sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio, iaConfigurada, pesquisarRegrasDeImpostoDoAno,
+  sugerirResultadosChave, sugerirAcoesParaResultados,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -85,27 +86,6 @@ describe('margem nos prompts: a mesma da tela de Metas (lucro ÷ receita)', () =
   it('sem meta de lucro: a digitada, dita como informada', async () => {
     await generateComprehensiveStrategicAnalysis(planData, resumo, metas(null), ANOS_2026);
     expect(promptEnviado()).toContain('20,0% de margem EBITDA (margem informada)');
-  });
-});
-
-describe('getScenarioAnalysis', () => {
-  it('a receita do prompt vem da projeção do cenário', async () => {
-    const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-    const cenario = (receitaMensal: number) => ({
-      growthPercentage: 0,
-      // Campo antigo, que ninguém mais preenche: não pode ser a fonte da receita.
-      receitaProjetada: {},
-      projection: { receitaBruta: Object.fromEntries(MESES.map(m => [m, receitaMensal])) },
-    });
-    const scenarios = { Otimista: cenario(120000), Conservador: cenario(110000), Disruptivo: cenario(95000) } as any;
-    const textos = { Otimista: '', Conservador: '', Disruptivo: '' };
-    generateContent.mockResolvedValue({ text: 'ok' });
-
-    await getScenarioAnalysis(scenarios, textos, textos, ANOS_2026);
-
-    // O Intl separa "R$" do número com espaço não separável.
-    const prompt = String(generateContent.mock.calls[0][0].contents).replace(/ /g, ' ');
-    expect(prompt).toContain('R$ 1.440.000,00');
   });
 });
 
@@ -655,6 +635,7 @@ describe('perfil completo da empresa nos prompts', () => {
               Com base nisso, gere um objeto JSON com metas para 2027 para as seguintes categorias: 'financeiras', 'comerciais' e 'pessoas'.
               Seja otimista, mas realista. A meta de receita deve considerar a taxa de crescimento do setor e o desempenho passado da empresa. As outras métricas devem estar alinhadas com a meta de receita.
               Retorne apenas números nos campos, sem formatação de moeda ou percentual.
+              Em 'motivos', para cada campo que você sugerir, escreva em uma frase curta (português do Brasil, texto simples, sem links) por que esse número.
           "
     `);
   });
@@ -853,5 +834,83 @@ describe('pesquisa guardada na análise estratégica', () => {
     expect(p.indexOf(linha)).toBeGreaterThan(inicio);
     expect(p.indexOf(linha)).toBeLessThan(fim);
     expect(fim).toBeLessThan(p.lastIndexOf('**SUA TAREFA:**'));
+  });
+});
+
+describe('sugerirResultadosChave', () => {
+  const contexto = { perfil: { industry: 'Turismo' }, receitaBase: 1_000_000, metaReceita: 1_200_000 };
+
+  it('pede pelo JSON, com objetivo, setor e anos do plano aberto; devolve só o que passou na validação', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ resultados: [
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 }, { nome: '', unidade: 'number' }, { nome: 'Receita', unidade: 'xx', meta: 'a' },
+    ] }) });
+    const r = await sugerirResultadosChave('Atingir NPS 80', 'operacao', contexto, ANOS_2027);
+    expect(r).toEqual([
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 },
+      { nome: 'Receita', unidade: 'number', valorAtual: null, meta: null },
+    ]);
+    const chamada = generateContent.mock.calls[0][0];
+    expect(chamada.config.responseMimeType).toBe('application/json');
+    expect(String(chamada.contents)).toContain('Atingir NPS 80');
+    expect(String(chamada.contents)).toContain('2027');
+    expect(String(chamada.contents)).toContain('2026');
+    expect(String(chamada.contents)).not.toMatch(/(?<!\d)2025(?!\d)/);
+  });
+
+  it('erro da IA vira mensagem em português', async () => {
+    generateContent.mockRejectedValue(new Error('chave inválida'));
+    await expect(sugerirResultadosChave('X', 'comercial', contexto, ANOS_2027)).rejects.toThrow('Falha ao pedir resultados-chave à IA: chave inválida');
+  });
+});
+
+describe('sugerirAcoesParaResultados', () => {
+  const resultados = [
+    { ref: 'R1', okrId: 'o1', keyResultId: 'k1', objetivo: 'Vender mais', nome: 'Faturamento', unidade: 'currency' as const, inicio: 100, meta: 200 },
+  ];
+
+  it('pede pelo JSON com as referências curtas (nunca os ids do plano) e devolve as ações ligadas ao resultado pedido', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ acoes: [
+      { resultado: 'R1', what: 'Campanha', category: 'Marketing', priority: 'Alta' }, { resultado: 'k1', what: 'Com id do plano' },
+    ] }) });
+    const r = await sugerirAcoesParaResultados(resultados, { perfil: { industry: 'Varejo' } }, ANOS_2027);
+    expect(r.map(x => [x.acao.what, x.okrId, x.keyResultId])).toEqual([['Campanha', 'o1', 'k1']]);
+    const prompt = String(generateContent.mock.calls[0][0].contents);
+    expect(prompt).toContain('R1');
+    expect(prompt).toContain('Faturamento');
+    expect(prompt).toContain('2027');
+    expect(prompt).not.toContain('o1');
+    expect(prompt).not.toContain('k1');
+  });
+
+  it('nada a pedir: não chama a IA', async () => {
+    expect(await sugerirAcoesParaResultados([], {}, ANOS_2027)).toEqual([]);
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('getStrategicScoreImpactAnalysis', () => {
+  const score = { total: 2.5, components: [{ name: 'Análise SWOT', score: 1.5, weight: 0 }, { name: 'Tendência de Mercado', score: 1, weight: 0 }] } as any;
+
+  it('modo meta com a meta vazia: a projeção cai no % de crescimento, e o prompt não diz que a nota não muda a receita', async () => {
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Conservador', modo: 'meta', metaAtiva: false, crescimentoBasePct: 10 });
+    const prompt = String(generateContent.mock.calls[0][0].contents);
+    expect(prompt).not.toMatch(/não muda essa receita/);
+    expect(prompt).toContain('meta de receita está vazia');
+    expect(prompt).toContain('12,5%');
+  });
+
+  it('sem a linha de peso; com o nome e o crescimento do cenário, o texto muda entre os cenários', async () => {
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Otimista', modo: 'percentage', crescimentoBasePct: 15 });
+    await getStrategicScoreImpactAnalysis(score, ANOS_2027, { nome: 'Disruptivo', modo: 'meta', metaAtiva: true, crescimentoBasePct: 15 });
+    const [otimista, disruptivo] = generateContent.mock.calls.map(c => String(c[0].contents));
+    expect(otimista).not.toMatch(/Peso/);
+    expect(otimista).toContain('Otimista');
+    expect(otimista).toContain('15,0%');
+    expect(otimista).toContain('17,5%');
+    expect(otimista).not.toContain('Conservador');
+    expect(disruptivo).toContain('partir da meta');
+    expect(disruptivo).not.toBe(otimista);
   });
 });

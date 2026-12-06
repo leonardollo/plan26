@@ -262,12 +262,17 @@ export interface OKR {
     origem?: 'metas';
 }
 
+/** Número do sistema a que o KPI pode ser ligado (utils/calculos/indicadoresDosKpis.ts). */
+export type IndicadorDoKpi = 'receita' | 'margemEbitda' | 'ticketMedio' | 'taxaConversao' | 'turnover' | 'faturamentoPorPessoa' | 'cac';
+
 export interface KPI {
     id: string;
     name: string;
     value2025: number | null; 
     target2026: number | null;
     unit: 'number' | 'currency' | 'percentage';
+    /** Ligado a um número do sistema: o real do ano base e o realizado vêm dele. Ausente em plano antigo. */
+    indicador?: IndicadorDoKpi;
 }
 
 export interface OkrsAndKpis {
@@ -917,11 +922,15 @@ export interface PlanContextType {
     mesclarOkrsDasMetas: () => void;
     /** Troca o alvo dos resultados cuja meta mudou: os ids pedidos, ou todos sem ids. */
     atualizarResultadosDaMeta: (krIds?: string[]) => void;
-    /** Cria um objetivo (sem setor, sem resultados) com o título; false se vazio ou se já existe. */
-    criarOkrDoObjetivo: (titulo: string) => boolean;
+    /**
+     * Cria um objetivo com o título, o setor e os resultados-chave aceitos (sem nenhum, um em branco);
+     * false se vazio ou se já existe.
+     */
+    criarOkrDoObjetivo: (titulo: string, setor?: SetorDoOkr, resultados?: import('./utils/resultadosSugeridos').ResultadoChaveSugerido[]) => boolean;
     updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
-    updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;
+    /** Número vazio grava null (nunca NaN); indicador fora da lista desliga; ligar troca a unidade para a do indicador. */
+    updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id'>, value: string) => void;
     removeKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string) => void;
     updateCommercialPlanning: (section: 'salesFunnel', field: keyof SalesFunnelData, value: string) => void;
     addDemandChannel: () => void;
@@ -955,7 +964,8 @@ export interface PlanContextType {
     escolherTipoDoCusto: (acaoId: string, tipo: 'bem' | 'gasto') => void;
     /** Desfaz o levar: apaga o item de Investimentos que a ação criou e tira o gasto da projeção. */
     tirarAcaoDoOrcamento: (acaoId: string) => void;
-    generateGoalSuggestions: () => Promise<void>;
+    /** Pede metas à IA e devolve a resposta crua, sem gravar (a tela faz as propostas campo a campo). */
+    generateGoalSuggestions: () => Promise<unknown>;
     updateGoal: (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => void;
     updateObjective: (metric: keyof StrategicObjectives, value: string) => void;
     updateInflation: (value: string) => void;
@@ -978,7 +988,6 @@ export interface PlanContextType {
     updateDecisionTrigger: (scenario: ScenarioName, value: string) => void;
     updateStrategicAction: (scenario: ScenarioName, value: string) => void;
     generateDecisionTriggers: (scenario: ScenarioName) => Promise<void>;
-    getScenarioAnalysis: () => Promise<void>;
     getStrategicScoreAnalysis: (scenarioName: ScenarioName) => Promise<void>;
     calculateFinancialPlan2026: () => void;
     setBaseScenario: (scenario: ScenarioName) => void;
@@ -989,6 +998,8 @@ export interface PlanContextType {
     generateStrategicSummaryAndActions: () => Promise<AcaoSugerida[]>;
     /** Grava no plano de ação só as propostas que o aluno escolheu, validadas de novo. */
     adicionarAcoesSugeridas: (acoes: AcaoSugerida[]) => void;
+    /** Grava uma proposta (validada de novo) ligada ao resultado-chave; false se o resultado não existe mais. */
+    adicionarAcaoSugeridaAoResultado: (acao: AcaoSugerida, okrId: string, keyResultId: string) => boolean;
     generateMonthlyAnalysis: (month: Month) => Promise<void>;
     generateDiagnosisReport: () => Promise<void>;
     generatePlanReport: () => Promise<void>;

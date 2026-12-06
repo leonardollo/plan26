@@ -46,8 +46,10 @@ import { repositorioDoCliente, repositorioProprio } from '../services/repositori
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
-import type { ItemDaPesquisa } from '../types';
+import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
+import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
+import { INDICADORES_DO_KPI, kpisDasMetas } from '../utils/calculos/indicadoresDosKpis';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -1489,10 +1491,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const anosAbertos = anosDoPlano(anoCarregado ?? anoPedido ?? anoDoPlanoAtual(new Date()));
     const { anoPlano, anoBase } = anosAbertos;
 
-    const generateGoalSuggestions = async () => {
-        const suggestions = await api.getGoalSuggestions(planData, summary2025, anosAbertos);
-        setGoals2026(prev => ({ ...prev, ...suggestions }));
-    };
+    // Só pergunta: a resposta volta para a tela de Metas, que mostra campo a campo e grava só o que o aluno aceitar.
+    // (Antes ela substituía as categorias inteiras e apagava ROI do treinamento e absenteísmo.)
+    const generateGoalSuggestions = async (): Promise<unknown> => api.getGoalSuggestions(planData, summary2025, anosAbertos);
 
     const updateGoal = (category: keyof Omit<Goals2026, 'inflacaoPrevista' | 'objetivosEstrategicos'>, metric: string, value: string, month?: Month) => {
         setGoals2026(prev => {
@@ -1750,23 +1751,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateDecisionTrigger(scenario, result);
     };
 
-    const getScenarioAnalysis = async () => {
-        const triggers = {
-            'Otimista': planData.scenarioRelatedData.Otimista.decisionTriggers,
-            'Conservador': planData.scenarioRelatedData.Conservador.decisionTriggers,
-            'Disruptivo': planData.scenarioRelatedData.Disruptivo.decisionTriggers
-        };
-        const actions = {
-            'Otimista': planData.scenarioRelatedData.Otimista.strategicActions,
-            'Conservador': planData.scenarioRelatedData.Conservador.strategicActions,
-            'Disruptivo': planData.scenarioRelatedData.Disruptivo.strategicActions
-        };
-        const result = await api.getScenarioAnalysis(scenarios2026, triggers, actions, anosAbertos);
-        setPlanData(p => ({...p, analysis: {...p.analysis, strategicSummary: result}}));
-    };
-
     const getStrategicScoreAnalysis = async (scenarioName: ScenarioName) => {
-        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos);
+        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
+            nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName],
+            // A mesma condição da projeção: modo meta com meta vazia projeta pelo %, e aí a nota muda a receita.
+            metaAtiva: metaAtiva(planData.scenariosInputMode?.[scenarioName], goals2026?.financeiras?.metaReceita),
+            crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
+        });
         setPlanData(prev => ({
             ...prev,
             scenarioRelatedData: {
@@ -1975,10 +1966,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateKeyResult: (okrId, krId, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.map(k => k.id === krId ? {...k, [field]: field === 'name' || field === 'unit' ? val : (Number.isFinite(parseFloat(val)) ? parseFloat(val) : null)} : k)} : o)}})),
         removeKeyResult: (okrId, krId) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, okrs: p.okrsAndKpis.okrs.map(o => o.id === okrId ? {...o, keyResults: o.keyResults.filter(k => k.id !== krId)} : o)}})),
         // Só por clique: acrescenta os OKRs das metas (sem meta, nada muda e nada grava).
+        // Também acrescenta os KPIs das metas, já ligados; KPI existente nunca é tocado.
         mesclarOkrsDasMetas: () => setPlanData(p => {
             const novos = okrsDasMetasDoPlano({ planData: p, goals2026 }, anoPlano, summary2025?.turnoverPercent, scenarios2026?.[baseScenario]?.projection);
-            if (novos.length === 0) return p;
-            return {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos)}};
+            const kpis = kpisDasMetas({
+                receitaDoAno: totalDoAno(goals2026?.financeiras?.metaReceita), margemEbitda: goals2026?.financeiras?.metaMargemEbitda,
+                ticketMedio: goals2026?.comerciais?.metaTicketMedio, taxaConversao: goals2026?.comerciais?.metaTaxaConversao,
+                turnover: goals2026?.pessoas?.metaTurnover, headcount: goals2026?.pessoas?.metaHeadcount,
+            }, p.okrsAndKpis?.kpis, uuidv4);
+            if (novos.length === 0 && !kpis) return p;
+            return {...p, okrsAndKpis: {...p.okrsAndKpis,
+                ...(novos.length > 0 ? { okrs: mesclarOkrs(p.okrsAndKpis.okrs, novos) } : {}),
+                ...(kpis ? { kpis } : {})}};
         }),
         // Só por clique: troca o alvo dos resultados cuja meta mudou (sem ids, todos os desatualizados).
         atualizarResultadosDaMeta: (krIds) => setPlanData(p => {
@@ -1986,12 +1985,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const okrs = atualizarResultadosDaMeta(p.okrsAndKpis.okrs, novos, krIds);
             return okrs === p.okrsAndKpis.okrs ? p : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs}};
         }),
-        // "Virar OKR" de um objetivo em texto das Metas: objetivo sem setor e sem resultados; não duplica o título.
-        criarOkrDoObjetivo: (titulo) => {
+        // "Virar OKR" de um objetivo em texto das Metas: com o setor escolhido e os resultados-chave que o aluno
+        // aceitou (validados de novo); sem nenhum aceito, um resultado em branco para preencher. Não duplica o título.
+        criarOkrDoObjetivo: (titulo, setor, resultados) => {
             const limpo = typeof titulo === 'string' ? titulo.trim().slice(0, 500) : '';
             if (!limpo || jaEhOkr(planData.okrsAndKpis.okrs, limpo)) return false;
+            const aceitos = validarResultadosSugeridos({ resultados: Array.isArray(resultados) ? resultados : [] });
+            const keyResults: KeyResult[] = aceitos.length > 0
+                ? aceitos.map(r => ({ id: uuidv4(), name: r.nome, startValue: r.valorAtual, currentValue: null, targetValue: r.meta, unit: r.unidade }))
+                : [{ id: uuidv4(), name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' }];
+            const okr: OKR = { id: uuidv4(), objective: limpo, keyResults, ...(ehSetorDoOkr(setor) ? { setor } : {}) };
             setPlanData(p => jaEhOkr(p.okrsAndKpis.okrs, limpo) ? p
-                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: limpo, keyResults: [] }]}});
+                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, okr]}});
             return true;
         },
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).
@@ -1999,7 +2004,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
             : {...o, responsavel: String(val ?? '').replace(/^\s+/, '').slice(0, 200)})}})),
         addKpi: (dept) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: [...p.okrsAndKpis.kpis[dept], { id: uuidv4(), name: '', value2025: 0, target2026: 0, unit: 'number' }]}}})),
-        updateKpi: (dept, id, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].map(k => k.id === id ? {...k, [field]: field === 'name' || field === 'unit' ? val : parseFloat(val)} : k)}}})),
+        updateKpi: (dept, id, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].map(k => {
+            if (k.id !== id) return k;
+            if (field === 'name' || field === 'unit') return {...k, [field]: val};
+            // Ligar a um número do sistema traz a unidade dele; valor fora da lista desliga (o real digitado fica guardado).
+            if (field === 'indicador') {
+                const ind = INDICADORES_DO_KPI.find(i => i.id === val);
+                if (!ind) { const { indicador: _i, ...solto } = k; return solto; }
+                return {...k, indicador: ind.id, unit: ind.unidade};
+            }
+            // Campo apagado chega como '' ao desfocar: grava vazio (null), nunca NaN.
+            return {...k, [field]: Number.isFinite(parseFloat(val)) ? parseFloat(val) : null};
+        })}}})),
         removeKpi: (dept, id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].filter(k => k.id !== id)}}})),
         updateCommercialPlanning: (sec, field, val) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, [sec]: {...p.commercialPlanning[sec], [field]: parseFloat(val)}}})),
         addDemandChannel: () => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: [...p.commercialPlanning.demandPlanning.channels, { id: uuidv4(), name: '', budget: 0, leads: 0, expectedRevenue: 0 }]}}})),
@@ -2067,7 +2083,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
-        updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,
+        updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
         generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).
@@ -2084,6 +2100,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const validas = validarAcoesSugeridas(acoes);
             if (!validas.length) return;
             setPlanData(p => ({...p, actionPlan: [...p.actionPlan, ...validas.map(a => acaoDoPlano(a, uuidv4()))]}));
+        },
+        adicionarAcaoSugeridaAoResultado: (acao, okrId, keyResultId) => {
+            const [valida] = validarAcoesSugeridas([acao]);
+            // O resultado pode ter sido apagado depois da proposta: sem ele, nada entra (a tela some com a proposta).
+            const existe = (okrs: unknown) => typeof okrId === 'string' && typeof keyResultId === 'string' && Array.isArray(okrs)
+                && okrs.some(o => o?.id === okrId && Array.isArray(o.keyResults) && o.keyResults.some((k: KeyResult | null) => k?.id === keyResultId));
+            if (!valida || !existe(planData.okrsAndKpis?.okrs)) return false;
+            setPlanData(p => !existe(p.okrsAndKpis?.okrs) ? p
+                : {...p, actionPlan: [...p.actionPlan, { ...acaoDoPlano(valida, uuidv4()), okrId, keyResultId }]});
+            return true;
         },
         generateMonthlyAnalysis: async (m) => { const projecaoBase = scenarios2026[baseScenario]?.projection; const resumo = resumoDoCenario(projecaoBase); const projected = { receita: resumo.receita[m], custos: resumo.custos[m], despesas: resumo.despesas[m] };
             // O realizado pela mesma leitura das telas: mês lançado linha por linha manda os totais, não zeros.

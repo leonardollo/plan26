@@ -351,6 +351,8 @@ describe('o progresso lê o realizado do Lançar o mês', () => {
         expect(r.receita).toBe(270_000);
         expect(r.ultimoMes).toBe('mar');
         expect(typeof r.lucroLiquido).toBe('number');
+        // Sem custos nem despesas lançados, o resultado (receita − custos − despesas) é a própria receita.
+        expect(r.resultado).toBe(270_000);
     });
 
     it('nenhum mês lançado, ou lançamento estragado: null, sem lançar', () => {
@@ -490,5 +492,17 @@ describe('okrsSeguros e acoesSeguras (carga e resposta da IA)', () => {
         const r = acoesSeguras([null, 'x', { what: 'a' }, { id: 'a2', what: 'b' }], novoId);
         expect(r).toEqual([{ id: 'id-1', what: 'a' }, { id: 'a2', what: 'b' }]);
         expect(acoesSeguras(undefined, novoId)).toEqual([]);
+    });
+});
+
+describe('situacaoDoObjetivo', () => {
+    it('conta resultados e ações ligadas ao OKR do mesmo título; sem OKR, null; dado estragado não derruba', async () => {
+        const { situacaoDoObjetivo } = await import('./okrsDasMetas');
+        const okrs = [null, { id: 'o1', objective: 'Atingir NPS 80', keyResults: [{ id: 'k1' }, null, { id: 'k2' }] }];
+        const acoes = [{ okrId: 'o1' }, { okrId: 'o2' }, 'x', { okrId: 'o1', keyResultId: 'k9' }];
+        expect(situacaoDoObjetivo(okrs, acoes, '  atingir nps 80 ')).toEqual({ okrId: 'o1', resultados: 2, acoes: 2 });
+        expect(situacaoDoObjetivo(okrs, acoes, 'Outro')).toBeNull();
+        expect(situacaoDoObjetivo('x', null, 'Atingir NPS 80')).toBeNull();
+        expect(situacaoDoObjetivo([{ id: 'o1', objective: 'A', keyResults: 'x' }], 'x', 'A')).toEqual({ okrId: 'o1', resultados: 0, acoes: 0 });
     });
 });

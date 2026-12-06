@@ -93,3 +93,57 @@ describe('ScenarioPlanning — de onde vem e para onde vai', () => {
         }
     });
 });
+
+describe('ScenarioPlanning — levar as ações do cenário para o Plano de Ação', () => {
+    const comTexto = (texto: string, acoes: unknown[] = []) => {
+        const adicionarAcoesSugeridas = vi.fn();
+        usar(todosEmPercentual, { adicionarAcoesSugeridas });
+        const rel = planoFalso.planData.scenarioRelatedData;
+        planoFalso.planData = { ...planoFalso.planData, actionPlan: acoes,
+            scenarioRelatedData: { ...rel, Otimista: { ...rel.Otimista, strategicActions: texto } } };
+        return adicionarAcoesSugeridas;
+    };
+
+    it('cada linha vira proposta; aceita uma a uma; linha já no plano é marcada; HTML continua texto', () => {
+        const adicionar = comTexto('- Abrir filial\n<img src=x onerror=alert(1)>\n\nContratar vendedor', [{ id: 'a', what: 'contratar VENDEDOR' }]);
+        const { container } = render(<ScenarioPlanning />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        const caixa = screen.getByRole('region', { name: 'Ações do cenário Otimista para o Plano de Ação' });
+        expect(caixa.querySelector('img')).toBeNull();
+        expect(container.querySelector('img[src="x"]')).toBeNull();
+        expect(caixa.textContent).toMatch(/Contratar vendedor.*já está no Plano de Ação/);
+        expect(adicionar).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao Plano de Ação: Abrir filial' }));
+        expect(adicionar).toHaveBeenCalledTimes(1);
+        expect(adicionar).toHaveBeenCalledWith([expect.objectContaining({ what: 'Abrir filial', category: 'Estratégico' })]);
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar: <img src=x onerror=alert(1)>' }));
+        expect(screen.queryByText('<img src=x onerror=alert(1)>')).toBeNull();
+        // O texto digitado não é apagado.
+        expect(planoFalso.planData.scenarioRelatedData.Otimista.strategicActions).toContain('Abrir filial');
+    });
+
+    it('mais de 15 linhas: mostra 15 de cada vez; aceitar ou ignorar traz a 16ª', () => {
+        const linhas = Array.from({ length: 17 }, (_, i) => `Ação ${i + 1}`);
+        comTexto(linhas.join('\n'));
+        const r = render(<ScenarioPlanning />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        expect(screen.getByText('Mostrando 15 de 17; aceite ou ignore para ver as próximas.')).toBeTruthy();
+        expect(screen.queryByText('Ação 16')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar: Ação 1' }));
+        expect(screen.getByText('Ação 16')).toBeTruthy();
+        // Aceita (já no plano): sai do lote e abre vaga para a 17ª.
+        planoFalso.planData = { ...planoFalso.planData, actionPlan: [{ id: 'x', what: 'Ação 2' }] };
+        r.rerender(<ScenarioPlanning />);
+        expect(screen.getByText('Ação 17')).toBeTruthy();
+        expect(screen.queryByText(/Mostrando 15 de/)).toBeNull();
+    });
+
+    it('rótulos dos botões de IA dizem o que fazem, e que não criam ações', () => {
+        comTexto('');
+        render(<ScenarioPlanning />);
+        expect(screen.getAllByRole('button', { name: 'Sugerir gatilhos de decisão com IA' })).toHaveLength(3);
+        expect(screen.getAllByRole('button', { name: 'Explicar o efeito da nota estratégica com IA' })).toHaveLength(3);
+        expect(screen.getAllByText('Isto não cria ações; para ações, use o botão acima.')).toHaveLength(3);
+        expect(screen.queryByText(/orcamento|cenarios|acoes/)).toBeNull();
+    });
+});
