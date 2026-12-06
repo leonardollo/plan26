@@ -10,6 +10,7 @@ import {
   listarPlanos,
   listarPlanosLocais,
   montarPlanoDoAnoSeguinte,
+  taxesLidos,
   proximoAnoDoPlano,
   type DadosDoPlano,
 } from './planos';
@@ -242,6 +243,25 @@ describe('montarPlanoDoAnoSeguinte', () => {
     const origem = { ...cheia, taxes: { ...cheia.taxes, aliquotaEfetiva: 6.65, aliquotaIncluiIrpjCsll: false } };
     expect(montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes.aliquotaIncluiIrpjCsll).toBe(false);
     expect('aliquotaIncluiIrpjCsll' in montarPlanoDoAnoSeguinte(cheia, iniciais(), 1).taxes).toBe(false);
+  });
+
+  it('"não pago ISS nem ICMS" segue para o ano novo; ausente continua ausente', () => {
+    const cheia = origemCheia();
+    const origem = { ...cheia, taxes: { ...cheia.taxes, semIssNemIcms: true } };
+    expect(montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes.semIssNemIcms).toBe(true);
+    expect('semIssNemIcms' in montarPlanoDoAnoSeguinte(cheia, iniciais(), 1).taxes).toBe(false);
+  });
+
+  it('"não pago ISS nem ICMS" gravado como objeto, texto ou número não vale: sai do objeto e não vai para o ano novo', () => {
+    const cheia = origemCheia();
+    for (const ruim of [{ invalid: true }, 'true', 1, false]) {
+      expect('semIssNemIcms' in taxesLidos({ iss: 3, semIssNemIcms: ruim as any })).toBe(false);
+      const origem = { ...cheia, taxes: { ...cheia.taxes, semIssNemIcms: ruim as any } };
+      expect('semIssNemIcms' in montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes).toBe(false);
+    }
+    expect(taxesLidos({ iss: 3, semIssNemIcms: true })).toEqual({ iss: 3, semIssNemIcms: true });
+    expect(taxesLidos({ iss: 3 })).toEqual({ iss: 3 });
+    expect(taxesLidos(undefined)).toEqual({});
   });
 });
 

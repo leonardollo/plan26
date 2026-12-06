@@ -3,6 +3,36 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Impostos: o sistema dá o número quando a IA não fecha
+
+- **O quê:** ramo `feat/impostos-numero-do-sistema`, sobre `main` (`4a9f2a5`). Nível Normal + Sensível
+  (`geminiService.ts`, `planos.ts`). Plano `docs/superpowers/plans/2026-12-06-impostos-numero-quando-a-ia-nao-sabe.md`.
+- **Por quê:** Leonardo, 06/12: "dá erro quando peço ajuda pra IA pra gerar o tributário". Reproduzido no plano
+  dele (produção, só leitura): as chamadas respondem 200, mas levam de 1 a 2,5 minutos (a tela dizia "até 30s") e
+  a sugestão voltava com "A IA não soube dizer: Alíquota efetiva", sem IRPJ/CSLL.
+  - **Estimativa do sistema** (`estimativaDeImpostosDoAno`): parcelas com conta e origem (ISS/ICMS informado ou
+    do levantamento; CBS por `contaDaCbs`; IRPJ/CSLL por `irpjCsllPresumido` nas duas versões; Simples pela
+    tabela; IR do Real sobre o lucro com a venda proposta), total, e "Usar" por parcela. Parcela sem dado = "falta
+    informar", total "incompleto". Cartão novo no bloco 4 e dentro do quadro da IA quando ela não traz o número.
+  - **CBS:** `cbsSugerida` é 11,3% × (1 − custos variáveis ÷ receita) do ano base (CMV, comissões, fretes,
+    outros): aproximação, dita na tela com a fórmula; sem receita ou custos, a parcela fica "falta" (antes
+    devolvia 11,3% cheio).
+  - **ISS/ICMS 0 não é "informado"** (todo plano nasce com 0); opção "Não pago ISS nem ICMS" grava o campo
+    opcional `taxes.semIssNemIcms` (só `true` vale; copiado na virada de ano).
+  - **IA:** `sugerirImpostos` pede o ISS do município com fonte (`issDoMunicipio`) e `oQueFaltou`; tempo decorrido
+    no botão, "costuma levar de 1 a 3 minutos", desistência aos 4 minutos, erro com motivo em português.
+- **Muda em plano existente:** nada sem clique. "Usar" da venda fica desabilitado quando o cenário base tem o
+  imposto digitado à mão (o orçamento não mudaria).
+- **Verificação:** `tsc` limpo, 128 arquivos / 2322 testes (`--exclude ".claude/**"`, por causa do worktree da
+  outra entrega), `vite build` ok (Node 24), em `4486719`.
+  - **Não conferido:** tela no navegador; IA com chave real depois da mudança; leis na fonte oficial.
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 2 blockers (ISS/ICMS 0 padrão contado como
+  informado; "Usar" com cenário manual não mudava o orçamento) e 2 should-fix (IR do Real com lucro antigo;
+  alíquota regravada com duas casas): corrigidos em `07e612f`. Releitura com o olhar de segurança: 2 should-fix
+  (campo novo sem validação na carga; modo manual inferido pela diferença), corrigidos em `4486719`, não relido.
+- **Em aberto:** campo de ISS apagado grava 0 (igual ao padrão). A conta da CBS trata comissão como compra com
+  crédito. Commits: `77c2108`, `46b5614`, `07e612f`, `4486719`.
+
 ## 2026-12-06 — Comercial e RH em ordem, aba Equipe certa, Metas sem digitar duas vezes
 
 - **O quê:** ramo `feat/comercial-e-rh-em-ordem`, sobre `main` (`28c4894`). Nível Estrutural + Sensível
