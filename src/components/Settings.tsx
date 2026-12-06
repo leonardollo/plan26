@@ -84,7 +84,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 await saveDataNow();
                 setSaveMessage('Chave salva com sucesso no seu perfil!');
             } catch {
-                setSaveMessage('Chave salva localmente. Sera sincronizada automaticamente.');
+                setSaveMessage('Chave salva localmente. Será sincronizada automaticamente.');
             }
             setTimeout(() => setSaveMessage(''), 4000);
         } else {
@@ -111,7 +111,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             updateCompanyProfile('industry', industry.trim());
         } catch (error) {
             console.error(error);
-            alert(error instanceof Error ? error.message : 'Nao foi possivel pesquisar o CNPJ.');
+            alert(error instanceof Error ? error.message : 'Não foi possível pesquisar o CNPJ.');
         } finally {
             setIsSearching(false);
         }
@@ -154,7 +154,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             <header className="text-center">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Configurações</h1>
                 <p className="text-gray-500 mt-2">
-                    Gerencie os dados da sua empresa e as integracoes do sistema.
+                    Gerencie os dados da sua empresa e as integrações do sistema.
                 </p>
             </header>
 
@@ -251,7 +251,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Configuração de IA (Google Gemini)</h2>
                 
                 <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 text-sm text-blue-800">
-                    <p>Para utilizar as analises inteligentes e sugestoes de metas, você precisa de uma <strong>Chave de API do Google</strong>. </p>
+                    <p>Para utilizar as análises inteligentes e sugestões de metas, você precisa de uma <strong>Chave de API do Google</strong>. </p>
                     <p className="mt-2">
                         1. Acesse o <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="font-bold underline">Google AI Studio</a>.<br/>
                         2. Clique em "Create API Key".<br/>
@@ -353,10 +353,10 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         value={planData.companyProfile.industry}
                         onChange={handleInputChange}
                         className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-3 bg-white text-gray-900"
-                        placeholder="Ex: Tecnologia, Varejo, Servicos Financeiros"
+                        placeholder="Ex: Tecnologia, Varejo, Serviços Financeiros"
                     />
                      <p className="mt-2 text-xs text-gray-500">
-                        Seja especifico. Isso ajuda a IA a fornecer insights mais relevantes sobre o seu setor.
+                        Seja específico. Isso ajuda a IA a trazer análises mais certeiras sobre o seu setor.
                     </p>
                 </div>
             </div>
@@ -426,7 +426,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
                 {!temChave && (
                     <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200 text-sm text-yellow-800">
-                        <strong>Atencao:</strong> Configure sua chave de API do Gemini (ou do Claude) acima para usar a pesquisa de mercado.
+                        <strong>Atenção:</strong> Configure sua chave de API do Gemini (ou do Claude) acima para usar a pesquisa de mercado.
                     </div>
                 )}
 
@@ -460,7 +460,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 {[
-                                    { label: 'Razao Social', value: cnpjData.razaoSocial },
+                                    { label: 'Razão Social', value: cnpjData.razaoSocial },
                                     { label: 'Nome Fantasia', value: cnpjData.nomeFantasia },
                                     { label: 'CNAE', value: `${cnpjData.cnaeCodigo} - ${cnpjData.cnaeDescricao}` },
                                     { label: 'Porte', value: cnpjData.porte },
@@ -483,7 +483,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <div className="bg-white p-6 rounded-xl border border-gray-200">
                                 <h3 className="text-md font-bold text-gray-800 mb-4 flex items-center gap-2">
                                     <svg className="h-5 w-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                                    Analise de Mercado Regional
+                                    Análise de Mercado Regional
                                 </h3>
                                 <div 
                                     className="prose prose-sm max-w-none text-gray-700 
@@ -495,9 +495,9 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 />
                                 <div className="mt-6 p-4 bg-amber-50 rounded-lg border border-amber-200">
                                     <p className="text-xs text-amber-700">
-                                        <strong>Nota:</strong> Esta analise foi gerada por IA com base em dados publicos e pesquisa na internet. 
-                                        Os dados sao estimativas e devem ser validados com pesquisas de mercado especificas do seu setor.
-                                        Use como ponto de partida para preencher a Analise Estrategica do seu plano.
+                                        <strong>Nota:</strong> Esta análise foi gerada por IA com base em dados públicos e pesquisa na internet. 
+                                        Os dados são estimativas e devem ser validados com pesquisas de mercado específicas do seu setor.
+                                        Use como ponto de partida para preencher a Análise Estratégica do seu plano.
                                     </p>
                                 </div>
                             </div>

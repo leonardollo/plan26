@@ -40,7 +40,7 @@ describe('HelpGuide — o que a Coleta e a Equipe alimentam', () => {
         expect(container.textContent).not.toMatch(/insira Capex/);
         expect(container.textContent).not.toMatch(/"Detalhes"/);
         expect(container.textContent).toMatch(/Na aba Caixa e dívidas em 31\/12\/2026/);
-        expect(container.textContent).toMatch(/compras e aportes de 2027 ficam em Planejamento Financeiro › Investimentos e financiamentos/i);
+        expect(container.textContent).toMatch(/compras e aportes de 2027 ficam em Planejamento Financeiro › 1\. O que vai acontecer em 2027/i);
     });
 
     it('a nota estratégica não é de 0 a 100: são pontos que somam ou tiram do crescimento', () => {

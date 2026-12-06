@@ -136,13 +136,13 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                     {renderInputRow('headcount', 'contratações', 'Nº Contratações', 'Entraram no ano')}
                     {renderInputRow('headcount', 'desligamentosVoluntarios', 'Nº Desligamentos Voluntários', 'Pediram para sair')}
                     {renderInputRow('headcount', 'desligamentosInvoluntarios', 'Nº Desligamentos Involuntários', 'Foram desligados')}
-                    {renderCalculatedRow('Taxa Turnover (%)', '(Total Deslig./Headcount Médio)', monthlyTurnover, totalTurnover, (v) => formatPercentage(v))}
+                    {renderCalculatedRow('Taxa Turnover (%)', '(Total de desligamentos ÷ média de pessoas)', monthlyTurnover, totalTurnover, (v) => formatPercentage(v))}
 
                     {/* CUSTOS */}
                     <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
                     {renderInputRow('custos', 'folhaTotalAnual', 'Folha Total Anual (R$)', 'Salários + Encargos')}
-                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha / Headcount', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v), true)}
-                    {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha Total / Headcount Médio', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v), true)}
+                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha ÷ média de pessoas', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v), true)}
+                    {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha total ÷ média de pessoas', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v), true)}
                     
                     {/* TREINAMENTO */}
                     <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>

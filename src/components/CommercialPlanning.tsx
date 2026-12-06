@@ -1565,7 +1565,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         vaiPara={[
                             { texto: 'a descida da meta em Orçamento e Cenários (no cenário em modo meta)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                             { texto: 'o ritmo por dia: o ticket e a conversão do funil', view: 'ritmo-diario', rotuloDoAtalho: 'Ver Ritmo por dia' },
-                            { texto: 'as novas contratações do departamento Comercial (aba 3)' },
+                            { texto: 'a conta de vendedores do Comercial (aba 3): o "Vai contratar" só muda no clique em "Usar"' },
                         ]}
                         onIrPara={onIrPara}
                     >{linhaCanaisXMeta}</ComoSeConecta>

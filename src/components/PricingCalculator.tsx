@@ -132,7 +132,7 @@ const PricingCalculator: React.FC = () => {
 
         if (totalRates >= 100) {
             isValid = false;
-            errorMessage = "A soma das taxas ultrapassa 100%. O preco e matematicamente impossivel.";
+            errorMessage = "A soma das taxas ultrapassa 100%. O preço é matematicamente impossível.";
         } else if (directCost <= 0) {
             isValid = false;
             errorMessage = "Insira os custos diretos para calcular.";
@@ -164,9 +164,9 @@ const PricingCalculator: React.FC = () => {
         const breakdownData = [
             { name: 'Custo Direto', value: directCost, color: '#6b7280', percentage: finalPrice > 0 ? (directCost / finalPrice) * 100 : 0 },
             { name: 'Impostos', value: taxesValue, color: '#ef4444', percentage: taxRate },
-            { name: 'Comissoes/Var.', value: variableValue, color: '#f59e0b', percentage: variableCostRate },
+            { name: 'Comissões/Var.', value: variableValue, color: '#f59e0b', percentage: variableCostRate },
             { name: 'Rateio Fixo', value: fixedValue, color: '#3b82f6', percentage: fixedCostRate },
-            { name: 'Lucro Liquido', value: profitValue, color: '#10b981', percentage: netProfitPercent }
+            { name: 'Lucro Líquido', value: profitValue, color: '#10b981', percentage: netProfitPercent }
         ];
 
         // Comparativo com mercado
@@ -355,7 +355,7 @@ const PricingCalculator: React.FC = () => {
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Precificação Estratégica</h1>
                     <p className="text-gray-500 mt-2">
-                        Formacao de preco profissional com Markup Divisor, analise de margem, simulador de descontos e curva ABC.
+                        Formação de preço profissional com Markup Divisor, análise de margem, simulador de descontos e curva ABC.
                     </p>
                 </div>
                 <div className="flex bg-gray-100 p-1 rounded-lg flex-wrap">
@@ -371,7 +371,7 @@ const PricingCalculator: React.FC = () => {
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
                     {/* Left Column: Inputs */}
                     <div className="xl:col-span-4 space-y-6">
-                        <Card title="1. Definicao do Item" icon={<span className="w-5 h-5 bg-brand-orange/10 rounded flex items-center justify-center text-brand-orange text-xs font-bold">1</span>}>
+                        <Card title="1. Definição do Item" icon={<span className="w-5 h-5 bg-brand-orange/10 rounded flex items-center justify-center text-brand-orange text-xs font-bold">1</span>}>
                             <div className="space-y-3">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Nome</label>
@@ -382,7 +382,7 @@ const PricingCalculator: React.FC = () => {
                                         <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Tipo</label>
                                         <select value={type} onChange={e => setType(e.target.value as any)} className="w-full p-2 border rounded-xl">
                                             <option value="product">Produto</option>
-                                            <option value="service">Servico</option>
+                                            <option value="service">Serviço</option>
                                         </select>
                                     </div>
                                     <div>
@@ -393,11 +393,11 @@ const PricingCalculator: React.FC = () => {
                                         </select>
                                     </div>
                                 </div>
-                                <InputGroup label="Previsao Vendas/Mes" value={estimatedMonthlyVolume} onChange={setEstimatedMonthlyVolume} suffix="un." hint="Impacta no Mix Global." />
+                                <InputGroup label="Previsão Vendas/Mês" value={estimatedMonthlyVolume} onChange={setEstimatedMonthlyVolume} suffix="un." hint="Impacta no Mix Global." />
                             </div>
                         </Card>
 
-                        <Card title="2. Composicao de Custo Direto" icon={<span className="w-5 h-5 bg-gray-100 rounded flex items-center justify-center text-gray-600 text-xs font-bold">2</span>}>
+                        <Card title="2. Composição de Custo Direto" icon={<span className="w-5 h-5 bg-gray-100 rounded flex items-center justify-center text-gray-600 text-xs font-bold">2</span>}>
                             <div className="space-y-2">
                                 {type === 'product' ? (
                                     <>
@@ -425,20 +425,20 @@ const PricingCalculator: React.FC = () => {
                             </div>
                         </Card>
 
-                        <Card title="3. Formacao de Preco (Markup Divisor)" icon={<span className="w-5 h-5 bg-red-50 rounded flex items-center justify-center text-red-600 text-xs font-bold">3</span>}>
+                        <Card title="3. Formação de Preço (Markup Divisor)" icon={<span className="w-5 h-5 bg-red-50 rounded flex items-center justify-center text-red-600 text-xs font-bold">3</span>}>
                             <div className="space-y-3">
                                 <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
                                     <p className="font-bold mb-1">Como funciona o Markup Divisor?</p>
                                     <p>Preco = Custo Direto / (1 - Soma das Taxas%)</p>
-                                    <p className="mt-1">Isso garante que impostos, comissoes e custos fixos que incidem sobre a venda sejam cobertos automaticamente.</p>
+                                    <p className="mt-1">Isso garante que impostos, comissões e custos fixos que incidem sobre a venda sejam cobertos automaticamente.</p>
                                 </div>
                                 <div className="grid grid-cols-2 gap-3">
                                     <InputGroup label="Impostos s/ Venda" value={taxRate} onChange={setTaxRate} suffix="%" hint={`Aliquota efetiva: ${formatPercentage(taxes.aliquotaEfetiva)}`} />
-                                    <InputGroup label="Comissoes/Taxas" value={variableCostRate} onChange={setVariableCostRate} suffix="%" hint="Cartao, comissao vendedor" />
+                                    <InputGroup label="Comissões/Taxas" value={variableCostRate} onChange={setVariableCostRate} suffix="%" hint="Cartão, comissão vendedor" />
                                 </div>
                                 <div className="grid grid-cols-2 gap-3">
-                                    <InputGroup label="Rateio Custo Fixo" value={fixedCostRate} onChange={setFixedCostRate} suffix="%" hint="Baseado no historico" />
-                                    <InputGroup label="Margem Liquida (Meta)" value={markupTarget} onChange={setMarkupTarget} suffix="%" hint="O que sobra no bolso" />
+                                    <InputGroup label="Rateio Custo Fixo" value={fixedCostRate} onChange={setFixedCostRate} suffix="%" hint="Baseado no histórico" />
+                                    <InputGroup label="Margem Líquida (Meta)" value={markupTarget} onChange={setMarkupTarget} suffix="%" hint="O que sobra no bolso" />
                                 </div>
                                 
                                 {/* Divisor Visual */}
@@ -454,7 +454,7 @@ const PricingCalculator: React.FC = () => {
                                     <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
                                         <div className="h-3 rounded-full flex">
                                             <div className="bg-red-400 h-full" style={{ width: `${Math.min(taxRate, 100)}%` }} title="Impostos"></div>
-                                            <div className="bg-yellow-400 h-full" style={{ width: `${Math.min(variableCostRate, 100 - taxRate)}%` }} title="Comissoes"></div>
+                                            <div className="bg-yellow-400 h-full" style={{ width: `${Math.min(variableCostRate, 100 - taxRate)}%` }} title="Comissões"></div>
                                             <div className="bg-blue-400 h-full" style={{ width: `${Math.min(fixedCostRate, 100 - taxRate - variableCostRate)}%` }} title="Fixos"></div>
                                             <div className="bg-green-400 h-full" style={{ width: `${Math.min(markupTarget, 100 - taxRate - variableCostRate - fixedCostRate)}%` }} title="Margem"></div>
                                         </div>
@@ -475,12 +475,12 @@ const PricingCalculator: React.FC = () => {
                             </div>
                         </Card>
 
-                        <Card title="4. Referencia de Mercado" icon={<span className="w-5 h-5 bg-purple-50 rounded flex items-center justify-center text-purple-600 text-xs font-bold">4</span>}>
-                            <InputGroup label="Preco do Concorrente / Mercado" value={marketPrice} onChange={setMarketPrice} prefix="R$" hint="Para comparar com seu preco calculado" />
+                        <Card title="4. Referência de Mercado" icon={<span className="w-5 h-5 bg-purple-50 rounded flex items-center justify-center text-purple-600 text-xs font-bold">4</span>}>
+                            <InputGroup label="Preço do Concorrente / Mercado" value={marketPrice} onChange={setMarketPrice} prefix="R$" hint="Para comparar com seu preço calculado" />
                             {marketPrice > 0 && financialCalc.isValid && (
                                 <div className={clsx("p-3 rounded-xl border text-sm", financialCalc.marketDiff > 0 ? "bg-yellow-50 border-yellow-200" : "bg-green-50 border-green-200")}>
                                     <p className="font-bold text-gray-700">
-                                        Seu preco esta {financialCalc.marketDiff > 0 ? 'acima' : 'abaixo'} do mercado em <span className={financialCalc.marketDiff > 0 ? "text-yellow-700" : "text-green-700"}>{formatPercentage(Math.abs(financialCalc.marketDiff))}</span>
+                                        Seu preço está {financialCalc.marketDiff > 0 ? 'acima' : 'abaixo'} do mercado em <span className={financialCalc.marketDiff > 0 ? "text-yellow-700" : "text-green-700"}>{formatPercentage(Math.abs(financialCalc.marketDiff))}</span>
                                     </p>
                                     <p className="text-xs text-gray-500 mt-1">
                                         Se vender ao preco de mercado, seu lucro seria: <span className={clsx("font-bold", financialCalc.marketMargin > 0 ? "text-green-600" : "text-red-600")}>{formatCurrency(financialCalc.marketMargin)}</span>
@@ -496,7 +496,7 @@ const PricingCalculator: React.FC = () => {
                         <div className="bg-white p-6 rounded-2xl border-l-4 border-brand-orange shadow-lg">
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                                 <div>
-                                    <p className="text-sm text-gray-500 uppercase font-bold">Preco de Venda Sugerido</p>
+                                    <p className="text-sm text-gray-500 uppercase font-bold">Preço de Venda Sugerido</p>
                                     <div className="flex items-baseline gap-3 mt-1">
                                         {financialCalc.isValid ? (
                                             <>
@@ -525,7 +525,7 @@ const PricingCalculator: React.FC = () => {
                                         <p className="text-[10px] text-gray-400">{formatPercentage(financialCalc.contributionMarginPercent)}</p>
                                     </div>
                                     <div className="text-center">
-                                        <p className="text-xs text-gray-500 uppercase font-semibold">Lucro Liquido</p>
+                                        <p className="text-xs text-gray-500 uppercase font-semibold">Lucro Líquido</p>
                                         <p className="text-xl font-extrabold text-blue-600">{formatCurrency(financialCalc.netProfit)}</p>
                                         <p className="text-[10px] text-gray-400">{formatPercentage(financialCalc.netProfitPercent)}</p>
                                     </div>
@@ -540,7 +540,7 @@ const PricingCalculator: React.FC = () => {
                         {financialCalc.isValid && (
                             <>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <Card title="Composicao do Preco (Para onde vai o dinheiro?)">
+                                    <Card title="Composição do Preço (Para onde vai o dinheiro?)">
                                         <BreakdownChart data={financialCalc.breakdownData} />
                                         <div className="mt-3 space-y-1">
                                             {financialCalc.breakdownData.map((item, i) => (
@@ -559,9 +559,9 @@ const PricingCalculator: React.FC = () => {
                                     </Card>
                                     
                                     <div className="space-y-6">
-                                        <Card title="Entenda o Calculo" className="bg-blue-50 border-blue-200">
+                                        <Card title="Entenda o Cálculo" className="bg-blue-50 border-blue-200">
                                             <div className="text-sm text-blue-900 space-y-2">
-                                                <p>Metodo do <strong>Divisor (Markup por Dentro)</strong>:</p>
+                                                <p>Método do <strong>Divisor (Markup por Dentro)</strong>:</p>
                                                 <div className="bg-white p-3 rounded-lg border border-blue-200 font-mono text-xs">
                                                     <p>Preco = Custo / Divisor</p>
                                                     <p>Preco = {formatCurrency(directCost)} / {financialCalc.divisor.toFixed(4).replace('.', ',')}</p>
@@ -575,7 +575,7 @@ const PricingCalculator: React.FC = () => {
                                             </div>
                                         </Card>
                                         
-                                        <Card title="Fator Comportamental (Estrategia)">
+                                        <Card title="Fator Comportamental (Estratégia)">
                                             <div className="space-y-3">
                                                 <div>
                                                     <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Diferenciacao (Nota 1-10)</label>
@@ -587,9 +587,9 @@ const PricingCalculator: React.FC = () => {
                                                     </div>
                                                 </div>
                                                 <p className="text-[10px] text-gray-500">
-                                                    {behavioralScore >= 8 ? 'Seu produto/servico e diferenciado. Preco premium aplicado (+15%).' :
-                                                     behavioralScore <= 4 ? 'Mercado competitivo. Preco ajustado para baixo (-10%).' :
-                                                     'Posicionamento neutro. Sem ajuste de preco.'}
+                                                    {behavioralScore >= 8 ? 'Seu produto ou serviço é diferenciado. Preço premium aplicado (+15%).' :
+                                                     behavioralScore <= 4 ? 'Mercado competitivo. Preço ajustado para baixo (-10%).' :
+                                                     'Posicionamento neutro. Sem ajuste de preço.'}
                                                 </p>
                                             </div>
                                         </Card>
@@ -598,14 +598,14 @@ const PricingCalculator: React.FC = () => {
 
                                 {/* Behavioral Funnel */}
                                 {funnelCalc && (
-                                    <Card title={`Meta Diaria de Comportamento (Para vender ${estimatedMonthlyVolume} un./mes)`} className="bg-brand-blue/5 border-brand-blue/20">
+                                    <Card title={`Meta Diária de Comportamento (Para vender ${estimatedMonthlyVolume} un./mês)`} className="bg-brand-blue/5 border-brand-blue/20">
                                         <div className="text-center mb-6 text-sm text-gray-600">
                                             Para cumprir sua meta de vendas, sua equipe precisa entregar esta atividade <strong>TODO DIA</strong>:
                                         </div>
                                         {salesModel === 'consultative' ? (
                                             <div className="flex flex-wrap justify-between items-center gap-4">
                                                 <div className="flex-1 min-w-[100px]"><FunnelStep label="Contatos" value={funnelCalc.dailyLeads} color="border-blue-400" subLabel="Por Dia" /></div>
-                                                <div className="flex-1 min-w-[100px]"><FunnelStep label="Reunioes" value={funnelCalc.dailyMeetings} color="border-purple-400" subLabel="Por Dia" /></div>
+                                                <div className="flex-1 min-w-[100px]"><FunnelStep label="Reuniões" value={funnelCalc.dailyMeetings} color="border-purple-400" subLabel="Por Dia" /></div>
                                                 <div className="flex-1 min-w-[100px]"><FunnelStep label="Propostas" value={Number(funnelCalc.dailyProposals)} unit="/dia" color="border-orange-400" subLabel="Por Dia" /></div>
                                                 <div className="flex-1 min-w-[100px]"><FunnelStep label="Vendas" value={Number(funnelCalc.dailySales)} unit="/dia" color="border-green-400" isLast subLabel="Por Dia" /></div>
                                             </div>
@@ -617,8 +617,8 @@ const PricingCalculator: React.FC = () => {
                                         )}
                                         <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3">
                                             <InputGroup label="Lead > Conversa" value={funnelRates.leadToConversation} onChange={v => setFunnelRates(p => ({...p, leadToConversation: v}))} suffix="%" />
-                                            <InputGroup label="Conversa > Reuniao" value={funnelRates.conversationToMeeting} onChange={v => setFunnelRates(p => ({...p, conversationToMeeting: v}))} suffix="%" />
-                                            <InputGroup label="Reuniao > Proposta" value={funnelRates.meetingToProposal} onChange={v => setFunnelRates(p => ({...p, meetingToProposal: v}))} suffix="%" />
+                                            <InputGroup label="Conversa > Reunião" value={funnelRates.conversationToMeeting} onChange={v => setFunnelRates(p => ({...p, conversationToMeeting: v}))} suffix="%" />
+                                            <InputGroup label="Reunião > Proposta" value={funnelRates.meetingToProposal} onChange={v => setFunnelRates(p => ({...p, meetingToProposal: v}))} suffix="%" />
                                             <InputGroup label="Proposta > Venda" value={funnelRates.proposalToSale} onChange={v => setFunnelRates(p => ({...p, proposalToSale: v}))} suffix="%" />
                                         </div>
                                     </Card>
@@ -633,7 +633,7 @@ const PricingCalculator: React.FC = () => {
             {activeTab === 'simulator' && (
                 <div className="space-y-6">
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                        <h2 className="text-lg font-bold text-gray-900 mb-2">Simulador de Descontos e Negociacao</h2>
+                        <h2 className="text-lg font-bold text-gray-900 mb-2">Simulador de Descontos e Negociação</h2>
                         <p className="text-sm text-gray-500 mb-6">Entenda o impacto real de cada desconto no seu lucro. Antes de dar desconto, saiba quanto precisa vender a mais.</p>
                         
                         {!financialCalc.isValid ? (
@@ -653,18 +653,18 @@ const PricingCalculator: React.FC = () => {
                                                 <span>50%</span>
                                             </div>
                                         </div>
-                                        <InputGroup label="Volume Base (unidades/mes)" value={simVolume} onChange={setSimVolume} suffix="un." />
+                                        <InputGroup label="Volume Base (unidades/mês)" value={simVolume} onChange={setSimVolume} suffix="un." />
                                     </div>
 
                                     {simCalc && (
                                         <div className="space-y-3">
                                             <div className="grid grid-cols-2 gap-3">
                                                 <div className="p-4 bg-gray-50 rounded-xl border text-center">
-                                                    <p className="text-xs text-gray-500 uppercase font-semibold">Preco Original</p>
+                                                    <p className="text-xs text-gray-500 uppercase font-semibold">Preço Original</p>
                                                     <p className="text-xl font-extrabold text-gray-900">{formatCurrency(simCalc.originalPrice)}</p>
                                                 </div>
                                                 <div className={clsx("p-4 rounded-xl border text-center", simCalc.profitPerUnit > 0 ? "bg-green-50 border-green-200" : "bg-red-50 border-red-200")}>
-                                                    <p className="text-xs text-gray-500 uppercase font-semibold">Preco com Desconto</p>
+                                                    <p className="text-xs text-gray-500 uppercase font-semibold">Preço com Desconto</p>
                                                     <p className={clsx("text-xl font-extrabold", simCalc.profitPerUnit > 0 ? "text-green-700" : "text-red-600")}>{formatCurrency(simCalc.discountedPrice)}</p>
                                                 </div>
                                             </div>
@@ -703,7 +703,7 @@ const PricingCalculator: React.FC = () => {
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <p className="font-bold text-red-800 text-sm">PREJUIZO! Este desconto elimina todo o lucro.</p>
+                                                        <p className="font-bold text-red-800 text-sm">PREJUÍZO! Este desconto elimina todo o lucro.</p>
                                                         <p className="text-xs text-red-600 mt-1">
                                                             Desconto maximo seguro: {formatPercentage(simCalc.maxDiscount)}
                                                         </p>
@@ -737,12 +737,12 @@ const PricingCalculator: React.FC = () => {
                                         </Card>
 
                                         <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
-                                            <h4 className="font-bold text-yellow-800 text-sm mb-2">Regras de Ouro para Negociacao</h4>
+                                            <h4 className="font-bold text-yellow-800 text-sm mb-2">Regras de Ouro para Negociação</h4>
                                             <ul className="text-xs text-yellow-700 space-y-1">
-                                                <li>1. Nunca de desconto sem pedir algo em troca (volume, prazo, indicacao)</li>
-                                                <li>2. Desconto maximo seguro: <strong>{formatPercentage(simCalc.maxDiscount)}</strong></li>
+                                                <li>1. Nunca dê desconto sem pedir algo em troca (volume, prazo, indicação)</li>
+                                                <li>2. Desconto máximo seguro: <strong>{formatPercentage(simCalc.maxDiscount)}</strong></li>
                                                 <li>3. Cada 1% de desconto exige +{formatPercentage(simCalc.volumeIncreasePercent / (simDiscount || 1))} de volume</li>
-                                                <li>4. Prefira dar bonus (brinde, servico extra) ao inves de desconto</li>
+                                                <li>4. Prefira dar bônus (brinde, serviço extra) em vez de desconto</li>
                                                 <li>5. Se o cliente pedir mais que {formatPercentage(simCalc.maxDiscount / 2)}, renegocie escopo</li>
                                             </ul>
                                         </div>
@@ -765,12 +765,12 @@ const PricingCalculator: React.FC = () => {
                                         <th className="px-4 py-3 text-left font-semibold text-gray-600">Item</th>
                                         <th className="px-4 py-3 text-center font-semibold text-gray-600">Tipo</th>
                                         <th className="px-4 py-3 text-right font-semibold text-gray-600">Custo</th>
-                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Preco</th>
+                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Preço</th>
                                         <th className="px-4 py-3 text-right font-semibold text-gray-600">Margem Bruta</th>
                                         <th className="px-4 py-3 text-right font-semibold text-gray-600">Lucro Liq.</th>
                                         <th className="px-4 py-3 text-right font-semibold text-gray-600">Lucro %</th>
-                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Vol/Mes</th>
-                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Receita/Mes</th>
+                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Vol/Mês</th>
+                                        <th className="px-4 py-3 text-right font-semibold text-gray-600">Receita/Mês</th>
                                         <th className="px-2 py-3"></th>
                                     </tr>
                                 </thead>
@@ -784,7 +784,7 @@ const PricingCalculator: React.FC = () => {
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
                                                     <span className={clsx("px-2 py-1 rounded-full text-[10px] font-bold uppercase", item.type === 'product' ? 'bg-purple-100 text-purple-700' : 'bg-teal-100 text-teal-700')}>
-                                                        {item.type === 'product' ? 'Produto' : 'Servico'}
+                                                        {item.type === 'product' ? 'Produto' : 'Serviço'}
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(item.directCost)}</td>
@@ -825,17 +825,17 @@ const PricingCalculator: React.FC = () => {
                             <p className="text-2xl font-extrabold text-gray-600">{formatCurrency(mixAnalysis.totalDirectCostMix)}</p>
                             <p className="text-xs text-gray-500">CMV do portfolio</p>
                         </Card>
-                        <Card title="Margem Contrib. Media">
+                        <Card title="Margem Contrib. Média">
                             <p className="text-2xl font-extrabold text-brand-blue">{formatPercentage(mixAnalysis.weightedMarginPercent * 100)}</p>
-                            <p className="text-xs text-gray-500">Eficiencia global</p>
+                            <p className="text-xs text-gray-500">Eficiência global</p>
                         </Card>
                         <Card title="Custos Fixos Globais">
                             <p className="text-2xl font-extrabold text-red-600">{formatCurrency(mixAnalysis.globalFixedCosts)}</p>
-                            <p className="text-xs text-gray-500">Media mensal</p>
+                            <p className="text-xs text-gray-500">Média mensal</p>
                         </Card>
-                        <Card title="Ponto de Equilibrio">
+                        <Card title="Ponto de Equilíbrio">
                             <p className="text-2xl font-extrabold text-green-600">{formatCurrency(mixAnalysis.globalBreakEvenRevenue)}</p>
-                            <p className="text-xs text-gray-500">Receita minima</p>
+                            <p className="text-xs text-gray-500">Receita mínima</p>
                         </Card>
                     </div>
 
@@ -843,7 +843,7 @@ const PricingCalculator: React.FC = () => {
                         {/* ABC Analysis */}
                         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
                             <h3 className="text-lg font-bold text-brand-blue mb-4">Curva ABC de Margem</h3>
-                            <p className="text-xs text-gray-500 mb-4">Quais produtos/servicos mais contribuem para pagar suas contas?</p>
+                            <p className="text-xs text-gray-500 mb-4">Quais produtos/serviços mais contribuem para pagar suas contas?</p>
                             <div className="overflow-y-auto max-h-[400px]">
                                 <table className="min-w-full text-sm">
                                     <thead className="bg-gray-50 sticky top-0">
@@ -875,14 +875,14 @@ const PricingCalculator: React.FC = () => {
                         {/* Break-even Timeline */}
                         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col h-fit">
                             <h3 className="text-lg font-bold text-brand-blue mb-2">Jornada do Lucro Mensal</h3>
-                            <p className="text-xs text-gray-500 mb-6">Em que dia do mes você termina de pagar os custos e comeca a lucrar?</p>
+                            <p className="text-xs text-gray-500 mb-6">Em que dia do mês você termina de pagar os custos e começa a lucrar?</p>
                             
                             <div className="flex h-12 w-full rounded-lg overflow-hidden border border-gray-200 mb-2">
                                 <div 
                                     className="bg-red-100 flex items-center justify-center text-red-800 font-bold text-xs border-r border-red-200 transition-all duration-500" 
                                     style={{ width: `${Math.min(100, (mixAnalysis.breakEvenDay / 30) * 100)}%` }}
                                 >
-                                    {mixAnalysis.breakEvenDay > 30 ? "Mes inteiro pagando contas" : `${mixAnalysis.breakEvenDay} dias`}
+                                    {mixAnalysis.breakEvenDay > 30 ? "Mês inteiro pagando contas" : `${mixAnalysis.breakEvenDay} dias`}
                                 </div>
                                 {mixAnalysis.breakEvenDay < 30 && (
                                     <div className="bg-green-100 flex items-center justify-center text-green-800 font-bold text-xs flex-grow transition-all duration-500">
@@ -895,7 +895,7 @@ const PricingCalculator: React.FC = () => {
                                 <span>Dia 30</span>
                             </div>
 
-                            <h4 className="text-xs font-bold text-gray-600 uppercase mb-2">Evolucao do Saldo Diario</h4>
+                            <h4 className="text-xs font-bold text-gray-600 uppercase mb-2">Evolução do Saldo Diário</h4>
                             <div className="h-[180px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={mixAnalysis.timelineData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -916,8 +916,8 @@ const PricingCalculator: React.FC = () => {
                             <div className="mt-4 text-center p-3 bg-gray-50 rounded-lg">
                                 <p className={clsx("text-xl font-bold", mixAnalysis.breakEvenDay > 30 ? "text-red-600" : "text-gray-900")}>
                                     {mixAnalysis.breakEvenDay > 30 
-                                        ? "Sua operação esta no prejuízo." 
-                                        : `Você comeca a lucrar no dia ${mixAnalysis.breakEvenDay}.`
+                                        ? "Sua operação está no prejuízo." 
+                                        : `Você começa a lucrar no dia ${mixAnalysis.breakEvenDay}.`
                                     }
                                 </p>
                             </div>
@@ -927,7 +927,7 @@ const PricingCalculator: React.FC = () => {
                     {/* Revenue Composition Pie */}
                     {mixAnalysis.pieData.length > 0 && (
                         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                            <h3 className="text-lg font-bold text-brand-blue mb-4">Composicao de Receita por Item</h3>
+                            <h3 className="text-lg font-bold text-brand-blue mb-4">Composição de Receita por Item</h3>
                             <div className="h-[300px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <PieChart>
@@ -946,7 +946,7 @@ const PricingCalculator: React.FC = () => {
             
             {activeTab === 'mix' && !mixAnalysis && (
                 <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border-2 border-dashed">
-                    Cadastre itens na calculadora para ver a analise de mix.
+                    Cadastre itens na calculadora para ver a análise de mix.
                 </div>
             )}
         </div>

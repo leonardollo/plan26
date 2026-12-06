@@ -1753,7 +1753,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const renderEngenhariaTab = () => (
         <div className="space-y-8">
             <div className="bg-gradient-to-r from-indigo-50 to-purple-50 p-6 rounded-2xl border border-indigo-200">
-                <h2 className="text-xl font-bold text-indigo-900 mb-2">Soluções de Engenharia Contábil</h2>
+                <h2 className="text-xl font-bold text-indigo-900 mb-2">O que dá para fazer, dentro da lei</h2>
                 <p className="text-sm text-indigo-700">Estratégias legítimas de planejamento tributário para minimizar o impacto da Reforma Tributária no seu negócio.</p>
             </div>
 
