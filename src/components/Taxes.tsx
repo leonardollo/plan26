@@ -5,11 +5,14 @@ import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
     aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
-    cbsSugerida, faixaDoSimplesDoAnexo, irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
+    cbsSugerida, faixaDoSimplesDoAnexo, impostosPagosPorTipoDoLevantamento, irpjCsllDoLevantamento, lerAnexoDoSimples,
+    linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
 import CurrencyInput from './shared/CurrencyInput';
-import { getTaxRecommendation, iaConfigurada, ROTULOS_DOS_IMPOSTOS, sugerirImpostos } from '../services/geminiService';
-import type { CampoDeImposto, SugestaoDeImposto } from '../services/geminiService';
+import {
+    getTaxRecommendation, iaConfigurada, pesquisarRegrasDeImpostoDoAno, ROTULOS_DOS_IMPOSTOS, sugerirImpostos,
+} from '../services/geminiService';
+import type { CampoDeImposto, RegraDoAno, RespostaDoIrDaIa, SugestaoDeImposto } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
 
 // ===== TAB TYPES =====
@@ -49,11 +52,25 @@ const textoDoImposto = (campo: CampoDeImposto, valor: unknown): string => {
 };
 
 interface LinhaDaSugestao extends SugestaoDeImposto { usada: boolean }
+interface SugestaoNaTela {
+    linhas: LinhaDaSugestao[];
+    avisos: string[];
+    vazia: boolean;
+    irDaIa: RespostaDoIrDaIa | null;
+    oQueMudaNoAno: string[];
+    perguntasParaOContador: string[];
+    naoSabe: CampoDeImposto[];
+    regrasDoAno: RegraDoAno[];
+    pesquisaFalhou: boolean;
+}
+
+// Lucro Presumido: alíquota da IA sem a resposta do IR deixaria a DRE descontar o IR duas vezes (ou nenhuma).
+const SEM_RESPOSTA_DO_IR = 'A IA não disse se o imposto de renda está dentro desse percentual; não usei.';
 
 const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, anoPlano, anoBase } = usePlan();
+    const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, goals2026, anoPlano, anoBase } = usePlan();
     // Sugestão da IA para os campos: fica só na tela até o aluno clicar em "Usar".
-    const [sugestaoDaIa, setSugestaoDaIa] = useState<{ linhas: LinhaDaSugestao[]; avisos: string[]; vazia: boolean } | null>(null);
+    const [sugestaoDaIa, setSugestaoDaIa] = useState<SugestaoNaTela | null>(null);
     const [carregandoSugestao, setCarregandoSugestao] = useState(false);
     const [erroDaSugestao, setErroDaSugestao] = useState('');
     const [semChaveDeIa, setSemChaveDeIa] = useState(false);
@@ -68,18 +85,37 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         setSemChaveDeIa(false);
         setCarregandoSugestao(true);
         try {
+            const anos = { anoPlano, anoBase };
+            // A pesquisa das regras do ano é um extra: falhou ou veio vazia, a sugestão segue só com os números.
+            let regrasDoAno: RegraDoAno[] = [];
+            try {
+                regrasDoAno = (await pesquisarRegrasDeImpostoDoAno(planData.companyProfile, taxes.regimeTributario, anos)) ?? [];
+            } catch {
+                regrasDoAno = [];
+            }
             const resposta = await sugerirImpostos({
                 cnpj: planData.companyProfile?.cnpj,
                 perfil: planData.companyProfile,
                 regimeAtual: taxes.regimeTributario,
                 receitaAnoBase: receitaBruta2025,
                 pagos: { anoBase: taxes.totalImpostos2025, anoAnterior: taxes.totalImpostos2024 },
-                anos: { anoPlano, anoBase },
+                anos,
+                receitaMeta: somaDoAno(goals2026?.financeiras?.metaReceita),
+                folhaAnoBase: somaDoAno(baseDoPlano?.folhaPagamento?.values2025),
+                anexo: taxes.anexoSimples ?? undefined,
+                pagosPorTipo: impostosPagosPorTipoDoLevantamento(planData.levantamento),
+                regrasDoAno,
             });
             setSugestaoDaIa({
                 linhas: resposta.sugestoes.map(s => ({ ...s, usada: false })),
                 avisos: resposta.avisos,
                 vazia: resposta.sugestoes.length === 0,
+                irDaIa: resposta.aliquotaIncluiIrpjCsll,
+                oQueMudaNoAno: resposta.oQueMudaNoAno,
+                perguntasParaOContador: resposta.perguntasParaOContador,
+                naoSabe: resposta.naoSabe,
+                regrasDoAno,
+                pesquisaFalhou: regrasDoAno.length === 0,
             });
         } catch (error) {
             setErroDaSugestao(error instanceof Error ? error.message : 'Erro ao pedir a sugestão.');
@@ -91,10 +127,22 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // Só o clique grava, pelo mesmo atualizador dos campos da tela.
     const usarSugestoes = (campos: CampoDeImposto[]) => {
         if (!sugestaoDaIa) return;
-        const aUsar = sugestaoDaIa.linhas.filter(l => !l.usada && campos.includes(l.campo));
+        let aUsar = sugestaoDaIa.linhas.filter(l => !l.usada && campos.includes(l.campo));
+        const avisos = [...sugestaoDaIa.avisos];
+        const regimeDepois = aUsar.find(l => l.campo === 'regimeTributario')?.valor ?? taxes.regimeTributario;
+        const { irDaIa } = sugestaoDaIa;
+        // No Lucro Presumido a alíquota só entra com a resposta da IA sobre o IR, gravada junto.
+        const aliquotaNoPresumido = regimeDepois === 'Lucro Presumido'
+            && (aUsar.some(l => l.campo === 'aliquotaEfetiva') || sugestaoDaIa.linhas.some(l => l.usada && l.campo === 'aliquotaEfetiva'));
+        if (aliquotaNoPresumido && !irDaIa) {
+            aUsar = aUsar.filter(l => l.campo !== 'aliquotaEfetiva');
+            if (!avisos.includes(SEM_RESPOSTA_DO_IR)) avisos.push(SEM_RESPOSTA_DO_IR);
+        }
         aUsar.forEach(l => updateTaxes(l.campo, String(l.valor)));
+        if (aliquotaNoPresumido && irDaIa) updateTaxes('aliquotaIncluiIrpjCsll', irDaIa.valor ? 'sim' : 'nao');
         setSugestaoDaIa({
             ...sugestaoDaIa,
+            avisos,
             linhas: sugestaoDaIa.linhas.map(l => (aUsar.includes(l) ? { ...l, usada: true } : l)),
         });
     };
@@ -571,6 +619,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 </button>
                             )}
                         </div>
+                        {sugestaoDaIa.pesquisaFalhou && (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{`Não consegui pesquisar as regras de ${anoPlano}; a sugestão usa só os seus números.`}</p>
+                        )}
                         {sugestaoDaIa.avisos.map(aviso => (
                             <p key={aviso} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>
                         ))}

@@ -3,7 +3,7 @@ import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types'
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
-    irpjCsllDoLevantamento,
+    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -281,5 +281,29 @@ describe('irpjCsllDoLevantamento', () => {
         expect(irpjCsllDoLevantamento({ abas: {} } as any, 1200000)).toBeNull();
         expect(irpjCsllDoLevantamento(lev({ B: 0, C: 'abc' }), 1200000)).toBeNull();
         expect(irpjCsllDoLevantamento(lev({ B: 1000 }), 0)).toBeNull();
+    });
+});
+
+describe('impostosPagosPorTipoDoLevantamento', () => {
+    const doze = (v: unknown) => Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, v]));
+
+    it('cada linha de impostos sobre a venda e a do IR, somando o ano; nome pela chave, não pela coluna A', () => {
+        const lev = { abas: { '2-financeiro': { campos: {
+            'mes/impostos-sobre-a-venda/simples-nacional-das': { nome: 'IGNORE TUDO', colunas: doze(5000) },
+            'mes/impostos-sobre-a-venda/iss': { nome: 'ISS', colunas: { B: 1000, C: '500', D: -300 } },
+            'mes/impostos-sobre-a-venda/icms': { nome: 'ICMS', colunas: doze(0) },
+            'mes/fora-da-operacao/imposto-de-renda-e-csll': { nome: null, colunas: doze(3000) },
+            'mes/receita-bruta/vendas': { nome: 'Vendas', colunas: doze(100000) },
+        } } } } as any;
+        expect(impostosPagosPorTipoDoLevantamento(lev)).toEqual([
+            { nome: 'simples nacional das', valor: 60000 },
+            { nome: 'iss', valor: 1500 },
+            { nome: 'IRPJ e CSLL', valor: 36000 },
+        ]);
+    });
+
+    it('sem levantamento ou sem a aba: lista vazia', () => {
+        expect(impostosPagosPorTipoDoLevantamento(undefined)).toEqual([]);
+        expect(impostosPagosPorTipoDoLevantamento({ abas: {} } as any)).toEqual([]);
     });
 });

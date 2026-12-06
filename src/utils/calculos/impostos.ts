@@ -241,6 +241,26 @@ export const irpjCsllDoLevantamento = (
     return { valor, percentual: (valor / num(receitaDoAnoBase)) * 100 };
 };
 
+const SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA = 'mes/impostos-sobre-a-venda/';
+
+/**
+ * O que o levantamento trouxe de imposto pago no ano base, por tipo: cada linha de "Impostos sobre a venda" e a de
+ * IRPJ e CSLL, somando janeiro a dezembro; linha zerada fica de fora. O nome vem da chave da planilha (modelo nosso),
+ * nunca do texto digitado na coluna A: este nome vai para o prompt da IA.
+ */
+export const impostosPagosPorTipoDoLevantamento = (
+    levantamento: { abas?: Record<string, { campos?: Record<string, { colunas?: Record<string, unknown> } | undefined> } | undefined> } | undefined,
+): Array<{ nome: string; valor: number }> => {
+    const campos = levantamento?.abas?.[ABA_FINANCEIRO]?.campos ?? {};
+    return Object.entries(campos)
+        .filter(([chave]) => chave.startsWith(SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA) || chave === LINHA_IRPJ_CSLL)
+        .map(([chave, campo]) => ({
+            nome: chave === LINHA_IRPJ_CSLL ? 'IRPJ e CSLL' : chave.slice(SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA.length).replace(/-/g, ' ').trim(),
+            valor: COLUNAS_DOS_MESES.reduce((s, c) => s + Math.max(0, num(campo?.colunas?.[c])), 0),
+        }))
+        .filter(p => p.nome && p.valor > 0);
+};
+
 /** Lucro líquido de cada mês: LAIR menos IRPJ/CSLL do regime. */
 export const lucroLiquidoMensal = (
     taxes: Partial<TaxesData>,

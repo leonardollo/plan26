@@ -11,6 +11,7 @@ vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 vi.mock('../services/geminiService', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../services/geminiService')>()),
     getTaxRecommendation: vi.fn(), sugerirImpostos: vi.fn(), iaConfigurada: vi.fn(() => true),
+    pesquisarRegrasDeImpostoDoAno: vi.fn(),
 }));
 
 import Taxes from './Taxes';
@@ -450,11 +451,15 @@ describe('Taxes — correções da revisão', () => {
     });
 });
 
+const REGRA = { titulo: 'CBS', resumo: 'PIS e COFINS acabam.', nomeDaFonte: 'Receita Federal' };
+
 describe('Taxes — a IA ajuda a preencher', () => {
     beforeEach(async () => {
         for (const k of Object.keys(planoFalso)) delete planoFalso[k];
         const servico = await import('../services/geminiService');
         (servico.sugerirImpostos as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockResolvedValue([REGRA]);
         (servico.iaConfigurada as any).mockReturnValue(true);
     });
     afterEach(cleanup);
@@ -463,12 +468,15 @@ describe('Taxes — a IA ajuda a preencher', () => {
         montarPlano({});
         planoFalso.anoPlano = 2027;
         planoFalso.anoBase = 2026;
-        planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 6, iss: 2 };
+        planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 6, irpj: 2 };
         planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91', industry: 'Varejo' };
     };
-    const responder = async (resposta: unknown) => {
+    const responder = async (resposta: Record<string, unknown>) => {
         const { sugerirImpostos } = await import('../services/geminiService');
-        (sugerirImpostos as any).mockResolvedValue(resposta);
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [], avisos: [], aliquotaIncluiIrpjCsll: null, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+            ...resposta,
+        });
     };
     const pedir = () => fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
     const gravacoes = () => planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha');
@@ -476,8 +484,8 @@ describe('Taxes — a IA ajuda a preencher', () => {
     it('mostra "hoje → sugerido"; "Usar" grava só aquela linha', async () => {
         await responder({
             sugestoes: [
-                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'Faixa 2 do Anexo III.' },
-                { campo: 'iss', valor: 5, explicacao: 'ISS da cidade.' },
+                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'Faixa 2 do Anexo III.', contaFeita: 'conta' },
+                { campo: 'irpj', valor: 5, explicacao: 'IRPJ presumido.', contaFeita: 'conta' },
             ],
             avisos: [],
         });
@@ -490,38 +498,38 @@ describe('Taxes — a IA ajuda a preencher', () => {
         expect(gravacoes()).toEqual([]);
         fireEvent.click(within(linha).getByRole('button', { name: 'Usar' }));
         expect(gravacoes()).toEqual([['aliquotaEfetiva', '8']]);
-        expect(within(screen.getByTestId('sugestao-iss')).getByText('2,0% → 5,0%')).toBeTruthy();
+        expect(within(screen.getByTestId('sugestao-irpj')).getByText('2,0% → 5,0%')).toBeTruthy();
     });
 
     it('"Ignorar" não grava nada; "Usar todos" grava o que sobrou', async () => {
         await responder({
             sugestoes: [
-                { campo: 'regimeTributario', valor: 'Lucro Presumido', explicacao: 'a' },
-                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'b' },
-                { campo: 'iss', valor: 5, explicacao: 'c' },
+                { campo: 'regimeTributario', valor: 'Simples Nacional', explicacao: 'a', contaFeita: '' },
+                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'b', contaFeita: 'conta' },
+                { campo: 'irpj', valor: 5, explicacao: 'c', contaFeita: 'conta' },
             ],
             avisos: [],
         });
         montar();
         render(<Taxes />);
         pedir();
-        const linha = await screen.findByTestId('sugestao-iss');
+        const linha = await screen.findByTestId('sugestao-irpj');
         fireEvent.click(within(linha).getByRole('button', { name: 'Ignorar' }));
-        expect(screen.queryByTestId('sugestao-iss')).toBeNull();
+        expect(screen.queryByTestId('sugestao-irpj')).toBeNull();
         expect(gravacoes()).toEqual([]);
         fireEvent.click(screen.getByRole('button', { name: 'Usar todos' }));
-        expect(gravacoes()).toEqual([['regimeTributario', 'Lucro Presumido'], ['aliquotaEfetiva', '8']]);
+        expect(gravacoes()).toEqual([['regimeTributario', 'Simples Nacional'], ['aliquotaEfetiva', '8']]);
     });
 
     it('campo que a IA não devolveu não aparece; o aviso do descarte aparece', async () => {
         await responder({
-            sugestoes: [{ campo: 'iss', valor: 5, explicacao: 'c' }],
+            sugestoes: [{ campo: 'irpj', valor: 5, explicacao: 'c', contaFeita: 'conta' }],
             avisos: ['A IA devolveu um valor fora do esperado para Alíquota efetiva; não usei.'],
         });
         montar();
         render(<Taxes />);
         pedir();
-        await screen.findByTestId('sugestao-iss');
+        await screen.findByTestId('sugestao-irpj');
         expect(screen.queryByTestId('sugestao-aliquotaEfetiva')).toBeNull();
         expect(screen.getByText('A IA devolveu um valor fora do esperado para Alíquota efetiva; não usei.')).toBeTruthy();
     });
@@ -555,6 +563,111 @@ describe('Taxes — a IA ajuda a preencher', () => {
         pedir();
         expect(await screen.findByText(/resposta vazia ou inválida/)).toBeTruthy();
         expect(gravacoes()).toEqual([]);
+    });
+
+    it('pesquisa das regras do ano vai para a sugestão, com meta, folha, anexo e pagos por tipo', async () => {
+        await responder({});
+        montar();
+        planoFalso.taxes = { ...planoFalso.taxes, anexoSimples: 'Anexo III' };
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        planoFalso.planData.financialSheet.folhaPagamento = { values2025: mesesIguais(20000) };
+        planoFalso.planData.levantamento = { abas: { '2-financeiro': { campos: {
+            'mes/impostos-sobre-a-venda/iss': { nome: 'ISS', colunas: { B: 1000 } },
+        } } } };
+        render(<Taxes />);
+        pedir();
+        await screen.findByText('A IA não conseguiu sugerir os campos. Tente de novo ou preencha à mão.');
+        const servico = await import('../services/geminiService');
+        expect(servico.pesquisarRegrasDeImpostoDoAno).toHaveBeenCalledWith(planoFalso.planData.companyProfile, 'Simples Nacional', { anoPlano: 2027, anoBase: 2026 });
+        expect((servico.sugerirImpostos as any).mock.calls[0][0]).toMatchObject({
+            receitaMeta: 1800000, folhaAnoBase: 240000, anexo: 'Anexo III',
+            pagosPorTipo: [{ nome: 'iss', valor: 1000 }], regrasDoAno: [REGRA],
+        });
+        expect(screen.queryByText(/Não consegui pesquisar as regras/)).toBeNull();
+    });
+
+    it('pesquisa que falha: a sugestão roda sem ela e a tela avisa', async () => {
+        const servico = await import('../services/geminiService');
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockRejectedValue(new Error('Falha ao pesquisar'));
+        await responder({ sugestoes: [{ campo: 'aliquotaEfetiva', valor: 8, explicacao: 'b', contaFeita: 'c' }] });
+        montar();
+        render(<Taxes />);
+        pedir();
+        expect(await screen.findByText('Não consegui pesquisar as regras de 2027; a sugestão usa só os seus números.')).toBeTruthy();
+        expect((servico.sugerirImpostos as any).mock.calls[0][0].regrasDoAno).toEqual([]);
+        expect(screen.getByTestId('sugestao-aliquotaEfetiva')).toBeTruthy();
+    });
+});
+
+describe('Taxes — Lucro Presumido: a alíquota da IA vem com a resposta do IR', () => {
+    beforeEach(async () => {
+        for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockResolvedValue([]);
+        (servico.iaConfigurada as any).mockReturnValue(true);
+    });
+    afterEach(cleanup);
+
+    const montarPresumidoComNao = () => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 };
+    };
+    const responder = async (irDaIa: unknown) => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [{ campo: 'aliquotaEfetiva', valor: 14, explicacao: 'Presumido cheio.', contaFeita: '6,65% + 7,68%' }],
+            avisos: [], aliquotaIncluiIrpjCsll: irDaIa, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+        });
+    };
+    const aplicarGravacoes = () => planoFalso.updateTaxes.mock.calls.reduce((t: any, [campo, valor]: [string, string]) => ({
+        ...t, [campo]: campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : campo === 'regimeTributario' ? valor : parseFloat(valor),
+    }), { ...planoFalso.taxes });
+
+    it('depois de um "Não", aceitar a alíquota da IA que inclui o IR grava "sim" e o IR à parte da DRE fica 0', async () => {
+        await responder({ valor: true, explicacao: 'Inclui.', contaFeita: '' });
+        montarPresumidoComNao();
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        fireEvent.click(within(await screen.findByTestId('sugestao-aliquotaEfetiva')).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
+        expect(irpjCsllAnual(aplicarGravacoes(), 1200000, 0)).toBe(0);
+    });
+
+    it('IA que diz que não inclui: grava "não" junto', async () => {
+        await responder({ valor: false, explicacao: 'Não inclui.', contaFeita: '' });
+        montarPresumidoComNao();
+        planoFalso.taxes.aliquotaIncluiIrpjCsll = true;
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        await screen.findByTestId('sugestao-aliquotaEfetiva');
+        fireEvent.click(screen.getByRole('button', { name: 'Usar todos' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
+    });
+
+    it('IA sem a resposta do IR: a alíquota não entra e a tela explica', async () => {
+        await responder(null);
+        montarPresumidoComNao();
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        fireEvent.click(within(await screen.findByTestId('sugestao-aliquotaEfetiva')).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', expect.anything());
+        expect(screen.getByText('A IA não disse se o imposto de renda está dentro desse percentual; não usei.')).toBeTruthy();
+    });
+
+    it('no Simples a alíquota entra sem a resposta do IR', async () => {
+        await responder(null);
+        montarPresumidoComNao();
+        planoFalso.taxes.regimeTributario = 'Simples Nacional';
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        fireEvent.click(within(await screen.findByTestId('sugestao-aliquotaEfetiva')).getByRole('button', { name: 'Usar' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14');
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', expect.anything());
     });
 });
 
