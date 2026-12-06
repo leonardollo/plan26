@@ -29,3 +29,26 @@ describe('CurrencyInput — ponto decimal só em campo de porcentagem', () => {
         expect(digitar('13.03', false)).toHaveBeenCalledWith('1303');
     });
 });
+
+describe('CurrencyInput — soGravaSeEditou', () => {
+    for (const valor of [0, 30]) {
+        it(`com ${valor}: foco e saída sem digitar não chamam onChange e o valor volta a aparecer`, () => {
+            const onChange = vi.fn();
+            render(<CurrencyInput aria-label="campo" value={valor} onChange={onChange} soGravaSeEditou />);
+            const campo = screen.getByLabelText('campo') as HTMLInputElement;
+            fireEvent.focus(campo);
+            fireEvent.blur(campo);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(campo.value).toBe(String(valor));
+        });
+    }
+
+    it('sem a opção, o comportamento antigo continua: sair do 0 sem digitar entrega vazio', () => {
+        const onChange = vi.fn();
+        render(<CurrencyInput aria-label="campo" value={0} onChange={onChange} />);
+        const campo = screen.getByLabelText('campo');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(onChange).toHaveBeenCalledWith('');
+    });
+});

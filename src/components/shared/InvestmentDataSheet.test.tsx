@@ -117,3 +117,41 @@ describe('InvestmentDataSheet — ciclo financeiro', () => {
         expect(nota(container)).toBeUndefined();
     });
 });
+
+describe('InvestmentDataSheet — passar pelo campo sem digitar não grava', () => {
+    const rotulos = [
+        'Prazo médio de recebimento', 'Prazo médio de estocagem', 'Prazo médio de pagamento',
+        'Dívidas de curto prazo', 'Dívidas de longo prazo', 'Saldo final de caixa em 31/12/2026',
+    ];
+
+    for (const valor of [0, 30]) {
+        it(`com ${valor} em todos os campos: foco e saída sem digitar não chamam a gravação`, () => {
+            const onUpdate = vi.fn();
+            const wc = { prazoMedioRecebimento: valor, prazoMedioEstocagem: valor, prazoMedioPagamento: valor };
+            const fin = { financiamentoCurtoPrazo: valor, financiamentoLongoPrazo: valor, saldoCaixaFinal2025: valor };
+            render(<InvestmentDataSheet data={dados(fin, {}, wc)} onUpdate={onUpdate} />);
+            for (const r of rotulos) {
+                const campo = screen.getByLabelText(r);
+                fireEvent.focus(campo);
+                fireEvent.blur(campo);
+            }
+            expect(onUpdate).not.toHaveBeenCalled();
+        });
+    }
+
+    it('digitar continua gravando, e apagar de propósito grava vazio', () => {
+        const onUpdate = vi.fn();
+        render(<InvestmentDataSheet data={dados()} onUpdate={onUpdate} />);
+        const campo = screen.getByLabelText('Prazo médio de recebimento');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '45' } });
+        fireEvent.blur(campo);
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '' } });
+        fireEvent.blur(campo);
+        expect(onUpdate.mock.calls).toEqual([
+            ['workingCapital', 'prazoMedioRecebimento', '45'],
+            ['workingCapital', 'prazoMedioRecebimento', ''],
+        ]);
+    });
+});

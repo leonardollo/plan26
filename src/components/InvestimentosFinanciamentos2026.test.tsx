@@ -169,6 +169,27 @@ describe('InvestimentosFinanciamentos2026 — retirada e prazos do capital de gi
     });
 });
 
+describe('InvestimentosFinanciamentos2026 — passar pelo prazo sem digitar não grava', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    for (const valor of [0, 30]) {
+        it(`com ${valor} nos três prazos: foco e saída sem digitar não chamam a gravação`, () => {
+            montarPlano();
+            planoFalso.planData.investment.workingCapital = { prazoMedioRecebimento: valor, prazoMedioEstocagem: valor, prazoMedioPagamento: valor };
+            planoFalso.updateInvestmentData = vi.fn();
+            planoFalso.updateRetiradaMensal = vi.fn();
+            render(<InvestimentosFinanciamentos2026 />);
+            for (const r of ['Prazo médio de recebimento (dias)', 'Prazo médio de estoque (dias)', 'Prazo médio de pagamento (dias)']) {
+                const campo = screen.getByLabelText(r);
+                fireEvent.focus(campo);
+                fireEvent.blur(campo);
+            }
+            expect(planoFalso.updateInvestmentData).not.toHaveBeenCalled();
+        });
+    }
+});
+
 describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () => {
     beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
     afterEach(cleanup);

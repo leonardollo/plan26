@@ -43,6 +43,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
                         value={value}
                         onChange={(v) => onUpdate(section, metric as string, v)}
                         aria-label={label}
+                        soGravaSeEditou
                         className={`block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange sm:text-sm p-2.5 bg-white ${unit === 'R$' ? 'pl-8' : 'pr-12'}`}
                         placeholder="0"
                     />
