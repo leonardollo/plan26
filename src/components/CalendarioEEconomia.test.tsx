@@ -253,7 +253,7 @@ describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () =
         expect(economia.getByText(/Para que serve no plano: referência para o juro de empréstimo novo/)).toBeTruthy();
         expect(economia.getByText(/Para que serve no plano: comparar com o crescimento da sua meta/)).toBeTruthy();
         expect(economia.getAllByText(/Para que serve no plano: só para quem importa ou exporta/).length).toBe(2);
-        expect(economia.getByText('Estes números ainda não estão no plano. Clique em Atualizar para guardar; só então a IA do plano passa a usá-los.')).toBeTruthy();
+        expect(economia.getByText('A IA ainda não usa estes números: clique em Atualizar.')).toBeTruthy();
     });
 
     it('foto do plano com mais de 30 dias: avisa para atualizar; recente: diz que é a que a IA usa', async () => {
@@ -264,7 +264,42 @@ describe('CalendarioEEconomia — economia (no navegador, nunca no plano)', () =
         usar({ foto: { buscadoEm: '2026-12-01T12:00:00.000Z', selicHoje: 15, ipca12m: null, dolar: null, focus: { ano: 2027, ipca: 4, selic: null, pib: null, cambio: null } } });
         await montar();
         expect(screen.queryByText(/atualize\./)).toBeNull();
-        expect(screen.getByText('Guardados no plano em 01/12/2026: são estes que a IA do plano usa.')).toBeTruthy();
+        expect(screen.getByText('A IA do plano usa os números guardados em 01/12: Selic 15% ao ano; IPCA previsto para 2027 4%.')).toBeTruthy();
+    });
+
+    // A foto igual à consulta de hoje (economiaDeHoje).
+    const fotoDeHoje = {
+        buscadoEm: '2026-12-03T12:00:00.000Z', selicHoje: 15, ipca12m: 4.68, dolar: 5.43,
+        focus: { ano: 2027, ipca: 4.2, selic: null, pib: null, cambio: null },
+    };
+    const AVISO_DE_DIVERGENCIA = 'Os números acima são mais novos; clique em Atualizar para a IA passar a usá-los.';
+
+    it('foto igual aos números da tela: diz o que a IA usa, sem aviso', async () => {
+        usar({ foto: fotoDeHoje });
+        await montar();
+        expect(screen.getByText(/^A IA do plano usa os números guardados em 03\/12: Selic 15% ao ano; IPCA dos últimos 12 meses 4,68%; dólar R\$\s5,43; IPCA previsto para 2027 4,2%\.$/)).toBeTruthy();
+        expect(screen.queryByText(AVISO_DE_DIVERGENCIA)).toBeNull();
+    });
+
+    it('reabrir outro dia: a busca automática traz números novos e a foto fica a antiga; avisa a diferença', async () => {
+        usar({ economia: null, foto: fotoDeHoje });
+        await montar(fetchFalso(TUDO_CERTO));
+        expect(planoFalso.guardarFotoDaEconomia).not.toHaveBeenCalled();
+        expect(screen.getByText(/A IA do plano usa os números guardados em 03\/12: Selic 15% ao ano/)).toBeTruthy();
+        expect(screen.getByText(AVISO_DE_DIVERGENCIA)).toBeTruthy();
+    });
+
+    it('atualização parcial: indicador antigo na tela fica fora da foto nova, e o aviso aparece', async () => {
+        usar({ foto: fotoDeHoje });
+        const { rerender } = await montar(fetchFalso([TUDO_CERTO[0]]));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })); });
+        const fotoNova = planoFalso.guardarFotoDaEconomia.mock.calls[0][0];
+        expect(fotoNova).toMatchObject({ selicHoje: 13.75, ipca12m: null, dolar: null });
+        planoFalso.planData = { ...planoFalso.planData, economia: fotoNova };
+        rerender(<CalendarioEEconomia hoje={HOJE} buscar={fetchFalso([])} />);
+        // A tela ainda mostra o IPCA e o dólar antigos; a IA não os usa.
+        expect(screen.getByText('4,68%')).toBeTruthy();
+        expect(screen.getByText(AVISO_DE_DIVERGENCIA)).toBeTruthy();
     });
 
     it('IPCA esperado fora de 0 a 30: sem botão de inflação', async () => {

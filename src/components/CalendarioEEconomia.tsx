@@ -10,7 +10,7 @@ import {
     FAIXA_DA_INFLACAO_SUGERIDA, MENSAGEM_SEM_ECONOMIA, buscarEconomia, guardarEconomia,
     lerEconomiaGuardada, precisaBuscar,
 } from '../services/bancoCentral';
-import { dataDaFoto, fotoDaConsulta, fotoDaEconomiaSegura, fotoVelha } from '../utils/economiaDoPlano';
+import { dataDaFoto, fotoDaConsulta, fotoDaEconomiaSegura, fotoVelha, telaDifereDaFoto, textoDaFotoParaIa } from '../utils/economiaDoPlano';
 import CamposDeFuncionamento, { horasValidas } from './shared/CamposDeFuncionamento';
 
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
@@ -298,14 +298,16 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 <p className="text-xs text-gray-500">
                     {`Fonte: Banco Central do Brasil (Selic, IPCA, dólar e a pesquisa Focus).${economia ? ` Buscado em ${dataBr(economia.consultadoEm)}.` : ''} Não é a IA que gera estes números.`}
                 </p>
+                {/* Linha própria com a foto do plano: é ela, e não os números da tela, que a IA lê. */}
                 {fotoDoPlano ? (
-                    fotoVelha(fotoDoPlano, hoje) ? (
-                        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{`Dados de ${dataDaFoto(fotoDoPlano).slice(0, 5)}; atualize.`}</p>
-                    ) : (
-                        <p className="text-xs text-gray-500">{`Guardados no plano em ${dataDaFoto(fotoDoPlano)}: são estes que a IA do plano usa.`}</p>
-                    )
+                    <>
+                        <p className="text-sm text-gray-700">{textoDaFotoParaIa(fotoDoPlano, anoPlano)}</p>
+                        {fotoVelha(fotoDoPlano, hoje) && (
+                            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{`Dados de ${dataDaFoto(fotoDoPlano).slice(0, 5)}; atualize.`}</p>
+                        )}
+                    </>
                 ) : (
-                    <p className="text-xs text-gray-500">Estes números ainda não estão no plano. Clique em Atualizar para guardar; só então a IA do plano passa a usá-los.</p>
+                    <p className="text-sm text-gray-700">A IA ainda não usa estes números: clique em Atualizar.</p>
                 )}
                 {estado === 'falhou' && (
                     <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
@@ -335,6 +337,9 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                     <LinhaDaEconomia rotulo="Dólar no fim do ano" indicador={focus?.cambio} formato={v => formatCurrency(v)}
                         paraQueServe="só para quem importa ou exporta." />
                 </div>
+                {telaDifereDaFoto(fotoDoPlano, economia, anoPlano) && (
+                    <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Os números acima são mais novos; clique em Atualizar para a IA passar a usá-los.</p>
+                )}
                 {inflacaoSugerida !== null && (
                     <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
                         <span>{inflacaoDasMetas === null

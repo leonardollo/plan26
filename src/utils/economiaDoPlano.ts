@@ -100,3 +100,39 @@ export function fraseDaSelicPrevista(foto: FotoDaEconomia | undefined, anoPlano:
     if (selic === null) return null;
     return `Referência: a Selic prevista para ${anoPlano} é ${pct(selic, 2)} ao ano (${pct(selicAoMes(selic), 2)} ao mês). Bancos cobram acima disso.`;
 }
+
+const reais = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+/** A linha que diz quais números a IA usa: os da foto do plano, não os da tela. */
+export function textoDaFotoParaIa(foto: FotoDaEconomia, anoPlano: number): string {
+    const f = focusDoAno(foto, anoPlano);
+    const partes = [
+        foto.selicHoje !== null ? `Selic ${pct(foto.selicHoje, 2)} ao ano` : '',
+        foto.ipca12m !== null ? `IPCA dos últimos 12 meses ${pct(foto.ipca12m, 2)}` : '',
+        foto.dolar !== null ? `dólar ${reais(foto.dolar)}` : '',
+        f?.ipca != null ? `IPCA previsto para ${anoPlano} ${pct(f.ipca, 2)}` : '',
+        f?.selic != null ? `Selic prevista para ${anoPlano} ${pct(f.selic, 2)} ao ano` : '',
+        f?.pib != null ? `PIB previsto para ${anoPlano} ${pct(f.pib, 2)}` : '',
+        f?.cambio != null ? `dólar previsto para ${anoPlano} ${reais(f.cambio)}` : '',
+    ].filter(Boolean);
+    const data = dataDaFoto(foto).slice(0, 5);
+    return partes.length
+        ? `A IA do plano usa os números guardados em ${data}: ${partes.join('; ')}.`
+        : `A IA do plano usa os números guardados em ${data}, sem nenhum do ano de ${anoPlano}.`;
+}
+
+/**
+ * A tela mostra algum número que a IA não usa: valor diferente do da foto, ou valor que a foto não tem
+ * (atualização parcial deixa o indicador antigo na tela e null na foto). Sem foto: false (a tela diz outra coisa).
+ */
+export function telaDifereDaFoto(foto: FotoDaEconomia | undefined, tela: EconomiaGuardada | undefined, anoPlano: number): boolean {
+    if (!foto || !tela) return false;
+    const focusDaTela = tela.focus?.ano === anoPlano ? tela.focus : undefined;
+    const focusDaFoto = focusDoAno(foto, anoPlano);
+    const pares: [number | undefined, number | null | undefined][] = [
+        [tela.selic?.valor, foto.selicHoje], [tela.ipca12m?.valor, foto.ipca12m], [tela.dolar?.valor, foto.dolar],
+        [focusDaTela?.ipca?.valor, focusDaFoto?.ipca], [focusDaTela?.selic?.valor, focusDaFoto?.selic],
+        [focusDaTela?.pib?.valor, focusDaFoto?.pib], [focusDaTela?.cambio?.valor, focusDaFoto?.cambio],
+    ];
+    return pares.some(([naTela, naFoto]) => naTela !== undefined && naTela !== naFoto);
+}
