@@ -575,7 +575,8 @@ describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
         expect(c.irpj).toBeCloseTo(2224000, 4);
         expect(c.csll).toBeCloseTo(809280, 4);
         expect(c.total).toBeCloseTo(3033280, 4);
-        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([8.55, 3.11, 11.67]);
+        // Quatro casas no que grava: 26.000.000 × (8,5538 + 3,1126)% = 3.033.264, a R$ 16 do anunciado (com 8,55 e 3,11 dava 3.031.600).
+        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([8.5538, 3.1126, 11.67]);
     });
 
     it('serviços, 20.000.000: base 6.880.000; IRPJ 1.032.000 + 664.000 = 1.696.000 (8,48%); CSLL 619.200 (3,10%)', () => {
@@ -583,7 +584,7 @@ describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
         expect(c.baseIrpj).toBeCloseTo(6880000, 4);
         expect(c.irpj).toBeCloseTo(1696000, 4);
         expect(c.csll).toBeCloseTo(619200, 4);
-        expect([c.irpjPct, c.csllPct]).toEqual([8.48, 3.1]);
+        expect([c.irpjPct, c.csllPct]).toEqual([8.48, 3.096]);
     });
 
     it('serviços, 600.000: base 192.000, sem adicional: 4,8% e 2,88%', () => {
@@ -613,7 +614,7 @@ describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
         expect(c.adicional).toBeCloseTo(942400, 4);
         expect(c.csll).toBeCloseTo(869760, 4);
         expect(c.total).toBeCloseTo(3261760, 4);
-        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([9.2, 3.35, 12.55]);
+        expect([c.irpjPct, c.csllPct, c.totalPct]).toEqual([9.2, 3.3452, 12.55]);
     });
 
     it('comércio, 10.000.000: IRPJ sobre 8% (8,8% acima de 5 milhões), CSLL sobre 12% (13,2%)', () => {
@@ -623,6 +624,6 @@ describe('irpjCsllPresumido (regra do governo, LC 224/2025)', () => {
         expect(c.irpj).toBeCloseTo(186000, 4);
         expect(c.baseCsll).toBeCloseTo(1260000, 4);
         expect(c.csll).toBeCloseTo(113400, 4);
-        expect([c.irpjPct, c.csllPct]).toEqual([1.86, 1.13]);
+        expect([c.irpjPct, c.csllPct]).toEqual([1.86, 1.134]);
     });
 });

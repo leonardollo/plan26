@@ -285,11 +285,12 @@ export interface ContaDoPresumido {
     baseAteOLimite: number; baseAcimaDoLimite: number; baseIrpj: number;
     baseCsll: number;
     irpjNormal: number; adicional: number; irpj: number; csll: number; total: number;
-    /** Em % da receita, com duas casas: é o que o botão "Usar" grava. */
+    /** Em % da receita: IRPJ e CSLL com quatro casas (o que o botão "Usar" grava), o total com duas (só mostra). */
     irpjPct: number; csllPct: number; totalPct: number;
 }
 
 const duasCasas = (valor: number) => Math.round(valor * 100) / 100;
+const quatroCasas = (valor: number) => Math.round(valor * 10000) / 10000;
 
 /**
  * IRPJ e CSLL do Lucro Presumido pela lei, sobre a receita do ano: presunção (com o acréscimo sobre o que passa de
@@ -317,7 +318,8 @@ export function irpjCsllPresumido(entrada: {
     return {
         receita, presuncaoIrpj, presuncaoIrpjAcima, presuncaoCsll, presuncaoCsllAcima, receitaAteOLimite, receitaAcimaDoLimite,
         baseAteOLimite, baseAcimaDoLimite, baseIrpj, baseCsll, irpjNormal, adicional, irpj, csll, total,
-        irpjPct: duasCasas((irpj / receita) * 100), csllPct: duasCasas((csll / receita) * 100), totalPct: duasCasas((total / receita) * 100),
+        // Quatro casas no que grava: com duas, a DRE de 26 milhões ficava R$ 1.680 abaixo do total anunciado.
+        irpjPct: quatroCasas((irpj / receita) * 100), csllPct: quatroCasas((csll / receita) * 100), totalPct: duasCasas((total / receita) * 100),
     };
 }
 

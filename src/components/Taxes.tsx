@@ -358,6 +358,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         placeholder={opcoes?.placeholder ?? '0'}
                         disabled={disabled}
                         percentual
+                        // IRPJ e CSLL da regra do governo gravam quatro casas e a tela mostra duas: passar pelo campo
+                        // sem digitar regravaria o número arredondado.
+                        soGravaSeEditou={name === 'irpj' || name === 'csll'}
                         aria-label={label}
                     />
                     <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
@@ -410,6 +413,10 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // Abaixo de 11% é difícil caber o IR do Presumido (só ele passa de 7% em serviços) junto com o imposto da venda.
     const ALIQUOTA_QUE_PARECE_SEM_IR = 11;
     const avisoDoIr = irNaoRespondido && (irDoLevantamento !== null || num(taxes.aliquotaEfetiva) < ALIQUOTA_QUE_PARECE_SEM_IR);
+    // "Sim" explícito é resposta (só nasce de clique), mas com IR pago à parte no levantamento vale uma conferência.
+    const notaDoIrNoLevantamento = perguntaDoIrNoPresumido && taxes.aliquotaIncluiIrpjCsll === true && irDoLevantamento
+        ? `No levantamento há ${reais(irDoLevantamento.valor)} de IRPJ e CSLL pagos à parte (${pct(irDoLevantamento.percentual)}% da receita). Confira se os ${pctCurto(num(taxes.aliquotaEfetiva))}% já incluem esse valor.`
+        : null;
     const renderAvisoDoIr = (testId: string) => (
         <div data-testid={testId} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             <p>
@@ -559,12 +566,25 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         }
         : null;
 
-    // Item 3 e Resumo: a venda + o IRPJ e a CSLL à parte, sobre a meta de receita. Só mostra; a DRE não muda.
+    // Item 3 e Resumo: a venda + o IRPJ e a CSLL à parte. Com cenário, é o que a DRE do cenário base desconta (o
+    // imposto digitado à mão no cenário inclusive), sobre a receita dele; sem cenário, a alíquota × a meta, e o IR do
+    // Real fica sem número. Receita e lucro vêm sempre da mesma fonte. Só mostra; a DRE não muda.
+    const doOrcamento = cenarioDoComparativo !== null && dreDoCenario !== null;
+    const receitaDoTotal = doOrcamento ? cenarioDoComparativo.receita : receitaMeta;
     const totalDoPlano = totalDeImpostosSobreAReceita(taxes, {
-        receita: receitaMeta, lucroDoCenario: cenarioDoComparativo?.lucroAntesImpostos ?? null, anoPlano, base: baseDoPlano ?? {},
+        receita: receitaDoTotal, lucroDoCenario: doOrcamento ? cenarioDoComparativo.lucroAntesImpostos : null, anoPlano, base: baseDoPlano ?? {},
     });
-    const aliquotaDoPlano = totalDoPlano.sobreAVenda;
-    const impostoDaMeta = receitaMeta * (totalDoPlano.total / 100);
+    const pelaAliquota = (receitaDoTotal * totalDoPlano.total) / 100;
+    const vendaDoTotal = doOrcamento ? cenarioDoComparativo.impostosSobreAVenda : (receitaDoTotal * totalDoPlano.sobreAVenda) / 100;
+    const irDoTotal: number | null = doOrcamento
+        ? somaDoAno(dreDoCenario.irpjCsll)
+        : totalDoPlano.irpjCsll === null ? null : (receitaDoTotal * totalDoPlano.irpjCsll) / 100;
+    const impostoDaMeta = vendaDoTotal + (irDoTotal ?? 0);
+    const emPct = (valor: number) => (receitaDoTotal > 0 ? (valor / receitaDoTotal) * 100 : 0);
+    const aliquotaDoPlano = doOrcamento ? emPct(vendaDoTotal) : totalDoPlano.sobreAVenda;
+    const totalPct = doOrcamento ? emPct(impostoDaMeta) : totalDoPlano.total;
+    // Mais de R$ 1 entre a alíquota cadastrada e a DRE: o cenário tem imposto digitado à mão.
+    const diferencaDoOrcamento = doOrcamento && Math.abs(pelaAliquota - impostoDaMeta) > 1;
     // O campo diz que o IR fica de fora quando fica: no Real sempre; no Presumido, depois do "Não".
     const rotuloSemIr = taxes.regimeTributario === 'Lucro Real' || (perguntaDoIrNoPresumido && respostaDoIr === 'nao');
     const estimativas: EstimativaDoRegime[] = compararRegimes({ taxes, anoPlano, base: baseDoPlano ?? {}, receitaMeta, cenario: cenarioDoComparativo });
@@ -732,17 +752,26 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {/* 3. Quanto isso dá no ano do plano, pela meta de receita */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-2">{`3. Quanto isso dá em ${anoPlano}`}</h2>
-                {receitaMeta > 0 ? (
+                {receitaDoTotal > 0 ? (
                     <div className="space-y-3">
-                        <p className="text-sm text-gray-700">{`Meta de receita de ${anoPlano}: ${reais(receitaMeta)}`}</p>
+                        <p className="text-sm text-gray-700">{doOrcamento
+                            ? `Receita do orçamento de ${anoPlano} (cenário base): ${reais(receitaDoTotal)}`
+                            : `Meta de receita de ${anoPlano}: ${reais(receitaMeta)}`}</p>
                         <div data-testid="total-de-impostos" className="space-y-1 text-sm text-gray-700">
-                            <p data-testid="total-venda">{`Imposto sobre a venda: ${pctCurto(aliquotaDoPlano)}% → ${reais((receitaMeta * aliquotaDoPlano) / 100)}`}</p>
-                            <p data-testid="total-ir">{totalDoPlano.irpjCsll === null
+                            <p data-testid="total-venda">{`Imposto sobre a venda: ${pctCurto(aliquotaDoPlano)}% → ${reais(vendaDoTotal)}`}</p>
+                            <p data-testid="total-ir">{irDoTotal === null
                                 ? 'Imposto de renda e contribuição social (IRPJ e CSLL): depende do lucro; monte os cenários para ver o número.'
                                 : totalDoPlano.incluiIr === 'nao'
-                                    ? `Imposto de renda e contribuição social (IRPJ e CSLL): ${pctCurto(totalDoPlano.irpjCsll)}% → ${reais((receitaMeta * totalDoPlano.irpjCsll) / 100)}`
+                                    ? `Imposto de renda e contribuição social (IRPJ e CSLL): ${pctCurto(emPct(irDoTotal))}% → ${reais(irDoTotal)}`
                                     : `Imposto de renda e contribuição social (IRPJ e CSLL): já está dentro dos ${pctCurto(aliquotaDoPlano)}%`}</p>
-                            <p data-testid="total-geral" className="font-bold text-gray-900">{`Total: ${pctCurto(totalDoPlano.total)}% → ${reais(impostoDaMeta)} por ano, ${reais(impostoDaMeta / 12)} por mês`}</p>
+                            <p data-testid="total-geral" className="font-bold text-gray-900">{`Total: ${pctCurto(totalPct)}% → ${reais(impostoDaMeta)} por ano, ${reais(impostoDaMeta / 12)} por mês`}</p>
+                            {doOrcamento && <p>{`É o que o seu orçamento de ${anoPlano} está descontando.`}</p>}
+                            {diferencaDoOrcamento && (
+                                <p data-testid="total-diferenca">{`Pela alíquota cadastrada daria ${reais(pelaAliquota)}; o orçamento usa ${reais(impostoDaMeta)} porque há imposto digitado à mão no cenário.`}</p>
+                            )}
+                            {notaDoIrNoLevantamento && (
+                                <p data-testid="nota-ir-levantamento" className="text-xs text-gray-500">{notaDoIrNoLevantamento}</p>
+                            )}
                         </div>
                         {avisoDoIr && renderAvisoDoIr('aviso-ir-total')}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -775,9 +804,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="bg-orange-50 p-4 rounded-lg text-center">
                         <p className="text-xs font-semibold text-gray-500 uppercase">Total de impostos sobre a receita</p>
-                        <p data-testid="resumo-total" className="text-3xl font-extrabold text-brand-orange mt-1">{formatPercentage(totalDoPlano.total)}</p>
+                        <p data-testid="resumo-total" className="text-3xl font-extrabold text-brand-orange mt-1">{formatPercentage(totalPct)}</p>
                         <p className="text-xs text-gray-500 mt-1">{totalDoPlano.incluiIr === 'nao'
-                            ? `${formatPercentage(totalDoPlano.sobreAVenda)} sobre a venda + ${totalDoPlano.irpjCsll === null ? 'IRPJ e CSLL sobre o lucro' : `${formatPercentage(totalDoPlano.irpjCsll)} de IRPJ e CSLL`}, em ${anoPlano}`
+                            ? `${formatPercentage(aliquotaDoPlano)} sobre a venda + ${irDoTotal === null ? 'IRPJ e CSLL sobre o lucro' : `${formatPercentage(emPct(irDoTotal))} de IRPJ e CSLL`}, em ${anoPlano}`
                             : `Em ${anoPlano}, com IRPJ e CSLL dentro`}</p>
                     </div>
                     <div className="bg-blue-50 p-4 rounded-lg text-center">
