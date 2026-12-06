@@ -615,7 +615,7 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
                         <li>Canvas do modelo de negócio: serve para a IA e para o relatório.</li>
                         <li>Como crescer (caminhos da IA): vira ação no Plano de Ação, por clique.</li>
                         <li>Quanto a empresa vale: é só uma conta de referência.</li>
-                        <li>Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você confirma.</li>
+                        <li>Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você informa.</li>
                     </ul>
                 </div>
             </div>

@@ -165,7 +165,7 @@ describe('StrategicAnalysis — o que entra na nota estratégica', () => {
         expect(nao).toContain('Canvas do modelo de negócio: serve para a IA e para o relatório.');
         expect(nao).toContain('Como crescer (caminhos da IA): vira ação no Plano de Ação, por clique.');
         expect(nao).toContain('Quanto a empresa vale: é só uma conta de referência.');
-        expect(nao).toContain('Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você confirma.');
+        expect(nao).toContain('Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você informa.');
         expect(screen.getByTestId('o-que-entra-na-nota').textContent).toContain('o percentual que você digita + esta nota + o bônus de produtividade da equipe');
     });
 
