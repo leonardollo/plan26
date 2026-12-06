@@ -53,3 +53,30 @@ No topo, quatro cartões lidos do que já existe: "Meta de receita", "O funil en
 ## Passos humanos
 
 Nenhum.
+
+---
+
+# Acréscimos de 06/12 (segunda leva do dono, depois de olhar as telas no ar)
+
+Leonardo: "o que muda no resultado em pessoas eu não entendi, verifica"; "em metas e objetivos, plano comercial ali, metas de clientes, pra que serve isso? Meta de ticket e taxa de conversão, se eu faço isso em marketing, e pessoas também"; "plano de ação, não preencheu nada".
+
+Visto na tela dele em produção (só leitura), aba "5. Equipe: o que muda no resultado": meta de turnover 12% contra 8,3% de hoje aparece como "Redução de -3,7 pontos" e "Economia estimada R$ 371k ao reduzir turnover de 8,3% para 12,0%"; "Custo projetado: R$ 0, 0 pessoas" porque a meta de headcount está 0; "R$ 425k x 0 = R$ 20,4M"; "ROI meta 0x: cada R$1 retorna R$0"; textos sem acento e "Bottom-Up vs Top-Down".
+
+## Tarefa 5 — Aba "Equipe: o que muda no resultado" certa e curta
+
+- Conta de turnover: meta maior que o atual = "a meta é PIOR que hoje (12% contra 8,3%): custo a mais de R$ X"; nunca "redução" nem "economia". Meta menor = economia. Meta vazia ou 0 = "falta definir a meta de turnover" (0 não é meta). Pessoas que saem = meta % × headcount do ano do plano; headcount do plano vazio/0 → usa pessoas de hoje + contratações da aba Contratações; sem nada → "falta informar". Exemplo (teste): 50 pessoas, turnover 8,33% → 4 saídas; meta 12% → 6 saídas; custo por saída R$ 93.000 → R$ 558.000, R$ 186.000 a mais. Meta 6% → 3 saídas, economia R$ 93.000.
+- "Receita pela equipe": faturamento por pessoa × pessoas do ano do plano (mesma regra de headcount acima); nunca multiplica por 0 mostrando outro total. Com 0/vazio: "falta informar quantas pessoas a empresa terá".
+- ROI de treinamento com meta vazia: "meta não definida" (não "0x, retorna R$0").
+- A tela abre com três frases: o que é ("mostra quanto custa perder gente e quanto cada pessoa fatura"), o que você faz aqui ("nada: é só leitura; as metas se definem em Metas › Pessoas"), o que isso muda no plano (o bônus, ver abaixo).
+- **Bônus de produtividade** (soma pontos ao crescimento dos cenários por regra fixa: metade do ROI até 2, 0,5 ponto por 1% da folha em treinamento...): NÃO mude a conta nem desligue nesta entrega (mudaria o orçamento de plano existente; decisão pendente do dono). Só deixe claro: um quadro "Isto soma +1,9 ponto de crescimento (R$ 380.000) ao seu orçamento" com a conta em três linhas e o aviso "regra de referência do sistema, não é medição da sua empresa".
+- Acentos e português: "Salário médio", "Absenteísmo", "Gestão", "Projeção", "Referência"; "Bottom-Up/Top-Down" → "pela equipe / pela meta".
+
+## Tarefa 6 — Metas: blocos Comercial e Pessoas sem digitar duas vezes (`GoalSetting.tsx`)
+
+- Cada campo dos blocos Comercial (clientes novos, ticket, conversão) e Pessoas (headcount, turnover, treinamento) ganha "Para que serve" em uma linha, conferida no código (ex.: ticket e conversão → Ritmo por dia e comparação "Metas x Funil"; clientes novos → OKR e Ritmo; headcount → faturamento por pessoa e custo de turnover; treinamento → bônus dos cenários).
+- Quando o Planejamento Comercial já tem o dado (taxas do Funil, ticket da Demanda, contratações), o campo mostra "No Planejamento Comercial está X" com o botão "Usar X" e, se o valor digitado diverge em mais de 5%, o aviso "aqui está A, no Comercial está B: qual vale?". Nada troca sozinho.
+- Se a pesquisa no código mostrar que um campo desses não é lido por nenhuma conta nem tela, relate (candidato a sair da tela) em vez de inventar uso.
+
+## Tarefa 7 — Plano de Ação: o botão da IA em cima (`ActionPlan.tsx`)
+
+O quadro "As metas estão cobertas?" lista 21 resultados antes do botão "Sugerir ações para o que está sem ação"; o dono não viu o botão ("não preencheu nada"). O botão sobe para o topo do quadro, com a frase "A IA propõe as ações; você aceita uma a uma." A lista fica recolhida por objetivo (mostra "3 resultados sem ação"), abrindo no clique. Plano sem OKR nenhum: o quadro diz "Monte os OKRs a partir das metas" com o atalho.

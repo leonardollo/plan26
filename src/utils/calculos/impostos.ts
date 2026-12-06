@@ -222,6 +222,107 @@ export const irpjCsllAnual = (
     return irpjCsllLucroReal(num(lairAnual), MONTHS.length);
 };
 
+/** O IRPJ e a CSLL estão dentro da alíquota? 'nao-respondido': Presumido com o percentual único e a resposta ausente
+ *  (padrão de plano antigo), que a conta trata como "sim". */
+export type RespostaDoIr = 'sim' | 'nao' | 'nao-respondido';
+
+export interface TotalDeImpostos {
+    /** Impostos sobre a venda, em % da receita (a alíquota que o plano usa). */
+    sobreAVenda: number;
+    /** IRPJ + CSLL à parte, em % da receita; null no Lucro Real sem lucro do cenário ou sem receita. */
+    irpjCsll: number | null;
+    total: number;
+    incluiIr: RespostaDoIr;
+}
+
+/**
+ * O total de impostos sobre a receita do ano do plano: a venda mais o IRPJ e a CSLL à parte, pelas mesmas funções que
+ * a DRE usa (aliquotaDoAnoDoPlano e irpjCsllAnual). Só mostra: não muda nenhuma conta do plano.
+ */
+export const totalDeImpostosSobreAReceita = (
+    taxes: Partial<TaxesData>,
+    entrada: { receita: unknown; lucroDoCenario: number | null; anoPlano: number; base: Partial<FinancialSheetData> },
+): TotalDeImpostos => {
+    const sobreAVenda = aliquotaDoAnoDoPlano(taxes, entrada.anoPlano, entrada.base);
+    const receita = num(entrada.receita);
+    const regime = regimeDe(taxes);
+    const pronto = (irpjCsll: number | null, incluiIr: RespostaDoIr): TotalDeImpostos =>
+        ({ sobreAVenda, irpjCsll, total: sobreAVenda + (irpjCsll ?? 0), incluiIr });
+    if (regime === 'Simples Nacional') return pronto(0, 'sim');
+    if (regime === 'Lucro Presumido') {
+        if (efetivaJaIncluiIrpjCsll(taxes)) return pronto(0, taxes.aliquotaIncluiIrpjCsll === true ? 'sim' : 'nao-respondido');
+        // No Presumido o IR é um percentual da receita: sem receita, o percentual continua valendo.
+        const sobre = receita > 0 ? receita : 100;
+        return pronto((irpjCsllAnual(taxes, sobre, 0) / sobre) * 100, 'nao');
+    }
+    if (entrada.lucroDoCenario === null || !(receita > 0)) return pronto(null, 'nao');
+    return pronto((irpjCsllAnual(taxes, receita, num(entrada.lucroDoCenario)) / receita) * 100, 'nao');
+};
+
+// Lucro Presumido: presunção do lucro sobre a receita (Lei 9.249/95, art. 15 e 20): serviços 32% para IRPJ e CSLL;
+// comércio e indústria 8% para o IRPJ e 12% para a CSLL.
+const PRESUNCAO: Record<AtividadeDoPresumido, { irpj: number; csll: number }> = {
+    servicos: { irpj: 0.32, csll: 0.32 },
+    comercio: { irpj: 0.08, csll: 0.12 },
+};
+// LC 224/2025: a parte da receita do ano acima de R$ 5 milhões tem a presunção acrescida de 10%.
+export const LIMITE_DA_PRESUNCAO_MAIOR = 5_000_000;
+export const ACRESCIMO_DA_PRESUNCAO = 0.10;
+// PLP 299/2026 (aprovado no Congresso, aguardando sanção em 06/12): sobe o acréscimo para 20%.
+export const ACRESCIMO_DO_PROJETO = 0.20;
+// Adicional do IRPJ: 10% sobre a base que passar de R$ 20 mil por mês (Lei 9.249/95), R$ 240 mil no ano.
+export const IRPJ_ADICIONAL_LIMITE_ANUAL =IRPJ_ADICIONAL_LIMITE_MENSAL * 12;
+
+export type AtividadeDoPresumido = 'servicos' | 'comercio';
+
+export interface ContaDoPresumido {
+    receita: number;
+    /** Presunção do IRPJ até o limite e acima dele (0,32 e 0,352 em serviços). */
+    presuncaoIrpj: number; presuncaoIrpjAcima: number;
+    presuncaoCsll: number; presuncaoCsllAcima: number;
+    receitaAteOLimite: number; receitaAcimaDoLimite: number;
+    /** Base do IRPJ: a parte até o limite e a parte acima, em reais. */
+    baseAteOLimite: number; baseAcimaDoLimite: number; baseIrpj: number;
+    baseCsll: number;
+    irpjNormal: number; adicional: number; irpj: number; csll: number; total: number;
+    /** Em % da receita: IRPJ e CSLL com quatro casas (o que o botão "Usar" grava), o total com duas (só mostra). */
+    irpjPct: number; csllPct: number; totalPct: number;
+}
+
+const duasCasas = (valor: number) => Math.round(valor * 100) / 100;
+const quatroCasas = (valor: number) => Math.round(valor * 10000) / 10000;
+
+/**
+ * IRPJ e CSLL do Lucro Presumido pela lei, sobre a receita do ano: presunção (com o acréscimo sobre o que passa de
+ * R$ 5 milhões), IRPJ de 15% com o adicional de 10% acima de R$ 240 mil, CSLL de 9%. null sem receita.
+ */
+export function irpjCsllPresumido(entrada: {
+    receitaAnual: unknown; tipo: AtividadeDoPresumido; acrescimo: typeof ACRESCIMO_DA_PRESUNCAO | typeof ACRESCIMO_DO_PROJETO;
+}): ContaDoPresumido | null {
+    const receita = num(entrada.receitaAnual);
+    if (!(receita > 0)) return null;
+    const { irpj: presuncaoIrpj, csll: presuncaoCsll } = PRESUNCAO[entrada.tipo];
+    const presuncaoIrpjAcima = presuncaoIrpj * (1 + entrada.acrescimo);
+    const presuncaoCsllAcima = presuncaoCsll * (1 + entrada.acrescimo);
+    const receitaAteOLimite = Math.min(receita, LIMITE_DA_PRESUNCAO_MAIOR);
+    const receitaAcimaDoLimite = Math.max(0, receita - LIMITE_DA_PRESUNCAO_MAIOR);
+    const baseAteOLimite = receitaAteOLimite * presuncaoIrpj;
+    const baseAcimaDoLimite = receitaAcimaDoLimite * presuncaoIrpjAcima;
+    const baseIrpj = baseAteOLimite + baseAcimaDoLimite;
+    const baseCsll = receitaAteOLimite * presuncaoCsll + receitaAcimaDoLimite * presuncaoCsllAcima;
+    const irpjNormal = IRPJ_ALIQUOTA * baseIrpj;
+    const adicional = IRPJ_ADICIONAL_ALIQUOTA * Math.max(0, baseIrpj - IRPJ_ADICIONAL_LIMITE_ANUAL);
+    const irpj = irpjNormal + adicional;
+    const csll = CSLL_ALIQUOTA * baseCsll;
+    const total = irpj + csll;
+    return {
+        receita, presuncaoIrpj, presuncaoIrpjAcima, presuncaoCsll, presuncaoCsllAcima, receitaAteOLimite, receitaAcimaDoLimite,
+        baseAteOLimite, baseAcimaDoLimite, baseIrpj, baseCsll, irpjNormal, adicional, irpj, csll, total,
+        // Quatro casas no que grava: com duas, a DRE de 26 milhões ficava R$ 1.680 abaixo do total anunciado.
+        irpjPct: quatroCasas((irpj / receita) * 100), csllPct: quatroCasas((csll / receita) * 100), totalPct: duasCasas((total / receita) * 100),
+    };
+}
+
 // Linha "Imposto de renda e CSLL" da aba 2 do levantamento (fora da operação); colunas B a M = janeiro a dezembro.
 const ABA_FINANCEIRO = ABA.financeiro;
 const LINHA_IRPJ_CSLL = `${SECAO_FORA_DA_OPERACAO}imposto-de-renda-e-csll`;
@@ -324,7 +425,7 @@ export const impostosPagosPorTipoDoLevantamento = (
 /** Teto de faturamento anual do Simples: o da última faixa da tabela (o mesmo para todos os anexos). */
 export const LIMITE_DO_SIMPLES = FAIXAS_DO_SIMPLES.I[FAIXAS_DO_SIMPLES.I.length - 1][0];
 
-export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro';
+export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro' | 'respostaDoIr';
 export interface EstimativaDoRegime {
     regime: Regime;
     atual: boolean;
@@ -333,6 +434,8 @@ export interface EstimativaDoRegime {
     /** O imposto sobre a meta, em %. */
     percentual: number | null;
     falta: FaltaNoComparativo | null;
+    /** Só com a falta 'respostaDoIr': o imposto sobre a venda, em %, que já se sabe. */
+    sobreAVenda?: number;
 }
 
 /**
@@ -388,6 +491,10 @@ export const compararRegimes = (entrada: {
         const sobreAVenda = (meta * consumo) / 100;
         if (regime === 'Lucro Presumido') {
             const ir = num(taxes.irpj) + num(taxes.csll);
+            // Sem resposta (plano antigo), o número único pode não ter o IR: comparar ele com o Real seria torto.
+            if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll === undefined) {
+                return { ...faltando(regime, 'respostaDoIr'), sobreAVenda: consumo };
+            }
             // Número único que inclui o IR: nada à parte. Com "Não", o IR à parte precisa dos percentuais: sem eles,
             // pede o dado em vez de somar zero.
             if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll !== false) return pronto(regime, sobreAVenda);

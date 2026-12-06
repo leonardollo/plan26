@@ -447,12 +447,117 @@ describe('Taxes — correções da revisão', () => {
         expect(screen.queryByText(/IRPJ e CSLL à parte/)).toBeNull();
     });
 
-    it('item 3 no Presumido com "Não": o IR à parte aparece (4,8 + 2,88 sobre 1.800.000 = 138.240)', () => {
+    it('item 3 no Presumido com "Não": o IR à parte aparece (4,8 + 2,88 sobre 1.800.000 = 138.240) e entra no total', () => {
         montarPlano({});
         taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 });
         planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
-        const { container } = render(<Taxes />);
-        expect(container.textContent).toMatch(/IRPJ e CSLL à parte: R\$\s138\.240 por ano \(R\$\s11\.520 por mês\)\./);
+        render(<Taxes />);
+        expect(screen.getByTestId('total-ir').textContent).toMatch(/: 7,68% → R\$\s138\.240$/);
+        // 144.000 + 138.240 = 282.240 por ano, 23.520 por mês.
+        expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 15,68% → R\$\s282\.240 por ano, R\$\s23\.520 por mês$/);
+        expect(screen.getByTestId('imposto-do-ano').textContent).toMatch(/^R\$\s282\.240$/);
+    });
+
+    describe('o total com o IRPJ e a CSLL (pedido de 06/12: "tem ali o valor de 8%... acho que não tá certo")', () => {
+        // Meta de 26.000.000 no ano, Presumido com 8% sobre a venda e 10,8% de IR à parte.
+        const leonardo = (extra: Record<string, any>) => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0, ...extra });
+            planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+        };
+
+        it('"Não": venda 8% (2.080.000) + IR 10,8% (2.808.000) = 18,8% (4.888.000 por ano, 407.333 por mês)', () => {
+            leonardo({ aliquotaIncluiIrpjCsll: false });
+            render(<Taxes />);
+            expect(screen.getByTestId('total-venda').textContent).toMatch(/^Imposto sobre a venda: 8% → R\$\s2\.080\.000$/);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/^Imposto de renda e contribuição social \(IRPJ e CSLL\): 10,8% → R\$\s2\.808\.000$/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 18,8% → R\$\s4\.888\.000 por ano, R\$\s407\.333 por mês$/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('18,8%');
+            expect(screen.getByText('Total de impostos sobre a receita')).toBeTruthy();
+            expect(screen.getByLabelText('Imposto sobre a venda (%), sem IRPJ e CSLL')).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        });
+
+        it('"Sim": o IR já está dentro dos 8%; total 8% (2.080.000)', () => {
+            leonardo({ aliquotaIncluiIrpjCsll: true });
+            render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/já está dentro dos 8%/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 8% → R\$\s2\.080\.000 por ano/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('8,0%');
+            expect(screen.getByLabelText('Imposto sobre a venda (%)')).toBeTruthy();
+        });
+
+        it('Simples: total = alíquota, o IR está dentro', () => {
+            montarPlano({});
+            taxesDe({ aliquotaEfetiva: 8 });
+            planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+            render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/já está dentro dos 8%/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 8% → R\$\s144\.000 por ano, R\$\s12\.000 por mês$/);
+        });
+
+        it('Real sem cenário: o IR depende do lucro; o total mostra só a venda e diz isso', () => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+            planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+            const { container } = render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/depende do lucro/);
+            expect(screen.getByLabelText('Imposto sobre a venda (%), sem IRPJ e CSLL')).toBeTruthy();
+            expect(container.textContent).not.toMatch(/NaN/);
+        });
+
+        describe('com cenário: o total é o que o orçamento desconta (revisão)', () => {
+            // Lucro Real 10%, meta e receita do cenário de 10.000.000, lucro antes dos impostos de 1.000.000.
+            const real = (impostoDoCenario: number, custo: number) => {
+                montarPlano({});
+                taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+                planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 10000000 } } };
+                planoFalso.baseScenario = 'Conservador';
+                planoFalso.scenarios2026 = { Conservador: { projection: {
+                    receitaBruta: { jan: 10000000 }, impostosSobreFaturamento: { jan: impostoDoCenario }, cmv: { jan: custo },
+                } } };
+            };
+
+            it('imposto digitado à mão no cenário (2.000.000): a tela mostra 2.316.000, como a DRE, e explica a diferença', () => {
+                real(2000000, 7000000);
+                render(<Taxes />);
+                // IR do Real sobre 1.000.000: 150.000 + 90.000 + adicional de 76.000 = 316.000.
+                expect(screen.getByTestId('total-venda').textContent).toMatch(/: 20% → R\$\s2\.000\.000$/);
+                expect(screen.getByTestId('total-ir').textContent).toMatch(/: 3,16% → R\$\s316\.000$/);
+                expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 23,16% → R\$\s2\.316\.000 por ano, R\$\s193\.000 por mês$/);
+                expect(screen.getByText('É o que o seu orçamento de 2026 está descontando.')).toBeTruthy();
+                expect(screen.getByTestId('total-diferenca').textContent).toMatch(
+                    /^Pela alíquota cadastrada daria R\$\s1\.316\.000; o orçamento usa R\$\s2\.316\.000 porque há imposto digitado à mão no cenário\.$/);
+                expect(screen.getByTestId('resumo-total').textContent).toBe('23,2%');
+            });
+
+            it('cenário pela alíquota (1.000.000 = 10%): os dois números iguais, sem a linha da diferença', () => {
+                real(1000000, 8000000);
+                render(<Taxes />);
+                expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 13,16% → R\$\s1\.316\.000 por ano/);
+                expect(screen.getByText('É o que o seu orçamento de 2026 está descontando.')).toBeTruthy();
+                expect(screen.queryByTestId('total-diferenca')).toBeNull();
+            });
+        });
+
+        it('Resumo no Presumido sem meta e sem cenário: usa os percentuais cadastrados (8% + 7,68% = 15,68%)', () => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 });
+            const { container } = render(<Taxes />);
+            expect(container.textContent).toMatch(/8% sobre a venda \+ 7,68% de IRPJ e CSLL = 15,68%, em 2026/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('15,7%');
+        });
+
+        it('"Sim" explícito com IR pago à parte no levantamento: nota discreta, sem a faixa âmbar', () => {
+            leonardo({ aliquotaIncluiIrpjCsll: true });
+            planoFalso.planData.levantamento = { abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': {
+                chave: 'x', nome: null, colunas: Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, 10800])),
+            } }, listas: {} } } };
+            render(<Taxes />);
+            expect(screen.getByTestId('nota-ir-levantamento').textContent).toMatch(
+                /^No levantamento há R\$\s129\.600 de IRPJ e CSLL pagos à parte \(10,80% da receita\)\. Confira se os 8% já incluem esse valor\.$/);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
     });
 
     it('item 3 sem meta: pede a meta e leva a Metas', () => {
@@ -551,6 +656,19 @@ describe('Taxes — correções da revisão', () => {
         expect(presumido.textContent).toMatch(/Falta informar o IRPJ e a CSLL do Lucro Presumido nos Detalhes\./);
         expect(presumido.textContent).not.toMatch(/R\$/);
         expect(within(presumido).getByRole('button', { name: 'Abrir os Detalhes' })).toBeTruthy();
+    });
+
+    it('"Quanto daria" no Presumido 8% sem resposta do IR: "8,0% sobre a venda; falta o IRPJ e CSLL", com atalho para a pergunta', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0 });
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+        render(<Taxes />);
+        const presumido = screen.getByTestId('quanto-Lucro Presumido');
+        expect(presumido.textContent).toMatch(/8,0% sobre a venda; falta o IRPJ e CSLL/);
+        expect(presumido.textContent).not.toMatch(/R\$/);
+        fireEvent.click(within(presumido).getByRole('button', { name: 'Responder a pergunta do imposto de renda' }));
+        expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Sim' }));
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
     });
 
     it('"Quanto daria" no Real sem cenário: pede o lucro e leva a Cenários', () => {
@@ -1069,19 +1187,73 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
     });
 
-    it('"Não": mostra os dois campos, os botões da regra geral e a nota do contador', () => {
+    it('"Não": mostra os dois campos, o botão da regra do governo e o aviso de imposto zerado', () => {
         presumido({ aliquotaIncluiIrpjCsll: false, irpj: 0, csll: 0 });
         const { container } = render(<Taxes />);
         expect(screen.getByLabelText('IRPJ (% sobre a receita)')).toBeTruthy();
         expect(screen.getByLabelText('CSLL (% sobre a receita)')).toBeTruthy();
-        expect(container.textContent).toMatch(/Sem o adicional de 10% do IRPJ\. Confirme com o contador\./);
         expect(container.textContent).toMatch(/Sem esses dois percentuais o imposto de renda fica zerado no resultado\./);
-        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de serviços (4,8% e 2,88%)' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '4.8');
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '2.88');
-        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de comércio e indústria (1,2% e 1,08%)' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '1.2');
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '1.08');
+        expect(screen.getByRole('button', { name: 'Calcular pela regra do governo' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Regra geral/ })).toBeNull();
+    });
+
+    describe('"Calcular pela regra do governo" (LC 224/2025 e PLP 299/2026), meta de 26.000.000', () => {
+        const abrir = (meta: Record<string, number> | null = { jan: 26000000 }) => {
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 0, csll: 0 });
+            planoFalso.anoPlano = 2027;
+            planoFalso.goals2026 = meta ? { financeiras: { metaReceita: meta } } : undefined;
+            render(<Taxes />);
+            fireEvent.click(screen.getByRole('button', { name: 'Calcular pela regra do governo' }));
+            return screen.getByTestId('regra-do-governo');
+        };
+
+        it('serviços: a conta linha a linha nos dois resultados; nada grava sem o clique em "Usar"', () => {
+            const quadro = abrir();
+            const lei = within(quadro).getByTestId('conta-lei');
+            expect(lei.textContent).toContain('Lei em vigor (LC 224/2025, acréscimo de 10%)');
+            expect(lei.textContent).toMatch(/Base até R\$\s5\.000\.000: 32% de R\$\s5\.000\.000 = R\$\s1\.600\.000/);
+            expect(lei.textContent).toMatch(/Base acima de R\$\s5\.000\.000: 35,2% de R\$\s21\.000\.000 = R\$\s7\.392\.000/);
+            expect(lei.textContent).toMatch(/IRPJ \(15% da base de R\$\s8\.992\.000\): R\$\s1\.348\.800/);
+            expect(lei.textContent).toMatch(/Adicional de 10% sobre o que passa de R\$\s240\.000: R\$\s875\.200/);
+            expect(lei.textContent).toMatch(/CSLL \(9% da base de R\$\s8\.992\.000\): R\$\s809\.280/);
+            expect(lei.textContent).toMatch(/Total: R\$\s3\.033\.280 \(11,67% da receita\)/);
+            const projeto = within(quadro).getByTestId('conta-projeto');
+            expect(projeto.textContent).toContain('Projeto aprovado no Congresso, aguardando sanção (PLP 299/2026, acréscimo de 20%)');
+            expect(projeto.textContent).toMatch(/Total: R\$\s3\.261\.760 \(12,55% da receita\)/);
+            expect(quadro.textContent).toContain('Confirme com o contador qual vale para 2027.');
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+            fireEvent.click(within(lei).getByRole('button', { name: 'Usar IRPJ 8,55% e CSLL 3,11%' }));
+            expect(planoFalso.updateTaxes.mock.calls).toEqual([['irpj', '8.5538'], ['csll', '3.1126']]);
+            // O que a DRE desconta depois do clique bate com o anunciado (R$ 3.033.280) a menos de R$ 30.
+            const gravado = planoFalso.updateTaxes.mock.calls.reduce((t: any, [campo, valor]: [string, string]) => ({ ...t, [campo]: parseFloat(valor) }), { ...planoFalso.taxes });
+            expect(Math.abs(irpjCsllAnual(gravado, 26000000, 0) - 3033280)).toBeLessThan(30);
+            fireEvent.click(within(projeto).getByRole('button', { name: 'Usar IRPJ 9,2% e CSLL 3,35%' }));
+            expect(planoFalso.updateTaxes.mock.calls.slice(2)).toEqual([['irpj', '9.2'], ['csll', '3.3452']]);
+        });
+
+        it('IRPJ com quatro casas: a tela mostra duas e passar pelo campo sem digitar não regrava', () => {
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 8.5538, csll: 3.1126 });
+            render(<Taxes />);
+            const campo = screen.getByLabelText('IRPJ (% sobre a receita)') as HTMLInputElement;
+            expect(campo.value).toBe('8,55');
+            fireEvent.focus(campo);
+            fireEvent.blur(campo);
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        });
+
+        it('comércio e indústria: IRPJ sobre 8% e CSLL sobre 12%', () => {
+            const quadro = abrir({ jan: 10000000 });
+            fireEvent.click(within(quadro).getByRole('radio', { name: 'Comércio e indústria' }));
+            expect(within(quadro).getByRole('button', { name: 'Usar IRPJ 1,86% e CSLL 1,13%' })).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        });
+
+        it('sem meta de receita: pede a meta, sem número e sem NaN', () => {
+            const quadro = abrir(null);
+            expect(quadro.textContent).toMatch(/Defina a meta de receita de 2027 em Metas para calcular\./);
+            expect(within(quadro).queryByRole('button', { name: /^Usar/ })).toBeNull();
+            expect(quadro.textContent).not.toMatch(/NaN/);
+        });
     });
 
     it('"Não" com os percentuais preenchidos: sem o aviso de imposto zerado', () => {
@@ -1097,10 +1269,77 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         // 36.000 ÷ 1.200.000 = 3%.
         expect(container.textContent).toMatch(/No levantamento você informou R\$\s36\.000 de IRPJ e CSLL pagos à parte \(3,00% da receita\)\./);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('irpj', expect.anything());
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 3,00%' }));
+        // Sem resposta, a faixa do aviso repete o botão: o da pergunta é o último.
+        const botoes = screen.getAllByRole('button', { name: 'Usar 3,00%' });
+        expect(botoes).toHaveLength(2);
+        fireEvent.click(botoes[1]);
         expect(planoFalso.updateTaxes.mock.calls).toEqual(expect.arrayContaining([
             ['aliquotaIncluiIrpjCsll', 'nao'], ['irpj', '3.00'], ['csll', '0'],
         ]));
+    });
+
+    describe('aviso quando o imposto de renda ficou de fora', () => {
+        // 10.800 por mês de IR à parte sobre a receita de 1.200.000: 10,8%.
+        const levantamentoCom10_8 = {
+            abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': {
+                chave: 'x', nome: null, colunas: Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, 10800])),
+            } }, listas: {} } },
+        };
+        const AVISO = 'Parece que falta o imposto de renda. No Lucro Presumido de serviços, só IRPJ e CSLL costumam passar de 7% da receita.';
+
+        it('8% sem resposta e IR no levantamento: a faixa diz que o total seria 18,8% e o botão grava só no clique', () => {
+            presumido({ aliquotaEfetiva: 8 }, levantamentoCom10_8);
+            planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+            render(<Taxes />);
+            const aviso = screen.getByTestId('aviso-ir');
+            expect(aviso.textContent).toContain(`${AVISO} Com o que você informou no levantamento (10,8%), o total seria 18,8%, e não 8%.`);
+            expect(within(screen.getByTestId('aviso-ir-total')).getByText(/Parece que falta o imposto de renda/)).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+            fireEvent.click(within(aviso).getByRole('button', { name: 'Usar 10,80%' }));
+            expect(planoFalso.updateTaxes.mock.calls).toEqual([['aliquotaIncluiIrpjCsll', 'nao'], ['irpj', '10.80'], ['csll', '0']]);
+        });
+
+        it('sem levantamento e alíquota abaixo de 11%: a faixa aponta para a pergunta e a regra do governo', () => {
+            presumido({ aliquotaEfetiva: 8 });
+            render(<Taxes />);
+            expect(screen.getByTestId('aviso-ir').textContent).toMatch(/Responda a pergunta logo abaixo/);
+            expect(within(screen.getByTestId('aviso-ir')).queryByRole('button')).toBeNull();
+        });
+
+        it('alíquota de 11% ou mais, sem levantamento: sem faixa', () => {
+            presumido({ aliquotaEfetiva: 11 });
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
+
+        it('respondido ("Sim" ou "Não"): a faixa some', () => {
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: true }, levantamentoCom10_8);
+            const { unmount } = render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+            unmount();
+            presumido({ aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 10.8, csll: 0 }, levantamentoCom10_8);
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
+
+        it('sem resposta, clicar no "Sim" já marcado grava o "sim" explícito', () => {
+            presumido({ aliquotaEfetiva: 8 });
+            render(<Taxes />);
+            fireEvent.click(screen.getByRole('radio', { name: 'Sim' }));
+            expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
+        });
+
+        it('Simples e Lucro Real: nenhuma faixa', () => {
+            montarPlano({});
+            planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 8 };
+            planoFalso.planData.levantamento = levantamentoCom10_8;
+            const { unmount } = render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+            unmount();
+            planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Real' };
+            render(<Taxes />);
+            expect(screen.queryByTestId('aviso-ir')).toBeNull();
+        });
     });
 
     it('levantamento sem a linha (ou zerada): nada do levantamento aparece', () => {
