@@ -3,6 +3,32 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Impostos mais claros (o 8% contra a conta de 2027) e o quadro do que entra na nota estratégica
+
+- **O quê:** ramo `feat/impostos-tela-clara`, sobre `main` (`24271e0`). Nível Normal (só `Taxes.tsx`,
+  `StrategicAnalysis.tsx` e os testes). Só texto e apresentação: nenhuma conta nem dado gravado muda.
+- **Por quê:** Leonardo, 06/12: "não tá claro… tem que sumir o 8, confunde" (campo do imposto sobre a venda com
+  8 ao lado da conta de 13%); "no fator estratégico o canvas entra? isso não tá claro".
+  - **Impostos, bloco 2:** uma frase só. Diferença acima de 0,5 ponto: âmbar, "O seu plano está com X%, que é o
+    número digitado. Para {ano} a conta do sistema dá Y% (ISS + CBS)." e botão "Trocar para Y%". Até 0,5 ponto e
+    resposta "Não": verde, "igual à conta do sistema", sem botão. No Presumido com "Sim" ou sem resposta:
+    sempre âmbar, com "O seu número inclui IRPJ e CSLL; a conta do sistema é só o imposto sobre a venda."
+  - **Opções de IRPJ e CSLL:** título "Escolha uma opção… Só uma vale."; etiqueta "Em uso no seu plano" e botão
+    "Já está em uso" na opção que bate com o gravado (duas casas) e só com a resposta em "Não"; sem nenhuma
+    batendo: "digitados à mão".
+  - **Análise Estratégica:** quadro "O que entra na nota estratégica" (as cinco parcelas com os pontos de agora
+    e o total calculado na hora; o que não entra: canvas, como crescer, valor da empresa, pesquisa da IA; e a
+    soma do cenário: percentual digitado + nota + bônus de produtividade, conferida em `ScenarioPlanning.tsx`).
+- **Saiu da tela:** o aviso "Em {ano} o PIS e a COFINS deixam de existir…" quando a frase nova aparece (volta
+  quando a conta do sistema tem "falta"); a linha "O plano está usando X% (do número acima)" nesse mesmo caso.
+- **Verificação:** `tsc` limpo, 138 arquivos / 2488 testes, `vite build` ok (Node 24), em `d363b27`.
+  - **Não conferido:** telas no navegador e no celular. Os testes de texto novo não foram vistos falhando (os
+    textos não existiam); os dois da correção foram. Botão do levantamento com "Sim" sem teste.
+- **Revisão:** Codex (`codex review --base origin/main`), processo separado. 2 should-fix ("Em uso" e "igual"
+  ignoravam a resposta sobre o IR), corrigidos em `d363b27`. Sem blocker, sem releitura.
+- **Em aberto:** (dono) se caminhos de crescimento ou marketing devem somar ao crescimento dos cenários: hoje
+  não somam; recomendação dada foi não somar automático. Commits: `50c5b3b`, `d96efbf`, `c3f6f05`, `d363b27`.
+
 ## 2026-12-06 — Limpeza de textos, conta de vendedores com atendimento e o imposto de 2027 ao lado do campo
 
 - **O quê:** ramo `feat/limpeza-e-vendedores`, sobre `main` (`7d7c13a`). Nível Normal + Sensível (linha do
