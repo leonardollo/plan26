@@ -15,6 +15,7 @@ import type { View } from '../types';
 import OQueVoceGanha from './shared/OQueVoceGanha';
 import CanvasDoNegocio from './CanvasDoNegocio';
 import CaminhosDeCrescimento from './CaminhosDeCrescimento';
+import ValorDaEmpresa from './ValorDaEmpresa';
 import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
 import { acaoDasQuatroAcoes } from '../utils/acoesSugeridas';
 import { posicaoNoBowman } from '../utils/calculos/bowman';
@@ -610,6 +611,7 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         <BlueOcean score={score} />
         <BowmanClock score={score} />
         <ToolComparison />
+        <ValorDaEmpresa />
         {/* No fim: a IA lê tudo o que foi preenchido acima. */}
         <CaminhosDeCrescimento onIrPara={onIrPara} />
     </div>

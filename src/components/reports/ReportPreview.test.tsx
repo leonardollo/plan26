@@ -222,6 +222,30 @@ describe('ReportPreview — números do relatório do plano', () => {
     });
 });
 
+describe('ReportPreview — valuation no relatório do plano', () => {
+    it('com o múltiplo preenchido: a tabela da conta simples, com a nota', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        planoFalso.planData.analysis.valuation = { multiplo: 5, dividaLiquida: 1_000_000 };
+        planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: mesesIguais(375000) } } };
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        const tabela = screen.getByRole('table', { name: 'Quanto a empresa vale' });
+        const empresa = within(tabela).getByText('Valor da empresa').closest('tr')!.textContent!.replace(/\s/g, ' ');
+        expect(empresa).toMatch(/R\$ 15\.000\.000,00.*R\$ 22\.500\.000,00.*\(\+50,0%\)/);
+        expect(screen.getByText('É uma conta de referência, não uma avaliação formal.')).toBeTruthy();
+    });
+
+    it('sem múltiplo (ou no diagnóstico): nada aparece', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+        cleanup();
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        planoFalso.planData.analysis.valuation = { multiplo: 5 };
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+    });
+});
+
 describe('ReportPreview — Bowman e as quatro ações do Oceano Azul', () => {
     const comPosicionamento = () => {
         montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);

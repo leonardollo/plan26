@@ -11,6 +11,8 @@ import { lucroLiquidoMensal } from '../../utils/calculos/impostos';
 import { margemDasMetas, margemDigitada } from '../../utils/calculos/metas';
 import clsx from 'clsx';
 import { BowmanNoRelatorio, CanvasNoRelatorio, QuatroAcoesNoRelatorio } from './PosicionamentoNoRelatorio';
+import { ebitdasDoValuation, valuation } from '../../utils/calculos/valuation';
+import { NOTA_DO_VALUATION, TabelaDoValuation } from '../ValorDaEmpresa';
 import type { ActionPlanCategory, ActionPlanPriority, DRE2026, BP2026, MonthlyData } from '../../types';
 
 interface ReportPreviewProps {
@@ -67,7 +69,16 @@ const DataTable: React.FC<{ headers: string[]; rows: (string | React.ReactNode)[
 // ===== MAIN COMPONENT =====
 
 const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) => {
-    const { planData, goals2026, summary2025, baseScenario, taxes, anoPlano, anoBase } = usePlan();
+    const { planData, goals2026, summary2025, scenarios2026, baseScenario, taxes, anoPlano, anoBase } = usePlan();
+    // Valuation: a mesma conta da Análise Estratégica (mesmos EBITDAs); só entra com o múltiplo preenchido e válido.
+    const valuationDoPlano = useMemo(() => {
+        const v = planData.analysis?.valuation;
+        const multiplo = typeof v?.multiplo === 'number' && Number.isFinite(v.multiplo) ? v.multiplo : null;
+        if (multiplo === null) return null;
+        const dividaLiquida = typeof v?.dividaLiquida === 'number' && Number.isFinite(v.dividaLiquida) ? v.dividaLiquida : null;
+        const r = valuation({ ...ebitdasDoValuation(summary2025, scenarios2026?.[baseScenario]?.projection), multiplo, dividaLiquida });
+        return r.motivoDoMultiplo ? null : { r, dividaLiquida };
+    }, [planData.analysis?.valuation, summary2025, scenarios2026, baseScenario]);
 
     // As metas mensais somam o ano. Antes esta seção lia planData.goals2026,
     // que não existe — goals2026 é estado separado —, e com nomes de campo que
@@ -709,6 +720,16 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                         ],
                                     ]}
                                 />
+                                {valuationDoPlano && (
+                                    <div className="mt-8">
+                                        <h3 className="text-lg font-bold text-gray-800 mb-1">Quanto a empresa vale (conta simples)</h3>
+                                        <p className="text-sm text-gray-500 mb-3">
+                                            Resultado da operação (EBITDA) × {valuationDoPlano.r.multiplo!.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}, o múltiplo informado pelo dono.
+                                        </p>
+                                        <TabelaDoValuation r={valuationDoPlano.r} anoPlano={anoPlano} dividaLiquida={valuationDoPlano.dividaLiquida} />
+                                        <p className="text-xs text-gray-500 mt-2">{NOTA_DO_VALUATION}</p>
+                                    </div>
+                                )}
                             </div>
 
                             <PageBreak />

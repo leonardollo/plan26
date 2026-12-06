@@ -502,8 +502,12 @@ export interface PlanData {
         pesquisaDoNegocio?: ItemDaPesquisaGuardado[];
         /** Caminhos de crescimento sugeridos pela IA que o aluno guardou (só o texto, até 6). Ausente: nenhum. */
         caminhosDeCrescimento?: CaminhoDeCrescimentoGuardado[];
+        /** Valuation simples por múltiplo digitado (utils/calculos/valuation.ts). Ausente: nunca preenchido. */
+        valuation?: ValuationDoPlano;
     };
 }
+
+export interface ValuationDoPlano { multiplo?: number | null; dividaLiquida?: number | null }
 
 export type TipoDeCaminho = 'vender mais para quem já compra' | 'novos clientes no mercado atual' | 'novo produto ou serviço' | 'novo mercado';
 /** Texto de um caminho de crescimento guardado (utils/caminhosDeCrescimento.ts); as ações vão para o Plano de Ação. */
@@ -1009,6 +1013,8 @@ export interface PlanContextType {
     /** Guarda o texto de um caminho de crescimento (sem as ações); repetido ou com 6 guardados, nada muda. */
     guardarCaminhoDeCrescimento: (caminho: Omit<CaminhoDeCrescimentoGuardado, 'guardadoEm'>) => void;
     removerCaminhoDeCrescimento: (caminho: Pick<CaminhoDeCrescimentoGuardado, 'nome' | 'tipo'>) => void;
+    /** Grava o múltiplo ou a dívida líquida digitados (vazio vira null); sem mudança real, nada é salvo. */
+    updateValuation: (campo: keyof ValuationDoPlano, valor: string) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;

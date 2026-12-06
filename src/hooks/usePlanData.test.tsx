@@ -3064,4 +3064,27 @@ describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation n�
     act(() => result.current.removerCaminhoDeCrescimento(caminho));
     expect(result.current.planData.analysis.caminhosDeCrescimento).toEqual([]);
   });
+  it('valuation: grava o que foi digitado, o mesmo valor não regrava, e a nota e os cenários ficam idênticos', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    expect(result.current.planData.analysis.valuation).toBeUndefined();
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+
+    act(() => result.current.updateValuation('multiplo', ''));
+    await avancar(3500);
+    expect(gravarMock).not.toHaveBeenCalled();
+
+    act(() => result.current.updateValuation('multiplo', '5'));
+    act(() => result.current.updateValuation('dividaLiquida', '1000000'));
+    await avancar(3500);
+    expect(result.current.planData.analysis.valuation).toEqual({ multiplo: 5, dividaLiquida: 1000000 });
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+    const gravacoes = gravarMock.mock.calls.length;
+    act(() => result.current.updateValuation('multiplo', '5'));
+    await avancar(3500);
+    expect(gravarMock.mock.calls.length).toBe(gravacoes);
+  });
 });
