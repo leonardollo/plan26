@@ -7,6 +7,23 @@ const MAXIMO_DE_PROPOSTAS = 15;
 const CATEGORIAS: ActionPlanCategory[] = ['Comercial', 'Financeiro', 'Pessoas', 'Operacional', 'Marketing', 'Estratégico'];
 const PRIORIDADES: ActionPlanPriority[] = ['Alta', 'Média', 'Baixa'];
 
+/**
+ * Os campos que a proposta leva, com o rótulo da tela, na ordem do quadro. Lista fechada: a validação monta a
+ * proposta só com eles e o quadro mostra todos — campo que o aluno não vê não é gravado.
+ */
+export const CAMPOS_DA_ACAO_SUGERIDA: readonly (readonly [keyof AcaoSugerida, string])[] = [
+    ['what', 'O quê'],
+    ['why', 'Por quê'],
+    ['how', 'Como'],
+    ['where', 'Onde'],
+    ['who', 'Quem'],
+    ['when', 'Quando'],
+    ['howMuch', 'Quanto custa'],
+    ['expectedResult', 'Resultado esperado'],
+    ['category', 'Categoria'],
+    ['priority', 'Prioridade'],
+];
+
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, LIMITE_DO_TEXTO) : '');
 
 /** Ações propostas que podem aparecer na tela: com "o quê", textos curtos, custo finito ≥ 0 ou vazio, até 15. */

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import type { AcaoSugerida } from '../types';
+import { CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from 'recharts';
@@ -104,7 +105,8 @@ const PlanSummary: React.FC = () => {
         try {
             const acoes = await generateStrategicSummaryAndActions();
             if (minha !== geracao.current) return;
-            setPropostas(acoes.map((acao, i) => ({ chave: `${minha}-${i}`, acao })));
+            // Validada de novo aqui: o que fica na tela (e vai para o clique) são só os campos que o quadro mostra.
+            setPropostas(validarAcoesSugeridas(acoes).map((acao, i) => ({ chave: `${minha}-${i}`, acao })));
         } catch (error) {
             if (minha !== geracao.current) return;
             setErroDaIa(error instanceof Error ? error.message : 'Não foi possível gerar a análise agora.');
@@ -253,9 +255,18 @@ const PlanSummary: React.FC = () => {
                                 <li key={chave} className="p-3 bg-white border border-gray-200 rounded-lg space-y-1">
                                     {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
                                     <p className="font-semibold text-gray-900 break-words">{acao.what}</p>
-                                    <p className="text-sm text-gray-700 break-words"><span className="font-medium">Por quê:</span> {acao.why || 'não informado'}</p>
-                                    <p className="text-sm text-gray-700"><span className="font-medium">Quanto custa:</span> {acao.howMuch === null ? 'não informado' : formatCurrency(acao.howMuch)}</p>
-                                    <p className="text-sm text-gray-700 break-words"><span className="font-medium">Prazo:</span> {acao.when || 'não informado'}</p>
+                                    {/* Todos os campos que o aceite grava, com rótulo: nada escondido do aluno. */}
+                                    {CAMPOS_DA_ACAO_SUGERIDA.filter(([campo]) => campo !== 'what').map(([campo, rotulo]) => {
+                                        const valor = acao[campo];
+                                        const escrito = campo === 'howMuch'
+                                            ? (valor === null ? 'não informado' : formatCurrency(valor as number))
+                                            : (valor ? String(valor) : 'não informado');
+                                        return (
+                                            <p key={campo} className="text-sm text-gray-700 break-words">
+                                                <span className="font-medium">{rotulo}:</span> {escrito}
+                                            </p>
+                                        );
+                                    })}
                                     <div className="flex flex-wrap gap-2 pt-2">
                                         <button type="button" onClick={() => adicionar([chave])}
                                             className="px-3 py-2 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">

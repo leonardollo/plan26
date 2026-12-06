@@ -95,6 +95,37 @@ describe('PlanSummary — ações sugeridas pela IA passam por aceite', () => {
         expect(within(quadro()).getByText('<a href="https://atacante.example/x">clique</a>')).toBeTruthy();
     });
 
+    // Revisão de segurança: o aceite não pode gravar campo que o aluno não viu (instrução escondida em "como", por exemplo).
+    it('cada valor que chega à gravação aparece no quadro, com rótulo', async () => {
+        const completa = {
+            what: 'Quê-1', why: 'Porquê-2', how: 'Como-3', where: 'Onde-4', who: 'Quem-5', when: 'Quando-6',
+            howMuch: 7777, expectedResult: 'Resultado-8', category: 'Marketing', priority: 'Baixa',
+        };
+        montar(async () => [completa]);
+        render(<PlanSummary />);
+        await pedirAnalise();
+        const texto = itens()[0].textContent ?? '';
+        fireEvent.click(within(itens()[0]).getByRole('button', { name: 'Adicionar ao plano de ação' }));
+        const gravada = planoFalso.adicionarAcoesSugeridas.mock.calls[0][0][0];
+        for (const [campo, valor] of Object.entries(gravada)) {
+            const escrito = campo === 'howMuch' ? '7.777' : String(valor);
+            expect(texto, campo).toContain(escrito);
+        }
+        for (const rotulo of ['Por quê:', 'Como:', 'Onde:', 'Quem:', 'Quando:', 'Quanto custa:', 'Resultado esperado:', 'Categoria:', 'Prioridade:']) {
+            expect(texto).toContain(rotulo);
+        }
+    });
+
+    it('campo desconhecido na resposta da IA não chega à gravação', async () => {
+        montar(async () => [{ ...acao('A'), segredo: 'x' }]);
+        render(<PlanSummary />);
+        await pedirAnalise();
+        fireEvent.click(within(quadro()).getByRole('button', { name: 'Adicionar todas' }));
+        const gravada = planoFalso.adicionarAcoesSugeridas.mock.calls[0][0][0];
+        expect('segredo' in gravada).toBe(false);
+        expect(gravada).toEqual(acao('A'));
+    });
+
     it('pedir de novo troca as propostas', async () => {
         let vez = 0;
         montar(async () => (++vez === 1 ? [acao('Velha')] : [acao('Nova')]));

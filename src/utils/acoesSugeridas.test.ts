@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acaoDoPlano, validarAcoesSugeridas } from './acoesSugeridas';
+import { acaoDoPlano, CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from './acoesSugeridas';
 
 const acao = (x: Record<string, unknown> = {}) => ({
     what: 'Contratar um vendedor', why: 'Funil não chega à meta', who: 'Sócio', when: 'Março', where: 'Loja', how: 'Anúncio',
@@ -52,6 +52,11 @@ describe('validarAcoesSugeridas', () => {
     it('campos extras da resposta não passam (nem id, status ou ligação a OKR)', () => {
         const [a] = validarAcoesSugeridas([acao({ id: 'x', status: 'Concluído', okrId: 'o', levadaComoGasto: true })]);
         expect(Object.keys(a).sort()).toEqual(['category', 'expectedResult', 'how', 'howMuch', 'priority', 'what', 'when', 'where', 'who', 'why']);
+    });
+
+    it('a proposta tem exatamente os campos que o quadro mostra (lista fechada)', () => {
+        const [a] = validarAcoesSugeridas([acao({ segredo: 'x' })]);
+        expect(Object.keys(a).sort()).toEqual(CAMPOS_DA_ACAO_SUGERIDA.map(([c]) => c).sort());
     });
 });
 
