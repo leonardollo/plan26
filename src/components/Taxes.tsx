@@ -65,8 +65,7 @@ const gravarMeioPonto = (valor: number) => String(aliquotaSugeridaRedonda(valor)
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Recebem número de "Usar" com mais casas do que a tela mostra.
 const CAMPOS_QUE_RECEBEM_USAR: Array<keyof TaxesData> = ['aliquotaEfetiva', 'irpj', 'csll', 'iss'];
-// A conta do sistema grava quatro casas: o botão mostra o número que grava.
-const pct4 = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+// A conta do sistema grava quatro casas, mas a tela (texto e botão) mostra duas: pedido do dono em 06/12.
 // O total do item 3 sem zero sobrando: 8%, 10,8%, 7,68%.
 const pctCurto = (valor: number) => num(valor).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -701,7 +700,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     disabled={p.chave !== 'ir' && orcamentoComImpostoAMao}
                     className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
-                    {p.chave === 'ir' ? `Usar IRPJ ${pct4(p.irpj ?? 0)}% e CSLL ${pct4(p.csll ?? 0)}%` : `Usar ${pct4(p.percentual)}%`}
+                    {p.chave === 'ir' ? `Usar IRPJ ${pct(p.irpj ?? 0)}% e CSLL ${pct(p.csll ?? 0)}%` : `Usar ${pct(p.percentual)}%`}
                 </button>
             )}
         </>
@@ -723,14 +722,14 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         const difere = Math.abs(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano) - p.percentual) > 0.5;
         return (
             <div data-testid="conta-do-sistema-no-campo" className={`space-y-1 rounded-xl border p-3 text-sm ${difere ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-white text-gray-700'}`}>
-                <p>{`Pela regra de ${anoPlano}, a conta do sistema dá ${pct4(p.percentual)}% sobre a venda${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
+                <p>{`Pela regra de ${anoPlano}, a conta do sistema dá ${pct(p.percentual)}% sobre a venda${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
                 {renderUsarParcela(p)}
             </div>
         );
     };
     const renderParcela = (p: ParcelaDaEstimativa) => (
         <li key={p.chave} data-testid={`parcela-${p.chave}`} className="py-2 space-y-1">
-            <p className="text-sm font-semibold text-gray-900">{p.percentual !== null ? `${p.nome}: ${pct4(p.percentual)}%` : p.nome}</p>
+            <p className="text-sm font-semibold text-gray-900">{p.percentual !== null ? `${p.nome}: ${pct(p.percentual)}%` : p.nome}</p>
             {p.conta && <p className="text-xs text-gray-600">{`Conta: ${p.conta}`}</p>}
             {p.origem && <p className="text-xs text-gray-500">{`De onde vem: ${p.origem}.`}</p>}
             {p.falta && <p className="text-sm text-amber-800">{`Falta informar ${p.falta}.`}</p>}
@@ -741,9 +740,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {/* O ISS que a IA achou é texto de terceiro: aparece com o município e a fonte, e só grava no clique. */}
             {p.campoQueFalta === 'iss' && sugestaoDaIa?.issDaIa && (
                 <div data-testid="iss-da-ia" className="space-y-1">
-                    <p className="text-xs text-gray-600">{`A IA achou ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}% em ${sugestaoDaIa.issDaIa.explicacao} (fonte: ${sugestaoDaIa.issDaIa.fonte}). Confira antes de usar.`}</p>
+                    <p className="text-xs text-gray-600">{`A IA achou ISS de ${pct(sugestaoDaIa.issDaIa.valor)}% em ${sugestaoDaIa.issDaIa.explicacao} (fonte: ${sugestaoDaIa.issDaIa.fonte}). Confira antes de usar.`}</p>
                     <button type="button" onClick={() => sugestaoDaIa.issDaIa && updateTaxes('iss', String(sugestaoDaIa.issDaIa.valor))} className={BOTAO_SECUNDARIO}>
-                        {`Usar ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}%`}
+                        {`Usar ISS de ${pct(sugestaoDaIa.issDaIa.valor)}%`}
                     </button>
                 </div>
             )}
@@ -764,9 +763,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             )}
             {p.chave === 'ir' && irDoProjeto && irDoProjeto.irpj !== undefined && irDoProjeto.csll !== undefined && (
                 <div data-testid="parcela-ir-projeto" className="space-y-1 pt-1">
-                    <p className="text-xs text-gray-600">{`${ROTULO_DO_PROJETO}: IRPJ ${pct4(irDoProjeto.irpj)}% + CSLL ${pct4(irDoProjeto.csll)}% = ${pct4(irDoProjeto.percentual ?? 0)}%`}</p>
+                    <p className="text-xs text-gray-600">{`${ROTULO_DO_PROJETO}: IRPJ ${pct(irDoProjeto.irpj)}% + CSLL ${pct(irDoProjeto.csll)}% = ${pct(irDoProjeto.percentual ?? 0)}%`}</p>
                     <button type="button" onClick={() => usarParcela(irDoProjeto)} className={BOTAO_SECUNDARIO}>
-                        {`Usar IRPJ ${pct4(irDoProjeto.irpj)}% e CSLL ${pct4(irDoProjeto.csll)}%`}
+                        {`Usar IRPJ ${pct(irDoProjeto.irpj)}% e CSLL ${pct(irDoProjeto.csll)}%`}
                     </button>
                 </div>
             )}

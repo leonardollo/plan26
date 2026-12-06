@@ -561,7 +561,8 @@ const PIS_CUMULATIVO = 0.65;
 const COFINS_CUMULATIVA = 3;
 // ano-real:fim
 
-const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}%`;
+// Na tela, duas casas; o número que o "Usar" grava (percentual, irpj, csll) segue com quatro.
+const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 const reaisTexto = (valor: number) =>
     valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
