@@ -8,7 +8,7 @@ import clsx from 'clsx';
 import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
 import MetasXFunil from './shared/MetasXFunil';
 import { efeitoDaProdutividade, linhasDaContaDoBonus, pontosEscritos } from '../utils/calculos/efeitosNoCenario';
-import { custoDoTurnover, pessoasDoAnoDoPlano, pessoasHojeEContratacoes } from '../utils/calculos/equipe';
+import { custoDoTurnover, pessoasDoAnoDoPlano, pessoasHojeEContratacoes, receitaPelaEquipe as contaDaReceitaPelaEquipe } from '../utils/calculos/equipe';
 import { ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
 import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
@@ -17,6 +17,7 @@ import { porPessoa } from '../utils/calculos/indicadores';
 import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
 import { entradaDaPonte, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
+import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, AreaChart, Area } from 'recharts';
 
 
@@ -558,7 +559,8 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
     // Custo de trocar uma pessoa: 75% do custo anual dela (referência abaixo).
     const custoPorSaida = custoAnualColab2025 * 0.75;
     const turnover = custoDoTurnover({ turnoverAtualPct: turnoverMedido ? turnover2025 : null, metaPct: turnoverMeta2026, pessoas: pessoasDoPlano?.pessoas ?? null, custoPorSaida });
-    const receitaPelaEquipe = pessoasDoPlano !== null && revenuePerEmployee2026 !== null ? revenuePerEmployee2026 * pessoasDoPlano.pessoas : null;
+    // A mesma conta do quadro "De onde vem a receita" (equipe.ts).
+    const receitaPelaEquipe = contaDaReceitaPelaEquipe({ pessoas: pessoasDoPlano, faturamentoPorPessoa: revenuePerEmployee2025, bonusPct: productivityGainFactor })?.receita ?? null;
     const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
 
     // A conta do bônus é a mesma de analise.ts (a que o cenário usa); a tela só a conta em frases e em reais.
@@ -1089,6 +1091,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                              </tfoot>
                         </table>
                      </div>
+                     <p className="mt-3 text-sm text-gray-600">Coloque aqui só a receita de clientes novos. Quem já é cliente entra pela receita de {anoBase}, menos os clientes perdidos. Sua empresa não prospecta? Deixe os canais vazios: a receita vem da base de clientes, do preço e do mercado, e a conta de vendedores fica sem número (você digita as contratações na aba 3).</p>
                      <button onClick={addDemandChannel} className="mt-2 text-brand-orange font-semibold hover:text-orange-700 text-sm">+ Adicionar canal</button>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1510,7 +1513,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
     const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
     const linhaCanaisXMeta = metaDeReceita > 0 && Math.abs(demandTotals.totalRevenue - metaDeReceita) >= 1 ? (
         <p>
-            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}.{' '}
+            Os canais somam {formatCurrency(demandTotals.totalRevenue)}; a sua meta é {formatCurrency(metaDeReceita)}. A diferença vem de quem já é cliente: veja o quadro acima.{' '}
             {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ver Metas</button>}
         </p>
     ) : null;
@@ -1529,12 +1532,16 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             { rotulo: 'O funil entrega', corpo: demandTotals.totalRevenue > 0
                 ? <>{valor(formatCurrency(demandTotals.totalRevenue))}<p className="text-xs text-gray-500">receita esperada dos canais</p></>
                 : falta('a receita esperada dos canais, na aba 1') },
-            { rotulo: 'Falta explicar', corpo: !(ponte.meta > 0) ? falta('a meta de receita, em Metas')
+            { rotulo: ponte.meta > 0 && !ponte.semHistorico && ponte.faltaExplicar < -1 ? 'Passa da meta'
+                : ponte.meta > 0 && !ponte.semHistorico && ponte.faltaExplicar <= 1 ? 'Meta explicada' : 'Falta explicar',
+              corpo: !(ponte.meta > 0) ? falta('a meta de receita, em Metas')
                 : ponte.semHistorico ? falta('a receita do ano base, na Coleta de Dados')
                 : <>
-                    {valor(formatCurrency(Math.max(0, ponte.faltaExplicar)))}
-                    <p className="text-xs text-gray-500">{ponte.faltaExplicar < 0 ? `a ponte passa da meta em ${formatCurrency(-ponte.faltaExplicar)}` : 'a meta menos a receita de hoje, o mercado, o preço, os clientes novos e perdidos e a produtividade'}</p>
-                    {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver a ponte da meta</button>}
+                    {Math.abs(ponte.faltaExplicar) <= 1
+                        ? valor('Meta explicada')
+                        : valor(formatCurrency(Math.abs(ponte.faltaExplicar)))}
+                    <p className="text-xs text-gray-500">{ponte.faltaExplicar < -1 ? 'os canais trazem mais do que a meta precisa' : ponte.faltaExplicar > 1 ? 'falta para a meta' : 'a soma bate com a meta'}</p>
+                    {onIrPara && <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-xs text-brand-orange font-semibold hover:underline">Ver de onde vem a receita</button>}
                 </> },
             { rotulo: 'Vendedores: tem / precisa', corpo: vendedoresHoje === null || precisa === null
                 ? falta(vendedoresHoje === null ? 'o setor Comercial, na aba 3' : (funnelCalculations.faltaDaConta ?? 'os leads dos canais e as atividades por dia do funil'))
@@ -1638,6 +1645,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             </header>
 
             {resumoDoComercial()}
+            <DeOndeVemAReceita onIrPara={onIrPara} />
 
             <section aria-label="Como preencher" className="rounded-2xl border border-gray-200 bg-white p-4 text-sm">
                 <p className="font-semibold text-gray-900">Como preencher</p>

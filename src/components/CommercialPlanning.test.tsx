@@ -730,8 +730,64 @@ describe('CommercialPlanning — resumo que conecta', () => {
         expect(cartao('Falta explicar')).toMatch(/R\$\s?200\.000,00/);
         // (1.000 leads + 50 SQL) ÷ (10,5 × 20) = 5 vendedores; tem 2 hoje.
         expect(cartao('Vendedores: tem / precisa')).toMatch(/2\s*\/\s*5/);
-        fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver a ponte da meta' }));
+        fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver de onde vem a receita' }));
         expect(irPara).toHaveBeenCalledWith('scenario-planning');
+    });
+});
+
+describe('CommercialPlanning — cartão da meta e quadro de onde vem a receita', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+    const cartaoMeta = (rotulo: string) => within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByText(rotulo).parentElement!.textContent!.replace(/\u00a0/g, ' ');
+    const plano = (canais: number) => {
+        montarPlano({ ...contratacao, department: 'Comercial' });
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26_000_000 } }, pessoas: {} };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 20_000_000 } } };
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = canais > 0 ? [{ id: 'c1', name: 'Site', budget: 0, leads: 10, expectedRevenue: canais }] : [];
+        planoFalso.anoPlano = 2027; planoFalso.anoBase = 2026;
+    };
+
+    it('passa da meta: rótulo, valor que passa e frase; atalho "Ver de onde vem a receita"', () => {
+        plano(15_000_000);
+        const irPara = vi.fn();
+        render(<CommercialPlanning onIrPara={irPara} />);
+        expect(cartaoMeta('Passa da meta')).toMatch(/R\$\s?9\.000\.000,00/);
+        expect(cartaoMeta('Passa da meta')).toMatch(/os canais trazem mais do que a meta precisa/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver de onde vem a receita' }));
+        expect(irPara).toHaveBeenCalledWith('scenario-planning');
+        expect(screen.getByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeTruthy();
+    });
+
+    it('falta: valor e "falta para a meta"', () => {
+        plano(0);
+        render(<CommercialPlanning />);
+        expect(cartaoMeta('Falta explicar')).toMatch(/R\$\s?6\.000\.000,00/);
+        expect(cartaoMeta('Falta explicar')).toMatch(/falta para a meta/);
+    });
+
+    it('zero: "Meta explicada"', () => {
+        plano(6_000_000);
+        render(<CommercialPlanning />);
+        expect(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getAllByText('Meta explicada').length).toBeGreaterThan(0);
+    });
+
+    it('aba 1 tem o complemento e a nota para quem não prospecta', () => {
+        plano(15_000_000);
+        render(<CommercialPlanning />);
+        expect(document.body.textContent).toContain('A diferença vem de quem já é cliente: veja o quadro acima.');
+        expect(document.body.textContent).toContain('Sua empresa não prospecta? Deixe os canais vazios');
+    });
+
+    it('a "equipe sustenta" do quadro é a mesma "Receita pela equipe" da aba 6', () => {
+        plano(15_000_000);
+        planoFalso.goals2026.pessoas = { metaHeadcount: 66 };
+        planoFalso.summary2025.faturamentoPorPessoa = 416_666.67;
+        planoFalso.planData.analysis = { peopleAnalytics: { productivityGainFactor: 1.9 } };
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+        const quadro = within(screen.getByRole('region', { name: 'De onde vem a receita de 2027' })).getByText(/A equipe sustenta/).textContent!.replace(/\u00a0/g, ' ');
+        const valor = quadro.match(/sustenta (R\$ [\d.,]+):/)![1];
+        const aba6 = within(screen.getByRole('region', { name: 'Receita pela equipe' })).getByText('= Receita pela equipe').nextElementSibling!.textContent!.replace(/\u00a0/g, ' ');
+        expect(aba6).toContain(valor);
     });
 });
 

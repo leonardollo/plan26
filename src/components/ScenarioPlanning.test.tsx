@@ -37,6 +37,12 @@ describe('ScenarioPlanning — modo de projeção', () => {
         expect(screen.queryByText(/o lucro de 2027 é/)).toBeNull();
     });
 
+    it('o quadro "De onde vem a receita" aparece uma vez, também com todos os cenários em %', () => {
+        usar(todosEmPercentual);
+        render(<ScenarioPlanning />);
+        expect(screen.getAllByRole('heading', { name: 'De onde vem a receita de 2027' })).toHaveLength(1);
+    });
+
     it('cenário em modo meta mostra a ajuda, a ponte e o "fecha?"', () => {
         usar({ Otimista: 'percentage', Conservador: 'meta', Disruptivo: 'percentage' });
         render(<ScenarioPlanning />);
