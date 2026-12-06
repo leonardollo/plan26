@@ -96,16 +96,12 @@ describe('vendedoresPelaConta: cada lead é uma prospecção e cada SQL é um at
         expect(c.contratar).toBe(1);
     });
 
-    it('taxa do funil em branco (SQL sem número): falta a conversão, sem número; zero digitado conta como zero', () => {
-        for (const sqlsDoAno of [null, undefined, '', NaN]) {
+    it('taxa do funil em branco ou zerada (nenhum SQL): falta a conversão, sem número', () => {
+        // Plano novo nasce com as taxas em 0: zero não distingue "digitado" de "nunca preenchido".
+        for (const sqlsDoAno of [null, undefined, '', NaN, 0]) {
             expect(vendedoresPelaConta({ ...base, sqlsDoAno })).toBeNull();
             expect(faltaDosVendedores({ ...base, sqlsDoAno })).toBe('a conversão do funil (leads → atendimentos)');
         }
-        const c = vendedoresPelaConta({ ...base, sqlsDoAno: 0 })!;
-        expect(c.atividadesNoAno).toBe(10000);
-        expect(c.vendedores).toBe(2);
-        expect(c.contratar).toBe(0);
-        expect(faltaDosVendedores({ ...base, sqlsDoAno: 0 })).toBeNull();
     });
 
     it.each([

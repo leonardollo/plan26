@@ -417,7 +417,7 @@ describe('descidaDaMeta (entrega 2)', () => {
     const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
         meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
         leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
-        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 0, vendedoresPlanejados: 2, ...o,
+        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 5, vendedoresPlanejados: 2, ...o,
     });
     const porId = (linhas: LinhaDaDescida[]) => Object.fromEntries(linhas.map(l => [l.id, l]));
 
@@ -493,10 +493,10 @@ describe('descidaDaMeta (entrega 2)', () => {
     it('vendedores contam prospecções (leads) + atendimentos (SQL): 12.000 leads e 30% viram SQL → 15.600 ÷ 5.040 → 4', () => {
         const d = porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 30 })));
         expect(d.vendedores).toMatchObject({ necessario: 4, planejado: 2, falta: 2 });
-        // Lead em SQL zero (informado): só as prospecções, 12.000 ÷ 5.040 → 3.
-        expect(porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 0 }))).vendedores.necessario).toBe(3);
-        // Sem a taxa (ausente): vendedores sem número, pedindo a conversão do funil; o resto continua.
-        for (const sqlPorLeadPct of [null, undefined]) {
+        // Funil 10% × 50%: 12.000 + 600 atendimentos = 12.600 ÷ 5.040 → 3.
+        expect(porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 5 }))).vendedores.necessario).toBe(3);
+        // Sem a taxa, ou zerada (o padrão do plano novo): vendedores sem número, pedindo a conversão; o resto continua.
+        for (const sqlPorLeadPct of [null, undefined, 0]) {
             const d = porId(descidaDaMeta(exemplo({ sqlPorLeadPct })));
             expect(d.vendedores.necessario).toBeNull();
             expect(d.vendedores.oQuePreencher).toMatch(/conversão do funil \(leads → atendimentos\)/);
@@ -602,7 +602,7 @@ describe('revisão da entrega 2: descida', () => {
     const exemplo = (o: Partial<EntradaDaDescida> = {}): EntradaDaDescida => ({
         meta: 1_500_000, receitaDaBaseAtual: 1_284_000, ticketMedio: 900, conversaoLeadEmVendaPct: 2,
         leadsPlanejados: 8000, verbaPlanejada: 120000, receitaNovaPlanejada: 150000,
-        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 0, vendedoresPlanejados: 2, ...o,
+        atividadesPorVendedorAoAno: 5040, sqlPorLeadPct: 5, vendedoresPlanejados: 2, ...o,
     });
 
     it('sem receita nova necessária: todas as linhas 0 e "ok", sem pedir ticket, funil nem canais', () => {

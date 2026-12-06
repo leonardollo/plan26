@@ -259,7 +259,7 @@ export interface EntradaDaDescida {
     receitaNovaPlanejada: number;
     /** activitiesPerRep × workingDays: prospecções + atendimentos de um vendedor no ano. */
     atividadesPorVendedorAoAno: number | null;
-    /** Quanto dos leads vira SQL, em % (Lead > MQL × MQL > SQL); cada SQL é um atendimento. Ausente: vendedores ficam sem número. */
+    /** Quanto dos leads vira SQL, em % (Lead > MQL × MQL > SQL); cada SQL é um atendimento. Ausente ou 0: vendedores sem número. */
     sqlPorLeadPct?: number | null;
     /** currentHeadcount + newHires do departamento "comercial". */
     vendedoresPlanejados: number;
@@ -285,8 +285,9 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
     const leadsPlanejados = Math.max(0, finito(num(e.leadsPlanejados)));
     const verbaPlanejada = Math.max(0, finito(num(e.verbaPlanejada)));
     const atividades = positivoOuNulo(e.atividadesPorVendedorAoAno);
-    // Taxa ausente não é zero: a conta só com os leads pediria vendedores de menos. Zero informado vale zero.
-    const sqlPorLead = typeof e.sqlPorLeadPct === 'number' && Number.isFinite(e.sqlPorLeadPct) && e.sqlPorLeadPct >= 0 ? e.sqlPorLeadPct / 100 : null;
+    // Taxa ausente ou 0 (o padrão do plano novo): a conta só com os leads pediria vendedores de menos.
+    const sqlPorLeadPct = positivoOuNulo(e.sqlPorLeadPct);
+    const sqlPorLead = sqlPorLeadPct === null ? null : sqlPorLeadPct / 100;
 
     const receitaNova = Math.max(0, meta - base);
     // A base já entrega a meta: nada a descer, e nenhuma linha pede dado para chegar a zero.

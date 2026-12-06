@@ -870,7 +870,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
         const commercialDept = (planData.hiringProjection || []).find(d => (d.department || '').toLowerCase() === 'comercial');
         // Cada lead é uma prospecção e cada SQL é um atendimento: as duas somam as atividades do time.
-        // Taxa Lead > MQL ou MQL > SQL em branco: os SQLs ficam sem número (falta), não zero; 0 digitado é zero.
+        // Taxa Lead > MQL ou MQL > SQL em branco ou 0 (o padrão do plano novo): os SQLs ficam sem número (falta).
         const tx1 = informado(salesFunnel.conversionRateLeadToMql);
         const tx2 = informado(salesFunnel.conversionRateMqlToSql);
         const entrada = {
