@@ -227,3 +227,15 @@ describe('PonteDaMeta — revisão da entrega 2', () => {
         expect(screen.queryByText(/é menor que o marketing/)).toBeNull();
     });
 });
+
+describe('PonteDaMeta — o que cada linha faz no orçamento', () => {
+    it('mesmo texto do quadro: mercado de 4% vale +0,75 ponto (valor continua 4% da base); bônus de 2 soma +2 pontos', () => {
+        usar();
+        render(<PonteDaMeta cenario="Conservador" />);
+        const mercado = within(linhaDe('Mercado'));
+        expect(mercado.getByText(/hoje vale \+0,75 ponto de crescimento no cenário em %/)).toBeTruthy();
+        expect(mercado.getByText(formatCurrency(48000))).toBeTruthy();
+        expect(within(linhaDe('Preço')).getByText('Só explica a meta: o reajuste não muda a receita do orçamento.')).toBeTruthy();
+        expect(within(linhaDe('Produtividade')).getByText('No cenário em %, soma +2 pontos ao crescimento (bônus de produtividade).')).toBeTruthy();
+    });
+});
