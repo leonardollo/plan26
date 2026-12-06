@@ -178,3 +178,23 @@ describe('PlanSummary — ações sugeridas pela IA passam por aceite', () => {
         expect((screen.getByRole('button', { name: 'Gerar Análise Estratégica Completa' }) as HTMLButtonElement).disabled).toBe(false);
     });
 });
+
+describe('PlanSummary — faixa "Fechar a meta"', () => {
+    it('meta que não fecha: faixa âmbar no topo com o atalho; sem meta, não aparece', () => {
+        montar(async () => []);
+        planoFalso.planData = {
+            ...planoFalso.planData,
+            financialSheet: { receitaBruta: { values2025: { jan: 20_000_000 } } },
+            commercialPlanning: { demandPlanning: { channels: [] } },
+        };
+        planoFalso.goals2026 = { ...planoFalso.goals2026, financeiras: { metaReceita: { jan: 26_000_000 } } };
+        const irPara = vi.fn();
+        render(<PlanSummary onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+        cleanup();
+        montar(async () => []);
+        render(<PlanSummary onIrPara={irPara} />);
+        expect(screen.queryByRole('button', { name: 'Fechar a meta' })).toBeNull();
+    });
+});

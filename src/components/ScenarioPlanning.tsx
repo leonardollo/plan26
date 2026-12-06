@@ -10,6 +10,7 @@ import FinancialDataRow from './shared/FinancialDataRow';
 import { DICAS } from './shared/dicasFinanceiras';
 import PonteDaMeta from './orcamento/PonteDaMeta';
 import ResultadoDaMeta from './orcamento/ResultadoDaMeta';
+import FaixaFecharAMeta from './orcamento/FaixaFecharAMeta';
 import FechamentoDaMeta from './orcamento/FechamentoDaMeta';
 import DescidaDaMeta from './orcamento/DescidaDaMeta';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
@@ -257,6 +258,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
     return (
         <div ref={raizRef} className="space-y-8">
+            <FaixaFecharAMeta onIrPara={onIrPara} />
             <header className="flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Orçamento e Cenários {anoPlano}</h1>

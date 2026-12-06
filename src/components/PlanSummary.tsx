@@ -8,6 +8,8 @@ import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from 'recharts';
+import FaixaFecharAMeta from './orcamento/FaixaFecharAMeta';
+import type { IrPara } from './shared/ComoSeConecta';
 
 const ComparisonCard: React.FC<{
     title: string;
@@ -42,7 +44,7 @@ const ComparisonCard: React.FC<{
 };
 
 
-const PlanSummary: React.FC = () => {
+const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { planData, summary2025, goals2026, scenarios2026, baseScenario, generateStrategicSummaryAndActions, adicionarAcoesSugeridas, anoPlano, anoBase } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
     // Propostas da IA vivem só na tela: nada entra no plano de ação sem o clique, item a item.
@@ -128,6 +130,7 @@ const PlanSummary: React.FC = () => {
 
     return (
         <div className="space-y-8">
+            <FaixaFecharAMeta onIrPara={onIrPara} />
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Resumo do Plano: {anoBase} vs {anoPlano}</h1>
                 <p className="text-gray-500 mt-2">

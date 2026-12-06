@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
@@ -43,8 +43,14 @@ describe('ScenarioPlanning — modo de projeção', () => {
         render(<ScenarioPlanning onIrPara={irPara} />);
         expect(screen.queryByRole('heading', { name: 'De onde vem a receita de 2027' })).toBeNull();
         expect(screen.getAllByRole('region', { name: 'Resultado da meta' })).toHaveLength(1);
-        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
+        fireEvent.click(within(screen.getByRole('region', { name: 'Resultado da meta' })).getByRole('button', { name: 'Fechar a meta' }));
         expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+    });
+
+    it('meta que não fecha (falta 54 mil): faixa âmbar no topo com o atalho para Fechar a meta', () => {
+        usar(todosEmPercentual);
+        render(<ScenarioPlanning />);
+        expect(screen.getByText('A meta ainda não fecha com o que você planejou. Decida como fechar.')).toBeTruthy();
     });
 
     it('cenário em modo meta mostra a ajuda, a ponte e o "fecha?"', () => {

@@ -143,3 +143,10 @@ export function decisaoValida(f: FechamentoDaMetaGravado | undefined, ponte: Pon
     const igual = (diferenca: number) => metaEstaExplicada({ ...ponte, faltaExplicar: diferenca });
     return igual(ponte.meta - f.retrato.meta) && igual(ponte.entregue - f.retrato.entregue);
 }
+
+/** A meta não fecha (passa ou falta) e não há decisão que ainda valha: é a hora de pedir para decidir. */
+export function precisaDecidir(plano: PlanoParaPonte): boolean {
+    const ponte = ponteDe(plano);
+    const caso = casoDaMeta(ponte);
+    return (caso === 'passa' || caso === 'falta') && !decisaoValida(fechamentoSeguro(plano.planData?.fechamentoDaMeta), ponte);
+}

@@ -202,3 +202,23 @@ describe('FinancialPlanning2026 — o plano financeiro que fecha', () => {
         delete planoFalso.taxes;
     });
 });
+
+describe('FinancialPlanning2026 — faixa "Fechar a meta"', () => {
+    it('meta que não fecha: faixa âmbar no topo, com o atalho; nada é bloqueado', () => {
+        const antes = planoFalso.planData;
+        planoFalso.planData = {
+            ...antes,
+            financialSheet: { receitaBruta: { values2025: { jan: 20_000_000 } } },
+            commercialPlanning: { demandPlanning: { channels: [{ id: 'a', name: 'Site', budget: 0, leads: 1, expectedRevenue: 15_000_000 }] } },
+        };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26_000_000 } } };
+        const irPara = vi.fn();
+        render(<FinancialPlanning2026 onIrPara={irPara} />);
+        expect(screen.getByText('A meta ainda não fecha com o que você planejou. Decida como fechar.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar a meta' }));
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+        expect(screen.getByRole('heading', { name: 'Planejamento Financeiro 2027' })).toBeTruthy();
+        planoFalso.planData = antes;
+        delete planoFalso.goals2026;
+    });
+});
