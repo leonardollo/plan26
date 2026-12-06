@@ -15,7 +15,8 @@ import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
-import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
+import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas, ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
+import { pessoasHojeEContratacoes } from '../utils/calculos/equipe';
 import { PropostaDeMeta, UnidadeDaMeta, propostasDeMetasDaIa } from '../utils/calculos/propostasDeMetasDaIa';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
@@ -282,10 +283,11 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     }, [planData, goals2026]);
     // Equipe no fim do ano pela aba Vendedores e contratações: pessoas de hoje + as que entram.
     const equipeNoComercial = useMemo(() => {
-        const lista: unknown = planData?.hiringProjection;
-        const soma = Array.isArray(lista) ? lista.reduce((s, i) => s + num(i?.currentHeadcount) + num(i?.newHires), 0) : 0;
+        // Mesma regra de Comercial e RH › Equipe: setores informados; sem nenhum, a Coleta › Pessoas.
+        const e = pessoasHojeEContratacoes(planData?.hiringProjection, ultimoLancado(planData?.people?.headcount?.totalColaboradores));
+        const soma = (e.hoje ?? 0) + e.contratacoes;
         return soma > 0 ? soma : null;
-    }, [planData?.hiringProjection]);
+    }, [planData?.hiringProjection, planData?.people?.headcount?.totalColaboradores]);
     const positivoOuNulo = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v) > 0 ? num(v) : null);
     const sugestoes = useMemo(() => sugestoesDeMetas(planData, goals2026, summary2025, anoBase), [planData, goals2026, summary2025, anoBase]);
     // "Usar" grava só o campo da sugestão, e só no clique.
@@ -455,7 +457,8 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     aqui={positivoOuNulo(goals.metaTaxaConversao)}
                     formatar={v => formatPercentage(v, 2)}
                     observacao="As três taxas do funil multiplicadas."
-                    onUsar={noFunil.conversao === null ? undefined : () => updateGoal('comerciais', 'metaTaxaConversao', paraGravar(noFunil.conversao as number, 2))}
+                    // Grava o valor calculado inteiro (0,375 e não 0,38): arredondar faria o aviso "qual vale?" não sumir.
+                    onUsar={noFunil.conversao === null ? undefined : () => updateGoal('comerciais', 'metaTaxaConversao', String(noFunil.conversao))}
                 />
                 <ParaQueServe>a comparação Metas × Funil, o KPI de conversão e o relatório. O orçamento e o ritmo por dia usam a do funil.</ParaQueServe>
             </div>

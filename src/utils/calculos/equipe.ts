@@ -7,6 +7,27 @@ const positivo = (v: unknown): number | null => {
     return n > 0 ? n : null;
 };
 
+/** Número de verdade (0 incluído); vazio, texto e NaN são "não informado". */
+const informado = (v: unknown): number | null => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string' && /^\s*-?\d/.test(v)) { const n = num(v); return Number.isFinite(n) ? n : null; }
+    return null;
+};
+
+/**
+ * Pessoas de hoje e contratações, pela aba Vendedores e contratações: hoje é a soma dos setores com "Pessoas hoje"
+ * informado (0 digitado conta); se nenhum setor informou, vale o total da Coleta › Pessoas. Ex.: Coleta 50 e um
+ * setor contratando 2 sem "hoje" → hoje 50, contratações 2.
+ */
+export function pessoasHojeEContratacoes(lista: unknown, pessoasNaColeta: unknown): { hoje: number | null; contratacoes: number; origemHoje: 'setores' | 'coleta' | null } {
+    const itens = Array.isArray(lista) ? lista : [];
+    const doSetor = itens.map(i => informado((i as { currentHeadcount?: unknown } | null)?.currentHeadcount)).filter((n): n is number => n !== null);
+    const contratacoes = itens.reduce<number>((s, i) => s + Math.max(0, informado((i as { newHires?: unknown } | null)?.newHires) ?? 0), 0);
+    if (doSetor.length > 0) return { hoje: Math.max(0, doSetor.reduce((s, n) => s + n, 0)), contratacoes, origemHoje: 'setores' };
+    const coleta = informado(pessoasNaColeta);
+    return coleta !== null ? { hoje: Math.max(0, coleta), contratacoes, origemHoje: 'coleta' } : { hoje: null, contratacoes, origemHoje: null };
+}
+
 export interface PessoasDoPlano { pessoas: number; origem: 'meta' | 'contratacoes' }
 
 /**
@@ -39,7 +60,7 @@ export type CustoDoTurnover =
 
 /**
  * Quanto custa o turnover da meta contra o de hoje, os dois sobre as mesmas pessoas do ano do plano (assim a
- * diferença é só a da taxa). Meta vazia ou 0 não é meta. Ex.: 50 pessoas, 8,33% hoje → 4 saídas; meta 12% →
+ * diferença é só a da taxa). Meta vazia ou 0 não é meta; turnover de hoje 0 é medido (null é que falta). Ex.: 50 pessoas, 8,33% hoje → 4 saídas; meta 12% →
  * 6 saídas; R$ 93.000 por saída → R$ 558.000, R$ 186.000 a mais.
  */
 export function custoDoTurnover(e: { turnoverAtualPct: unknown; metaPct: unknown; pessoas: number | null; custoPorSaida: unknown }): CustoDoTurnover {
@@ -47,7 +68,9 @@ export function custoDoTurnover(e: { turnoverAtualPct: unknown; metaPct: unknown
     if (meta === null) return { tipo: 'semMeta' };
     const pessoas = positivo(e.pessoas);
     if (pessoas === null) return { tipo: 'semPessoas' };
-    const atual = positivo(e.turnoverAtualPct);
+    // 0% medido (equipe informada, nenhum desligamento) é dado; só a ausência (null) fica sem comparação.
+    const atualBruto = informado(e.turnoverAtualPct);
+    const atual = atualBruto !== null && atualBruto >= 0 ? atualBruto : null;
     const custo = positivo(e.custoPorSaida);
 
     const saidasMeta = Math.round(pessoas * meta / 100);

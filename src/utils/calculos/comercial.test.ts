@@ -70,3 +70,18 @@ describe('divergeMaisDe5Pct: o aviso "qual vale?" de Metas contra o Comercial', 
         expect(divergeMaisDe5Pct(aqui, la)).toBe(esperado);
     });
 });
+
+describe('driversDoFunilEDemanda: diz de onde veio cada número', () => {
+    it('Funil e Demanda preenchidos: origem funil e demanda', () => {
+        const d = driversDoFunilEDemanda({ leadsDoAno: 1200, taxas: [50, 30, 5], conversaoDoAnoBase: 2, ticketDoFunil: 1000, ticketDoAnoBase: 900, receitaDoAnoBase: 0 });
+        expect([d.origemConversao, d.origemTicket]).toEqual(['funil', 'demanda']);
+    });
+    it('Funil sem taxas e Demanda sem receita, ano base preenchido: os dois vieram do ano base', () => {
+        const d = driversDoFunilEDemanda({ leadsDoAno: 0, taxas: [0, 0, 0], conversaoDoAnoBase: 2, ticketDoFunil: 0, ticketDoAnoBase: 900, receitaDoAnoBase: 0 });
+        expect(d).toMatchObject({ taxaConversao: 2, origemConversao: 'anoBase', ticketMedio: 900, origemTicket: 'anoBase' });
+    });
+    it('sem nada: origem null', () => {
+        const d = driversDoFunilEDemanda({ leadsDoAno: 0, taxas: [], conversaoDoAnoBase: null, ticketDoFunil: null, ticketDoAnoBase: null, receitaDoAnoBase: null });
+        expect([d.origemConversao, d.origemTicket]).toEqual([null, null]);
+    });
+});

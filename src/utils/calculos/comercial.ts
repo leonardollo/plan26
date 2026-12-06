@@ -18,6 +18,10 @@ export interface DriversPropostos {
     taxaConversao: number | null;
     ticketMedio: number | null;
     clientesRecorrentes: number | null;
+    /** De onde veio a conversão: as três taxas do Funil ou, sem elas, a medida no ano base. */
+    origemConversao: 'funil' | 'anoBase' | null;
+    /** De onde veio o ticket: a Demanda (receita ÷ vendas do funil) ou, sem ela, o ticket médio do ano base. */
+    origemTicket: 'demanda' | 'anoBase' | null;
     /** O que falta informar para cada driver que ficou sem número. */
     faltas: string[];
 }
@@ -49,7 +53,8 @@ export function driversDoFunilEDemanda(e: EntradaDosDrivers): DriversPropostos {
     const conversao = doFunil ?? positivo(e.conversaoDoAnoBase);
     if (conversao === null) faltas.push('as três taxas de conversão do funil');
 
-    const ticket = positivo(e.ticketDoFunil) ?? positivo(e.ticketDoAnoBase);
+    const ticketDaDemanda = positivo(e.ticketDoFunil);
+    const ticket = ticketDaDemanda ?? positivo(e.ticketDoAnoBase);
     if (ticket === null) faltas.push('a receita esperada dos canais (para o ticket)');
 
     const receitaBase = positivo(e.receitaDoAnoBase);
@@ -62,6 +67,8 @@ export function driversDoFunilEDemanda(e: EntradaDosDrivers): DriversPropostos {
         taxaConversao: conversao,
         ticketMedio: ticket,
         clientesRecorrentes: clientes,
+        origemConversao: doFunil !== null ? 'funil' : conversao !== null ? 'anoBase' : null,
+        origemTicket: ticketDaDemanda !== null ? 'demanda' : ticket !== null ? 'anoBase' : null,
         faltas,
     };
 }

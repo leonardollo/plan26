@@ -2,6 +2,7 @@ import { Goals2026, MONTHS, PlanData, Summary2025, View } from '../../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../formatters';
 import { num } from './impostos';
 import { entradaDaDescida, entradaDaPonte, metaSegura, totalDoAno } from './orcamentoPelaMeta';
+import { pessoasHojeEContratacoes } from './equipe';
 
 /** Os campos de Metas que têm sugestão calculada. */
 export type CampoComSugestao =
@@ -41,7 +42,7 @@ const faltando = (falta: string, view: View | null, aba?: string): SugestaoDeMet
     ({ valor: null, conta: '', falta, view, ...(aba ? { aba } : {}) });
 
 /** Último mês lançado (não vazio) de uma série mensal; zero lançado vale zero. null se nenhum. */
-function ultimoLancado(serie: unknown): number | null {
+export function ultimoLancado(serie: unknown): number | null {
     if (!serie || typeof serie !== 'object') return null;
     const s = serie as Record<string, unknown>;
     for (let i = MONTHS.length - 1; i >= 0; i--) {
@@ -112,13 +113,12 @@ export function sugestoesDeMetas(
         }
     }
 
-    // Headcount: pessoas no fim do ano base + contratações planejadas.
-    const pessoasNoFim = ultimoLancado(planData?.people?.headcount?.totalColaboradores);
-    const contratacoes = (Array.isArray(planData?.hiringProjection) ? planData!.hiringProjection : [])
-        .reduce((s, item) => s + Math.max(0, finito((item as { newHires?: unknown } | null)?.newHires) ?? 0), 0);
-    const metaHeadcount = pessoasNoFim !== null && Number.isFinite(pessoasNoFim + contratacoes)
-        ? sugerida(Math.max(0, pessoasNoFim) + contratacoes,
-            `${formatNumber(pessoasNoFim)} pessoas no fim de ${anoBase} + ${formatNumber(contratacoes)} contratações da aba Vendedores e contratações`)
+    // Headcount: pessoas de hoje + contratações planejadas, pela mesma regra de Comercial e RH › Equipe
+    // (setores informados na aba de contratações; sem nenhum, a Coleta › Pessoas).
+    const equipe = pessoasHojeEContratacoes(planData?.hiringProjection, ultimoLancado(planData?.people?.headcount?.totalColaboradores));
+    const metaHeadcount = equipe.hoje !== null && Number.isFinite(equipe.hoje + equipe.contratacoes)
+        ? sugerida(equipe.hoje + equipe.contratacoes,
+            `${formatNumber(equipe.hoje)} ${equipe.origemHoje === 'coleta' ? `pessoas no fim de ${anoBase}` : 'pessoas hoje nos setores'} + ${formatNumber(equipe.contratacoes)} contratações da aba Vendedores e contratações`)
         : faltando(`as pessoas de ${anoBase} em Coleta › Pessoas`, 'data-collection', 'people');
 
     const turnover = finito(summary?.turnoverPercent);

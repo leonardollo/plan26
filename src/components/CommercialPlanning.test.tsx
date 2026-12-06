@@ -690,7 +690,9 @@ describe('CommercialPlanning — Equipe: o que muda no resultado, certa e curta'
     afterEach(cleanup);
 
     // 50 pessoas, turnover de 8,33%, custo por pessoa de R$ 124.000 no ano (75% = R$ 93.000 por saída).
-    const montar = (pessoas: Record<string, unknown>, contratacoes: Record<string, any>[] = [{ id: 'h1', department: 'TI', currentHeadcount: 50, newHires: 0 }]) => {
+    // Desligamentos lançados: o turnover de hoje (8,33%) conta como medido.
+    const COLETA = { headcount: { totalColaboradores: { jan: 50 }, desligamentosVoluntarios: { jan: 4 } } };
+    const montar = (pessoas: Record<string, unknown>, contratacoes: Record<string, any>[] = [{ id: 'h1', department: 'TI', currentHeadcount: 50, newHires: 0 }], people: Record<string, any> = COLETA) => {
         montarPlano();
         planoFalso.planData.hiringProjection = contratacoes;
         Object.assign(planoFalso, {
@@ -702,7 +704,7 @@ describe('CommercialPlanning — Equipe: o que muda no resultado, certa e curta'
             financialSheet: { receitaBruta: { values2025: { jan: 20000000 } } },
             scenariosInputMode: { Otimista: 'percentage', Conservador: 'percentage', Disruptivo: 'percentage' },
             analysis: { strategicScore: { total: 0 }, peopleAnalytics: { productivityGainFactor: 1.9, projectedRevenue: 20400000 } },
-            people: { headcount: { totalColaboradores: { jan: 50 } } },
+            people,
         });
         render(<CommercialPlanning abaInicial="people-analytics" />);
     };
@@ -737,7 +739,8 @@ describe('CommercialPlanning — Equipe: o que muda no resultado, certa e curta'
     });
 
     it('receita pela equipe sem pessoas: "falta informar quantas pessoas a empresa terá", sem × 0', () => {
-        montar({ metaTurnover: 12, metaHeadcount: 0 }, []);
+        // Sem setores e sem pessoas na Coleta (com a Coleta preenchida, o plano usaria a Coleta).
+        montar({ metaTurnover: 12, metaHeadcount: 0 }, [], {});
         const bloco = screen.getByRole('region', { name: 'Receita pela equipe' }).textContent!;
         expect(bloco).toMatch(/Falta informar quantas pessoas a empresa terá/);
         expect(bloco).not.toMatch(/R\$/);
@@ -767,5 +770,56 @@ describe('CommercialPlanning — Equipe: o que muda no resultado, certa e curta'
     it('sem palavras sem acento nem em inglês na aba da equipe', () => {
         montar({ metaTurnover: 12, metaHeadcount: 0 });
         expect(document.body.textContent).not.toMatch(/\b(Salario|Medio|Absenteismo|Gestao|Projecao|Referencia|Bonus|substituicao|salario|voce|projecao|Bottom-Up|Top-Down|Headcount)\b/);
+    });
+});
+
+describe('CommercialPlanning — achados da revisão', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('Mês a mês com Funil e Demanda vazios: diz que a conversão e o ticket vieram do ano base', () => {
+        montarPlano();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, temBaseConversao: true, taxaConversaoLeadCliente: 2, ticketMedio: 900 };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        expect(document.body.textContent).toMatch(/conversão de 2,00% veio do ano base \(o Funil está sem as taxas\)/);
+        expect(document.body.textContent).toMatch(/ticket de R\$\s?900,00 veio do ano base \(a Demanda está sem receita esperada\)/);
+        expect(document.body.textContent).not.toMatch(/vem do Funil/);
+    });
+
+    const equipe = (pessoas: Record<string, unknown>, contratacoes: Record<string, any>[], people: Record<string, any>, turnoverPercent: number, headcountMedio: number) => {
+        montarPlano();
+        planoFalso.planData.hiringProjection = contratacoes;
+        Object.assign(planoFalso, {
+            baseScenario: 'Conservador', anoPlano: 2027, anoBase: 2026,
+            goals2026: { financeiras: { metaReceita: {} }, pessoas },
+            summary2025: { ...planoFalso.summary2025, turnoverPercent, custoColaboradorAno: 124000, headcountFinal: 50, headcountMedio, faturamentoPorPessoa: 100000 },
+        });
+        Object.assign(planoFalso.planData, {
+            financialSheet: { receitaBruta: { values2025: { jan: 1000000 } } },
+            scenariosInputMode: { Conservador: 'percentage' },
+            analysis: { peopleAnalytics: { productivityGainFactor: 0 } },
+            people,
+        });
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+    };
+
+    it('Coleta com 50 pessoas, meta vazia, um setor contratando 2 sem "hoje": o plano usa 52', () => {
+        equipe({ metaTurnover: 12 }, [{ id: 'h', department: 'TI', currentHeadcount: null, newHires: 2 }],
+            { headcount: { totalColaboradores: { dez: 50 }, desligamentosVoluntarios: { jan: 4 } } }, 8, 50);
+        expect(screen.getByRole('region', { name: 'Receita pela equipe' }).textContent).toMatch(/52 pessoas/);
+        expect(screen.getByRole('region', { name: 'Custo do turnover' }).textContent).toMatch(/Com 52 pessoas/);
+    });
+
+    it('turnover de hoje 0% medido (desligamentos lançados como 0) e meta 12%: a meta é pior, R$ 558.000 a mais', () => {
+        equipe({ metaTurnover: 12 }, [{ id: 'h', department: 'TI', currentHeadcount: 50, newHires: 0 }],
+            { headcount: { totalColaboradores: { dez: 50 }, desligamentosVoluntarios: { jan: 0 }, desligamentosInvoluntarios: { jan: 0 } } }, 0, 50);
+        expect(screen.getByRole('region', { name: 'Custo do turnover' }).textContent)
+            .toMatch(/A meta é pior que hoje \(12% contra 0%\): custo a mais de R\$\s?558\.000,00/);
+    });
+
+    it('sem desligamentos lançados: continua "falta informar" para comparar', () => {
+        equipe({ metaTurnover: 12 }, [{ id: 'h', department: 'TI', currentHeadcount: 50, newHires: 0 }],
+            { headcount: { totalColaboradores: { dez: 50 } } }, 0, 50);
+        expect(screen.getByRole('region', { name: 'Custo do turnover' }).textContent).toMatch(/Falta informar os desligamentos de hoje/);
     });
 });

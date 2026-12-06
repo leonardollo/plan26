@@ -560,3 +560,22 @@ describe('GoalSetting — Comercial e Pessoas sem digitar duas vezes', () => {
         expect(texto(container)).not.toMatch(/No Planejamento Comercial/);
     });
 });
+
+describe('GoalSetting — "Usar" grava a conversão inteira', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; planoFalso.updateGoal.mockClear(); });
+    const funil = { commercialPlanning: { demandPlanning: { channels: [] }, salesFunnel: { conversionRateLeadToMql: 50, conversionRateMqlToSql: 30, conversionRateSqlToSale: 2.5 } } };
+
+    it('50% × 30% × 2,5% = 0,375%: grava 0,375 (não 0,38) e, gravado, o aviso e o botão somem', () => {
+        planoFalso.planData = funil;
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} }, comerciais: { metaNumClientes: {}, metaTaxaConversao: 1 }, pessoas: {}, objetivosEstrategicos: {} };
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: /^Usar 0,3[78]%$/ }));
+        const gravado = planoFalso.updateGoal.mock.calls[0][2];
+        expect(parseFloat(gravado)).toBeCloseTo(0.375, 10);
+        cleanup();
+        planoFalso.goals2026 = { ...planoFalso.goals2026, comerciais: { metaNumClientes: {}, metaTaxaConversao: parseFloat(gravado) } };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).not.toMatch(/qual vale\?/);
+        expect(screen.queryByRole('button', { name: /^Usar 0,3[78]%$/ })).toBeNull();
+    });
+});

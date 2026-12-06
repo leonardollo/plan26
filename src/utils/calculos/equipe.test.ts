@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { custoDoTurnover, pessoasDoAnoDoPlano } from './equipe';
+import { custoDoTurnover, pessoasDoAnoDoPlano, pessoasHojeEContratacoes } from './equipe';
 
 describe('pessoasDoAnoDoPlano: a meta de headcount; sem ela, hoje + contratações; sem nada, null', () => {
     it.each([
@@ -40,13 +40,38 @@ describe('custoDoTurnover: a meta comparada com hoje, sobre as pessoas do ano do
         expect(custoDoTurnover({ ...base, pessoas: null, metaPct: 12 })).toEqual({ tipo: 'semPessoas' });
     });
 
-    it('sem turnover medido hoje: mostra a meta sem comparar', () => {
-        const r = custoDoTurnover({ ...base, turnoverAtualPct: 0, metaPct: 12 });
+    it('sem turnover medido hoje (null): mostra a meta sem comparar', () => {
+        const r = custoDoTurnover({ ...base, turnoverAtualPct: null, metaPct: 12 });
         expect(r).toMatchObject({ tipo: 'conta', saidasHoje: null, custoHoje: null, diferenca: null, comparacao: null, saidasMeta: 6 });
     });
 
     it('sem custo por pessoa: saídas sim, reais não', () => {
         const r = custoDoTurnover({ ...base, custoPorSaida: 0, metaPct: 12 });
         expect(r).toMatchObject({ tipo: 'conta', saidasMeta: 6, custoMeta: null, diferenca: null, comparacao: 'pior' });
+    });
+});
+
+describe('pessoas de hoje: setores informados na aba de contratações; sem nenhum informado, a Coleta', () => {
+    it('Coleta 50, um setor contratando 2 sem "hoje" → 52 no ano do plano', () => {
+        const hoje = pessoasHojeEContratacoes([{ department: 'TI', currentHeadcount: null, newHires: 2 }], 50);
+        expect(hoje).toEqual({ hoje: 50, contratacoes: 2, origemHoje: 'coleta' });
+        expect(pessoasDoAnoDoPlano({ metaHeadcount: null, pessoasHoje: hoje.hoje, contratacoes: hoje.contratacoes })).toEqual({ pessoas: 52, origem: 'contratacoes' });
+    });
+
+    it('setores com "hoje" informado valem no lugar da Coleta (0 digitado é informado)', () => {
+        expect(pessoasHojeEContratacoes([{ currentHeadcount: 8, newHires: 2 }, { currentHeadcount: '', newHires: 1 }], 50)).toEqual({ hoje: 8, contratacoes: 3, origemHoje: 'setores' });
+        expect(pessoasHojeEContratacoes([{ currentHeadcount: 0, newHires: 2 }], 50)).toEqual({ hoje: 0, contratacoes: 2, origemHoje: 'setores' });
+    });
+
+    it('sem setores informados e sem Coleta: hoje é null; lista estragada não derruba', () => {
+        expect(pessoasHojeEContratacoes(null, null)).toEqual({ hoje: null, contratacoes: 0, origemHoje: null });
+        expect(pessoasHojeEContratacoes([null, { newHires: {} }], null)).toEqual({ hoje: null, contratacoes: 0, origemHoje: null });
+    });
+});
+
+describe('custoDoTurnover: 0% medido hoje não é ausência', () => {
+    it('50 pessoas, hoje 0% medido, meta 12%, R$ 93.000 por saída → pior, R$ 558.000 a mais', () => {
+        expect(custoDoTurnover({ turnoverAtualPct: 0, metaPct: 12, pessoas: 50, custoPorSaida: 93000 }))
+            .toMatchObject({ tipo: 'conta', saidasHoje: 0, custoHoje: 0, custoMeta: 558000, diferenca: 558000, comparacao: 'pior' });
     });
 });

@@ -8,7 +8,8 @@ import clsx from 'clsx';
 import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
 import MetasXFunil from './shared/MetasXFunil';
 import { efeitoDaProdutividade, linhasDaContaDoBonus, pontosEscritos } from '../utils/calculos/efeitosNoCenario';
-import { custoDoTurnover, pessoasDoAnoDoPlano } from '../utils/calculos/equipe';
+import { custoDoTurnover, pessoasDoAnoDoPlano, pessoasHojeEContratacoes } from '../utils/calculos/equipe';
+import { ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
 import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
@@ -543,18 +544,20 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
 
     // Pessoas do ano do plano: a meta de headcount; vazia, as pessoas e as contratações da aba 3. A mesma regra
     // vale para o custo do turnover e para a receita pela equipe.
-    const contratacoes = Array.isArray(planData.hiringProjection) ? planData.hiringProjection : [];
-    const pessoasDoPlano = pessoasDoAnoDoPlano({
-        metaHeadcount: pessoasGoals.metaHeadcount,
-        pessoasHoje: contratacoes.reduce((s, i) => s + num(i?.currentHeadcount), 0),
-        contratacoes: contratacoes.reduce((s, i) => s + num(i?.newHires), 0),
-    });
-    const origemDasPessoas = pessoasDoPlano?.origem === 'meta' ? 'meta de Metas › Pessoas' : 'hoje + contratações da aba 3';
+    // Pessoas de hoje: setores informados na aba 3; sem nenhum, a Coleta › Pessoas (a mesma regra da sugestão em Metas).
+    const equipe = pessoasHojeEContratacoes(planData.hiringProjection, ultimoLancado(planData.people?.headcount?.totalColaboradores));
+    const pessoasDoPlano = pessoasDoAnoDoPlano({ metaHeadcount: pessoasGoals.metaHeadcount, pessoasHoje: equipe.hoje, contratacoes: equipe.contratacoes });
+    // Turnover de hoje medido: equipe no ano base e algum desligamento lançado (0 incluído). 0% medido é dado.
+    const desligamentosLancados = [planData.people?.headcount?.desligamentosVoluntarios, planData.people?.headcount?.desligamentosInvoluntarios]
+        .some(serie => ultimoLancado(serie) !== null);
+    const turnoverMedido = num(summary2025.headcountMedio) > 0 && desligamentosLancados;
+    const origemDasPessoas = pessoasDoPlano?.origem === 'meta' ? 'meta de Metas › Pessoas'
+        : equipe.origemHoje === 'coleta' ? 'hoje (Coleta › Pessoas) + contratações da aba 3' : 'hoje + contratações da aba 3';
     const faltaPessoas = 'Falta informar quantas pessoas a empresa terá: a meta de headcount em Metas › Pessoas, ou as pessoas e as contratações na aba 3.';
 
     // Custo de trocar uma pessoa: 75% do custo anual dela (referência abaixo).
     const custoPorSaida = custoAnualColab2025 * 0.75;
-    const turnover = custoDoTurnover({ turnoverAtualPct: turnover2025, metaPct: turnoverMeta2026, pessoas: pessoasDoPlano?.pessoas ?? null, custoPorSaida });
+    const turnover = custoDoTurnover({ turnoverAtualPct: turnoverMedido ? turnover2025 : null, metaPct: turnoverMeta2026, pessoas: pessoasDoPlano?.pessoas ?? null, custoPorSaida });
     const receitaPelaEquipe = pessoasDoPlano !== null && revenuePerEmployee2026 !== null ? revenuePerEmployee2026 * pessoasDoPlano.pessoas : null;
     const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
 
@@ -674,7 +677,7 @@ const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara })
                         <p className="text-sm text-gray-700">{`Meta ${anoPlano}: ${temMetaTurnover ? pctCurto(turnoverMeta2026) : 'não definida'}`}</p>
                         <p className="text-xs text-gray-500 mt-2">
                             {!temMetaTurnover ? 'Falta definir a meta de turnover (0 não é meta).'
-                                : !(turnover2025 > 0) ? 'Sem turnover medido hoje: não há com o que comparar.'
+                                : !turnoverMedido ? 'Sem turnover medido hoje: não há com o que comparar.'
                                 : turnoverMeta2026 > turnover2025 ? `A meta é ${pctCurto(turnoverMeta2026 - turnover2025).replace('%', '')} pontos pior que hoje.`
                                 : turnoverMeta2026 < turnover2025 ? `Redução de ${pctCurto(turnover2025 - turnoverMeta2026).replace('%', '')} pontos.`
                                 : 'Igual a hoje.'}
@@ -1381,9 +1384,13 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                 </div>
 
                 <p className="text-sm text-gray-700">
-                    {driversPropostos.taxaConversao !== null ? `A conversão de ${formatPercentage(driversPropostos.taxaConversao, 2)} vem do Funil` : 'A conversão vem do Funil (falta informar as três taxas)'}
+                    {driversPropostos.taxaConversao === null ? 'A conversão vem do Funil (falta informar as três taxas)'
+                        : driversPropostos.origemConversao === 'anoBase' ? `A conversão de ${formatPercentage(driversPropostos.taxaConversao, 2)} veio do ano base (o Funil está sem as taxas)`
+                        : `A conversão de ${formatPercentage(driversPropostos.taxaConversao, 2)} vem do Funil`}
                     {'; '}
-                    {driversPropostos.ticketMedio !== null ? `o ticket de ${formatCurrency(driversPropostos.ticketMedio)} vem da Demanda` : 'o ticket vem da Demanda (falta informar a receita esperada dos canais)'}
+                    {driversPropostos.ticketMedio === null ? 'o ticket vem da Demanda (falta informar a receita esperada dos canais)'
+                        : driversPropostos.origemTicket === 'anoBase' ? `o ticket de ${formatCurrency(driversPropostos.ticketMedio)} veio do ano base (a Demanda está sem receita esperada)`
+                        : `o ticket de ${formatCurrency(driversPropostos.ticketMedio)} vem da Demanda`}
                     {'. Clique em "Importar do Funil" para preencher os meses; ajustar mês a mês é opcional.'}
                 </p>
 
