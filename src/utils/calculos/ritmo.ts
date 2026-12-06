@@ -1,4 +1,4 @@
-import { MONTHS, Month, MonthlyData } from '../../types';
+import { HiringProjectionItem, MONTHS, Month, MonthlyData } from '../../types';
 import { LIMITE_MENSAL } from './orcamentoPelaMeta';
 
 export interface RitmoDoMes {
@@ -14,6 +14,9 @@ export interface RitmoDoMes {
     porVendedorPorDia: number | null;
     /** Leads do dia ÷ vendedores: quantos atendimentos cada vendedor faz por dia. */
     atendimentosPorVendedorPorDia: number | null;
+    /** Alvo do mês ÷ equipe do mês (com as contratações a partir do mês de entrada). */
+    porPessoaNoMes: number | null;
+    porPessoaPorDia: number | null;
 }
 
 export interface EntradaDoRitmo {
@@ -25,6 +28,13 @@ export interface EntradaDoRitmo {
     /** Conversão de lead em venda, em %. */
     taxaConversaoPct: number | null;
     vendedores: number | null;
+    /**
+     * Parte do alvo que é venda nova (0 a 1), de `fracaoDeReceitaNova`. Sem ela (null/ausente), vendas e leads
+     * contam toda a receita como venda nova e a tela avisa.
+     */
+    fracaoNova?: number | null;
+    /** Equipe de cada mês, de `equipePorMes`. Sem ela, sem "por pessoa". */
+    equipe?: Partial<Record<Month, number>> | null;
 }
 
 /** Valor em reais que vale como alvo: número finito e positivo, até o limite mensal. */
@@ -47,7 +57,10 @@ export function ritmoDoAno(e: EntradaDoRitmo): RitmoDoMes[] {
         const alvo = daMeta ?? doOrcamento ?? 0;
         const diasUteis = positivo(e.diasUteis?.[mes]) ?? 0;
         const porDia = origem === 'nenhuma' ? null : dividir(alvo, diasUteis);
-        const vendasPorDia = dividir(porDia, e.ticketMedio);
+        // Venda é só a receita nova: a de quem já é cliente não precisa de venda (ritmo.ts antes dividia tudo).
+        const fracao = typeof e.fracaoNova === 'number' && Number.isFinite(e.fracaoNova) ? Math.min(1, Math.max(0, e.fracaoNova)) : 1;
+        const vendasPorDia = dividir(porDia === null ? null : porDia * fracao, e.ticketMedio);
+        const equipeDoMes = e.equipe?.[mes];
         const conversao = positivo(e.taxaConversaoPct);
         const leadsPorDia = conversao === null ? null : dividir(vendasPorDia, conversao / 100);
         return {
@@ -57,6 +70,8 @@ export function ritmoDoAno(e: EntradaDoRitmo): RitmoDoMes[] {
             leadsPorDia,
             porVendedorPorDia: dividir(porDia, e.vendedores),
             atendimentosPorVendedorPorDia: dividir(leadsPorDia, e.vendedores),
+            porPessoaNoMes: origem === 'nenhuma' ? null : dividir(alvo, equipeDoMes),
+            porPessoaPorDia: dividir(porDia, equipeDoMes),
         };
     });
 }
@@ -67,4 +82,37 @@ export function ritmoDoQueFalta(alvoDoMes: number, realizadoAteAgora: number, di
     const realizado = Number.isFinite(realizadoAteAgora) ? realizadoAteAgora : 0;
     const falta = Math.max(0, alvo - realizado);
     return { falta, porDia: dividir(falta, diasUteisRestantes) };
+}
+
+/**
+ * Quanto da meta do ano é venda nova: (meta − o que a base atual já entrega) ÷ meta, a mesma `receitaNova` da descida
+ * da meta. Sem receita do ano base (não dá para saber quanto vem de clientes atuais) ou sem meta: null.
+ */
+export function fracaoDeReceitaNova(e: { meta: number; receitaDaBaseAtual: number; temHistorico: boolean }): number | null {
+    const meta = Number.isFinite(e.meta) ? e.meta : 0;
+    if (!e.temHistorico || meta <= 0) return null;
+    const base = Number.isFinite(e.receitaDaBaseAtual) ? Math.max(0, e.receitaDaBaseAtual) : 0;
+    return Math.max(0, meta - base) / meta;
+}
+
+const contagemSegura = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** Equipe de cada mês: quem já está mais as contratações a partir do mês de entrada (vazio vale janeiro). Sem ninguém: null. */
+export function equipePorMes(itens: HiringProjectionItem[] | null | undefined): Record<Month, number> | null {
+    const lista = Array.isArray(itens) ? itens : [];
+    const equipe = MONTHS.reduce((acc, m) => ({ ...acc, [m]: 0 }), {} as Record<Month, number>);
+    lista.forEach(item => {
+        const inicio = Math.max(0, MONTHS.indexOf(item?.mesEntrada ?? 'jan'));
+        MONTHS.forEach((m, i) => {
+            equipe[m] += contagemSegura(item?.currentHeadcount) + (i >= inicio ? contagemSegura(item?.newHires) : 0);
+        });
+    });
+    return MONTHS.some(m => equipe[m] > 0) ? equipe : null;
+}
+
+/** No ritmo de hoje, o mês fecha em: realizado ÷ dias úteis passados × dias úteis do mês. Sem dia passado ou sem realizado: null. */
+export function fechamentoNoRitmo(realizado: number, diasUteisPassados: number, diasUteisDoMes: number): number | null {
+    if (!Number.isFinite(realizado) || realizado <= 0) return null;
+    const porDia = dividir(realizado, diasUteisPassados);
+    return porDia === null || !Number.isFinite(diasUteisDoMes) ? null : porDia * diasUteisDoMes;
 }
