@@ -110,3 +110,13 @@ describe('ImportFromDpe — busca pendente e troca de ano', () => {
         expect(screen.queryByText(/Aplicar ao PLAN/)).toBeNull();
     });
 });
+
+describe('ImportFromDpe — chegada por "Trazer meus dados"', () => {
+    it('tem o mesmo nome do cartão e um atalho de volta para a porta de entrada', () => {
+        const onIrPara = vi.fn();
+        render(<ImportFromDpe onIrPara={onIrPara} />);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Respostas do Diagnóstico');
+        fireEvent.click(screen.getByRole('button', { name: '← Voltar para Trazer meus dados' }));
+        expect(onIrPara).toHaveBeenCalledWith('importar-levantamento');
+    });
+});

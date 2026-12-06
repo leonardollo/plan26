@@ -148,7 +148,8 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-brand-dark">Importar o levantamento</h1>
+        {/* O título da página é o de "Trazer meus dados", que mostra esta parte logo abaixo dos cartões. */}
+        <h2 className="text-2xl font-bold text-brand-dark">Enviar a planilha de levantamento</h2>
         <p className="text-gray-500 mt-1">
           Envie a planilha de levantamento preenchida, o arquivo inteiro. O sistema lê as nove abas, mostra o que
           entendeu e só grava no PLAN {anoPlano} depois que você confirmar.

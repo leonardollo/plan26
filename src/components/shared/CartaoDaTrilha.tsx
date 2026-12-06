@@ -48,9 +48,9 @@ const CartaoDaTrilha: React.FC<{ onIrPara: (view: View) => void }> = ({ onIrPara
                     </button>
                 ) : null}
                 {proxima?.id === 'numeros' && (
-                    // Atalho: quem tem a planilha de levantamento preenchida não precisa digitar os números.
+                    // Atalho: quem tem a planilha, o Diagnóstico ou a tabela financeira não precisa digitar os números.
                     <button type="button" onClick={() => onIrPara('importar-levantamento')} className={clsx(botao, 'bg-gray-100 text-gray-800 hover:bg-gray-200')}>
-                        Enviar o levantamento (.xlsx)
+                        Trazer meus dados
                     </button>
                 )}
                 {proxima ? null : (

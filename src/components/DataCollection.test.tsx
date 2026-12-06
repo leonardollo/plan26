@@ -45,12 +45,23 @@ describe('DataCollection — anos do plano aberto', () => {
     });
 });
 
-describe('DataCollection — enviar o levantamento', () => {
-    it('ao lado de "Importar da planilha", o botão leva para a tela do levantamento', () => {
+describe('DataCollection — trazer meus dados', () => {
+    it('um botão só no topo, "Trazer meus dados", leva à tela que junta as três importações', () => {
         const onIrPara = vi.fn();
         render(<DataCollection onIrPara={onIrPara} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Enviar o levantamento (.xlsx)' }));
-        expect(onIrPara).toHaveBeenCalledWith('importar-levantamento');
+        expect(screen.queryByRole('button', { name: 'Importar da planilha' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Enviar o levantamento (.xlsx)' })).toBeNull();
+        const botoes = screen.getAllByRole('button', { name: 'Trazer meus dados' });
+        // um no topo e um no "Como se conecta"
+        expect(botoes).toHaveLength(2);
+        for (const b of botoes) fireEvent.click(b);
+        expect(onIrPara.mock.calls).toEqual([['importar-levantamento'], ['importar-levantamento']]);
+    });
+
+    it('o botão Calcular dos impostos fala da tela de Impostos, não de "Aba 2"', () => {
+        const { container } = render(<DataCollection />);
+        expect(container.innerHTML).not.toMatch(/Aba 2/);
+        expect(screen.getByTitle('Recalcular com base na tela de Impostos')).toBeTruthy();
     });
 });
 
@@ -76,8 +87,7 @@ describe('DataCollection — de onde vem e para onde vai', () => {
         expect(container.textContent).toMatch(/cenários/i);
         fireEvent.click(screen.getByRole('button', { name: 'Ver Cenários' }));
         expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
-        fireEvent.click(screen.getByRole('button', { name: 'Importar do Diagnóstico' }));
-        expect(onIrPara).toHaveBeenCalledWith('import-dpe');
+        expect(screen.queryByRole('button', { name: 'Importar do Diagnóstico' })).toBeNull();
     });
 });
 
@@ -88,6 +98,6 @@ describe('DataCollection — aba pedida por atalho', () => {
         unmount();
         render(<DataCollection abaInicial="qualquer-coisa" />);
         expect(screen.queryByText('ficha-de-pessoas')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Importar da planilha' })).toBeTruthy();
+        expect(screen.getByText('RECEITA')).toBeTruthy();
     });
 });

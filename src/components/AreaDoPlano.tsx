@@ -25,7 +25,7 @@ import FinancialRatiosDashboard from './FinancialRatiosDashboard';
 import SensitivityAnalysis from './SensitivityAnalysis';
 import HelpGuide from './HelpGuide';
 import ImportFromDpe from './ImportFromDpe';
-import ImportarLevantamento from './ImportarLevantamento';
+import TrazerMeusDados from './TrazerMeusDados';
 import Administracao from './admin/Administracao';
 import { PlanoDeCliente, User, View } from '../types';
 import AvisoDeEstimativa from './shared/AvisoDeEstimativa';
@@ -60,8 +60,9 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
         return onAbrirPlano
           ? <Administracao eu={{ uid: user.uid, email: user.email ?? '' }} onAbrirPlano={onAbrirPlano} />
           : <Dashboard onIrPara={irPara} />;
-      case 'importar-levantamento': return <ImportarLevantamento onIrPara={irPara} />;
-      case 'import-dpe': return <ImportFromDpe />;
+      // O id continua 'importar-levantamento' (trilha e atalhos dependem dele); a tela é a porta única "Trazer meus dados".
+      case 'importar-levantamento': return <TrazerMeusDados onIrPara={irPara} />;
+      case 'import-dpe': return <ImportFromDpe onIrPara={irPara} />;
       case 'data-collection': return <DataCollection abaInicial={abaPedida} onIrPara={irPara} />;
       case 'strategic-analysis': return <StrategicAnalysis onIrPara={irPara} />;
       case 'goal-setting': return <GoalSetting onIrPara={irPara} />;

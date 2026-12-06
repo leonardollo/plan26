@@ -25,11 +25,14 @@ const NavButton: React.FC<{
   onClick: () => void;
   /** Só os itens da trilha recebem; em branco (ou sem estado) não mostra marca. */
   estado?: EstadoDaEtapa;
-}> = ({ id, label, icon, currentView, onClick, estado }) => {
-    const isActive = currentView === id;
+  /** Telas sem item próprio no menu que são um passo de dentro deste item. */
+  ativoTambemEm?: View[];
+}> = ({ id, label, icon, currentView, onClick, estado, ativoTambemEm }) => {
+    const isActive = currentView === id || !!ativoTambemEm?.includes(currentView);
     return (
         <button
             onClick={onClick}
+            aria-current={isActive ? 'page' : undefined}
             className={clsx(
                 "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 text-left group",
                 isActive
@@ -261,8 +264,8 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
         )}
 
         <SectionTitle title="Diagnóstico" />
-        <NavButton id="importar-levantamento" label="Importar levantamento (.xlsx)" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('importar-levantamento')} />
-        <NavButton id="import-dpe" label="Importar do Diagnóstico" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('import-dpe')} />
+        {/* Uma porta só para as três importações; a do Diagnóstico abre por um cartão dentro dela. */}
+        <NavButton id="importar-levantamento" label="Trazer meus dados" icon={icons.clipboard} currentView={currentView} onClick={() => irPara('importar-levantamento')} ativoTambemEm={['import-dpe']} />
         <NavButton id="data-collection" label={`Coleta de Dados ${anoBase}`} icon={icons.clipboard} currentView={currentView} onClick={() => irPara('data-collection')} estado={marca('data-collection')} />
         <NavButton id="taxes" label="Impostos" icon={icons.scale} currentView={currentView} onClick={() => irPara('taxes')} estado={marca('taxes')} />
         <NavButton id="strategic-analysis" label="Análise Estratégica" icon={icons.search} currentView={currentView} onClick={() => irPara('strategic-analysis')} estado={marca('strategic-analysis')} />

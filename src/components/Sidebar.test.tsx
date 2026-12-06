@@ -240,8 +240,8 @@ describe('Sidebar — trilha', () => {
   });
 
   // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23. O levantamento (.xlsx): 23 → 24.
-  // Calendário e economia + Ritmo: 24 → 26.
-  it('nenhum item some: o menu tem os mesmos 26 botões de navegação, com ou sem progresso', () => {
+  // Calendário e economia + Ritmo: 24 → 26. "Trazer meus dados" juntou levantamento e Diagnóstico: 26 → 25.
+  it('nenhum item some: o menu tem os mesmos 25 botões de navegação, com ou sem progresso', () => {
     const contar = () => screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button').length;
     plano();
     montar();
@@ -250,6 +250,18 @@ describe('Sidebar — trilha', () => {
     comProgresso();
     montar();
     expect(contar()).toBe(semProgresso);
-    expect(semProgresso).toBe(26);
+    expect(semProgresso).toBe(25);
+  });
+
+  it('um item só, "Trazer meus dados", no lugar de importar levantamento e importar do Diagnóstico', () => {
+    const setCurrentView = vi.fn();
+    render(<Sidebar currentView="import-dpe" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    const menu = screen.getByRole('navigation', { name: 'Menu do plano' });
+    expect(menu.textContent).not.toMatch(/Importar levantamento|Importar do Diagnóstico/);
+    const item = screen.getByRole('button', { name: 'Trazer meus dados' });
+    // a tela do Diagnóstico é um passo de dentro de "Trazer meus dados": o item fica aceso nela também
+    expect(item.getAttribute('aria-current')).toBe('page');
+    fireEvent.click(item);
+    expect(setCurrentView).toHaveBeenCalledWith('importar-levantamento');
   });
 });
