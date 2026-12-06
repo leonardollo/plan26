@@ -53,7 +53,8 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
         { id: 'commercial', label: 'Comercial & Drivers' },
         { id: 'people', label: 'Pessoas' },
         { id: 'marketing', label: 'Marketing' },
-        { id: 'investment', label: 'Investimentos'},
+        // O id continua 'investment' (atalhos pedem a aba por ele); o nome diz que é a foto do fim do ano base.
+        { id: 'investment', label: `Caixa e dívidas em 31/12/${anoBase}`},
     ];
     
     // --- CALCULATIONS for display ---

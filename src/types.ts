@@ -761,7 +761,8 @@ export interface LiquidityMetrics {
         pmr: number;
         pme: number;
         pmp: number;
-        financialCycle: number;
+        /** null = nenhum prazo informado ("não informado", não 0 dias). */
+        financialCycle: number | null;
     };
 }
 

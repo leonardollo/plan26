@@ -34,12 +34,13 @@ describe('HelpGuide — Claude', () => {
 });
 
 describe('HelpGuide — o que a Coleta e a Equipe alimentam', () => {
-    it('não manda mais preencher o CAPEX do ano base: explica que é referência e onde investir no ano do plano', () => {
+    it('não manda preencher CAPEX nem aporte do ano base: a aba é a foto de 31/12 e o ano do plano fica em Planejamento Financeiro', () => {
         const { container } = render(<HelpGuide />);
         fireEvent.click(screen.getByRole('button', { name: /1\. Coleta de Dados 2026/ }));
         expect(container.textContent).not.toMatch(/insira Capex/);
-        expect(container.textContent).toMatch(/o que foi investido em 2026 \(CAPEX\) fica em "Detalhes", só como referência/i);
-        expect(container.textContent).toMatch(/o que você vai investir em 2027 fica em Planejamento Financeiro › Investimentos/i);
+        expect(container.textContent).not.toMatch(/"Detalhes"/);
+        expect(container.textContent).toMatch(/Na aba Caixa e dívidas em 31\/12\/2026/);
+        expect(container.textContent).toMatch(/compras e aportes de 2027 ficam em Planejamento Financeiro › Investimentos e financiamentos/i);
     });
 
     it('a nota estratégica não é de 0 a 100: são pontos que somam ou tiram do crescimento', () => {

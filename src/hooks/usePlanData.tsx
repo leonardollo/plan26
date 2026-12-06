@@ -26,7 +26,8 @@ import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
-import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
+import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual, num } from '../utils/calculos/impostos';
+import { cicloFinanceiro } from '../utils/calculos/cicloFinanceiro';
 import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac, roiDoMarketing, somaDaSerie, valorMensalValido } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
@@ -1151,7 +1152,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const cacPayback = paybackCacMeses(cac, ticketMedio, margemBrutaPercent);
         const receitaBrutaAnual = MONTHS.reduce((s, m) => s + (dre.receitaBruta?.[m] || 0), 0);
         return { 
-            liquidity: { monthlyNCG, cashBurnRate, runwayMonths, cashBalanceProjection: bp.caixa || {}, cycleSummary: { pmr: workingCapital.prazoMedioRecebimento || 0, pme: workingCapital.prazoMedioEstocagem || 0, pmp: workingCapital.prazoMedioPagamento || 0, financialCycle: workingCapital.cicloFinanceiro || 0 } }, 
+            liquidity: { monthlyNCG, cashBurnRate, runwayMonths, cashBalanceProjection: bp.caixa || {}, cycleSummary: { pmr: num(workingCapital?.prazoMedioRecebimento), pme: num(workingCapital?.prazoMedioEstocagem), pmp: num(workingCapital?.prazoMedioPagamento), financialCycle: cicloFinanceiro(workingCapital) } },
             ratios: { liquidity: { currentRatio: endCurrentLiabilities > 0 ? endCurrentAssets / endCurrentLiabilities : 0, quickRatio: endCurrentLiabilities > 0 ? (endCurrentAssets - endInventory) / endCurrentLiabilities : 0, cashRatio: endCurrentLiabilities > 0 ? endCash / endCurrentLiabilities : 0 }, solvency: { debtToEbitda: totalEbitda > 0 ? netDebt / totalEbitda : 0, debtToEquity: endEquity > 0 ? endDebt / endEquity : 0 }, profitability: { roe: endEquity > 0 ? (totalNetProfit / endEquity) * 100 : 0, roic: investedCapital > 0 ? (nopat(taxes, receitaBrutaAnual, totalEbitda) / investedCapital) * 100 : 0, netMargin: totalRevenue > 0 ? (totalNetProfit / totalRevenue) * 100 : 0 }, efficiency: { cacPayback, assetTurnover: endAssets > 0 ? totalRevenue / endAssets : 0 } }
         };
     }, [planData.financialPlan2026, planData.investment, summary2025, taxes]);
@@ -1334,16 +1335,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const updateInvestmentData = (section: keyof InvestmentData2025, metric: string, value: string) => {
-        setPlanData(prev => ({
-            ...prev,
-            investment: {
-                ...prev.investment,
-                [section]: {
-                    ...prev.investment[section],
-                    [metric]: parseFloat(value) || 0
-                }
+        setPlanData(prev => {
+            const secao = { ...prev.investment[section], [metric]: parseFloat(value) || 0 };
+            // O ciclo gravado acompanha os prazos; quem mostra o ciclo recalcula na hora de qualquer jeito.
+            if (section === 'workingCapital') {
+                (secao as InvestmentData2025['workingCapital']).cicloFinanceiro = cicloFinanceiro(secao as InvestmentData2025['workingCapital']);
             }
-        }));
+            return { ...prev, investment: { ...prev.investment, [section]: secao } };
+        });
     };
 
     const updateProductPortfolioItem = (id: string, field: keyof Omit<ProductPortfolioItem, 'id'>, value: string) => {

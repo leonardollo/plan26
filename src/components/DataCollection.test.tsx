@@ -101,3 +101,11 @@ describe('DataCollection — aba pedida por atalho', () => {
         expect(screen.getByText('RECEITA')).toBeTruthy();
     });
 });
+
+describe('DataCollection — aba de caixa e dívidas', () => {
+    it('a aba se chama "Caixa e dívidas em 31/12" do ano base, e não "Investimentos"', () => {
+        render(<DataCollection />);
+        expect(screen.getByRole('button', { name: 'Caixa e dívidas em 31/12/2026' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Investimentos' })).toBeNull();
+    });
+});

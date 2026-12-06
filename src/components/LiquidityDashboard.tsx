@@ -62,7 +62,7 @@ const LiquidityDashboard: React.FC = () => {
         cashBurnRate: 0,
         runwayMonths: 0,
         cashBalanceProjection: {},
-        cycleSummary: { pmr: 0, pme: 0, pmp: 0, financialCycle: 0 }
+        cycleSummary: { pmr: 0, pme: 0, pmp: 0, financialCycle: null }
     };
 
     const chartData = MONTHS.map(m => ({
@@ -108,7 +108,7 @@ const LiquidityDashboard: React.FC = () => {
                 />
                 <MetricCard 
                     title="Ciclo Financeiro" 
-                    value={`${formatNumber(Math.round(liquidity.cycleSummary.financialCycle))} dias`} 
+                    value={liquidity.cycleSummary.financialCycle === null ? 'Não informado' : `${formatNumber(Math.round(liquidity.cycleSummary.financialCycle))} dias`} 
                     subtext={`Receber: ${liquidity.cycleSummary.pmr}d + Estoque: ${liquidity.cycleSummary.pme}d - Pagar: ${liquidity.cycleSummary.pmp}d`} 
                     color="orange" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>}
