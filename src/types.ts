@@ -455,6 +455,8 @@ export interface PlanData {
             productivityGainFactor: number;
             projectedRevenue: number;
         };
+        /** Itens da "Pesquisa sobre o seu negócio" que o aluno guardou, um por clique. Ausente: nada guardado. */
+        pesquisaDoNegocio?: ItemDaPesquisaGuardado[];
     };
 }
 
@@ -563,6 +565,11 @@ export interface MonthlyTrackingData {
     analysisText: string | null;
     [key: string]: number | string | null; 
 }
+
+/** Item da pesquisa na web sobre o negócio: texto de terceiro, sempre com a fonte (URL http/https). */
+export type GrupoDaPesquisa = 'mercado' | 'concorrentes' | 'ferramentas';
+export interface ItemDaPesquisa { grupo: GrupoDaPesquisa; titulo: string; resumo: string; fonte: string; nomeDaFonte: string }
+export interface ItemDaPesquisaGuardado extends ItemDaPesquisa { guardadoEm: string }
 
 /** Valores revisados por mês: receita bruta, custos (variáveis + impostos) e despesas fixas. */
 export interface OrcamentoRevisado { receita?: MonthlyData; custos?: MonthlyData; despesas?: MonthlyData }
@@ -915,6 +922,8 @@ export interface PlanContextType {
     updateScenarioInputMode: (scenario: ScenarioName, mode: ScenarioInputMode) => void;
     updateReajusteMedio: (valor: string) => void;
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
+    guardarPesquisaDoNegocio: (item: ItemDaPesquisa) => void;
+    removerPesquisaDoNegocio: (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;

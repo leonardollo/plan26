@@ -44,6 +44,8 @@ import { semServidor, supabase, usuarioDoSupabase, type UsuarioDoApp } from '../
 import { repositorioDoCliente, repositorioProprio } from '../services/repositorioDoPlano';
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
+import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
+import type { ItemDaPesquisa } from '../types';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -1599,6 +1601,20 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
+    // Pesquisa do negócio: só o item clicado entra (guardarItem limpa, não repete e para em 30).
+    const guardarPesquisaDoNegocio = (item: ItemDaPesquisa) => {
+        setPlanData(prev => ({
+            ...prev,
+            analysis: { ...prev.analysis, pesquisaDoNegocio: guardarItem(prev.analysis?.pesquisaDoNegocio, item, new Date().toISOString()) },
+        }));
+    };
+    const removerPesquisaDoNegocio = (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => {
+        setPlanData(prev => ({
+            ...prev,
+            analysis: { ...prev.analysis, pesquisaDoNegocio: removerItem(prev.analysis?.pesquisaDoNegocio, item) },
+        }));
+    };
+
     // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
     // daqui (fica no navegador): a de um plano antigo é preservada como estava.
     const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
@@ -2026,7 +2042,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getScenarioAnalysis, getStrategicScoreAnalysis,

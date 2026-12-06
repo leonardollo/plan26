@@ -13,7 +13,7 @@ vi.mock('@google/genai', () => ({
 import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
-  sugerirRevisaoDoAno, contextoDaEmpresa,
+  sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -343,6 +343,80 @@ describe('sugerirRevisaoDoAno', () => {
     expect(prompt).toContain('realizado receita R$ 78.000,00');
     expect(prompt).toContain('abr, mai, jun, jul, ago, set, out, nov, dez');
     expect(prompt).toContain('2027');
+  });
+});
+
+describe('pesquisarONegocio', () => {
+  const perfil = { name: 'Loja X', industry: 'Moda feminina', cidade: 'Canela/RS' } as any;
+  const it_ = (n: number, extra: Record<string, unknown> = {}) => ({
+    titulo: `Item ${n}`, resumo: `Resumo ${n}`, fonte: `https://fonte.com.br/${n}`, nomeDaFonte: 'Fonte', ...extra,
+  });
+  const responderTexto = (texto: string) => generateContent.mockResolvedValue({ text: texto });
+  const chamada = () => generateContent.mock.calls[0][0];
+
+  it('5 itens, 1 sem fonte e 1 com javascript: → 3 aparecem', async () => {
+    responderTexto(JSON.stringify({
+      mercado: [it_(1), it_(2, { fonte: undefined }), it_(3)],
+      concorrentes: [it_(4, { fonte: 'javascript:alert(1)' })],
+      ferramentas: [it_(5)],
+    }));
+    const r = await pesquisarONegocio(perfil, ANOS_2027);
+    expect(r.mercado.map(i => i.titulo)).toEqual(['Item 1', 'Item 3']);
+    expect(r.concorrentes).toEqual([]);
+    expect(r.ferramentas.map(i => i.titulo)).toEqual(['Item 5']);
+    expect(r.descartados).toBe(2);
+    expect(r.mercado[0]).toMatchObject({ grupo: 'mercado', fonte: 'https://fonte.com.br/1' });
+  });
+
+  it('pesquisa na web, com o ramo e a cidade no prompt, e sem número do plano', async () => {
+    responderTexto('{"mercado":[],"concorrentes":[],"ferramentas":[]}');
+    await pesquisarONegocio(perfil, ANOS_2027);
+    expect(chamada().config.tools).toEqual([{ googleSearch: {} }]);
+    expect(String(chamada().contents)).toContain('Moda feminina');
+    expect(String(chamada().contents)).toContain('Canela/RS');
+    expect(String(chamada().contents)).not.toMatch(/R\$/);
+  });
+
+  it('resposta em bloco ```json``` também é lida', async () => {
+    responderTexto('Aqui está:\n```json\n{"mercado":[' + JSON.stringify(it_(1)) + '],"concorrentes":[],"ferramentas":[]}\n```');
+    const r = await pesquisarONegocio(perfil, ANOS_2027);
+    expect(r.mercado).toHaveLength(1);
+  });
+
+  it('sem cidade: concorrentes vêm vazios mesmo que a IA mande, e o resultado avisa', async () => {
+    responderTexto(JSON.stringify({ mercado: [], concorrentes: [it_(1)], ferramentas: [] }));
+    const r = await pesquisarONegocio({ ...perfil, cidade: '' }, ANOS_2027);
+    expect(r.concorrentes).toEqual([]);
+    expect(r.semCidade).toBe(true);
+    expect(String(chamada().contents)).not.toContain('Canela');
+  });
+
+  it('resposta que não é JSON: erro em português, nada sugerido', async () => {
+    responderTexto('Desculpe, não encontrei nada.');
+    await expect(pesquisarONegocio(perfil, ANOS_2027)).rejects.toThrow('A IA retornou uma resposta vazia ou inválida.');
+  });
+
+  it('grupo que não é lista: vazio', async () => {
+    responderTexto(JSON.stringify({ mercado: 'texto', concorrentes: null }));
+    const r = await pesquisarONegocio(perfil, ANOS_2027);
+    expect(r.mercado).toEqual([]);
+    expect(r.ferramentas).toEqual([]);
+  });
+
+  it('os itens guardados entram na análise estratégica com título e resumo, sem a URL', async () => {
+    const planData = {
+      companyProfile: { name: 'Loja X', cnpj: '', industry: 'Moda' },
+      marketAnalysis: {}, commercialPlanning: { demandPlanning: { channels: [] } }, hiringProjection: [],
+      analysis: { pesquisaDoNegocio: [{ grupo: 'mercado', ...it_(1), guardadoEm: 'x' }, { grupo: 'mercado', ...it_(2, { fonte: 'javascript:x' }), guardadoEm: 'y' }] },
+    } as any;
+    const resumo = { receitaTotal: 0, novosClientesTotal: 0, margemEbitda: 0, cmvTotal: 0, custosVariaveisTotal: 0, custosFixosTotal: 0 } as any;
+    generateContent.mockResolvedValue({ text: JSON.stringify({ analysisText: 'ok', actionPlanItems: [] }) });
+    await generateComprehensiveStrategicAnalysis(planData, resumo, { financeiras: { metaReceita: {}, metaMargemEbitda: 0 } } as any, ANOS_2027);
+    const prompt = String(chamada().contents);
+    expect(prompt).toContain('Item 1: Resumo 1');
+    expect(prompt).not.toContain('fonte.com.br');
+    expect(prompt).not.toContain('Item 2');
+    expect(prompt).not.toContain('"pesquisaDoNegocio"');
   });
 });
 
