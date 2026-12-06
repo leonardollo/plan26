@@ -93,17 +93,17 @@ describe('CartaoDaTrilha', () => {
         expect(screen.getByText(/trocar a estimativa pelos números reais/)).toBeTruthy();
     });
 
-    it('próximo passo nos números: oferece enviar o levantamento; em outra etapa, não', () => {
+    it('próximo passo nos números: oferece trazer meus dados; em outra etapa, não', () => {
         plano();
         planoFalso.planData.estimativaInicial = { campos: ['cmv'] };
         const onIrPara = vi.fn();
         render(<CartaoDaTrilha onIrPara={onIrPara} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Enviar o levantamento (.xlsx)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Trazer meus dados' }));
         expect(onIrPara).toHaveBeenCalledWith('importar-levantamento');
         cleanup();
         plano();
         render(<CartaoDaTrilha onIrPara={() => {}} />);
-        expect(screen.queryByRole('button', { name: 'Enviar o levantamento (.xlsx)' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Trazer meus dados' })).toBeNull();
     });
 
     it('com as oito feitas: "Plano completo" e os três destinos', () => {

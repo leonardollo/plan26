@@ -10,6 +10,7 @@ import {
 } from '../services/dpeImport';
 import { formatCurrency } from '../utils/formatters';
 import { acoesQueAImportacaoTroca } from '../utils/calculos/acoesDoDiagnostico';
+import type { IrPara } from './shared/ComoSeConecta';
 
 /**
  * Importar do Diagnóstico
@@ -44,7 +45,7 @@ const CORES: Record<Confianca, { chip: string; borda: string; titulo: string; te
   },
 };
 
-const ImportFromDpe: React.FC = () => {
+const ImportFromDpe: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
   const { aplicarImportacaoDpe, planData, anoBase, anoPlano } = usePlan();
   const [link, setLink] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -145,7 +146,13 @@ const ImportFromDpe: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-brand-dark">Importar do Diagnóstico</h1>
+        {/* Sem item próprio no menu: chega-se aqui por "Trazer meus dados", e por ele se volta. */}
+        {onIrPara && (
+          <button type="button" onClick={() => onIrPara('importar-levantamento')} className="text-sm font-semibold text-brand-orange hover:underline mb-2">
+            ← Voltar para Trazer meus dados
+          </button>
+        )}
+        <h1 className="text-3xl font-bold text-brand-dark">Respostas do Diagnóstico</h1>
         <p className="text-gray-500 mt-1">
           Traz para cá o que o cliente já respondeu no diagnóstico — 12 meses de números, portfólio,
           concorrentes, SWOT, metas e plano de ação. Sem redigitar nada.

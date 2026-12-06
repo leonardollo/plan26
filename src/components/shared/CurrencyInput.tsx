@@ -16,6 +16,8 @@ interface CurrencyInputProps {
      * Enter desce para a linha de baixo e, fora do foco, valores a partir de mil aparecem sem centavos.
      */
     modoPlanilha?: boolean;
+    /** Só a regra "passar pelo campo sem digitar não grava" do modo planilha, sem mudar a aparência. */
+    soGravaSeEditou?: boolean;
     'data-mes'?: string;
     'aria-label'?: string;
 }
@@ -33,6 +35,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     disabled = false,
     modoPlanilha = false,
     percentual = false,
+    soGravaSeEditou = false,
     'data-mes': dataMes,
     'aria-label': ariaLabel,
 }) => {
@@ -88,8 +91,9 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
 
     const handleBlur = () => {
         setIsFocused(false);
-        if (modoPlanilha && !editou.current) {
-            setDisplayValue(formatForDisplay(value, true));
+        // O foco limpa o 0 da tela: sem esta trava, sair com Tab gravaria vazio no lugar do 0.
+        if ((modoPlanilha || soGravaSeEditou) && !editou.current) {
+            setDisplayValue(formatForDisplay(value, modoPlanilha));
             return;
         }
         // Ao sair do foco, converte e envia o valor

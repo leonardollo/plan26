@@ -169,6 +169,27 @@ describe('InvestimentosFinanciamentos2026 — retirada e prazos do capital de gi
     });
 });
 
+describe('InvestimentosFinanciamentos2026 — passar pelo prazo sem digitar não grava', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    for (const valor of [0, 30]) {
+        it(`com ${valor} nos três prazos: foco e saída sem digitar não chamam a gravação`, () => {
+            montarPlano();
+            planoFalso.planData.investment.workingCapital = { prazoMedioRecebimento: valor, prazoMedioEstocagem: valor, prazoMedioPagamento: valor };
+            planoFalso.updateInvestmentData = vi.fn();
+            planoFalso.updateRetiradaMensal = vi.fn();
+            render(<InvestimentosFinanciamentos2026 />);
+            for (const r of ['Prazo médio de recebimento (dias)', 'Prazo médio de estoque (dias)', 'Prazo médio de pagamento (dias)']) {
+                const campo = screen.getByLabelText(r);
+                fireEvent.focus(campo);
+                fireEvent.blur(campo);
+            }
+            expect(planoFalso.updateInvestmentData).not.toHaveBeenCalled();
+        });
+    }
+});
+
 describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () => {
     beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
     afterEach(cleanup);
@@ -179,7 +200,8 @@ describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () =
         expect(screen.getByRole('heading', { name: 'Investimentos e financiamentos de 2026' })).toBeTruthy();
         expect(container.textContent).toMatch(/É aqui que entra tudo o que você vai comprar ou financiar no ano\./);
         expect(container.textContent).toMatch(/as ações do Plano de Ação que têm custo e foram levadas para cá/);
-        expect(container.textContent).toMatch(/o que foi investido em 2025 fica na Coleta de Dados, só como referência/);
+        expect(container.textContent).toMatch(/a situação de 31\/12\/2025 \(caixa e dívidas\), da Coleta de Dados/);
+        expect(container.textContent).not.toMatch(/só como referência/);
         expect(container.textContent).toMatch(/cada investimento vira depreciação/);
     });
 
@@ -190,7 +212,30 @@ describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () =
         fireEvent.click(screen.getByRole('button', { name: 'Ver Plano de Ação' }));
         expect(irPara).toHaveBeenLastCalledWith('action-plan');
         fireEvent.click(screen.getByRole('button', { name: 'Ver Coleta de Dados' }));
-        // Abre a Coleta já na aba Investimentos, onde está o CAPEX do ano base.
+        // Abre a Coleta já na aba Caixa e dívidas.
         expect(irPara).toHaveBeenLastCalledWith('data-collection', 'investment');
+    });
+
+    it('no topo: o que entra aqui é o ano do plano; a foto de 31/12 do ano base vem da Coleta, com atalho', () => {
+        montarPlano();
+        const irPara = vi.fn();
+        const { container } = render(<InvestimentosFinanciamentos2026 onIrPara={irPara} />);
+        expect(container.textContent).toMatch(/Aqui entra o que vai acontecer em 2026\. A situação de 31\/12\/2025 \(caixa e dívidas\) vem da Coleta\./);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver caixa e dívidas na Coleta' }));
+        expect(irPara).toHaveBeenLastCalledWith('data-collection', 'investment');
+    });
+
+    it('a dívida atual (só leitura) tem o atalho "Corrigir na Coleta"', () => {
+        montarPlano();
+        const irPara = vi.fn();
+        render(<InvestimentosFinanciamentos2026 onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Corrigir na Coleta' }));
+        expect(irPara).toHaveBeenLastCalledWith('data-collection', 'investment');
+    });
+
+    it('os prazos dizem que são o mesmo número da Coleta', () => {
+        montarPlano();
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(container.textContent).toMatch(/É o mesmo número da Coleta: mudar aqui muda lá\./);
     });
 });

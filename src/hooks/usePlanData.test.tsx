@@ -2782,3 +2782,82 @@ describe('usePlanData — ações da análise estratégica só com aceite', () =
     expect(result.current.planData.actionPlan).toEqual([]);
   });
 });
+
+describe('usePlanData — ciclo financeiro sempre dos três prazos', () => {
+  const comPrazos = (workingCapital: Record<string, unknown>, financing: Record<string, unknown> = {}, capex: Record<string, unknown> = {}) => {
+    const dados = documentoDePlanoAntigo();
+    dados.planData.investment = {
+      capex: { maquinasEquipamentos: null, software: null, pesquisaDesenvolvimento: null, totalCapex: null, ...capex },
+      workingCapital,
+      financing: { financiamentoCurtoPrazo: null, financiamentoLongoPrazo: null, aporteCapital: null, saldoCaixaFinal2025: null, ...financing },
+    };
+    return documentoCom(dados);
+  };
+
+  it('valor gravado velho (0) é ignorado: 30, 10 e 28 dias dão 12', async () => {
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: 30, prazoMedioEstocagem: 10, prazoMedioPagamento: 28, cicloFinanceiro: 0 }));
+    const { result } = await montar();
+    expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(12);
+  });
+
+  it('digitar um prazo recalcula o ciclo gravado e o do Caixa e Liquidez', async () => {
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: 30, prazoMedioEstocagem: 10, prazoMedioPagamento: 28, cicloFinanceiro: 0 }));
+    const { result } = await montar();
+    act(() => result.current.updateInvestmentData('workingCapital', 'prazoMedioPagamento', '20'));
+    await act(async () => {});
+    expect(result.current.planData.investment.workingCapital.cicloFinanceiro).toBe(20);
+    expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(20);
+  });
+
+  it('prazos vazios: "não informado" (null), não 0; texto gravado não vira NaN', async () => {
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: null, prazoMedioEstocagem: null, prazoMedioPagamento: null, cicloFinanceiro: 45 }));
+    const { result } = await montar();
+    expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBeNull();
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: 'abc', prazoMedioEstocagem: 10, prazoMedioPagamento: 4, cicloFinanceiro: 'x' }));
+    const { result: r } = await montar();
+    expect(r.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(6);
+    expect(r.current.financialIndicators.liquidity.cycleSummary.pmr).toBe(0);
+  });
+
+  // Nenhum relatório mostra aporte nem CAPEX do ano base: basta que continuem gravados e voltem ao reabrir.
+  it('aporte e CAPEX gravados saem da tela mas continuam no que é gravado e no plano reaberto', async () => {
+    const capex = { maquinasEquipamentos: 80000, software: 12000, pesquisaDesenvolvimento: 3000 };
+    lerMock.mockResolvedValue(comPrazos(
+      { prazoMedioRecebimento: 30, prazoMedioEstocagem: 10, prazoMedioPagamento: 28, cicloFinanceiro: 12 },
+      { aporteCapital: 50000 },
+      capex,
+    ));
+    const { result, unmount } = await montar();
+    act(() => result.current.updateInvestmentData('workingCapital', 'prazoMedioRecebimento', '40'));
+    await avancar(3500);
+    expect(gravarMock).toHaveBeenCalledTimes(1);
+    const gravado = gravarMock.mock.calls[0][3] as any;
+    expect(gravado.planData.investment.financing.aporteCapital).toBe(50000);
+    expect(gravado.planData.investment.capex).toMatchObject(capex);
+    expect(gravado.planData.investment.workingCapital.prazoMedioRecebimento).toBe(40);
+    unmount();
+
+    lerMock.mockResolvedValue(JSON.parse(JSON.stringify(gravado)));
+    const { result: reaberto } = await montar();
+    expect(reaberto.current.planData.investment.financing.aporteCapital).toBe(50000);
+    expect(reaberto.current.planData.investment.capex).toMatchObject(capex);
+    expect(reaberto.current.planData.investment.workingCapital.prazoMedioRecebimento).toBe(40);
+  });
+
+  it('apagar um prazo grava "não informado" (null), não 0; os outros dois seguem na conta', async () => {
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: 30, prazoMedioEstocagem: 10, prazoMedioPagamento: 28, cicloFinanceiro: 12 }));
+    const { result } = await montar();
+    act(() => result.current.updateInvestmentData('workingCapital', 'prazoMedioEstocagem', ''));
+    await act(async () => {});
+    expect(result.current.planData.investment.workingCapital.prazoMedioEstocagem).toBeNull();
+    expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(2);
+    expect(result.current.financialIndicators.liquidity.cycleSummary.prazosFaltando).toEqual(['estocagem']);
+  });
+
+  it('os três prazos em 0 (como o plano nasce): 0 dias, não "não informado"', async () => {
+    lerMock.mockResolvedValue(comPrazos({ prazoMedioRecebimento: 0, prazoMedioEstocagem: 0, prazoMedioPagamento: 0, cicloFinanceiro: 0 }));
+    const { result } = await montar();
+    expect(result.current.financialIndicators.liquidity.cycleSummary.financialCycle).toBe(0);
+    expect(result.current.financialIndicators.liquidity.cycleSummary.prazosFaltando).toEqual([]);
+  });
+});

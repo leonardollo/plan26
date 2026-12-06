@@ -42,7 +42,7 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
       'Na planilha COMERCIAL: insira Número de Clientes, Ticket Médio, Taxa de Conversão, etc.',
       'Na planilha PESSOAS: insira Headcount, Turnover, Investimento em Treinamento, Absenteísmo, etc.',
       'Na planilha MARKETING: insira Investimento em Marketing, Leads, CAC, LTV, etc.',
-      `Na planilha INVESTIMENTOS: insira o capital de giro (prazos de recebimento, estoque e pagamento), as dívidas atuais e o saldo de caixa. O que foi investido em ${anoBase} (CAPEX) fica em "Detalhes", só como referência: não entra em conta. O que você vai investir em ${anoPlano} fica em Planejamento Financeiro › Investimentos.`,
+      `Na aba Caixa e dívidas em 31/12/${anoBase}: insira em quantos dias recebe, estoca e paga, as dívidas e o saldo de caixa no fim do ano. As compras e aportes de ${anoPlano} ficam em Planejamento Financeiro › Investimentos e financiamentos.`,
       'O sistema consolida automaticamente os totais anuais e calcula indicadores como Margem EBITDA, LTV/CAC, Ponto de Equilíbrio, etc.',
     ],
     connection: `Os dados inseridos aqui alimentam TODAS as outras abas: o Dashboard mostra os KPIs, os Impostos calculam sobre a receita, a Análise Estratégica usa os dados para posicionamento, as Metas comparam ${anoBase} vs. ${anoPlano}, e os Cenários projetam a partir desses números.`,

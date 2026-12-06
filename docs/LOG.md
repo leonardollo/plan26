@@ -3,6 +3,32 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Importação num lugar só e Coleta › Caixa e dívidas
+
+- **O quê:** ramo `feat/importacao-e-coleta`, sobre `main` (`3d176d7`). Nível Estrutural + Sensível
+  (`usePlanData.tsx`). Plano `docs/superpowers/plans/2026-12-06-importacao-e-coleta.md`. Itens 1, 2, 3 e 22 da fila.
+- **Por quê:** Leonardo, 06/12: "tem importar diagnóstico e importar levantamento, o que é esse outro? Em Coleta tem
+  importar planilha e enviar levantamento, o que é isso? A aba Investimento, tá certo lá tudo? Esses investimentos
+  2027, por que tá aqui e também em Coleta?" e "vê o que limpar pra não confundir".
+  - **"Trazer meus dados"** (`TrazerMeusDados.tsx`, view `importar-levantamento`): três cartões (planilha de
+    levantamento, respostas do Diagnóstico, colar números do Excel), cada um com o que é, quando usar e o que
+    preenche. As três importações gravam pelas mesmas funções de antes.
+  - **Coleta › "Caixa e dívidas em 31/12/{anoBase}"** (id `investment`): grupos Prazos, Dívidas e Caixa; ciclo
+    financeiro calculado na hora (`cicloFinanceiro.ts`): prazo ausente = não informado, 0 digitado = 0.
+  - **Investimentos do ano do plano:** frase dizendo a diferença para a Coleta; prazos "é o mesmo número".
+- **Saiu da tela (dado gravado fica):** os dois itens de importação do menu viraram um; os dois botões da Coleta
+  viraram um; "Aporte de Capital" e CAPEX do ano base (não entravam em conta); "Total Financiamento" virou "Total
+  das dívidas"; `reports/FinancialPlanReport.tsx` (nada importava) foi apagado.
+- **Verificação:** `tsc` limpo, 120 arquivos / 2065 testes, `vite build` ok (Node 24), em `4c0c392`.
+  - **Não conferido:** telas no navegador; as três importações contra o banco real; `test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 1 blocker (prévia do levantamento ficava velha
+  depois de uma colagem na mesma tela e podia sobrescrever sem mostrar) e 2 should-fix (três prazos em 0 viravam
+  "não informado"; teste de preservação só conferia a memória): corrigidos em `6847b25`. Releitura: 1 should-fix
+  (focar um prazo 0 e sair gravava vazio), corrigido em `4c0c392` com a opção `soGravaSeEditou` do
+  `CurrencyInput`; este último não foi relido.
+- **Em aberto:** apagar um prazo agora grava `null` em vez de 0 (as contas leem com `num()`).
+  Commits: `c8dcf54`, `618482a`, `fa8203e`, `bde47e2`, `6847b25`, `4c0c392`.
+
 ## 2026-12-06 — Execução em ordem, Ritmo com R$ por pessoa e indicadores sem chute
 
 - **O quê:** ramo `feat/execucao-em-ordem`, sobre `main` (`78f1e98`). Nível Estrutural + Sensível

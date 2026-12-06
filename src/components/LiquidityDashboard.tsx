@@ -5,6 +5,8 @@ import { formatCurrency, formatNumber } from '../utils/formatters';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import { MONTHS, MONTH_LABELS } from '../types';
 import clsx from 'clsx';
+import type { IrPara } from './shared/ComoSeConecta';
+import { notaDoCiclo } from '../utils/calculos/cicloFinanceiro';
 
 const MetricCard: React.FC<{ 
     title: string; 
@@ -13,7 +15,8 @@ const MetricCard: React.FC<{
     color: 'green' | 'red' | 'blue' | 'orange';
     explanation: string;
     icon: React.ReactNode;
-}> = ({ title, value, subtext, color, explanation, icon }) => {
+    nota?: React.ReactNode;
+}> = ({ title, value, subtext, color, explanation, icon, nota }) => {
     const [showInfo, setShowInfo] = useState(false);
 
     const colorMap = {
@@ -36,6 +39,7 @@ const MetricCard: React.FC<{
             <p className={clsx("text-2xl font-extrabold", c.text)}>{value}</p>
             <p className="text-sm font-medium text-gray-600 mt-1">{title}</p>
             <p className="text-xs text-gray-400 mt-0.5">{subtext}</p>
+            {nota}
 
             {showInfo && (
                 <div className="absolute inset-0 bg-white p-5 rounded-2xl shadow-sm border border-gray-100 z-10 flex flex-col">
@@ -50,7 +54,7 @@ const MetricCard: React.FC<{
     );
 };
 
-const LiquidityDashboard: React.FC = () => {
+const LiquidityDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { financialIndicators, calculateFinancialPlan2026 } = usePlan();
     
     React.useEffect(() => {
@@ -62,8 +66,17 @@ const LiquidityDashboard: React.FC = () => {
         cashBurnRate: 0,
         runwayMonths: 0,
         cashBalanceProjection: {},
-        cycleSummary: { pmr: 0, pme: 0, pmp: 0, financialCycle: 0 }
+        cycleSummary: { pmr: 0, pme: 0, pmp: 0, financialCycle: null, prazosFaltando: [] }
     };
+
+    // Os três em 0 é resposta (à vista), mas também é como o plano nasce: a nota diz as duas coisas.
+    const ciclo = liquidity.cycleSummary;
+    const faltam = ciclo.prazosFaltando ?? [];
+    const notaDoCicloNaTela = notaDoCiclo({
+        dias: ciclo.financialCycle,
+        faltam,
+        tudoAVista: ciclo.financialCycle === 0 && faltam.length === 0 && ciclo.pmr === 0 && ciclo.pme === 0 && ciclo.pmp === 0,
+    }, 'na Coleta');
 
     const chartData = MONTHS.map(m => ({
         month: MONTH_LABELS[m].substring(0, 3),
@@ -108,11 +121,21 @@ const LiquidityDashboard: React.FC = () => {
                 />
                 <MetricCard 
                     title="Ciclo Financeiro" 
-                    value={`${formatNumber(Math.round(liquidity.cycleSummary.financialCycle))} dias`} 
+                    value={liquidity.cycleSummary.financialCycle === null ? 'Não informado' : `${formatNumber(Math.round(liquidity.cycleSummary.financialCycle))} dias`} 
                     subtext={`Receber: ${liquidity.cycleSummary.pmr}d + Estoque: ${liquidity.cycleSummary.pme}d - Pagar: ${liquidity.cycleSummary.pmp}d`} 
                     color="orange" 
                     icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>}
                     explanation="O tempo que seu dinheiro fica 'preso' na operação. E o intervalo entre pagar o fornecedor e receber do cliente. Quanto maior, mais caixa você precisa ter guardado para girar a operação."
+                    nota={notaDoCicloNaTela && (
+                        <p className="text-xs text-amber-700 mt-2">
+                            {notaDoCicloNaTela}{' '}
+                            {onIrPara && (
+                                <button type="button" onClick={() => onIrPara('data-collection', 'investment')} className="font-semibold underline">
+                                    Informar os prazos
+                                </button>
+                            )}
+                        </p>
+                    )}
                 />
             </div>
 
