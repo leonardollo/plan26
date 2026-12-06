@@ -917,8 +917,11 @@ export interface PlanContextType {
     mesclarOkrsDasMetas: () => void;
     /** Troca o alvo dos resultados cuja meta mudou: os ids pedidos, ou todos sem ids. */
     atualizarResultadosDaMeta: (krIds?: string[]) => void;
-    /** Cria um objetivo (sem setor, sem resultados) com o título; false se vazio ou se já existe. */
-    criarOkrDoObjetivo: (titulo: string) => boolean;
+    /**
+     * Cria um objetivo com o título, o setor e os resultados-chave aceitos (sem nenhum, um em branco);
+     * false se vazio ou se já existe.
+     */
+    criarOkrDoObjetivo: (titulo: string, setor?: SetorDoOkr, resultados?: import('./utils/resultadosSugeridos').ResultadoChaveSugerido[]) => boolean;
     updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
     updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;

@@ -2018,7 +2018,7 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(receita.targetValue).toBeCloseTo(1_525_000, 2);
   });
 
-  it('"Virar OKR": cria o objetivo sem setor e sem resultados, uma vez só; vazio não cria', async () => {
+  it('"Virar OKR" sem setor e sem resultados aceitos: um resultado em branco, uma vez só; vazio não cria', async () => {
     lerMock.mockResolvedValue(docComMeta(125000));
     const { result } = await montar();
     let criou = false;
@@ -2032,8 +2032,29 @@ describe('usePlanData — OKRs a partir das metas', () => {
     expect(criou).toBe(false);
     const okrs = result.current.planData.okrsAndKpis.okrs;
     expect(okrs).toHaveLength(2);
-    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste', keyResults: [] });
+    expect(okrs[1]).toMatchObject({ objective: 'Expandir para o Sudeste' });
+    expect(okrs[1].keyResults).toHaveLength(1);
+    expect(okrs[1].keyResults[0]).toMatchObject({ name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' });
     expect(okrs[1].setor).toBeUndefined();
+  });
+
+  it('"Virar OKR" com setor e resultados aceitos: grava os resultados validados de novo; setor inválido é ignorado', async () => {
+    lerMock.mockResolvedValue(docComMeta(125000));
+    const { result } = await montar();
+    act(() => { result.current.criarOkrDoObjetivo('Atingir NPS 80', 'operacao', [
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 },
+      { nome: '', unidade: 'number', valorAtual: null, meta: null },
+      { nome: 'Indicações', unidade: 'kg' as any, valorAtual: NaN, meta: 30 },
+    ]); });
+    act(() => { result.current.criarOkrDoObjetivo('Outro', 'invalido' as any); });
+    const okrs = result.current.planData.okrsAndKpis.okrs;
+    const nps = okrs.find(o => o.objective === 'Atingir NPS 80')!;
+    expect(nps.setor).toBe('operacao');
+    expect(nps.keyResults.map(k => [k.name, k.unit, k.startValue, k.targetValue, k.currentValue])).toEqual([
+      ['NPS', 'number', 60, 80, null], ['Indicações', 'number', null, 30, null],
+    ]);
+    expect(new Set(nps.keyResults.map(k => k.id)).size).toBe(2);
+    expect(okrs.find(o => o.objective === 'Outro')!.setor).toBeUndefined();
   });
 
   it('apagar o "Atual" (o campo envia texto vazio ao desfocar) grava vazio, não NaN; número continua número', async () => {

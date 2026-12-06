@@ -188,6 +188,21 @@ export const jaEhOkr = (okrs: unknown, titulo: string): boolean => {
     return procurado !== '' && (Array.isArray(okrs) ? okrs : []).some(o => ehObjeto(o) && tituloComparavel(o.objective) === procurado);
 };
 
+/**
+ * O OKR que nasceu de um objetivo das Metas (mesmo título), com quantos resultados-chave tem e quantas ações do
+ * plano de ação estão ligadas a ele. null quando o objetivo ainda não é OKR. Dado estragado conta como ausente.
+ */
+export function situacaoDoObjetivo(okrs: unknown, acoes: unknown, titulo: string): { okrId: string; resultados: number; acoes: number } | null {
+    const procurado = tituloComparavel(titulo);
+    if (!procurado) return null;
+    const okr = (Array.isArray(okrs) ? okrs : []).find(o => ehObjeto(o) && tituloComparavel(o.objective) === procurado) as Record<string, unknown> | undefined;
+    if (!okr) return null;
+    const okrId = typeof okr.id === 'string' ? okr.id : '';
+    const resultados = Array.isArray(okr.keyResults) ? okr.keyResults.filter(ehObjeto).length : 0;
+    const ligadas = okrId ? (Array.isArray(acoes) ? acoes : []).filter(a => ehObjeto(a) && a.okrId === okrId).length : 0;
+    return { okrId, resultados, acoes: ligadas };
+}
+
 /** Os OKRs que as metas dão hoje para este plano: a mesma chamada no botão "Montar" e no aviso da tela. */
 export const okrsDasMetasDoPlano = (plano: PlanoParaPonte, anoPlano: number, turnoverBasePct?: number | null, projecaoBase?: unknown): OKR[] =>
     okrsDasMetas(plano, anoPlano, totalDoAno(plano.planData?.financialSheet?.receitaBruta?.values2025), turnoverBasePct, projecaoBase);

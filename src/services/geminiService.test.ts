@@ -14,6 +14,7 @@ import {
   generateComprehensiveStrategicAnalysis, generateDiagnosisReportAnalysis, generatePlanReportAnalysis,
   getGoalSuggestions, getOkrKpiSuggestions, getScenarioAnalysis, getTaxRecommendation, sugerirImpostos,
   sugerirRevisaoDoAno, contextoDaEmpresa, pesquisarONegocio, iaConfigurada, pesquisarRegrasDeImpostoDoAno,
+  sugerirResultadosChave,
 } from './geminiService';
 
 const ANOS_2026 = { anoPlano: 2026, anoBase: 2025 };
@@ -854,5 +855,31 @@ describe('pesquisa guardada na análise estratégica', () => {
     expect(p.indexOf(linha)).toBeGreaterThan(inicio);
     expect(p.indexOf(linha)).toBeLessThan(fim);
     expect(fim).toBeLessThan(p.lastIndexOf('**SUA TAREFA:**'));
+  });
+});
+
+describe('sugerirResultadosChave', () => {
+  const contexto = { perfil: { industry: 'Turismo' }, receitaBase: 1_000_000, metaReceita: 1_200_000 };
+
+  it('pede pelo JSON, com objetivo, setor e anos do plano aberto; devolve só o que passou na validação', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ resultados: [
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 }, { nome: '', unidade: 'number' }, { nome: 'Receita', unidade: 'xx', meta: 'a' },
+    ] }) });
+    const r = await sugerirResultadosChave('Atingir NPS 80', 'operacao', contexto, ANOS_2027);
+    expect(r).toEqual([
+      { nome: 'NPS', unidade: 'number', valorAtual: 60, meta: 80 },
+      { nome: 'Receita', unidade: 'number', valorAtual: null, meta: null },
+    ]);
+    const chamada = generateContent.mock.calls[0][0];
+    expect(chamada.config.responseMimeType).toBe('application/json');
+    expect(String(chamada.contents)).toContain('Atingir NPS 80');
+    expect(String(chamada.contents)).toContain('2027');
+    expect(String(chamada.contents)).toContain('2026');
+    expect(String(chamada.contents)).not.toMatch(/(?<!\d)2025(?!\d)/);
+  });
+
+  it('erro da IA vira mensagem em português', async () => {
+    generateContent.mockRejectedValue(new Error('chave inválida'));
+    await expect(sugerirResultadosChave('X', 'comercial', contexto, ANOS_2027)).rejects.toThrow('Falha ao pedir resultados-chave à IA: chave inválida');
   });
 });

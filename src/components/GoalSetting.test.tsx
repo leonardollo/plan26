@@ -5,6 +5,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
+const { iaFalsa } = vi.hoisted(() => ({ iaFalsa: { configurada: true, sugerir: null as any } }));
+vi.mock('../services/geminiService', () => ({
+    iaConfigurada: () => iaFalsa.configurada,
+    sugerirResultadosChave: (...a: unknown[]) => iaFalsa.sugerir(...a),
+}));
 
 import GoalSetting from './GoalSetting';
 
@@ -163,18 +168,27 @@ describe('GoalSetting — conta por extenso e "Virar OKR"', () => {
         expect(texto(container)).toMatch(/100 clientes de hoje \+ 2,5 novos por mês \(em média\) × ticket/);
     });
 
-    it('"Virar OKR" cria pelo hook o objetivo com o título digitado; já virou: mostra "Já é um OKR"', () => {
+    it('"Virar OKR" abre o quadro; sem IA, cria pelo hook com o setor e um resultado em branco; já virou: "Já é OKR"', () => {
         const criar = vi.fn(() => true);
         planoFalso.criarOkrDoObjetivo = criar;
-        planoFalso.planData = { okrsAndKpis: { okrs: [{ id: 'o', objective: 'Atingir NPS 80', keyResults: [] }] } };
+        planoFalso.planData = {
+            okrsAndKpis: { okrs: [{ id: 'o', objective: 'Atingir NPS 80', keyResults: [{ id: 'k1' }, { id: 'k2' }] }] },
+            actionPlan: [{ id: 'a', okrId: 'o', keyResultId: 'k1' }],
+        };
         planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Expandir para o Sudeste', objective2: '', objective3: ' atingir nps 80' } };
-        render(<GoalSetting />);
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(texto(container)).toMatch(/Já é OKR: 2 resultados, 1 ação\./);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir em OKRs' }));
+        expect(irPara).toHaveBeenLastCalledWith('okrs-kpis');
         const botoes = screen.getAllByRole('button', { name: 'Virar OKR' });
         expect(botoes).toHaveLength(1);
-        expect(screen.getAllByText('Já é um OKR')).toHaveLength(1);
         fireEvent.click(botoes[0]);
-        expect(criar).toHaveBeenCalledWith('Expandir para o Sudeste');
-        expect(screen.getAllByText('Já é um OKR')).toHaveLength(2);
+        expect(criar).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'comercial' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com um resultado-chave em branco' }));
+        expect(criar).toHaveBeenCalledWith('Expandir para o Sudeste', 'comercial', []);
+        expect(screen.getAllByText(/Já é OKR/)).toHaveLength(2);
         expect(screen.queryByRole('button', { name: 'Virar OKR' })).toBeNull();
     });
 });
@@ -394,5 +408,60 @@ describe('GoalSetting — sugestões da IA campo a campo', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Gerar sugestões com IA' }));
         expect((await screen.findByRole('alert')).textContent).toMatch(/Falha ao gerar sugestões/);
         expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+});
+
+describe('GoalSetting — "Virar OKR" com resultados-chave da IA', () => {
+    afterEach(() => {
+        planoFalso.goals2026 = metasVazias; delete planoFalso.planData; delete planoFalso.criarOkrDoObjetivo;
+        iaFalsa.configurada = true; iaFalsa.sugerir = null;
+    });
+    const abrir = () => {
+        planoFalso.criarOkrDoObjetivo = vi.fn(() => true);
+        planoFalso.planData = { okrsAndKpis: { okrs: [] }, actionPlan: [] };
+        planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Atingir NPS 80', objective2: '', objective3: '' } };
+        const r = render(<GoalSetting onIrPara={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Virar OKR' }));
+        return r;
+    };
+    const daIa = [
+        { nome: 'NPS <script>x</script>', unidade: 'number', valorAtual: 60, meta: 80 },
+        { nome: 'Indicações', unidade: 'percentage', valorAtual: null, meta: 30 },
+    ];
+
+    it('propostas aparecem como texto; só as aceitas vão para o OKR, e só no "Criar OKR"', async () => {
+        iaFalsa.sugerir = vi.fn().mockResolvedValue(daIa);
+        const { container } = abrir();
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'operacao' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        await screen.findByText('NPS <script>x</script>');
+        expect(container.querySelector('script')).toBeNull();
+        expect(iaFalsa.sugerir.mock.calls[0][0]).toBe('Atingir NPS 80');
+        expect(iaFalsa.sugerir.mock.calls[0][1]).toBe('Operação');
+        expect(planoFalso.criarOkrDoObjetivo).not.toHaveBeenCalled();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Aceitar' })[1]);
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com 1 resultado-chave' }));
+        expect(planoFalso.criarOkrDoObjetivo).toHaveBeenCalledWith('Atingir NPS 80', 'operacao', [daIa[1]]);
+    });
+
+    it('trocar o setor depois do pedido descarta as propostas (foram pedidas para outro setor)', async () => {
+        iaFalsa.sugerir = vi.fn().mockResolvedValue(daIa);
+        abrir();
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        fireEvent.click((await screen.findAllByRole('button', { name: 'Aceitar' }))[0]);
+        fireEvent.change(screen.getByLabelText('Setor do OKR'), { target: { value: 'pessoas' } });
+        expect(screen.queryByText('Indicações')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Criar OKR com um resultado-chave em branco' }));
+        expect(planoFalso.criarOkrDoObjetivo).toHaveBeenCalledWith('Atingir NPS 80', 'pessoas', []);
+    });
+
+    it('sem IA configurada: não chama a IA e leva a Configurações', () => {
+        iaFalsa.configurada = false;
+        iaFalsa.sugerir = vi.fn();
+        abrir();
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir resultados-chave à IA' }));
+        expect(iaFalsa.sugerir).not.toHaveBeenCalled();
+        expect(screen.getByText(/cole a sua chave em Configurações/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Ir para Configurações' })).toBeTruthy();
     });
 });

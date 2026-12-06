@@ -46,8 +46,9 @@ import { repositorioDoCliente, repositorioProprio } from '../services/repositori
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
-import type { ItemDaPesquisa } from '../types';
+import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
+import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -1985,12 +1986,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const okrs = atualizarResultadosDaMeta(p.okrsAndKpis.okrs, novos, krIds);
             return okrs === p.okrsAndKpis.okrs ? p : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs}};
         }),
-        // "Virar OKR" de um objetivo em texto das Metas: objetivo sem setor e sem resultados; não duplica o título.
-        criarOkrDoObjetivo: (titulo) => {
+        // "Virar OKR" de um objetivo em texto das Metas: com o setor escolhido e os resultados-chave que o aluno
+        // aceitou (validados de novo); sem nenhum aceito, um resultado em branco para preencher. Não duplica o título.
+        criarOkrDoObjetivo: (titulo, setor, resultados) => {
             const limpo = typeof titulo === 'string' ? titulo.trim().slice(0, 500) : '';
             if (!limpo || jaEhOkr(planData.okrsAndKpis.okrs, limpo)) return false;
+            const aceitos = validarResultadosSugeridos({ resultados: Array.isArray(resultados) ? resultados : [] });
+            const keyResults: KeyResult[] = aceitos.length > 0
+                ? aceitos.map(r => ({ id: uuidv4(), name: r.nome, startValue: r.valorAtual, currentValue: null, targetValue: r.meta, unit: r.unidade }))
+                : [{ id: uuidv4(), name: '', startValue: 0, targetValue: 0, currentValue: 0, unit: 'number' }];
+            const okr: OKR = { id: uuidv4(), objective: limpo, keyResults, ...(ehSetorDoOkr(setor) ? { setor } : {}) };
             setPlanData(p => jaEhOkr(p.okrsAndKpis.okrs, limpo) ? p
-                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, { id: uuidv4(), objective: limpo, keyResults: [] }]}});
+                : {...p, okrsAndKpis: {...p.okrsAndKpis, okrs: [...p.okrsAndKpis.okrs, okr]}});
             return true;
         },
         // Responsável é texto livre: sem espaço à esquerda e no máximo 200 caracteres (a tela apara o resto ao sair do campo).

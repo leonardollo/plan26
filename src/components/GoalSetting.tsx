@@ -7,7 +7,10 @@ import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, Mont
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import { clientesAtivosNoFimDoAnoBase, conferirMetas, contaDasMetasComerciais } from '../utils/calculos/metas';
-import { jaEhOkr } from '../utils/calculos/okrsDasMetas';
+import { jaEhOkr, SETORES_DO_OKR, situacaoDoObjetivo } from '../utils/calculos/okrsDasMetas';
+import { iaConfigurada, sugerirResultadosChave } from '../services/geminiService';
+import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
+import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
@@ -49,6 +52,129 @@ const SugestaoDoCampo: React.FC<{
 
 const escreverValor = (v: number | null, unidade: UnidadeDaMeta) =>
     v === null ? 'vazio' : unidade === 'moeda' ? formatCurrency(v) : unidade === 'percentual' ? formatPercentage(v, 2) : formatNumber(v);
+
+const UNIDADE_DO_RESULTADO: Record<ResultadoChaveSugerido['unidade'], string> = { number: 'número', currency: 'R$', percentage: '%' };
+const escreverDoResultado = (v: number | null, unidade: ResultadoChaveSugerido['unidade']) =>
+    v === null ? 'não informado' : unidade === 'currency' ? formatCurrency(v) : unidade === 'percentage' ? formatPercentage(v) : formatNumber(v);
+
+/**
+ * "Virar OKR" de um objetivo: escolhe o setor e, com IA configurada, recebe resultados-chave propostos, aceitos um a
+ * um. Nada é gravado até "Criar OKR"; propostas pedidas para outro título ou setor são descartadas.
+ */
+const VirarOkr: React.FC<{ titulo: unknown; onIrPara?: IrPara }> = ({ titulo, onIrPara }) => {
+    const { planData, goals2026, summary2025, anoPlano, anoBase, criarOkrDoObjetivo } = usePlan();
+    const [aberto, setAberto] = useState(false);
+    const [setor, setSetor] = useState<SetorDoOkr | ''>('');
+    const [propostas, setPropostas] = useState<{ chave: string; resultado: ResultadoChaveSugerido; aceito: boolean }[]>([]);
+    const [pedidoPara, setPedidoPara] = useState('');
+    const [pedindo, setPedindo] = useState(false);
+    const [erro, setErro] = useState('');
+    const [semChave, setSemChave] = useState(false);
+    // Título que virou OKR neste clique: a tela já diz "Já é OKR" antes de o plano voltar atualizado.
+    const [criadoPara, setCriadoPara] = useState('');
+    const geracao = useRef(0);
+    const limpo = typeof titulo === 'string' ? titulo.trim() : '';
+    const chaveAtual = `${limpo.toLowerCase()}|${setor}`;
+    // Pedido para outro título ou setor não vale mais: some da tela (e do que "Criar OKR" grava).
+    const validas = pedidoPara === chaveAtual ? propostas : [];
+    useEffect(() => { geracao.current += 1; setPedindo(false); }, [chaveAtual, anoPlano]);
+
+    if (!limpo) return null;
+    const situacao = situacaoDoObjetivo(planData?.okrsAndKpis?.okrs, planData?.actionPlan, limpo);
+    if (situacao || criadoPara === limpo.toLowerCase() || jaEhOkr(planData?.okrsAndKpis?.okrs, limpo)) {
+        return (
+            <p className="mt-1 text-xs text-gray-500">
+                {situacao ? `Já é OKR: ${situacao.resultados} ${situacao.resultados === 1 ? 'resultado' : 'resultados'}, ${situacao.acoes} ${situacao.acoes === 1 ? 'ação' : 'ações'}.` : 'Já é OKR.'}
+                {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="ml-1 text-brand-orange font-semibold hover:underline">Abrir em OKRs</button>}
+            </p>
+        );
+    }
+    if (!criarOkrDoObjetivo) return null;
+    if (!aberto) {
+        return (
+            <button type="button" onClick={() => setAberto(true)}
+                className="mt-1 text-xs text-brand-orange font-semibold hover:underline">Virar OKR</button>
+        );
+    }
+
+    const pedir = async () => {
+        setErro('');
+        if (!iaConfigurada(planData?.companyProfile)) { setSemChave(true); return; }
+        setSemChave(false);
+        const minha = ++geracao.current;
+        const para = chaveAtual;
+        setPedindo(true);
+        try {
+            const nomeDoSetor = SETORES_DO_OKR.find(s => s.id === setor)?.nome ?? '';
+            const resultados = await sugerirResultadosChave(limpo, nomeDoSetor, {
+                perfil: planData?.companyProfile,
+                receitaBase: summary2025?.receitaBrutaTotal ?? 0,
+                metaReceita: totalDoAno(goals2026?.financeiras?.metaReceita),
+            }, { anoPlano, anoBase });
+            if (minha !== geracao.current) return;
+            setPropostas(resultados.map((resultado, i) => ({ chave: `${minha}-${i}`, resultado, aceito: false })));
+            setPedidoPara(para);
+        } catch (e) {
+            if (minha !== geracao.current) return;
+            setErro(e instanceof Error ? e.message : 'Não foi possível pedir à IA agora.');
+        } finally {
+            if (minha === geracao.current) setPedindo(false);
+        }
+    };
+    const alternar = (chave: string) => setPropostas(l => l.map(p => p.chave === chave ? { ...p, aceito: !p.aceito } : p));
+    const aceitos = validas.filter(p => p.aceito).map(p => p.resultado);
+    const criar = () => {
+        if (criarOkrDoObjetivo(limpo, setor || undefined, aceitos)) { setCriadoPara(limpo.toLowerCase()); setAberto(false); }
+    };
+
+    return (
+        <div role="group" aria-label={`Virar OKR: ${limpo}`} className="mt-2 p-3 border border-orange-200 bg-orange-50 rounded-lg space-y-2 text-sm">
+            <label className="block text-xs font-medium text-gray-700">
+                Setor do OKR
+                <select value={setor} onChange={e => setSetor(e.target.value as SetorDoOkr | '')}
+                    className="mt-1 block w-full max-w-xs p-1.5 border border-gray-300 rounded-md bg-white">
+                    <option value="">Sem setor</option>
+                    {SETORES_DO_OKR.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                </select>
+            </label>
+            <button type="button" onClick={pedir} disabled={pedindo}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-orange rounded-lg disabled:bg-gray-400">
+                {pedindo ? 'Pedindo...' : 'Pedir resultados-chave à IA'}
+            </button>
+            {semChave && (
+                <p className="text-xs text-gray-700">
+                    Para pedir à IA, cole a sua chave em Configurações. Sem IA, o OKR nasce com um resultado-chave em branco para você preencher.
+                    {onIrPara && <button type="button" onClick={() => onIrPara('settings')} className="ml-1 font-semibold underline">Ir para Configurações</button>}
+                </p>
+            )}
+            {erro && <p role="alert" className="text-xs text-red-700">{erro}</p>}
+            {validas.length > 0 && (
+                <ul className="space-y-1">
+                    {validas.map(({ chave, resultado, aceito }) => (
+                        <li key={chave} className="p-2 bg-white border border-gray-200 rounded-md">
+                            {/* Texto da IA sempre como texto puro. */}
+                            <p className="font-medium text-gray-900 break-words">{resultado.nome}</p>
+                            <p className="text-xs text-gray-600">
+                                Unidade: {UNIDADE_DO_RESULTADO[resultado.unidade]} · ponto de partida: {escreverDoResultado(resultado.valorAtual, resultado.unidade)} · meta: {escreverDoResultado(resultado.meta, resultado.unidade)}
+                            </p>
+                            <button type="button" onClick={() => alternar(chave)} aria-pressed={aceito}
+                                className={`mt-1 px-2 py-1 text-xs font-semibold rounded-md ${aceito ? 'text-white bg-brand-blue' : 'text-gray-700 bg-gray-100'}`}>
+                                {aceito ? 'Aceito (clique para tirar)' : 'Aceitar'}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <div className="flex gap-2">
+                <button type="button" onClick={criar}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-blue rounded-lg">
+                    {aceitos.length > 0 ? `Criar OKR com ${aceitos.length} ${aceitos.length === 1 ? 'resultado-chave' : 'resultados-chave'}` : 'Criar OKR com um resultado-chave em branco'}
+                </button>
+                <button type="button" onClick={() => setAberto(false)} className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg">Cancelar</button>
+            </div>
+        </div>
+    );
+};
 
 const destaque = (vazio: boolean, sugestao: SugestaoDeMeta) =>
     vazio && sugestao.valor !== null ? 'p-2 -m-2 rounded-xl bg-orange-50 ring-1 ring-orange-200' : '';
@@ -97,7 +223,7 @@ const MonthlyGoalInput: React.FC<{
 
 
 const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes, criarOkrDoObjetivo } = usePlan();
+    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
     const conferencia = useMemo(() => {
@@ -123,8 +249,6 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const sugestaoDe = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao, nome: string, formatar: (v: number) => string) => (
         <SugestaoDoCampo nome={nome} sugestao={sugestoes[campo]} formatar={formatar} onUsar={usar(categoria, campo)} onIrPara={onIrPara} />
     );
-    // Títulos que viraram OKR neste clique: o botão some na hora, antes do plano voltar atualizado.
-    const [viraramOkr, setViraramOkr] = useState<string[]>([]);
 
     // Resposta da IA vive só na tela; as propostas são refeitas contra as metas de agora a cada mudança do plano.
     // Campo usado ou ignorado sai da lista e não volta: um clique depois nunca reaplica resposta antiga.
@@ -346,16 +470,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         </div>
     );
     
-    const virarOkr = (titulo: unknown) => {
-        if (typeof titulo !== 'string' || !titulo.trim()) return null;
-        const jaE = jaEhOkr(planData?.okrsAndKpis?.okrs, titulo) || viraramOkr.includes(titulo.trim().toLowerCase());
-        if (jaE) return <p className="mt-1 text-xs text-gray-500">Já é um OKR</p>;
-        if (!criarOkrDoObjetivo) return null;
-        return (
-            <button type="button" onClick={() => { if (criarOkrDoObjetivo(titulo)) setViraramOkr(v => [...v, titulo.trim().toLowerCase()]); }}
-                className="mt-1 text-xs text-brand-orange font-semibold hover:underline">Virar OKR</button>
-        );
-    };
+    const virarOkr = (titulo: unknown) => <VirarOkr titulo={titulo} onIrPara={onIrPara} />;
 
      const renderStrategicObjectives = (objectives: StrategicObjectives) => (
         <div className="space-y-4">
