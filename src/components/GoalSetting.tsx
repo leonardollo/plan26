@@ -10,8 +10,44 @@ import { clientesAtivosNoFimDoAnoBase, conferirMetas, contaDasMetasComerciais } 
 import { jaEhOkr } from '../utils/calculos/okrsDasMetas';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
+
+// Plano novo nasce com 0 em todas as metas: para o destaque, 0 e vazio contam igual (o destaque não grava nada).
+const semValor = (v: unknown): boolean => v === null || v === undefined || v === '' || Number(v) === 0;
+
+/** A sugestão calculada ao lado do campo: valor com a conta e o botão "Usar", ou o que falta informar. */
+const SugestaoDoCampo: React.FC<{
+    nome: string;
+    sugestao: SugestaoDeMeta;
+    formatar: (v: number) => string;
+    onUsar: (valor: number) => void;
+    onIrPara?: IrPara;
+}> = ({ nome, sugestao, formatar, onUsar, onIrPara }) => {
+    if (sugestao.valor === null) {
+        return (
+            <p className="mt-1 text-xs text-gray-500">
+                Sem sugestão: falta informar {sugestao.falta}.
+                {sugestao.view && onIrPara && (
+                    <button type="button" onClick={() => onIrPara(sugestao.view!, sugestao.aba)}
+                        className="ml-1 text-brand-orange font-semibold hover:underline">Abrir</button>
+                )}
+            </p>
+        );
+    }
+    const valor = sugestao.valor;
+    return (
+        <p className="mt-1 text-xs text-gray-600">
+            Sugestão: <strong>{formatar(valor)}</strong> ({sugestao.conta}).
+            <button type="button" onClick={() => onUsar(valor)} aria-label={`Usar a sugestão em ${nome}`}
+                className="ml-2 px-2 py-0.5 text-xs font-semibold text-white bg-brand-blue rounded-md hover:opacity-90">Usar</button>
+        </p>
+    );
+};
+
+const destaque = (vazio: boolean, sugestao: SugestaoDeMeta) =>
+    vazio && sugestao.valor !== null ? 'p-2 -m-2 rounded-xl bg-orange-50 ring-1 ring-orange-200' : '';
 
 const DiagnosticItem: React.FC<{ label: string; value: string | number; hint?: string }> = ({ label, value, hint }) => (
     <div className="flex justify-between items-baseline py-2 border-b border-gray-100">
@@ -74,6 +110,15 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     }, [goals2026, summary2025, planData, taxes]);
 
     const conta = useMemo(() => contaDasMetasComerciais(conferencia, goals2026), [conferencia, goals2026]);
+    const sugestoes = useMemo(() => sugestoesDeMetas(planData, goals2026, summary2025, anoBase), [planData, goals2026, summary2025, anoBase]);
+    // "Usar" grava só o campo da sugestão, e só no clique.
+    const usar = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao) => (valor: number) => {
+        if (campo === 'metaNumClientes') MONTHS.forEach(m => updateGoal('comerciais', 'metaNumClientes', String(valor), m));
+        else updateGoal(categoria, campo, String(valor));
+    };
+    const sugestaoDe = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao, nome: string, formatar: (v: number) => string) => (
+        <SugestaoDoCampo nome={nome} sugestao={sugestoes[campo]} formatar={formatar} onUsar={usar(categoria, campo)} onIrPara={onIrPara} />
+    );
     // Títulos que viraram OKR neste clique: o botão some na hora, antes do plano voltar atualizado.
     const [viraramOkr, setViraramOkr] = useState<string[]>([]);
 
@@ -94,7 +139,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 isCurrency={true}
             />
             <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Lucro Liquido (R$)</label>
+                <label className="block text-sm font-medium text-gray-700">Meta de lucro líquido (R$)</label>
                 <CurrencyInput
                     value={goals.metaLucroLiquido ?? null}
                     onChange={(v) => updateGoal('financeiras', 'metaLucroLiquido', v)}
@@ -138,29 +183,37 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
     const renderCommercialGoals = (goals: CommercialGoals) => (
          <div className="space-y-4">
-            <MonthlyGoalInput
-                label="Meta de Clientes novos por mês"
-                monthlyData={goals.metaNumClientes}
-                onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
-            />
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Ticket Medio (R$)</label>
+            <div className={destaque(sumMonthlyData(goals.metaNumClientes ?? {}) === 0, sugestoes.metaNumClientes)}>
+                <MonthlyGoalInput
+                    label="Meta de Clientes novos por mês"
+                    monthlyData={goals.metaNumClientes}
+                    onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
+                />
+                {sugestaoDe('comerciais', 'metaNumClientes', 'clientes novos por mês', v => `${formatNumber(v)} por mês`)}
+            </div>
+            <div className={destaque(semValor(goals.metaTicketMedio), sugestoes.metaTicketMedio)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de ticket médio (R$)</label>
                 <CurrencyInput
                     value={goals.metaTicketMedio ?? null}
                     onChange={(v) => updateGoal('comerciais', 'metaTicketMedio', v)}
                     className={inputClass}
                     placeholder="Ex: 3.000"
+                    soGravaSeEditou
                 />
                 <p className="text-xs text-gray-500 mt-1">Quanto cada cliente paga por mês, em média.</p>
+                {sugestaoDe('comerciais', 'metaTicketMedio', 'ticket médio', v => formatCurrency(v))}
             </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Taxa de Conversao (%)</label>
+            <div className={destaque(semValor(goals.metaTaxaConversao), sugestoes.metaTaxaConversao)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de taxa de conversão (%)</label>
                 <CurrencyInput
                     value={goals.metaTaxaConversao ?? null}
                     onChange={(v) => updateGoal('comerciais', 'metaTaxaConversao', v)}
                     className={inputClass}
                     placeholder="Ex: 5"
+                    percentual
+                    soGravaSeEditou
                 />
+                {sugestaoDe('comerciais', 'metaTaxaConversao', 'taxa de conversão', v => formatPercentage(v, 2))}
             </div>
             <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
                 {textoDaConferencia()}
@@ -174,32 +227,52 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     
     const renderPeopleGoals = (goals: PeopleGoals) => (
         <div className="space-y-4">
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Headcount</label>
+            <div className={destaque(semValor(goals.metaHeadcount), sugestoes.metaHeadcount)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de pessoas na equipe (headcount)</label>
                 <CurrencyInput
                     value={goals.metaHeadcount ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaHeadcount', v)}
                     className={inputClass}
                     placeholder="Ex: 25"
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaHeadcount', 'pessoas na equipe', v => `${formatNumber(v)} pessoas`)}
             </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Turnover (%)</label>
+            <div className={destaque(semValor(goals.metaTurnover), sugestoes.metaTurnover)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de rotatividade, turnover (%)</label>
                 <CurrencyInput
                     value={goals.metaTurnover ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaTurnover', v)}
                     className={inputClass}
                     placeholder="Ex: 10"
+                    percentual
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaTurnover', 'rotatividade', v => formatPercentage(v))}
             </div>
-             <div>
-                <label className="block text-sm font-medium text-gray-700">Meta de Investimento T&D (R$)</label>
+             <div className={destaque(semValor(goals.metaInvestimentoTD), sugestoes.metaInvestimentoTD)}>
+                <label className="block text-sm font-medium text-gray-700">Meta de investimento em treinamento (R$)</label>
                 <CurrencyInput
                     value={goals.metaInvestimentoTD ?? null}
                     onChange={(v) => updateGoal('pessoas', 'metaInvestimentoTD', v)}
                     className={inputClass}
                     placeholder="Ex: 50.000"
+                    soGravaSeEditou
                 />
+                {sugestaoDe('pessoas', 'metaInvestimentoTD', 'investimento em treinamento', v => formatCurrency(v))}
+            </div>
+            <div>
+                <label className="block text-sm font-medium text-gray-700">Meta de absenteísmo (%)</label>
+                <CurrencyInput
+                    value={goals.metaAbsenteismo ?? null}
+                    onChange={(v) => updateGoal('pessoas', 'metaAbsenteismo', v)}
+                    className={inputClass}
+                    placeholder="Ex: 3"
+                    aria-label="Meta de absenteísmo (%)"
+                    percentual
+                    soGravaSeEditou
+                />
+                <p className="text-xs text-gray-500 mt-1">Faltas ao trabalho sobre os dias previstos. Aparece em Comercial e RH e no relatório.</p>
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Retorno esperado do treinamento (vezes o investido)</label>
@@ -255,7 +328,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     value={objectives.objective2}
                     onChange={(e) => updateObjective('objective2', e.target.value)}
                     className={inputClass}
-                    placeholder="Ex: Lancar novo produto X"
+                    placeholder="Ex: Lançar novo produto X"
                 />
                 {virarOkr(objectives.objective2)}
             </div>
@@ -278,11 +351,11 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
-                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">4. Metas & Objetivos para {anoPlano}</h1>
-                        <p className="text-gray-500 mt-2">Defina as metas macro e os objetivos estrategicos que guiarao seu planejamento.</p>
+                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Metas & Objetivos para {anoPlano}</h1>
+                        <p className="text-gray-500 mt-2">Defina as metas do ano e os objetivos estratégicos que vão guiar o seu planejamento.</p>
                     </div>
                      <button onClick={handleGenerateSuggestions} disabled={isLoading} className="flex-shrink-0 px-5 py-2.5 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm disabled:bg-gray-400 transition-colors">
-                        {isLoading ? 'Gerando...' : 'Gerar Sugestoes com IA'}
+                        {isLoading ? 'Gerando...' : 'Gerar sugestões com IA'}
                      </button>
                 </div>
             </header>
@@ -302,16 +375,27 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 onIrPara={onIrPara}
             />
 
+            <section aria-label="Como preencher" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                <h2 className="text-lg font-bold text-gray-900 mb-3">Como preencher</h2>
+                <ol className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-sm text-gray-700">
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>1. Receita e lucro.</strong> Para onde vai: o orçamento (cenário em modo meta), os OKRs financeiros e o ritmo por dia.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>2. Comercial.</strong> Para onde vai: a conferência com o funil de Comercial e RH e os OKRs comerciais.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>3. Pessoas.</strong> Para onde vai: os OKRs de pessoas e o bônus de produtividade dos cenários.</li>
+                    <li className="p-3 bg-gray-50 rounded-lg"><strong>4. Objetivos.</strong> Para onde vai: cada objetivo pode virar um OKR, com resultados-chave e ações.</li>
+                </ol>
+                <p className="mt-3 text-xs text-gray-500">Ao lado de cada campo aparece uma sugestão calculada com os seus números de {anoBase}. Nada é preenchido sozinho: use o botão "Usar" se fizer sentido.</p>
+            </section>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                     <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Diagnóstico Rápido {anoBase}</h2>
                     <dl className="space-y-1">
-                        <DiagnosticItem label="Receita Liquida" value={formatCurrency(summary2025.receitaTotal)} />
+                        <DiagnosticItem label="Receita líquida" value={formatCurrency(summary2025.receitaTotal)} />
                         <DiagnosticItem label="Margem EBITDA" value={formatPercentage(summary2025.margemEbitda)} />
-                        <DiagnosticItem label="Novos Clientes" value={formatNumber(summary2025.novosClientesTotal)} />
-                        <DiagnosticItem label="Ticket Medio" value={formatCurrency(summary2025.ticketMedio)} />
-                        <DiagnosticItem label="Turnover Anual" value={formatPercentage(summary2025.turnoverPercent)} hint="Rotatividade de pessoal" />
-                        <DiagnosticItem label="Headcount Final" value={formatNumber(summary2025.headcountFinal)} hint="Total de colaboradores" />
+                        <DiagnosticItem label="Clientes novos" value={formatNumber(summary2025.novosClientesTotal)} />
+                        <DiagnosticItem label="Ticket médio" value={formatCurrency(summary2025.ticketMedio)} />
+                        <DiagnosticItem label="Turnover do ano" value={formatPercentage(summary2025.turnoverPercent)} hint="Rotatividade de pessoal" />
+                        <DiagnosticItem label="Pessoas no fim do ano" value={formatNumber(summary2025.headcountFinal)} hint="Total de colaboradores" />
                     </dl>
                 </div>
 
@@ -319,7 +403,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                         <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Metas de Crescimento {anoPlano}</h2>
                         <div className="mb-4">
-                             <label className="block text-sm font-medium text-gray-700">Inflacao Prevista para {anoPlano} (%)</label>
+                             <label className="block text-sm font-medium text-gray-700">Inflação prevista para {anoPlano} (%)</label>
                             <CurrencyInput
                                 value={goals2026.inflacaoPrevista ?? null}
                                 onChange={(v) => updateInflation(v)}
@@ -344,7 +428,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         </div>
                     </div>
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Objetivos Estrategicos</h2>
+                        <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Objetivos estratégicos</h2>
                         {renderStrategicObjectives(goals2026.objetivosEstrategicos)}
                     </div>
                 </div>

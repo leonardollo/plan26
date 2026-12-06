@@ -251,3 +251,63 @@ describe('GoalSetting — de onde vem e para onde vai', () => {
         }
     });
 });
+
+describe('GoalSetting — sugestão calculada ao lado de cada campo', () => {
+    afterEach(() => {
+        planoFalso.goals2026 = metasVazias; delete planoFalso.planData;
+        planoFalso.summary2025 = { receitaTotal: 0, margemEbitda: 0, novosClientesTotal: 0, ticketMedio: 0, turnoverPercent: 0, headcountFinal: 0 };
+        planoFalso.updateGoal.mockClear();
+    });
+
+    it('receita 20.000.000 e 200 clientes: sugere ticket de R$ 8.333,33 e só grava no clique em "Usar"', () => {
+        planoFalso.summary2025 = { ...planoFalso.summary2025, ticketMedio: 20_000_000 / 12 / 200 };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Sugestão: R\$ 8\.333,33 \(receita de 2026 ÷ 12 meses ÷ clientes ativos/);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar a sugestão em ticket médio' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaTicketMedio', '8333.33');
+    });
+
+    it('sem leads no ano base: conversão diz o que falta e leva à Coleta › Comercial', () => {
+        const irPara = vi.fn();
+        const { container } = render(<GoalSetting onIrPara={irPara} />);
+        expect(texto(container)).toMatch(/Sem sugestão: falta informar leads e vendas em Coleta › Comercial\./);
+        expect(texto(container)).not.toMatch(/NaN/);
+    });
+
+    it('"Usar" em clientes novos grava o mesmo número nos 12 meses', () => {
+        planoFalso.planData = {
+            financialSheet: { receitaBruta: { values2025: todoMes(20_000_000 / 12) } },
+            commercial: { clientes: { totalClientesAtivos: todoMes(200) } },
+        };
+        planoFalso.goals2026 = {
+            financeiras: { metaReceita: todoMes(27_800_000 / 12) },
+            comerciais: { metaNumClientes: {}, metaTicketMedio: 10_000 },
+            pessoas: {}, objetivosEstrategicos: {},
+        };
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar a sugestão em clientes novos por mês' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(12);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaNumClientes', '10', 'dez');
+    });
+
+    it('campo de absenteísmo: grava o que foi digitado; passar pelo campo sem digitar não grava', () => {
+        render(<GoalSetting />);
+        const campo = screen.getByLabelText('Meta de absenteísmo (%)');
+        fireEvent.focus(campo);
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '3,5' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('pessoas', 'metaAbsenteismo', '3.5');
+    });
+
+    it('mostra "Como preencher" com o que vai para onde', () => {
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/Como preencher/);
+        expect(texto(container)).toMatch(/1\. Receita e lucro\..*2\. Comercial\..*3\. Pessoas\..*4\. Objetivos\./);
+        expect(texto(container)).not.toMatch(/Sugestoes|estrategicos|Inflacao|Liquido/);
+    });
+});
