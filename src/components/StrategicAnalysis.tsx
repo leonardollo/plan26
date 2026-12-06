@@ -564,6 +564,16 @@ const ToolComparison: React.FC = () => {
     );
 };
 
+// Na ordem de scoreEstrategico (analise.ts); nomes simples para quem lê a tela.
+const NOMES_DAS_PARCELAS_DA_NOTA = [
+    'Análise SWOT', 'Oceano Azul', 'Tendência de mercado', 'Curva ABC (concentração dos produtos)', 'Bowman (valor × preço)',
+];
+// Uma casa e sinal; menos de 0,05 (para cima ou para baixo) aparece como 0.
+const pontosDaNota = (v: number): string => {
+    if (Math.abs(v) < 0.05) return '0';
+    return `${v > 0 ? '+' : '-'}${Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+};
+
 export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
   const { planData, baseScenario, goals2026 } = usePlan();
   const efeito = efeitoDaNotaEstrategica(planData, baseScenario, planData?.scenariosInputMode, goals2026);
@@ -581,6 +591,36 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
                 Cada análise abaixo alimenta automaticamente o <strong>Fator Estratégico</strong> que impacta seus cenários de orçamento.
             </p>
         </header>
+
+        {/* Cada linha confere com o código: as cinco parcelas são as de scoreEstrategico; o crescimento dos cenários é
+            growthPercentage + strategicScore.total + productivityGainFactor (ScenarioPlanning). */}
+        <div data-testid="o-que-entra-na-nota" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+            <h2 className="text-lg font-bold text-gray-900 border-b pb-2">O que entra na nota estratégica</h2>
+            <div className="grid gap-6 md:grid-cols-2">
+                <div data-testid="entra-na-nota" className="space-y-2">
+                    <h3 className="text-sm font-bold text-gray-900">Entra na nota (soma ou tira crescimento dos cenários)</h3>
+                    <ul className="space-y-1 text-sm text-gray-700">
+                        {score.components.map((c, i) => (
+                            <li key={c.name} className="flex justify-between gap-3">
+                                <span>{NOMES_DAS_PARCELAS_DA_NOTA[i] ?? c.name}</span>
+                                <span className="font-semibold">{pontosDaNota(c.score)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="border-t pt-2 text-sm font-bold text-gray-900">{`Nota de hoje: ${pontosDaNota(score.total)} pontos`}</p>
+                </div>
+                <div data-testid="nao-entra-na-nota" className="space-y-2">
+                    <h3 className="text-sm font-bold text-gray-900">Não entra na nota</h3>
+                    <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
+                        <li>Canvas do modelo de negócio: serve para a IA e para o relatório.</li>
+                        <li>Como crescer (caminhos da IA): vira ação no Plano de Ação, por clique.</li>
+                        <li>Quanto a empresa vale: é só uma conta de referência.</li>
+                        <li>Pesquisa de mercado da IA: apoia a sua leitura; a nota usa só a taxa de crescimento do mercado que você confirma.</li>
+                    </ul>
+                </div>
+            </div>
+            <p className="text-xs text-gray-500">No Orçamento e Cenários, o crescimento é: o percentual que você digita + esta nota + o bônus de produtividade da equipe.</p>
+        </div>
 
         {/* Cada afirmação confere com o código: a nota soma ao crescimento dos cenários em modo % (usePlanData) e o
             crescimento do mercado entra na ponte da meta (orcamentoPelaMeta). */}
