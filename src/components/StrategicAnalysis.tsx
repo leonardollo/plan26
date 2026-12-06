@@ -14,6 +14,7 @@ import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
 import type { View } from '../types';
 import OQueVoceGanha from './shared/OQueVoceGanha';
 import CanvasDoNegocio from './CanvasDoNegocio';
+import CaminhosDeCrescimento from './CaminhosDeCrescimento';
 import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
 import { acaoDasQuatroAcoes } from '../utils/acoesSugeridas';
 import { posicaoNoBowman } from '../utils/calculos/bowman';
@@ -609,6 +610,8 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         <BlueOcean score={score} />
         <BowmanClock score={score} />
         <ToolComparison />
+        {/* No fim: a IA lê tudo o que foi preenchido acima. */}
+        <CaminhosDeCrescimento onIrPara={onIrPara} />
     </div>
   );
 };

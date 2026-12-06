@@ -3043,4 +3043,25 @@ describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation n�
     expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
     expect(gravarMock).toHaveBeenCalledTimes(1);
   });
+
+  it('guardar um caminho de crescimento grava só o texto, não repete, e não mexe na nota nem nos cenários', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+    const acoes = result.current.planData.actionPlan;
+    const caminho = { nome: 'Noivas', tipo: 'novo mercado' as const, porQue: 'p', oQuePrecisa: 'o', risco: 'r' };
+
+    act(() => result.current.guardarCaminhoDeCrescimento({ ...caminho, acoes: [{ what: 'X' }] } as any));
+    act(() => result.current.guardarCaminhoDeCrescimento(caminho));
+    await avancar(3500);
+    expect(result.current.planData.analysis.caminhosDeCrescimento).toEqual([{ ...caminho, guardadoEm: expect.any(String) }]);
+    expect(result.current.planData.actionPlan).toBe(acoes);
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+
+    act(() => result.current.removerCaminhoDeCrescimento(caminho));
+    expect(result.current.planData.analysis.caminhosDeCrescimento).toEqual([]);
+  });
 });

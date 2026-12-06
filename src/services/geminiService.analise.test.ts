@@ -11,7 +11,7 @@ vi.mock('@google/genai', () => ({
   Modality: { TEXT: 'TEXT', IMAGE: 'IMAGE', AUDIO: 'AUDIO' },
 }));
 
-import { generateComprehensiveStrategicAnalysis, getGoalSuggestions, sugerirCanvas } from './geminiService';
+import { generateComprehensiveStrategicAnalysis, getGoalSuggestions, sugerirCaminhosDeCrescimento, sugerirCanvas } from './geminiService';
 
 const ANOS = { anoPlano: 2027, anoBase: 2026 };
 
@@ -128,6 +128,56 @@ describe('sugerirCanvas', () => {
   it('erro da IA vira mensagem em português', async () => {
     generateContent.mockRejectedValue(new Error('chave inválida'));
     await expect(sugerirCanvas(plano, ANOS)).rejects.toThrow(/Não foi possível sugerir o canvas/);
+  });
+});
+
+describe('sugerirCaminhosDeCrescimento', () => {
+  const plano = {
+    ...planoAntigo,
+    companyProfile: { ...planoAntigo.companyProfile, paraQuemVende: 'Noivas', geminiApiKey: 'kA-segredo' },
+    marketAnalysis: {
+      marketCompetition: { taxaCrescimentoMercado: 8, seuDiferencial: 'Artesanal' },
+      swot: { strengths: 'Receita\nda avó', weaknesses: 'Pouca gente', opportunities: '', threats: '' },
+      blueOcean: { factors: [{ id: 'f', name: 'Atendimento', yourCompanyScore: 5, competitorScore: 2 }], fourActions: { eliminate: '', reduce: '', raise: 'Entrega', create: 'Assinatura' } },
+      bowmanClockProducts: [{ id: 'b', name: 'Bolo', priceLevel: 2, perceivedValue: 5 }],
+      canvas: { segmentosDeClientes: 'Noivas da serra' },
+    },
+    productPortfolio: [{ id: 'p', name: 'Bolo', revenue2025: 1000, cost2025: 400, quantitySold2025: 10 }],
+    analysis: { pesquisaDoNegocio: [{ grupo: 'mercado', titulo: 'Casamentos crescem', resumo: 'R', fonte: 'https://site.example/x', nomeDaFonte: 'S', guardadoEm: 'x' }] },
+  } as any;
+  const caminho = (nome: string) => ({ nome, tipo: 'novo mercado', porQue: 'p', oQuePrecisa: 'o', risco: 'r', acoes: [{ what: 'Fazer X' }] });
+
+  it('o prompt leva tudo o que o aluno contou, sem URL nem chave; a resposta volta validada', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ caminhos: [caminho('A'), { nome: '', tipo: 'novo mercado' }, caminho('B'), caminho('C'), caminho('D')] }) });
+    const r = await sugerirCaminhosDeCrescimento(plano, { metaReceita: 1500000, receitaBase: 1000000 }, ANOS);
+    expect(r.map(c => c.nome)).toEqual(['A', 'B', 'C']);
+    const p = prompt();
+    for (const trecho of ['Noivas', 'Noivas da serra', 'Receita da avó', 'Pouca gente', 'Elevar: Entrega', 'Criar: Assinatura',
+      'Atendimento: você 5, concorrente 2', 'Bolo: preço 2, valor 5', '- Bolo: receita R$', 'Crescimento do mercado: 8,0%',
+      'Casamentos crescem']) {
+      expect(p).toContain(trecho);
+    }
+    expect(p).toMatch(/Meta de receita de 2027: R\$\s?1\.500\.000,00 \(receita de 2026: R\$\s?1\.000\.000,00; \+50,0%\)/);
+    expect(p).not.toContain('https://');
+    expect(p).not.toContain('kA-segredo');
+    const esquema = generateContent.mock.calls[0][0].config.responseSchema;
+    expect(esquema.properties.caminhos.items.properties.tipo.enum).toEqual([
+      'vender mais para quem já compra', 'novos clientes no mercado atual', 'novo produto ou serviço', 'novo mercado',
+    ]);
+  });
+
+  it('sem meta ou sem receita base: diz isso, sem dividir por zero', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ caminhos: [] }) });
+    await sugerirCaminhosDeCrescimento(planoAntigo, { metaReceita: null, receitaBase: 0 }, ANOS);
+    const p = prompt();
+    expect(p).toContain('Meta de receita de 2027: não definida');
+    expect(p).not.toMatch(/NaN|Infinity/);
+    expect(p).toContain('Crescimento do mercado: não informado');
+  });
+
+  it('erro da IA vira mensagem em português', async () => {
+    generateContent.mockRejectedValue(new Error('chave inválida'));
+    await expect(sugerirCaminhosDeCrescimento(plano, { metaReceita: null, receitaBase: null }, ANOS)).rejects.toThrow(/Não foi possível sugerir caminhos/);
   });
 });
 

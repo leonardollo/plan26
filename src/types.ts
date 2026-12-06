@@ -500,7 +500,21 @@ export interface PlanData {
         };
         /** Itens da "Pesquisa sobre o seu negócio" que o aluno guardou, um por clique. Ausente: nada guardado. */
         pesquisaDoNegocio?: ItemDaPesquisaGuardado[];
+        /** Caminhos de crescimento sugeridos pela IA que o aluno guardou (só o texto, até 6). Ausente: nenhum. */
+        caminhosDeCrescimento?: CaminhoDeCrescimentoGuardado[];
     };
+}
+
+export type TipoDeCaminho = 'vender mais para quem já compra' | 'novos clientes no mercado atual' | 'novo produto ou serviço' | 'novo mercado';
+/** Texto de um caminho de crescimento guardado (utils/caminhosDeCrescimento.ts); as ações vão para o Plano de Ação. */
+export interface CaminhoDeCrescimentoGuardado {
+    nome: string;
+    tipo: TipoDeCaminho;
+    porQue: string;
+    oQuePrecisa: string;
+    risco: string;
+    /** ISO 8601 */
+    guardadoEm: string;
 }
 
 export interface LevantamentoGuardado {
@@ -992,6 +1006,9 @@ export interface PlanContextType {
     removerPesquisaDoNegocio: (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => void;
     /** Grava no canvas só os blocos mudados (cada um cortado em 600 caracteres); sem mudança real, nada é salvo. */
     updateCanvas: (mudancas: Partial<CanvasDoNegocio>) => void;
+    /** Guarda o texto de um caminho de crescimento (sem as ações); repetido ou com 6 guardados, nada muda. */
+    guardarCaminhoDeCrescimento: (caminho: Omit<CaminhoDeCrescimentoGuardado, 'guardadoEm'>) => void;
+    removerCaminhoDeCrescimento: (caminho: Pick<CaminhoDeCrescimentoGuardado, 'nome' | 'tipo'>) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     updateScenarioManualValue: (scenario: ScenarioName, metricKey: keyof Omit<ScenarioData, 'growthPercentage'>, month: Month, value: string) => void;

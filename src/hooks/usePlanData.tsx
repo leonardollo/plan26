@@ -46,8 +46,9 @@ import { repositorioDoCliente, repositorioProprio } from '../services/repositori
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
-import type { CanvasDoNegocio, ItemDaPesquisa, KeyResult, OKR } from '../types';
+import type { CaminhoDeCrescimentoGuardado, CanvasDoNegocio, ItemDaPesquisa, KeyResult, OKR } from '../types';
 import { canvasComMudancas } from '../utils/canvasDoNegocio';
+import { guardarCaminho, removerCaminho } from '../utils/caminhosDeCrescimento';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
 import { INDICADORES_DO_KPI, kpisDasMetas } from '../utils/calculos/indicadoresDosKpis';
@@ -1644,6 +1645,23 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         });
     };
 
+    // Caminhos de crescimento: só o texto do caminho clicado (guardarCaminho limpa, não repete e para em 6).
+    const guardarCaminhoDeCrescimento = (caminho: Omit<CaminhoDeCrescimentoGuardado, 'guardadoEm'>) => {
+        setPlanData(prev => {
+            const atual = prev.analysis?.caminhosDeCrescimento;
+            const nova = guardarCaminho(atual, caminho, new Date().toISOString());
+            return nova === atual || (atual === undefined && nova.length === 0) ? prev : { ...prev, analysis: { ...prev.analysis, caminhosDeCrescimento: nova } };
+        });
+    };
+    const removerCaminhoDeCrescimento = (caminho: Pick<CaminhoDeCrescimentoGuardado, 'nome' | 'tipo'>) => {
+        setPlanData(prev => {
+            const atual = prev.analysis?.caminhosDeCrescimento;
+            if (!atual?.length) return prev;
+            const nova = removerCaminho(atual, caminho);
+            return nova.length === atual.length ? prev : { ...prev, analysis: { ...prev.analysis, caminhosDeCrescimento: nova } };
+        });
+    };
+
     // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
     // daqui (fica no navegador): a de um plano antigo é preservada como estava.
     const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
@@ -2090,7 +2108,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateCalendario, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
