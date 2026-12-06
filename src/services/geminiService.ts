@@ -258,8 +258,17 @@ Escreva em portugues brasileiro.
 };
 
 
-export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano): Promise<string> => {
+/** Total de impostos pago no ano base e no anterior, como o aluno digitou em Impostos (Detalhes → Valores pagos). */
+export interface ImpostosPagos { anoBase?: unknown; anoAnterior?: unknown }
+
+export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
+    // Só valor preenchido (número finito > 0) entra no prompt: campo vazio grava 0, e 0 não é "não pagou nada".
+    const pago = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    const linhasDosPagos = [
+        pago(pagos?.anoBase) !== null ? `- Impostos pagos em ${anos.anoBase}: ${formatCurrency(pago(pagos?.anoBase)!)}` : null,
+        pago(pagos?.anoAnterior) !== null ? `- Impostos pagos em ${anos.anoBase - 1}: ${formatCurrency(pago(pagos?.anoAnterior)!)}` : null,
+    ].filter(Boolean).join('\n');
 
     // Calendário da Reforma Tributária: são os anos da lei, que não seguem o ano do plano.
     // ano-real:início
@@ -289,7 +298,7 @@ DADOS DA EMPRESA:
 DADOS TRIBUTARIOS ATUAIS:
 - Regime Tributario: ${regimeTributario}
 - Aliquota Efetiva Atual: ${aliquotaEfetiva.toFixed(2).replace('.', ',')}%
-- Receita Bruta Anual Estimada: R$ ${receitaBruta.toLocaleString('pt-BR')}
+- Receita Bruta Anual Estimada: R$ ${receitaBruta.toLocaleString('pt-BR')}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}
 
 PLANO DE ${anos.anoPlano}: as recomendacoes sao para o planejamento de ${anos.anoPlano}.
 

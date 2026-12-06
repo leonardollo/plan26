@@ -158,4 +158,24 @@ describe('prompts com os anos do plano aberto (plano 2027, base 2026)', () => {
     expect(prompt).not.toContain('setembro/2026');
     expect(prompt).not.toContain('CONTEXTO 2026-2027');
   });
+
+  it('getTaxRecommendation leva os valores pagos só quando preenchidos', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ razao_social: 'X' }) })));
+    generateContent.mockResolvedValue({ text: 'ok' });
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: 120000, anoAnterior: 90000 });
+    const prompt = promptEnviado().replace(/ /g, ' ');
+    expect(prompt).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(prompt).toContain('Impostos pagos em 2025: R$ 90.000,00');
+
+    generateContent.mockClear();
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027, { anoBase: 120000, anoAnterior: 0 });
+    const soBase = promptEnviado().replace(/ /g, ' ');
+    expect(soBase).toContain('Impostos pagos em 2026: R$ 120.000,00');
+    expect(soBase).not.toContain('Impostos pagos em 2025');
+
+    generateContent.mockClear();
+    await getTaxRecommendation('00000000000191', 'Simples Nacional', 6, 1000000, ANOS_2027);
+    vi.unstubAllGlobals();
+    expect(promptEnviado()).not.toContain('Impostos pagos');
+  });
 });
