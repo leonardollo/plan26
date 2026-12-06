@@ -4,9 +4,17 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
-import { num } from '../utils/calculos/impostos';
+import { num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
+import { MONTHS, MONTH_LABELS, type Month } from '../types';
+import type { LinhaDoMes, PorMes } from '../utils/calculos/forecast';
+import { LIMITE_MENSAL } from '../utils/calculos/orcamentoPelaMeta';
+// linhaCurta: texto livre numa linha só e curto, para quebra de linha num campo não virar instrução nova no prompt.
+// A pesquisa guardada (analysis.pesquisaDoNegocio) não entra em prompt nenhum: é texto de páginas de terceiros, e a
+// análise completa grava ações no plano sem aceite item a item. Fica só para consulta na tela.
+import { GRUPOS_DA_PESQUISA, itemDaPesquisa, linhaCurta } from '../utils/pesquisaDoNegocio';
+import type { GrupoDaPesquisa, ItemDaPesquisa } from '../types';
 import type { AnosDoPlano } from './planos';
-import { provedorAtual } from './ia/provedor';
+import { chaveDoClaude, provedorAtual } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
 
 /** A margem das metas no texto do prompt: a mesma da tela de Metas; plano antigo cai na digitada, dita como informada. */
@@ -262,7 +270,9 @@ Escreva em portugues brasileiro.
 /** Total de impostos pago no ano base e no anterior, como o aluno digitou em Impostos (Detalhes → Valores pagos). */
 export interface ImpostosPagos { anoBase?: unknown; anoAnterior?: unknown }
 
-export const getTaxRecommendation = async (cnpj: string, regimeTributario: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
+export const getTaxRecommendation = async (cnpj: string, regimeDigitado: string, aliquotaEfetiva: number, receitaBruta: number, anos: AnosDoPlano, pagos?: ImpostosPagos): Promise<string> => {
+    // Só os três regimes entram no prompt: texto livre gravado no plano não vira instrução para a IA.
+    const regimeTributario = regimeConhecido(regimeDigitado) ?? 'não informado';
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
     // Só valor preenchido (número finito > 0) entra no prompt: campo vazio grava 0, e 0 não é "não pagou nada".
     // num() aceita o valor gravado como texto ("120000") e dá 0 para o que não é número.
@@ -338,6 +348,344 @@ Escreva em portugues brasileiro.
     }
 };
 
+// --- A IA AJUDA A PREENCHER OS IMPOSTOS ---
+// A resposta é texto de terceiro: só vira sugestão o campo conhecido com valor dentro da faixa.
+// Nada aqui grava; a tela grava o que o aluno aceitar, linha a linha.
+
+
+/** Os campos de "Sobre a empresa", na ordem em que entram no prompt e aparecem em Configurações. */
+export const CAMPOS_SOBRE_A_EMPRESA = [
+    ['tipoDeNegocio', 'Tipo de negócio'],
+    ['cidade', 'Cidade'],
+    ['paraQuemVende', 'Para quem vende'],
+    ['comoOClienteCompra', 'Como o cliente compra'],
+    ['capacidade', 'Capacidade'],
+    ['sazonalidade', 'Sazonalidade'],
+] as const;
+
+/**
+ * O que o aluno contou sobre a empresa, para os prompts: só campos preenchidos, cada um numa linha e com até
+ * 300 caracteres. Sem nenhum campo, texto vazio — e o prompt sai igual ao de antes.
+ */
+export const contextoDaEmpresa = (perfil: Partial<CompanyProfile> | undefined, recuo = ''): string => {
+    const linhas = CAMPOS_SOBRE_A_EMPRESA
+        .map(([campo, rotulo]) => [rotulo, linhaCurta(perfil?.[campo])] as const)
+        .filter(([, valor]) => valor !== '')
+        .map(([rotulo, valor]) => `${recuo}- ${rotulo}: ${valor}`);
+    return linhas.length ? `${recuo}Sobre a empresa (contado pelo dono):\n${linhas.join('\n')}` : '';
+};
+/** O contexto como bloco extra num prompt: com quebra antes; vazio quando não há o que contar. */
+const blocoDoContexto = (perfil: Partial<CompanyProfile> | undefined, recuo = ''): string => {
+    const texto = contextoDaEmpresa(perfil, recuo);
+    return texto ? `\n${texto}` : '';
+};
+
+/**
+ * Há chave para a IA escolhida: as mesmas que a chamada usa (navegador, espelhado do plano). Claude escolhido só
+ * com a chave do Gemini (ou o inverso) não serve; a chave do ambiente vale só para o Gemini.
+ */
+export const iaConfigurada = (_perfil?: Partial<CompanyProfile>): boolean =>
+    provedorAtual() === 'claude' ? chaveDoClaude() !== '' : chaveDoGemini() !== '';
+
+export const ANEXOS_DO_SIMPLES = ['Anexo I', 'Anexo II', 'Anexo III', 'Anexo IV', 'Anexo V'] as const;
+
+export type CampoDeImposto =
+    | 'regimeTributario' | 'anexoSimples' | 'aliquotaEfetiva'
+    | 'iss' | 'icms' | 'pis' | 'cofins' | 'irpj' | 'csll' | 'inssPatronal' | 'fgts' | 'ratTerceiros';
+
+/** Nome de cada campo na tela, na ordem em que as linhas aparecem. */
+export const ROTULOS_DOS_IMPOSTOS: Record<CampoDeImposto, string> = {
+    regimeTributario: 'Regime tributário',
+    anexoSimples: 'Anexo do Simples',
+    aliquotaEfetiva: 'Alíquota efetiva',
+    iss: 'ISS', icms: 'ICMS', pis: 'PIS', cofins: 'COFINS', irpj: 'IRPJ', csll: 'CSLL',
+    inssPatronal: 'INSS patronal', fgts: 'FGTS', ratTerceiros: 'RAT/terceiros',
+};
+const CAMPOS_DE_IMPOSTO = Object.keys(ROTULOS_DOS_IMPOSTOS) as CampoDeImposto[];
+
+// Faixas aceitas: alíquota efetiva acima de 40% é rara a ponto de a tela avisar; percentual de detalhe vai até 100.
+const valorDeImpostoValido = (campo: CampoDeImposto, valor: unknown): boolean => {
+    if (campo === 'regimeTributario') return regimeConhecido(valor) !== null;
+    if (campo === 'anexoSimples') return (ANEXOS_DO_SIMPLES as readonly unknown[]).includes(valor);
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) return false;
+    return valor <= (campo === 'aliquotaEfetiva' ? 40 : 100);
+};
+
+export interface SugestaoDeImposto { campo: CampoDeImposto; valor: string | number; explicacao: string }
+export interface SugestaoDosImpostos { sugestoes: SugestaoDeImposto[]; avisos: string[] }
+
+export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImpostos => {
+    const sugestoes: SugestaoDeImposto[] = [];
+    const avisos: string[] = [];
+    if (!resposta || typeof resposta !== 'object' || Array.isArray(resposta)) return { sugestoes, avisos };
+    const objeto = resposta as Record<string, unknown>;
+    for (const campo of CAMPOS_DE_IMPOSTO) {
+        if (!(campo in objeto)) continue;
+        const item = objeto[campo] as { valor?: unknown; explicacao?: unknown } | null;
+        const valor = item && typeof item === 'object' ? item.valor : undefined;
+        // Sem o porquê em texto, o aluno não tem como avaliar a linha: vale o mesmo que valor fora do esperado.
+        const explicacao = item && typeof item === 'object' ? linhaCurta(item.explicacao) : '';
+        if (!valorDeImpostoValido(campo, valor) || !explicacao) {
+            avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULOS_DOS_IMPOSTOS[campo]}; não usei.`);
+            continue;
+        }
+        sugestoes.push({ campo, valor: valor as string | number, explicacao });
+    }
+    return { sugestoes, avisos };
+};
+
+export interface EntradaDosImpostos {
+    cnpj?: string;
+    perfil?: Partial<CompanyProfile>;
+    regimeAtual?: string;
+    receitaAnoBase: number;
+    pagos?: ImpostosPagos;
+    anos: AnosDoPlano;
+}
+
+export const sugerirImpostos = async (entrada: EntradaDosImpostos): Promise<SugestaoDosImpostos> => {
+    const { anos } = entrada;
+    const cnpj = (entrada.cnpj ?? '').replace(/[^\d]/g, '');
+    const regime = regimeConhecido(entrada.regimeAtual) ?? 'não informado';
+    const pago = (v: unknown) => (num(v) > 0 ? num(v) : null);
+    const linhasDosPagos = [
+        pago(entrada.pagos?.anoBase) !== null ? `- Impostos pagos em ${anos.anoBase}: ${formatCurrency(pago(entrada.pagos?.anoBase)!)}` : null,
+        pago(entrada.pagos?.anoAnterior) !== null ? `- Impostos pagos em ${anos.anoBase - 1}: ${formatCurrency(pago(entrada.pagos?.anoAnterior)!)}` : null,
+    ].filter(Boolean).join('\n');
+
+    const prompt = `
+Voce e um especialista em tributacao de pequenas e medias empresas no Brasil. Sugira os percentuais de impostos
+para o plano de ${anos.anoPlano} desta empresa. Responda so com o JSON pedido.
+
+DADOS DA EMPRESA:
+- Nome: ${linhaCurta(entrada.perfil?.name) || 'Não informado'}
+- Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry) || 'Não informado'}${blocoDoContexto(entrada.perfil)}
+- CNPJ: ${cnpj.length === 14 ? cnpj : 'não informado'}
+- Regime atual: ${regime}
+- Receita bruta de ${anos.anoBase}: ${formatCurrency(num(entrada.receitaAnoBase))}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}
+
+Regras:
+- Devolva so os campos em que voce tem seguranca razoavel; omita os outros.
+- Cada campo traz "valor" e "explicacao" (uma frase curta, em portugues simples, dizendo de onde veio o numero).
+- regimeTributario: um de ${REGIMES.join(', ')}.
+- anexoSimples: um de ${ANEXOS_DO_SIMPLES.join(', ')} (so se o regime for Simples Nacional).
+- aliquotaEfetiva: percentual de 0 a 40 sobre a receita bruta (no Lucro Real, sem IRPJ e CSLL).
+- iss, icms, pis, cofins, irpj, csll, inssPatronal, fgts, ratTerceiros: percentuais de 0 a 100.
+- Numeros sem simbolo de %.
+`;
+
+    const campoNumerico = {
+        type: Type.OBJECT,
+        properties: { valor: { type: Type.NUMBER }, explicacao: { type: Type.STRING } },
+        required: ['valor', 'explicacao'],
+    };
+    const campoDeLista = (opcoes: readonly string[]) => ({
+        type: Type.OBJECT,
+        properties: { valor: { type: Type.STRING, enum: [...opcoes] }, explicacao: { type: Type.STRING } },
+        required: ['valor', 'explicacao'],
+    });
+    const esquema = {
+        type: Type.OBJECT,
+        properties: Object.fromEntries(CAMPOS_DE_IMPOSTO.map(campo => [
+            campo,
+            campo === 'regimeTributario' ? campoDeLista(REGIMES)
+                : campo === 'anexoSimples' ? campoDeLista(ANEXOS_DO_SIMPLES)
+                : campoNumerico,
+        ])),
+    };
+
+    try {
+        return validarSugestaoDeImpostos(await gerarJson<unknown>(prompt, esquema));
+    } catch (error) {
+        console.error("Error calling AI for tax suggestions:", error);
+        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
+        throw new Error(`Falha ao pedir a sugestão de impostos: ${errorMessage}`);
+    }
+};
+
+// --- A IA SUGERE A REVISÃO DO RESTO DO ANO (Lançar o mês) ---
+// Só meses depois do mês fechado, com receita, custos e despesas finitos e ≥ 0; mês repetido sai inteiro.
+
+export interface MesRevisadoPelaIa { mes: Month; receita: number; custos: number; despesas: number; motivo: string }
+export interface RevisaoDoAnoPelaIa { meses: MesRevisadoPelaIa[]; avisos: string[] }
+
+const valorDeRevisaoValido = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= LIMITE_MENSAL;
+
+export const validarRevisaoDoAno = (resposta: unknown, mesFechado: Month): RevisaoDoAnoPelaIa => {
+    const meses: MesRevisadoPelaIa[] = [];
+    const avisos: string[] = [];
+    const lista = resposta && typeof resposta === 'object' ? (resposta as { meses?: unknown }).meses : undefined;
+    if (!Array.isArray(lista)) return { meses, avisos };
+    const depoisDoFechado = MONTHS.slice(MONTHS.indexOf(mesFechado) + 1);
+    const vezes = new Map<unknown, number>();
+    lista.forEach(item => {
+        const mes = item && typeof item === 'object' ? (item as { mes?: unknown }).mes : undefined;
+        vezes.set(mes, (vezes.get(mes) ?? 0) + 1);
+    });
+    const aviso = (mes: unknown) => avisos.push(MONTHS.includes(mes as Month)
+        ? `A IA devolveu uma sugestão fora do esperado para ${MONTH_LABELS[mes as Month]}; não usei.`
+        : 'A IA devolveu um mês que não existe; não usei.');
+    const repetidosAvisados = new Set<unknown>();
+    for (const item of lista) {
+        const i = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        if (vezes.get(i.mes)! > 1) {
+            if (!repetidosAvisados.has(i.mes)) { repetidosAvisados.add(i.mes); aviso(i.mes); }
+            continue;
+        }
+        const motivo = linhaCurta(i.motivo);
+        if (!depoisDoFechado.includes(i.mes as Month) || !motivo
+            || !valorDeRevisaoValido(i.receita) || !valorDeRevisaoValido(i.custos) || !valorDeRevisaoValido(i.despesas)) {
+            aviso(i.mes);
+            continue;
+        }
+        meses.push({ mes: i.mes as Month, receita: i.receita, custos: i.custos, despesas: i.despesas, motivo });
+    }
+    meses.sort((a, b) => MONTHS.indexOf(a.mes) - MONTHS.indexOf(b.mes));
+    return { meses, avisos };
+};
+
+export interface EntradaDaRevisaoDoAno {
+    orcamento: PorMes<LinhaDoMes>;
+    realizado: PorMes<LinhaDoMes | null>;
+    mesFechado: Month;
+    anos: AnosDoPlano;
+    perfil?: Partial<CompanyProfile>;
+}
+
+export const sugerirRevisaoDoAno = async (entrada: EntradaDaRevisaoDoAno): Promise<RevisaoDoAnoPelaIa> => {
+    const { orcamento, realizado, mesFechado, anos } = entrada;
+    const fechados = MONTHS.slice(0, MONTHS.indexOf(mesFechado) + 1);
+    const restantes = MONTHS.slice(MONTHS.indexOf(mesFechado) + 1);
+    const tres = (l: LinhaDoMes | null | undefined) =>
+        `receita ${formatCurrency(num(l?.receita))}, custos ${formatCurrency(num(l?.custos))}, despesas ${formatCurrency(num(l?.despesas))}`;
+    const linhasFechadas = fechados.map(m => {
+        const r = realizado?.[m];
+        return `- ${MONTH_LABELS[m]}: orçado ${tres(orcamento?.[m])}; ${r ? `realizado ${tres(r)}` : 'não lançado'}`;
+    }).join('\n');
+    const linhasRestantes = restantes.map(m => `- ${MONTH_LABELS[m]}: orçado ${tres(orcamento?.[m])}`).join('\n');
+
+    const prompt = `
+Voce e um consultor financeiro de pequenas e medias empresas. O plano de ${anos.anoPlano} desta empresa esta com a
+receita lancada mais de 10% fora do orcado. Sugira a revisao dos meses que faltam. Responda so com o JSON pedido.
+
+${linhaCurta(entrada.perfil?.industry) ? `Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry)}\n` : ''}${contextoDaEmpresa(entrada.perfil) ? `${contextoDaEmpresa(entrada.perfil)}\n\n` : ''}MESES ATE ${MONTH_LABELS[mesFechado].toUpperCase()} (FECHADO):
+${linhasFechadas}
+
+MESES QUE FALTAM (ORCADO ORIGINAL):
+${linhasRestantes}
+
+Regras:
+- Devolva um item por mes, so para: ${restantes.join(', ')}.
+- Cada item: mes (a sigla acima), receita, custos (variaveis e impostos), despesas (fixas), em reais, numeros >= 0, e motivo (uma frase curta em portugues simples).
+- Custos acompanham a venda; despesas fixas so mudam com motivo claro.
+`;
+
+    const esquema = {
+        type: Type.OBJECT,
+        properties: {
+            meses: {
+                type: Type.ARRAY,
+                items: {
+                    type: Type.OBJECT,
+                    properties: {
+                        mes: { type: Type.STRING, enum: [...restantes] },
+                        receita: { type: Type.NUMBER },
+                        custos: { type: Type.NUMBER },
+                        despesas: { type: Type.NUMBER },
+                        motivo: { type: Type.STRING },
+                    },
+                    required: ['mes', 'receita', 'custos', 'despesas', 'motivo'],
+                },
+            },
+        },
+        required: ['meses'],
+    };
+
+    try {
+        return validarRevisaoDoAno(await gerarJson<unknown>(prompt, esquema), mesFechado);
+    } catch (error) {
+        console.error("Error calling AI for year revision:", error);
+        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
+        throw new Error(`Falha ao pedir a revisão do ano: ${errorMessage}`);
+    }
+};
+
+// --- PESQUISA SOBRE O SEU NEGÓCIO (Análise Estratégica) ---
+// Precisa da busca na web, e a busca não convive com a resposta em esquema (no Gemini, ferramenta e JSON não vão
+// juntos; no Claude, o pedido de JSON não leva a ferramenta). Por isso vai por gerarTexto com a busca, e o JSON é
+// conferido aqui, campo a campo, como um esquema fechado: o que não bate é descartado.
+
+export interface PesquisaDoNegocio {
+    mercado: ItemDaPesquisa[];
+    concorrentes: ItemDaPesquisa[];
+    ferramentas: ItemDaPesquisa[];
+    /** Sem cidade no perfil: a lista de concorrentes vem vazia e a tela pede a cidade. */
+    semCidade: boolean;
+    /** Itens que a IA mandou e não entraram (sem fonte http/https, sem título...). */
+    descartados: number;
+}
+const MAX_ITENS_POR_GRUPO = 10;
+
+/** O objeto JSON do texto da IA: aceita o JSON puro ou dentro de um bloco ```json```. */
+const jsonDoTexto = (texto: string): unknown => {
+    const inicio = texto.indexOf('{');
+    const fim = texto.lastIndexOf('}');
+    if (inicio < 0 || fim <= inicio) throw new Error('A IA retornou uma resposta vazia ou inválida.');
+    try {
+        return JSON.parse(texto.slice(inicio, fim + 1));
+    } catch {
+        throw new Error('A IA retornou uma resposta vazia ou inválida.');
+    }
+};
+
+export const pesquisarONegocio = async (perfil: Partial<CompanyProfile> | undefined, anos: AnosDoPlano): Promise<PesquisaDoNegocio> => {
+    const cidade = linhaCurta(perfil?.cidade);
+    const ramo = linhaCurta(perfil?.industry) || linhaCurta(perfil?.tipoDeNegocio) || 'não informado';
+    const prompt = `
+Voce e um pesquisador de mercado. Pesquise na internet sobre o negocio abaixo, para o planejamento de ${anos.anoPlano}.
+
+DADOS DA EMPRESA:
+- Ramo de Atividade: ${ramo}${blocoDoContexto(perfil)}
+
+Traga tres listas:
+- "mercado": tamanho e tendencia do mercado desse ramo no Brasil${cidade ? ' e na regiao' : ''} (ate 5 itens).
+- "concorrentes": ${cidade ? `concorrentes diretos em ${cidade} (ate 5 itens).` : 'deixe a lista vazia.'}
+- "ferramentas": uso de IA e de ferramentas digitais por empresas desse ramo (ate 5 itens).
+
+Cada item: "titulo" (curto), "resumo" (ate 400 caracteres, em portugues simples), "fonte" (a URL http ou https da pagina
+de onde veio a informacao; obrigatoria) e "nomeDaFonte" (o nome do site ou instituicao).
+Nao invente fonte: item sem pagina de origem fica de fora.
+Responda APENAS com um objeto JSON neste formato, sem texto antes ou depois:
+{"mercado": [...], "concorrentes": [...], "ferramentas": [...]}
+`;
+
+    let texto: string;
+    try {
+        texto = await gerarTexto(prompt, { pesquisarNaWeb: true });
+    } catch (error) {
+        console.error("Error calling AI for business research:", error);
+        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
+        throw new Error(`Falha ao pesquisar sobre o negócio: ${errorMessage}`);
+    }
+    const resposta = jsonDoTexto(texto || '');
+    const bruto = resposta && typeof resposta === 'object' && !Array.isArray(resposta) ? resposta as Record<string, unknown> : {};
+    let descartados = 0;
+    const grupo = (g: GrupoDaPesquisa): ItemDaPesquisa[] => {
+        const lista = bruto[g];
+        if (!Array.isArray(lista)) return [];
+        const itens: ItemDaPesquisa[] = [];
+        for (const b of lista) {
+            const item = itemDaPesquisa(g, b);
+            if (item && itens.length < MAX_ITENS_POR_GRUPO) itens.push(item);
+            else descartados++;
+        }
+        return itens;
+    };
+    const [mercado, concorrentesDaIa, ferramentas] = GRUPOS_DA_PESQUISA.map(grupo);
+    return { mercado, concorrentes: cidade ? concorrentesDaIa : [], ferramentas, semCidade: !cidade, descartados };
+};
+
 export const getGoalSuggestions = async (planData: PlanData, summary: Summary2025, anos: AnosDoPlano): Promise<{ financeiras: FinancialGoals, comerciais: CommercialGoals, pessoas: PeopleGoals }> => {
     const { companyProfile, marketAnalysis } = planData;
 
@@ -346,7 +694,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
 
         Perfil da Empresa:
         - Nome: ${companyProfile.name || 'Não informado'}
-        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
+        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}
 
         Resumo do Desempenho em ${anos.anoBase}:
         - Receita Total: ${formatCurrency(summary.receitaTotal)}
@@ -419,7 +767,7 @@ export const getOkrKpiSuggestions = async (planData: PlanData, goals: Goals2026,
         Você é um consultor de estratégia e performance de classe mundial. Com base nos dados da empresa, sugira OKRs (Objectives and Key Results) estratégicos para o ano e KPIs (Key Performance Indicators) departamentais relevantes.
 
         Perfil da Empresa:
-        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}
+        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}
 
         Principais Metas para ${anos.anoPlano}:
         - Aumentar a Receita para ${formatCurrency(sumMonthlyData(financeiras.metaReceita))}.${
@@ -553,7 +901,7 @@ export const getChannelMixAnalysis = async (companyProfile: CompanyProfile, chan
     }).join('\n');
 
     const prompt = `
-        Você é um especialista em marketing digital e growth. Analise o seguinte mix de canais de aquisição para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.
+        Você é um especialista em marketing digital e growth. Analise o seguinte mix de canais de aquisição para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.${blocoDoContexto(companyProfile, '        ')}
 
         Planejamento de Demanda:
         ${channelsSummary}
@@ -586,7 +934,7 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
         : `Sugira 3 a 4 "Gatilhos de Decisão" para cada um dos 3 cenários (Otimista, Conservador, Disruptivo).`;
 
     const prompt = `
-        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).
+        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).${blocoDoContexto(companyProfile, '        ')}
         O desempenho em ${anos.anoBase} teve uma receita de ${formatCurrency(summary2025.receitaTotal)} e ${summary2025.novosClientesTotal} novos clientes.
 
         ${context}
@@ -676,7 +1024,7 @@ export const getStrategicScoreImpactAnalysis = async (score: PlanData['analysis'
 
 export const getBenchmarkAnalysis = async (companyProfile: CompanyProfile, summary: Summary2025, anos: AnosDoPlano): Promise<string> => {
     const prompt = `
-        Você é um analista de negócios e especialista em benchmarking de mercado. Analise os seguintes KPIs de ${anos.anoBase} para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.
+        Você é um analista de negócios e especialista em benchmarking de mercado. Analise os seguintes KPIs de ${anos.anoBase} para a empresa '${companyProfile.name}', que atua no ramo de '${companyProfile.industry}'.${blocoDoContexto(companyProfile, '        ')}
 
         KPIs da Empresa (${anos.anoBase}):
         - Margem EBITDA: ${formatPercentage(summary.margemEbitda)}
@@ -713,13 +1061,18 @@ export const generateComprehensiveStrategicAnalysis = async (
     
     const serialize = (obj: any) => JSON.stringify(obj, null, 2);
     // As chaves de IA moram no perfil; mandá-las no prompt as entregaria ao modelo e aos logs dele.
-    const { geminiApiKey: _semChave, claudeApiKey: _semChaveDoClaude, provedorDeIA: _semProvedor, ...perfilParaPrompt } = planData.companyProfile;
+    // Os campos de "Sobre a empresa" entram pelo contexto (curtos, numa linha), não pelo JSON do perfil.
+    const {
+        geminiApiKey: _semChave, claudeApiKey: _semChaveDoClaude, provedorDeIA: _semProvedor,
+        tipoDeNegocio: _t, cidade: _c, paraQuemVende: _p, comoOClienteCompra: _cc, capacidade: _cap, sazonalidade: _s,
+        ...perfilParaPrompt
+    } = planData.companyProfile;
 
     const prompt = `
         Você é um Consultor de Estratégia de Negócios (CSO) de classe mundial. Sua tarefa é analisar os dados abrangentes de planejamento da empresa e gerar uma análise estratégica acionável para ${anos.anoPlano}.
 
         **DADOS DA EMPRESA:**
-        - **Perfil:** ${serialize(perfilParaPrompt)}
+        - **Perfil:** ${serialize(perfilParaPrompt)}${blocoDoContexto(planData.companyProfile, '        ')}
         - **Metas ${anos.anoPlano}:** Aumentar a receita para ${formatCurrency(sumMonthlyData(goals2026.financeiras.metaReceita))} com ${textoDaMargem(goals2026)}.
         - **Resumo ${anos.anoBase}:** Receita de ${formatCurrency(summary2025.receitaTotal)}, ${summary2025.novosClientesTotal} novos clientes, ${formatPercentage(summary2025.margemEbitda)} margem EBITDA.
         - **Análise de Mercado:** ${serialize(planData.marketAnalysis)}
@@ -909,7 +1262,7 @@ export const getPricingModelRecommendation = async (
 
 export const generateDiagnosisReportAnalysis = async (planData: PlanData, summary2025: Summary2025, anos: AnosDoPlano): Promise<string> => {
     const prompt = `
-        Você é um consultor sênior de negócios. Analise os dados de ${anos.anoBase} da empresa "${planData.companyProfile.name}" do setor de "${planData.companyProfile.industry}".
+        Você é um consultor sênior de negócios. Analise os dados de ${anos.anoBase} da empresa "${planData.companyProfile.name}" do setor de "${planData.companyProfile.industry}".${blocoDoContexto(planData.companyProfile, '        ')}
         Gere um relatório de diagnóstico conciso.
 
         **Resumo Financeiro ${anos.anoBase}:**

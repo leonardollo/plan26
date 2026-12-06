@@ -53,6 +53,14 @@ export const EMPRESA = {
   anexo: 'campo/anexo-do-simples',
   aliquota: 'campo/aliquota-media-sobre-a-venda-em-ano-base',
   impostosAnoAnterior: 'campo/total-de-impostos-pagos-em-ano-anterior-r',
+  // "Sobre a empresa" do perfil (só entram onde o perfil está vazio)
+  tipoDeNegocio: 'campo/tipo-de-negocio',
+  cidade: 'campo/cidade-e-estado',
+  vendePara: 'campo/vende-para',
+  comoOClienteCompra: 'campo/como-o-cliente-compra',
+  capacidade: 'campo/capacidade-maxima-por-mes',
+  mesesFortes: 'campo/meses-mais-fortes-do-ano',
+  mesesFracos: 'campo/meses-mais-fracos-do-ano',
 } as const;
 
 /* ---------- 2. Financeiro: cada seção soma, mês a mês, numa linha do sistema ---------- */

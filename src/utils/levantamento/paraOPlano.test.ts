@@ -52,6 +52,63 @@ const aplicar = (l: Levantamento, plano = planoVazio(), metas = metasVazias(), i
   return { r, plano: juntarNoPlano(plano, r), metas: juntarMetas(metas, r), impostos: juntarImpostos(impostos, r) };
 };
 
+describe('aba 1: sobre a empresa preenche o perfil só onde está vazio', () => {
+  const sobre = lev({
+    '1-empresa': {
+      campos: {
+        'campo/tipo-de-negocio': { A: 'Tipo de negócio', B: 'Comércio' },
+        'campo/cidade-e-estado': { A: 'Cidade e estado', B: 'Canela/RS' },
+        'campo/vende-para': { A: 'Vende para', B: 'Consumidor final' },
+        'campo/como-o-cliente-compra': { A: 'Como o cliente compra', B: 'Venda avulsa' },
+        'campo/capacidade-maxima-por-mes': { A: 'Capacidade máxima por mês', B: '400 atendimentos' },
+        'campo/meses-mais-fortes-do-ano': { A: 'Meses mais fortes do ano', B: 'Julho e dezembro' },
+        'campo/meses-mais-fracos-do-ano': { A: 'Meses mais fracos do ano', B: 'Março' },
+      },
+    },
+  });
+
+  it('perfil vazio: os seis campos entram e aparecem na prévia como novos', () => {
+    const { r, plano } = aplicar(sobre);
+    expect(plano.companyProfile).toMatchObject({
+      tipoDeNegocio: 'Comércio', cidade: 'Canela/RS', paraQuemVende: 'Consumidor final', comoOClienteCompra: 'Venda avulsa',
+      capacidade: '400 atendimentos', sazonalidade: 'Meses mais fortes: Julho e dezembro. Meses mais fracos: Março.',
+    });
+    const cidade = r.previa.find((i) => i.destino === 'Configurações › Cidade');
+    expect(cidade).toMatchObject({ situacao: 'novo', depois: 'Canela/RS' });
+    expect(r.previa.find((i) => i.destino === 'Configurações › Sazonalidade')).toBeTruthy();
+    // o que foi para o perfil não fica também como "guardado"
+    expect(r.previa.filter((i) => i.situacao === 'guardado').map((i) => i.observacao ?? '').join(' ')).not.toMatch(/Cidade e estado/);
+  });
+
+  it('campo já preenchido no perfil fica como estava; os vazios entram', () => {
+    const antes = planoVazio();
+    antes.companyProfile.cidade = 'Gramado';
+    const { r, plano } = aplicar(sobre, antes);
+    expect(plano.companyProfile.cidade).toBe('Gramado');
+    expect(plano.companyProfile.tipoDeNegocio).toBe('Comércio');
+    expect(r.previa.find((i) => i.destino === 'Configurações › Cidade')).toBeUndefined();
+  });
+
+  it('cidade escrita em Configurações depois da prévia não é sobrescrita ao juntar', () => {
+    const r = converter(sobre);
+    const depois = planoVazio();
+    depois.companyProfile.cidade = 'Gramado';
+    expect(juntarNoPlano(depois, r).companyProfile.cidade).toBe('Gramado');
+    expect(juntarNoPlano(depois, r).companyProfile.tipoDeNegocio).toBe('Comércio');
+  });
+
+  it('só os meses fracos: a sazonalidade diz só isso', () => {
+    const { plano } = aplicar(lev({ '1-empresa': { campos: { 'campo/meses-mais-fracos-do-ano': { B: 'Março' } } } }));
+    expect(plano.companyProfile.sazonalidade).toBe('Meses mais fracos: Março.');
+  });
+
+  it('planilha sem esses campos: o perfil não ganha nada', () => {
+    const { plano } = aplicar(lev({ '1-empresa': { campos: { 'campo/nome-da-empresa': { B: 'X' } } } }));
+    expect(plano.companyProfile).not.toHaveProperty('cidade');
+    expect(plano.companyProfile).not.toHaveProperty('sazonalidade');
+  });
+});
+
 describe('aba 2: cada seção soma mês a mês numa linha do sistema', () => {
   it('Produto 1 jan = 50.000 e Produto 2 jan = 500 → receita de janeiro 50.500; folha com 6 linhas de 100 → 600', () => {
     const folha = ['salarios', 'pro-labore-dos-socios', 'encargos-inss-fgts', 'beneficios', '13o-ferias-e-rescisoes', 'prestadores-fixos-pj'];

@@ -13,6 +13,16 @@ const OPCOES_DE_IA: { valor: ProvedorDeIA; nome: string; descricao: string }[] =
     { valor: 'claude', nome: 'Claude (Anthropic)', descricao: 'Usa a sua própria chave da Anthropic, com crédito cobrado por uso.' },
 ];
 
+// "Sobre a empresa": os mesmos campos que o contextoDaEmpresa leva aos prompts. Dias e horas ficam no Calendário.
+const CAMPOS_SOBRE_A_EMPRESA: { campo: 'tipoDeNegocio' | 'cidade' | 'paraQuemVende' | 'comoOClienteCompra' | 'capacidade' | 'sazonalidade'; rotulo: string; exemplo: string }[] = [
+    { campo: 'tipoDeNegocio', rotulo: 'Tipo de negócio', exemplo: 'loja de roupas femininas com venda no balcão e pelo Instagram' },
+    { campo: 'cidade', rotulo: 'Cidade', exemplo: 'Canela, RS' },
+    { campo: 'paraQuemVende', rotulo: 'Para quem vende', exemplo: 'mulheres de 25 a 45 anos e turistas da serra' },
+    { campo: 'comoOClienteCompra', rotulo: 'Como o cliente compra', exemplo: 'vem à loja, ou pede pelo WhatsApp e retira' },
+    { campo: 'capacidade', rotulo: 'Capacidade', exemplo: 'atendemos até 40 clientes por dia com 3 vendedoras' },
+    { campo: 'sazonalidade', rotulo: 'Sazonalidade', exemplo: 'dezembro e julho fortes; março e abril fracos' },
+];
+
 const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { planData, updateCompanyProfile, updateMarketCompetitionData, saveDataNow, resetAllData, anoPlano, anoBase } = usePlan();
     const [isSearching, setIsSearching] = useState(false);
@@ -350,6 +360,28 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     </p>
                 </div>
             </div>
+
+            <section aria-label="Sobre a empresa" className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Sobre a empresa</h2>
+                <p className="text-sm text-gray-600">Quanto mais você contar, melhores as sugestões da IA. Tudo opcional.</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {CAMPOS_SOBRE_A_EMPRESA.map(({ campo, rotulo, exemplo }) => (
+                        <div key={campo}>
+                            <label htmlFor={campo} className="block text-sm font-medium text-gray-700">{rotulo}</label>
+                            <input
+                                type="text"
+                                name={campo}
+                                id={campo}
+                                maxLength={300}
+                                value={planData.companyProfile[campo] ?? ''}
+                                onChange={handleInputChange}
+                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-orange focus:ring-brand-orange sm:text-sm p-3 bg-white text-gray-900"
+                                placeholder={`Ex.: ${exemplo}`}
+                            />
+                        </div>
+                    ))}
+                </div>
+            </section>
 
             <section aria-label="Funcionamento da empresa" className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-3">Funcionamento da empresa</h2>

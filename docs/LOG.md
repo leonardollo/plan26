@@ -3,6 +3,44 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — IA que preenche (impostos, revisão do ano, perfil da empresa, pesquisa do negócio)
+
+- **O quê:** ramo `feat/ia-que-preenche`, sobre `main` (`978002c`). Nível Estrutural + Sensível
+  (`geminiService.ts`, `usePlanData.tsx`). O que sobrou das entregas 1, 3 e 6 do desenho "tudo conectado".
+  Aprovação do Leonardo em 06/12: "faz tudo que falta". Plano `docs/superpowers/plans/2026-12-06-ia-que-preenche.md`.
+  - **Impostos:** `sugerirImpostos` (esquema fechado). Quadro "Sugestão da IA" com "valor de hoje → sugerido",
+    o porquê, "Usar", "Ignorar" e "Usar todos". Valor fora da faixa ou sem explicação é descartado com aviso.
+  - **Lançar o mês:** `sugerirRevisaoDoAno`; mês a mês "orçado → sugerido", grava pelo `updateOrcamentoRevisado`
+    só no clique. Sugestão some quando o mês fechado ou o ano muda; "Usar todos" pula mês revisto à mão.
+  - **Perfil:** seis campos opcionais em `CompanyProfile` (tipo de negócio, cidade, para quem vende, como o
+    cliente compra, capacidade, sazonalidade), bloco "Sobre a empresa" em Configurações, preenchidos pelo
+    levantamento só quando vazios. `contextoDaEmpresa` leva o perfil aos prompts que citam o ramo; plano sem
+    os campos manda o mesmo prompt de antes (snapshot).
+  - **Pesquisa do negócio** na Análise Estratégica: três grupos (mercado, concorrentes, ferramentas), item só
+    com fonte `http`/`https`; "Guardar no plano" item a item, até 30, em `analysis.pesquisaDoNegocio`.
+  - **Fechados os dois pontos em aberto da entrada anterior:** resposta da IA nos Impostos sem link nem imagem;
+    regime só entra no prompt se for um dos conhecidos (`regimeConhecido`).
+  - **Mudança em relação ao plano:** a pesquisa usa `gerarTexto` com busca e o JSON é conferido no código,
+    porque `gerarJson` não aceita busca na web e `src/services/ia/` estava fora do escopo. E os itens guardados
+    **não** entram no prompt da análise estratégica (ver Revisão).
+- **Verificação:** `tsc` limpo, 111 arquivos / 1741 testes, `vite build` ok (Node 24), em `fde5527`.
+  - **Não conferido:** nenhuma tela no navegador (computador e celular); IA de verdade (todos os testes simulam
+    a resposta); `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado, base e segurança.
+  - Segurança: P1 (item guardado da pesquisa entrava no prompt de `generateComprehensiveStrategicAnalysis`,
+    cujo resultado `generateStrategicSummaryAndActions` grava como ações sem aceite: texto de página de
+    terceiro virava ação) e P2 (URL da fonte podia levar dado do plano). Base: 3 should-fix (sugestão antiga
+    aplicável a mês já fechado; `iaConfigurada` ignorava o provedor ativo; sugestão sem explicação passava).
+    Corrigidos em `0a45d7d`: os guardados saíram do prompt e ficam só para consulta.
+  - Releitura de `0a45d7d` (segurança): P1, o caminho e o subdomínio da fonte ainda podiam levar dado. Corrigido
+    em `fde5527`: a fonte aparece como texto, sem link. Releitura de `fde5527`: nenhum achado.
+- **Em aberto:**
+  - A pesquisa guardada não alimenta a análise estratégica. Para alimentar com segurança, a geração de ações
+    precisa de aceite item a item (mudança num botão que já existia): decisão do Leonardo.
+  - `generatePlanReportAnalysis` não recebe o perfil novo (cita só o nome da empresa).
+  - Não se sabe se `VITE_API_KEY` está definida na Vercel (vale só para o Gemini).
+  - Commits: `1488b99`, `5c19e37`, `fbdd719`, `7c253d9`, `d2331e7`, `9a2e478`, `0a45d7d`, `fde5527`.
+
 ## 2026-12-06 — Pontas soltas do "tudo conectado" (ritmo, treinamento, margem, funcionamento, impostos)
 
 - **O quê:** ramo `feat/pontas-soltas`, sobre `main` (`220847a`). Nível Normal + Sensível

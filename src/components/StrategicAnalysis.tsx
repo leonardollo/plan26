@@ -8,6 +8,7 @@ import { ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Rada
 import clsx from 'clsx';
 import MarketAnalysis from './MarketAnalysis';
 import ProductPortfolio from './ProductPortfolio';
+import PesquisaDoNegocio from './PesquisaDoNegocio';
 import ComoSeConecta, { LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
 import type { View } from '../types';
@@ -548,8 +549,9 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         {/* Score consolidado no topo */}
         <StrategicScoreSummary />
 
-        {/* Ordem lógica: Mercado > Portfólio > SWOT > Oceano Azul > Bowman */}
+        {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > SWOT > Oceano Azul > Bowman */}
         <MarketAnalysis />
+        <PesquisaDoNegocio onIrPara={onIrPara} />
         <ProductPortfolio />
         <SwotAnalysis />
         <BlueOcean />
