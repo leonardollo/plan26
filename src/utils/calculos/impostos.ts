@@ -423,7 +423,7 @@ export const impostosPagosPorTipoDoLevantamento = (
 /** Teto de faturamento anual do Simples: o da última faixa da tabela (o mesmo para todos os anexos). */
 export const LIMITE_DO_SIMPLES = FAIXAS_DO_SIMPLES.I[FAIXAS_DO_SIMPLES.I.length - 1][0];
 
-export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro';
+export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro' | 'respostaDoIr';
 export interface EstimativaDoRegime {
     regime: Regime;
     atual: boolean;
@@ -432,6 +432,8 @@ export interface EstimativaDoRegime {
     /** O imposto sobre a meta, em %. */
     percentual: number | null;
     falta: FaltaNoComparativo | null;
+    /** Só com a falta 'respostaDoIr': o imposto sobre a venda, em %, que já se sabe. */
+    sobreAVenda?: number;
 }
 
 /**
@@ -487,6 +489,10 @@ export const compararRegimes = (entrada: {
         const sobreAVenda = (meta * consumo) / 100;
         if (regime === 'Lucro Presumido') {
             const ir = num(taxes.irpj) + num(taxes.csll);
+            // Sem resposta (plano antigo), o número único pode não ter o IR: comparar ele com o Real seria torto.
+            if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll === undefined) {
+                return { ...faltando(regime, 'respostaDoIr'), sobreAVenda: consumo };
+            }
             // Número único que inclui o IR: nada à parte. Com "Não", o IR à parte precisa dos percentuais: sem eles,
             // pede o dado em vez de somar zero.
             if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll !== false) return pronto(regime, sobreAVenda);

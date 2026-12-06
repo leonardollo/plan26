@@ -605,6 +605,19 @@ describe('Taxes — correções da revisão', () => {
         expect(within(presumido).getByRole('button', { name: 'Abrir os Detalhes' })).toBeTruthy();
     });
 
+    it('"Quanto daria" no Presumido 8% sem resposta do IR: "8,0% sobre a venda; falta o IRPJ e CSLL", com atalho para a pergunta', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0 });
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+        render(<Taxes />);
+        const presumido = screen.getByTestId('quanto-Lucro Presumido');
+        expect(presumido.textContent).toMatch(/8,0% sobre a venda; falta o IRPJ e CSLL/);
+        expect(presumido.textContent).not.toMatch(/R\$/);
+        fireEvent.click(within(presumido).getByRole('button', { name: 'Responder a pergunta do imposto de renda' }));
+        expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Sim' }));
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+    });
+
     it('"Quanto daria" no Real sem cenário: pede o lucro e leva a Cenários', () => {
         montarPlano({});
         taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });

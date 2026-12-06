@@ -576,11 +576,16 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         impostosSobreAVenda: 'Falta informar os impostos sobre a venda neste regime (ISS ou ICMS e, enquanto existirem, PIS e COFINS). Pergunte ao contador.',
         irpjCsll: 'Falta informar o IRPJ e a CSLL do Lucro Presumido nos Detalhes.',
         lucro: `Falta o lucro projetado de ${anoPlano}: monte os cenários.`,
+        respostaDoIr: 'Falta o IRPJ e CSLL: responda se o percentual já inclui o imposto de renda.',
     })[falta];
     const atalhoDaFalta = (falta: FaltaNoComparativo): { rotulo: string; acao: () => void } | null => {
         if (falta === 'meta' && onIrPara) return { rotulo: 'Ir para Metas', acao: () => onIrPara('goal-setting') };
         if (falta === 'lucro' && onIrPara) return { rotulo: 'Ir para Cenários', acao: () => onIrPara('scenario-planning') };
         if (falta === 'anexo') return { rotulo: 'Escolher o anexo', acao: () => document.getElementById('anexoSimples')?.focus() };
+        if (falta === 'respostaDoIr') return {
+            rotulo: 'Responder a pergunta do imposto de renda',
+            acao: () => document.querySelector<HTMLInputElement>('input[name="aliquota-inclui-ir"]')?.focus(),
+        };
         // Os campos de imposto por imposto só aparecem nos Detalhes fora do Simples.
         if ((falta === 'impostosSobreAVenda' || falta === 'irpjCsll') && !ehSimples) return { rotulo: 'Abrir os Detalhes', acao: abrirDetalhes };
         return null;
@@ -622,6 +627,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 </>
                             ) : (
                                 <>
+                                    {e.falta === 'respostaDoIr' && e.sobreAVenda !== undefined && (
+                                        <p className="text-xl font-bold text-gray-900">{`${formatPercentage(e.sobreAVenda)} sobre a venda; falta o IRPJ e CSLL`}</p>
+                                    )}
                                     <p className="text-sm text-gray-600">{e.falta ? textoDaFalta(e.falta) : ''}</p>
                                     {atalho && <button type="button" onClick={atalho.acao} className="text-sm font-semibold text-brand-orange underline">{atalho.rotulo}</button>}
                                 </>
