@@ -31,8 +31,12 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   produto sem nome sumia do denominador do canvas; URL do canvas ia ao prompt), corrigidos em `d4c64a8`.
   Releitura com o olhar de segurança: 2 should-fix (URLs com outros esquemas e espaços; `1e9` digitado tecla
   por tecla), corrigidos em `5fdf389`, não relido (limite de uma releitura).
-- **Em aberto:** a economia (`planData.economia`) ainda não entra na análise estratégica completa nem nos
-  caminhos de crescimento. Commits: `3c1bff2`, `38d48d8`, `0af80a4`, `c8839d3`, `2546733`, `d4c64a8`, `5fdf389`.
+- **Depois do PR 42 (`main` `1324a61` juntado em `c1763da`; conflito só em `usePlanData.tsx`, os dois lados
+  mantidos):** a foto da economia entra na análise estratégica completa e nos caminhos de crescimento
+  (`d15bc6b`); plano sem foto: prompts idênticos. Fecha o "Em aberto" da entrada abaixo. 137 arquivos / 2454
+  testes, `tsc` e build ok. Codex releu `d15bc6b` e a junção com o olhar de segurança: nada.
+- **Em aberto:** nada novo. Commits: `3c1bff2`, `38d48d8`, `0af80a4`, `c8839d3`, `2546733`, `d4c64a8`, `5fdf389`,
+  `d15bc6b`.
 ## 2026-12-06 — Layout do Planejamento Financeiro, economia chegando na IA e reforma numa aba só
 
 - **O quê:** ramo `feat/financeiro-economia-reforma`, sobre `main` (`bc4c99b`). Nível Estrutural + Sensível
