@@ -199,7 +199,7 @@ export function ponteDaMeta(e: EntradaDaPonte): Ponte {
             `reajuste médio de ${pct(num(reajuste))}%`),
         linha('clientesNovos', 'Clientes novos', 'commercial-planning',
             temNumero(e.receitaDeClientesNovos) ? limitar(e.receitaDeClientesNovos, -LIMITE_MENSAL * 12, LIMITE_MENSAL * 12) : null,
-            e.origemClientesNovos === 'canais' ? 'receita esperada dos canais de Comercial e RH' : 'leads × conversão × ticket da aba Drivers'),
+            e.origemClientesNovos === 'canais' ? 'receita esperada dos canais de Comercial e RH' : 'leads × conversão × ticket da aba Mês a mês (Comercial e RH)'),
         linha('clientesPerdidos', 'Clientes perdidos', 'data-collection', perdidos,
             `retenção de ${pct(Math.max(0, retencao))}%`),
         linha('produtividade', 'Produtividade', 'commercial-planning',

@@ -208,7 +208,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                     <p className="text-base font-bold text-brand-blue">{`${totalDoAno} dias úteis no ano`}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
-                    <span>{`O Funil de Vendas usa ${diasDoFunil} dias úteis nas contas dele. O Plano de Execução já usa os ${totalDoAno} do calendário.`}</span>
+                    <span>{`O Funil de Vendas usa ${diasDoFunil} dias úteis nas contas dele. A Rotina do time (Comercial e RH) já usa os ${totalDoAno} do calendário.`}</span>
                     {diasDoFunil !== totalDoAno && (
                         <button type="button" onClick={() => updateCommercialPlanning('salesFunnel', 'workingDays', String(totalDoAno))} className={botao}>
                             {`Usar os ${totalDoAno} do calendário`}

@@ -72,46 +72,15 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     };
     const ignorar = (chave: string) => setPropostas(l => l.filter(x => x.chave !== chave));
 
+    const semOkr = !(Array.isArray(planData.okrsAndKpis?.okrs) && planData.okrsAndKpis.okrs.length > 0);
+
     return (
         <section aria-label="As metas estão cobertas?" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-3">
             <h2 className="text-lg font-bold text-gray-900">As metas estão cobertas?</h2>
-            {!temResultados ? (
-                <p className="text-sm text-gray-600">
-                    Ainda não há resultados-chave nos OKRs para cobrir com ações.{' '}
-                    {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="text-brand-orange font-semibold hover:underline">Ir para OKRs</button>}
-                </p>
-            ) : (
-                <>
-                    <p className="text-sm text-gray-600">
-                        {cobertura.semAcao.length === 0
-                            ? 'Todos os resultados-chave têm pelo menos uma ação.'
-                            : `${cobertura.semAcao.length} ${cobertura.semAcao.length === 1 ? 'resultado-chave está' : 'resultados-chave estão'} sem nenhuma ação.`}
-                    </p>
-                    <ul className="space-y-2">
-                        {cobertura.objetivos.filter(o => o.resultados.length > 0).map(o => (
-                            <li key={o.okrId}>
-                                <p className="text-sm font-semibold text-gray-800">{o.objetivo || '(objetivo sem nome)'}</p>
-                                <ul className="mt-1 space-y-1">
-                                    {o.resultados.map(r => (
-                                        <li key={r.krId} className={clsx('flex justify-between gap-2 text-sm px-2 py-1 rounded-md',
-                                            r.acoes === 0 ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'text-gray-700')}>
-                                            <span className="break-words">{r.nome || '(resultado sem nome)'}{escreverMeta(r)}</span>
-                                            <span className="flex-shrink-0 font-semibold">{r.acoes === 0 ? 'sem ação' : r.acoes === 1 ? '1 ação' : `${r.acoes} ações`}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            )}
-            {cobertura.acoesSemMeta > 0 && (
-                <p className="text-sm text-gray-600">
-                    {cobertura.acoesSemMeta === 1 ? '1 ação não está ligada' : `${cobertura.acoesSemMeta} ações não estão ligadas`} a nenhuma meta.
-                </p>
-            )}
+            {/* O botão da IA vem antes da lista: com 21 resultados embaixo, ninguém o via. */}
             {cobertura.semAcao.length > 0 && (
                 <div className="space-y-2">
+                    <p className="text-sm text-gray-700">A IA propõe as ações; você aceita uma a uma.</p>
                     <button type="button" onClick={pedir} disabled={pedindo}
                         className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 disabled:bg-gray-400">
                         {pedindo ? 'Pedindo à IA...' : 'Sugerir ações para o que está sem ação'}
@@ -158,6 +127,58 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         })}
                     </ul>
                 </div>
+            )}
+            {semOkr ? (
+                <p className="text-sm text-gray-600">
+                    Monte os OKRs a partir das metas: cada resultado-chave depois recebe as suas ações.{' '}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="text-brand-orange font-semibold hover:underline">Ir para OKRs</button>}
+                </p>
+            ) : !temResultados ? (
+                <p className="text-sm text-gray-600">
+                    Ainda não há resultados-chave nos OKRs para cobrir com ações.{' '}
+                    {onIrPara && <button type="button" onClick={() => onIrPara('okrs-kpis')} className="text-brand-orange font-semibold hover:underline">Ir para OKRs</button>}
+                </p>
+            ) : (
+                <>
+                    <p className="text-sm text-gray-600">
+                        {cobertura.semAcao.length === 0
+                            ? 'Todos os resultados-chave têm pelo menos uma ação.'
+                            : `${cobertura.semAcao.length} ${cobertura.semAcao.length === 1 ? 'resultado-chave está' : 'resultados-chave estão'} sem nenhuma ação.`}
+                    </p>
+                    {/* Recolhida por objetivo: o resumo diz quantos estão sem ação; a lista abre no clique. */}
+                    <ul className="space-y-2">
+                        {cobertura.objetivos.filter(o => o.resultados.length > 0).map(o => {
+                            const sem = o.resultados.filter(r => r.acoes === 0).length;
+                            return (
+                                <li key={o.okrId}>
+                                    <details className="rounded-lg border border-gray-100">
+                                        <summary className="cursor-pointer px-2 py-1 text-sm">
+                                            <span className="font-semibold text-gray-800">{o.objetivo || '(objetivo sem nome)'}</span>
+                                            {': '}
+                                            <span className={sem > 0 ? 'text-amber-800 font-semibold' : 'text-gray-600'}>
+                                                {sem === 0 ? 'todos com ação' : sem === 1 ? '1 resultado sem ação' : `${sem} resultados sem ação`}
+                                            </span>
+                                        </summary>
+                                        <ul className="mt-1 space-y-1 px-2 pb-2">
+                                            {o.resultados.map(r => (
+                                                <li key={r.krId} className={clsx('flex justify-between gap-2 text-sm px-2 py-1 rounded-md',
+                                                    r.acoes === 0 ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'text-gray-700')}>
+                                                    <span className="break-words">{r.nome || '(resultado sem nome)'}{escreverMeta(r)}</span>
+                                                    <span className="flex-shrink-0 font-semibold">{r.acoes === 0 ? 'sem ação' : r.acoes === 1 ? '1 ação' : `${r.acoes} ações`}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            )}
+            {cobertura.acoesSemMeta > 0 && (
+                <p className="text-sm text-gray-600">
+                    {cobertura.acoesSemMeta === 1 ? '1 ação não está ligada' : `${cobertura.acoesSemMeta} ações não estão ligadas`} a nenhuma meta.
+                </p>
             )}
             {adicionadas > 0 && (
                 <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-lg p-3">

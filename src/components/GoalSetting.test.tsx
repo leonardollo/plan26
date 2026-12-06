@@ -484,3 +484,98 @@ describe('GoalSetting — "Virar OKR" com resultados-chave da IA', () => {
         expect(screen.getByRole('button', { name: 'Ir para Configurações' })).toBeTruthy();
     });
 });
+
+describe('GoalSetting — Comercial e Pessoas sem digitar duas vezes', () => {
+    afterEach(() => {
+        planoFalso.goals2026 = metasVazias; delete planoFalso.planData;
+        planoFalso.updateGoal.mockClear();
+    });
+    const funil = (taxas: [number, number, number], canal = { leads: 1000, expectedRevenue: 100_000, budget: 0 }) => ({
+        commercialPlanning: {
+            demandPlanning: { channels: [{ id: 'c1', name: 'Site', ...canal }] },
+            salesFunnel: { conversionRateLeadToMql: taxas[0], conversionRateMqlToSql: taxas[1], conversionRateSqlToSale: taxas[2] },
+        },
+    });
+    const metas = (comerciais: Record<string, unknown>, pessoas: Record<string, unknown> = {}, metaReceita: Record<string, number> = {}) => ({
+        financeiras: { metaReceita }, comerciais: { metaNumClientes: {}, ...comerciais }, pessoas, objetivosEstrategicos: {},
+    });
+
+    it('cada campo de Comercial e de Pessoas diz para que serve', () => {
+        const { container } = render(<GoalSetting />);
+        const t = texto(container);
+        expect(t.match(/Para que serve:/g)?.length).toBeGreaterThanOrEqual(6);
+        expect(t).toMatch(/Para que serve: a comparação Metas × Funil, o KPI de conversão e o relatório/);
+        expect(t).toMatch(/Para que serve: o OKR de treinamento e o relatório\. Não entra no bônus/);
+    });
+
+    it('conversão: mostra a do Comercial (50% × 30% × 5% = 0,75%), avisa a diferença acima de 5% e só grava no clique', () => {
+        planoFalso.planData = funil([50, 30, 5]);
+        planoFalso.goals2026 = metas({ metaTaxaConversao: 2 });
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/No Planejamento Comercial está 0,75%/);
+        expect(texto(container)).toMatch(/Aqui está 2,00%, no Comercial está 0,75%: qual vale\?/);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 0,75%' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaTaxaConversao', '0.75');
+    });
+
+    it('conversão a menos de 5% da do Comercial: sem aviso', () => {
+        planoFalso.planData = funil([50, 30, 5]);
+        planoFalso.goals2026 = metas({ metaTaxaConversao: 0.77 });
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).not.toMatch(/qual vale\?/);
+    });
+
+    it('ticket: mostra o do Comercial, por venda, sem botão de usar (aqui é por cliente por mês)', () => {
+        planoFalso.planData = funil([100, 100, 10]);
+        planoFalso.goals2026 = metas({ metaTicketMedio: 500 });
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/No Planejamento Comercial está R\$ 1\.000,00 por venda/);
+        expect(screen.queryByRole('button', { name: /Usar R\$ 1\.000,00/ })).toBeNull();
+    });
+
+    it('clientes novos: o Comercial pede 1.200 vendas no ano; "Usar" grava 100 em cada mês', () => {
+        // Meta 1.200.000, sem receita no ano base; canais: ticket 1.000 por venda → 1.200 vendas.
+        planoFalso.planData = funil([100, 100, 10]);
+        planoFalso.goals2026 = metas({}, {}, todoMes(100_000));
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/No Planejamento Comercial está 1\.200 no ano/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 1.200 no ano' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(12);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('comerciais', 'metaNumClientes', '100', 'jan');
+    });
+
+    it('headcount: a equipe no fim do ano das contratações (8 + 2); diverge e "Usar 10 pessoas" grava 10', () => {
+        planoFalso.planData = { hiringProjection: [{ id: 'h', department: 'TI', currentHeadcount: 8, newHires: 2 }] };
+        planoFalso.goals2026 = metas({}, { metaHeadcount: 25 });
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).toMatch(/No Planejamento Comercial está 10 pessoas/);
+        expect(texto(container)).toMatch(/Aqui está 25 pessoas, no Comercial está 10 pessoas: qual vale\?/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 10 pessoas' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('pessoas', 'metaHeadcount', '10');
+    });
+
+    it('sem dado no Comercial: nenhuma linha "No Planejamento Comercial"', () => {
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).not.toMatch(/No Planejamento Comercial/);
+    });
+});
+
+describe('GoalSetting — "Usar" grava a conversão inteira', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.planData; planoFalso.updateGoal.mockClear(); });
+    const funil = { commercialPlanning: { demandPlanning: { channels: [] }, salesFunnel: { conversionRateLeadToMql: 50, conversionRateMqlToSql: 30, conversionRateSqlToSale: 2.5 } } };
+
+    it('50% × 30% × 2,5% = 0,375%: grava 0,375 (não 0,38) e, gravado, o aviso e o botão somem', () => {
+        planoFalso.planData = funil;
+        planoFalso.goals2026 = { financeiras: { metaReceita: {} }, comerciais: { metaNumClientes: {}, metaTaxaConversao: 1 }, pessoas: {}, objetivosEstrategicos: {} };
+        render(<GoalSetting />);
+        fireEvent.click(screen.getByRole('button', { name: /^Usar 0,3[78]%$/ }));
+        const gravado = planoFalso.updateGoal.mock.calls[0][2];
+        expect(parseFloat(gravado)).toBeCloseTo(0.375, 10);
+        cleanup();
+        planoFalso.goals2026 = { ...planoFalso.goals2026, comerciais: { metaNumClientes: {}, metaTaxaConversao: parseFloat(gravado) } };
+        const { container } = render(<GoalSetting />);
+        expect(texto(container)).not.toMatch(/qual vale\?/);
+        expect(screen.queryByRole('button', { name: /^Usar 0,3[78]%$/ })).toBeNull();
+    });
+});

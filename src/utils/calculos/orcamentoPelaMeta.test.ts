@@ -640,7 +640,7 @@ describe('revisão da entrega 2: clientes novos com uma fonte só', () => {
         [[], [{ id: 'a', name: 'G', budget: 1, leads: 1, expectedRevenue: 0 }], { nao: 'lista' }].forEach(channels => {
             const e = entradaDaPonte(plano({ driverBasedPlanning: drivers, demandPlanning: { analysis: '', channels } }));
             expect(e.receitaDeClientesNovos).toBeCloseTo(162000);
-            expect(linhaNova(e).explicacao).toBe('leads × conversão × ticket da aba Drivers');
+            expect(linhaNova(e).explicacao).toBe('leads × conversão × ticket da aba Mês a mês (Comercial e RH)');
         });
     });
 

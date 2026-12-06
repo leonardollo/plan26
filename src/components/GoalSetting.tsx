@@ -6,20 +6,55 @@ import MetasXFunil from './shared/MetasXFunil';
 import { FinancialGoals, CommercialGoals, PeopleGoals, StrategicObjectives, MonthlyData, Month, MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
-import { clientesAtivosNoFimDoAnoBase, conferirMetas, contaDasMetasComerciais } from '../utils/calculos/metas';
+import { clientesAtivosNoFimDoAnoBase, compararMetasComFunil, conferirMetas, contaDasMetasComerciais } from '../utils/calculos/metas';
+import { divergeMaisDe5Pct, paraGravar } from '../utils/calculos/comercial';
+import { num } from '../utils/calculos/impostos';
 import { jaEhOkr, SETORES_DO_OKR, situacaoDoObjetivo } from '../utils/calculos/okrsDasMetas';
 import { iaConfigurada, sugerirResultadosChave } from '../services/geminiService';
 import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
-import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas } from '../utils/calculos/sugestoesDeMetas';
+import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas, ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
+import { pessoasHojeEContratacoes } from '../utils/calculos/equipe';
 import { PropostaDeMeta, UnidadeDaMeta, propostasDeMetasDaIa } from '../utils/calculos/propostasDeMetasDaIa';
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
 
 // Plano novo nasce com 0 em todas as metas: para o destaque, 0 e vazio contam igual (o destaque não grava nada).
 const semValor = (v: unknown): boolean => v === null || v === undefined || v === '' || Number(v) === 0;
+
+/** Uma linha: para que serve o campo, conferido no código. */
+const ParaQueServe: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <p className="mt-1 text-xs text-gray-600"><strong>Para que serve:</strong> {children}</p>
+);
+
+/**
+ * O que o Planejamento Comercial já tem para este campo. Nada troca sozinho: "Usar" grava só no clique, e o número
+ * é lido do plano a cada desenho (se o Comercial mudar antes do clique, o botão já mostra o novo).
+ */
+const NoComercial: React.FC<{
+    la: number | null;
+    aqui: number | null;
+    formatar: (v: number) => string;
+    onUsar?: () => void;
+    observacao?: string;
+}> = ({ la, aqui, formatar, onUsar, observacao }) => {
+    if (la === null) return null;
+    const diverge = divergeMaisDe5Pct(aqui, la);
+    const igual = aqui !== null && Math.abs(aqui - la) < 1e-9;
+    return (
+        <div className="mt-1 text-xs text-gray-700 space-y-0.5">
+            <p>
+                {`No Planejamento Comercial está ${formatar(la)}.`}{observacao ? ` ${observacao}` : ''}
+                {onUsar && !igual && (
+                    <button type="button" onClick={onUsar} className="ml-1 text-brand-orange font-semibold hover:underline">{`Usar ${formatar(la)}`}</button>
+                )}
+            </p>
+            {diverge && aqui !== null && <p className="font-medium text-amber-800">{`Aqui está ${formatar(aqui)}, no Comercial está ${formatar(la)}: qual vale?`}</p>}
+        </div>
+    );
+};
 
 /** A sugestão calculada ao lado do campo: valor com a conta e o botão "Usar", ou o que falta informar. */
 const SugestaoDoCampo: React.FC<{
@@ -240,6 +275,20 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     }, [goals2026, summary2025, planData, taxes]);
 
     const conta = useMemo(() => contaDasMetasComerciais(conferencia, goals2026), [conferencia, goals2026]);
+    // O lado do Comercial: as mesmas contas do quadro Metas × Funil (conversão, ticket por venda, vendas da descida).
+    const noFunil = useMemo(() => {
+        const linhas = compararMetasComFunil({ planData, goals2026 });
+        const de = (campo: string) => linhas.find(l => l.campo === campo)?.noFunil ?? null;
+        return { conversao: de('conversao'), ticket: de('ticket'), clientesNovos: de('clientesNovos') };
+    }, [planData, goals2026]);
+    // Equipe no fim do ano pela aba Vendedores e contratações: pessoas de hoje + as que entram.
+    const equipeNoComercial = useMemo(() => {
+        // Mesma regra de Comercial e RH › Equipe: setores informados; sem nenhum, a Coleta › Pessoas.
+        const e = pessoasHojeEContratacoes(planData?.hiringProjection, ultimoLancado(planData?.people?.headcount?.totalColaboradores));
+        const soma = (e.hoje ?? 0) + e.contratacoes;
+        return soma > 0 ? soma : null;
+    }, [planData?.hiringProjection, planData?.people?.headcount?.totalColaboradores]);
+    const positivoOuNulo = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v) > 0 ? num(v) : null);
     const sugestoes = useMemo(() => sugestoesDeMetas(planData, goals2026, summary2025, anoBase), [planData, goals2026, summary2025, anoBase]);
     // "Usar" grava só o campo da sugestão, e só no clique.
     const usar = (categoria: 'comerciais' | 'pessoas', campo: CampoComSugestao) => (valor: number) => {
@@ -363,6 +412,14 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     onUpdate={(month, value) => updateGoal('comerciais', 'metaNumClientes', value, month)}
                 />
                 {sugestaoDe('comerciais', 'metaNumClientes', 'clientes novos por mês', v => `${formatNumber(v)} por mês`)}
+                <NoComercial
+                    la={noFunil.clientesNovos}
+                    aqui={positivoOuNulo(sumMonthlyData(goals.metaNumClientes ?? {}))}
+                    formatar={v => `${formatNumber(v)} no ano`}
+                    observacao="São as vendas que a descida da meta pede."
+                    onUsar={noFunil.clientesNovos === null ? undefined : () => MONTHS.forEach(m => updateGoal('comerciais', 'metaNumClientes', paraGravar((noFunil.clientesNovos as number) / 12, 2), m))}
+                />
+                <ParaQueServe>a conferência com a meta de faturamento (logo abaixo), a comparação Metas × Funil, o OKR de clientes novos, o resumo do plano e o relatório.</ParaQueServe>
             </div>
             <div className={destaque(semValor(goals.metaTicketMedio), sugestoes.metaTicketMedio)}>
                 <label className="block text-sm font-medium text-gray-700">Meta de ticket médio (R$)</label>
@@ -375,6 +432,14 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 />
                 <p className="text-xs text-gray-500 mt-1">Quanto cada cliente paga por mês, em média.</p>
                 {sugestaoDe('comerciais', 'metaTicketMedio', 'ticket médio', v => formatCurrency(v))}
+                {/* Medidas diferentes (por venda × por cliente ao mês): só mostra, sem "Usar" nem "qual vale?". */}
+                <NoComercial
+                    la={noFunil.ticket}
+                    aqui={null}
+                    formatar={v => `${formatCurrency(v)} por venda`}
+                    observacao="Aqui é por cliente por mês: são contas diferentes, por isso não há botão para copiar."
+                />
+                <ParaQueServe>a conferência com a meta de faturamento, a comparação Metas × Funil, o KPI e o OKR de ticket, o resumo do plano e o relatório.</ParaQueServe>
             </div>
             <div className={destaque(semValor(goals.metaTaxaConversao), sugestoes.metaTaxaConversao)}>
                 <label className="block text-sm font-medium text-gray-700">Meta de taxa de conversão (%)</label>
@@ -387,6 +452,15 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     soGravaSeEditou
                 />
                 {sugestaoDe('comerciais', 'metaTaxaConversao', 'taxa de conversão', v => formatPercentage(v, 2))}
+                <NoComercial
+                    la={noFunil.conversao}
+                    aqui={positivoOuNulo(goals.metaTaxaConversao)}
+                    formatar={v => formatPercentage(v, 2)}
+                    observacao="As três taxas do funil multiplicadas."
+                    // Grava o valor calculado inteiro (0,375 e não 0,38): arredondar faria o aviso "qual vale?" não sumir.
+                    onUsar={noFunil.conversao === null ? undefined : () => updateGoal('comerciais', 'metaTaxaConversao', String(noFunil.conversao))}
+                />
+                <ParaQueServe>a comparação Metas × Funil, o KPI de conversão e o relatório. O orçamento e o ritmo por dia usam a do funil.</ParaQueServe>
             </div>
             <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">
                 {textoDaConferencia()}
@@ -410,6 +484,14 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     soGravaSeEditou
                 />
                 {sugestaoDe('pessoas', 'metaHeadcount', 'pessoas na equipe', v => `${formatNumber(v)} pessoas`)}
+                <NoComercial
+                    la={equipeNoComercial}
+                    aqui={positivoOuNulo(goals.metaHeadcount)}
+                    formatar={v => `${formatNumber(v)} pessoas`}
+                    observacao="É a equipe no fim do ano da aba Vendedores e contratações."
+                    onUsar={equipeNoComercial === null ? undefined : () => updateGoal('pessoas', 'metaHeadcount', String(equipeNoComercial))}
+                />
+                <ParaQueServe>as pessoas do ano do plano em Comercial e RH › Equipe (custo do turnover e receita pela equipe), o OKR e o KPI de pessoas, o resumo do plano e o relatório.</ParaQueServe>
             </div>
             <div className={destaque(semValor(goals.metaTurnover), sugestoes.metaTurnover)}>
                 <label className="block text-sm font-medium text-gray-700">Meta de rotatividade, turnover (%)</label>
@@ -422,6 +504,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     soGravaSeEditou
                 />
                 {sugestaoDe('pessoas', 'metaTurnover', 'rotatividade', v => formatPercentage(v))}
+                <ParaQueServe>o bônus de produtividade dos cenários (só soma se for menor que o turnover de hoje), o custo do turnover em Comercial e RH › Equipe, o OKR e o KPI, o resumo do plano e o relatório.</ParaQueServe>
             </div>
              <div className={destaque(semValor(goals.metaInvestimentoTD), sugestoes.metaInvestimentoTD)}>
                 <label className="block text-sm font-medium text-gray-700">Meta de investimento em treinamento (R$)</label>
@@ -433,6 +516,7 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     soGravaSeEditou
                 />
                 {sugestaoDe('pessoas', 'metaInvestimentoTD', 'investimento em treinamento', v => formatCurrency(v))}
+                <ParaQueServe>o OKR de treinamento e o relatório. Não entra no bônus: o bônus usa o investimento lançado em Coleta › Pessoas e o retorno esperado, mais abaixo.</ParaQueServe>
             </div>
             <div>
                 <label className="block text-sm font-medium text-gray-700">Meta de absenteísmo (%)</label>

@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Comercial e RH em ordem, aba Equipe certa, Metas sem digitar duas vezes
+
+- **O quê:** ramo `feat/comercial-e-rh-em-ordem`, sobre `main` (`28c4894`). Nível Estrutural + Sensível
+  (`usePlanData.tsx`). Plano `docs/superpowers/plans/2026-12-06-comercial-e-rh-em-ordem.md` (tarefas 1 a 7).
+  Item 18 da fila e a segunda leva do dono depois de olhar as telas no ar.
+- **Por quê:** Leonardo, 06/12: "Planejamento Comercial e RH tá confuso"; "o que muda no resultado em pessoas eu
+  não entendi"; "meta de ticket e taxa de conversão, se eu faço isso em marketing, e pessoas também"; "plano de
+  ação, não preencheu nada". Na tela dele: meta de turnover 12% contra 8,3% aparecia como "economia de R$ 371k".
+  - **Abas reordenadas** (ids iguais): De onde vêm os clientes, Funil, Vendedores e contratações, Mês a mês,
+    Rotina do time, Equipe; faixa "Como preencher"; quatro cartões de resumo.
+  - **Contas:** decimais do "Importar do Funil" e "Carregar o ano base"; sem dado, "falta informar" (saíram
+    conversão `|| 1`, ticket 1, LTV = ticket × 12, 30% de Lead > MQL).
+  - **Aba Equipe** (`utils/calculos/equipe.ts`): meta pior que hoje = custo a mais; 0 na meta = falta definir;
+    0% medido hoje vale; pessoas do ano do plano por uma função só (meta de headcount, senão hoje + contratações,
+    com a Coleta de reserva); bônus de produtividade explícito, conta intocada.
+  - **Metas:** "para que serve" em cada campo comercial e de pessoas; "no Planejamento Comercial está X" com
+    "Usar" (conversão, clientes novos, headcount) e aviso de divergência; ticket só mostra (medidas diferentes).
+  - **Plano de Ação:** botão da IA no topo do quadro de cobertura; lista recolhida por objetivo.
+- **Parada respeitada:** a conta de vendedores NÃO mudou: "Atividades/Dia por Vendedor" é prospecção em
+  `orcamentoPelaMeta.ts` (`entradaDaDescida`), no prompt da IA e na dica do campo. O "Vai contratar" segue
+  reescrito sozinho; entrou só a trava de não zerar o digitado quando falta dado.
+- **Muda em plano existente:** nenhuma folha nem orçamento. Na tela: LTV do ano base; receita pela equipe
+  recalculada (o `projectedRevenue` gravado fica salvo, não é mais mostrado). **Saiu da tela:** campo digitado de
+  dias úteis do funil (fica o gravado + "Usar os N do Calendário"); títulos em inglês; cartão "Meta Headcount".
+- **Verificação:** `tsc` limpo, 128 arquivos / 2269 testes, `vite build` ok (Node 24), em `35b5f7d`.
+  - **Não conferido:** telas no navegador (a barra de seis abas no celular); `test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 5 should-fix; 4 corrigidos em `35b5f7d`
+  (pessoas do plano ignorando a Coleta; turnover 0% medido tratado como ausente; "Usar" da conversão
+  arredondando; origem "ano base" não dita). Rejeitado: Calendário valer sozinho nos dias úteis (mudaria o "Vai
+  contratar" e a folha sem clique). Sem blocker, sem releitura; a correção não tocou caminho sensível.
+- **Em aberto:** (dono) desligar ou não o bônus de produtividade; redefinir "atividades por dia" e a conta de
+  vendedores. Meta de treinamento não entra no bônus (o bônus usa o lançado na Coleta); absenteísmo não entra em
+  conta. Commits: `02bc118`, `dc65949`, `b57306b`, `5fd831f`, `4eb2a1f`, `7e66795`, `4b40e35`, `35b5f7d`.
+
 ## 2026-12-06 — Impostos: o total com IRPJ e CSLL à vista e a regra do Presumido
 
 - **O quê:** ramo `feat/impostos-total-com-ir`, sobre `main` (`7b95f24`). Nível Normal (só `Taxes.tsx`,
