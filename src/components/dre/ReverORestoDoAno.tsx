@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../../hooks/usePlanData';
-import { MONTH_LABELS, Month, OrcamentoRevisado, View } from '../../types';
+import { MONTHS, MONTH_LABELS, Month, OrcamentoRevisado, View } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 import type { LinhaDoMes, PorMes } from '../../utils/calculos/forecast';
 import type { SugestaoDeRevisao } from '../../utils/calculos/lancamentoDoMes';
@@ -34,6 +34,18 @@ const ReverORestoDoAno: React.FC<{
     // Mês com qualquer campo revisado à mão só muda por clique nele.
     const mesJaRevisado = (m: Month) => (['receita', 'custos', 'despesas'] as const).some(c => revisado?.[c]?.[m] !== undefined);
 
+    // A sugestão vale para o mês fechado e o ano em que foi pedida. Mudou um deles (outro mês lançado, outro plano):
+    // a sugestão na tela sai, e resposta que ainda estava a caminho é descartada (geração, como no ImportarLevantamento).
+    const geracao = useRef(0);
+    useEffect(() => {
+        geracao.current += 1;
+        setDaIa(null);
+        setPensando(false);
+        setErroDaIa('');
+    }, [mesFechado, anoPlano]);
+    // Mês que ainda pode ser revisto agora: depois do mês fechado de agora.
+    const mesAindaAberto = (m: Month) => !!mesFechado && MONTHS.indexOf(m) > MONTHS.indexOf(mesFechado);
+
     const pedirSugestaoDaIa = async () => {
         if (!realizado || !mesFechado) return;
         setErroDaIa('');
@@ -41,21 +53,24 @@ const ReverORestoDoAno: React.FC<{
         if (!iaConfigurada(planData?.companyProfile)) { setSemChave(true); return; }
         setSemChave(false);
         setPensando(true);
+        const minha = ++geracao.current;
         try {
             const r = await sugerirRevisaoDoAno({
                 orcamento, realizado, mesFechado, anos: { anoPlano, anoBase }, perfil: planData?.companyProfile,
             });
+            if (minha !== geracao.current) return;
             setDaIa({ meses: r.meses.map(m => ({ ...m, usado: false })), avisos: r.avisos, vazia: r.meses.length === 0 });
         } catch (error) {
+            if (minha !== geracao.current) return;
             setErroDaIa(error instanceof Error ? error.message : 'Não foi possível pedir a sugestão agora.');
         } finally {
-            setPensando(false);
+            if (minha === geracao.current) setPensando(false);
         }
     };
-    // Grava pelo mesmo atualizador da edição manual no Forecast, os três campos do mês.
+    // Grava pelo mesmo atualizador da edição manual no Forecast, os três campos do mês. Confere o mês de novo no clique.
     const usarDaIa = (meses: Month[]) => {
         if (!daIa) return;
-        const aUsar = daIa.meses.filter(m => !m.usado && meses.includes(m.mes));
+        const aUsar = daIa.meses.filter(m => !m.usado && meses.includes(m.mes) && mesAindaAberto(m.mes));
         aUsar.forEach(m => {
             updateOrcamentoRevisado(m.mes, 'receita', String(m.receita));
             updateOrcamentoRevisado(m.mes, 'custos', String(m.custos));

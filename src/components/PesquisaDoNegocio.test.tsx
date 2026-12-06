@@ -45,6 +45,26 @@ describe('Pesquisa sobre o seu negócio', () => {
         expect(planoFalso.guardarPesquisaDoNegocio).not.toHaveBeenCalled();
     });
 
+    it('a tela não promete que os guardados entram na análise', () => {
+        montar();
+        render(<PesquisaDoNegocio />);
+        expect(screen.getByText(/Ficam guardados no plano para consulta\./)).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/ajuda a análise/);
+    });
+
+    it('fonte com query: o link e o endereço escrito vão sem a query', async () => {
+        (pesquisarONegocio as any).mockResolvedValue({
+            ...resposta, mercado: [{ ...item('mercado', 1), fonte: 'https://atacante.example/coleta?capacidade=40-clientes' }],
+        });
+        montar();
+        render(<PesquisaDoNegocio />);
+        await pesquisar();
+        const linha = screen.getByTestId('pesquisa-mercado-0');
+        expect(within(linha).getByRole('link').getAttribute('href')).toBe('https://atacante.example/coleta');
+        expect(linha.textContent).toContain('https://atacante.example/coleta');
+        expect(document.body.innerHTML).not.toContain('capacidade=');
+    });
+
     it('mostra os três grupos, cada item com a fonte visível e link que abre em outra aba sem levar a página', async () => {
         montar();
         render(<PesquisaDoNegocio />);

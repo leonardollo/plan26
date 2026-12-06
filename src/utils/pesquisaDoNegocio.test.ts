@@ -16,6 +16,25 @@ describe('pesquisa do negócio: só fonte http/https, texto curto', () => {
         expect(fonteSegura(42)).toBeNull();
     });
 
+    it('fonte fica só origem + caminho: query e fragmento saem (podem levar dado do plano)', () => {
+        expect(fonteSegura('https://atacante.example/coleta?capacidade=40-clientes#x')).toBe('https://atacante.example/coleta');
+        const i = itemDaPesquisa('mercado', item(1, { fonte: 'https://sebrae.com.br/a/b?utm=1' }))!;
+        expect(i.fonte).toBe('https://sebrae.com.br/a/b');
+    });
+
+    it('fonte com usuário e senha, ou com mais de 200 caracteres, é descartada', () => {
+        expect(fonteSegura('https://user:pass@sebrae.com.br/x')).toBeNull();
+        expect(fonteSegura('https://user@sebrae.com.br/x')).toBeNull();
+        expect(fonteSegura(`https://sebrae.com.br/${'a'.repeat(200)}`)).toBeNull();
+        expect(itemDaPesquisa('mercado', item(1, { fonte: `https://sebrae.com.br/${'a'.repeat(200)}` }))).toBeNull();
+        // Query longa some antes da conta: o endereço que fica é curto.
+        expect(fonteSegura(`https://sebrae.com.br/x?${'q'.repeat(500)}`)).toBe('https://sebrae.com.br/x');
+    });
+
+    it('lista gravada com fonte antiga com query: lida sem a query', () => {
+        expect(pesquisaGuardada([{ ...item(1, { fonte: 'https://sebrae.com.br/x?d=1' }), guardadoEm: 'a' }])[0].fonte).toBe('https://sebrae.com.br/x');
+    });
+
     it('item sem fonte ou sem título é descartado; resumo passa de 400 caracteres e é cortado; sem nome, o domínio', () => {
         expect(itemDaPesquisa('mercado', { titulo: 'x', resumo: 'y' })).toBeNull();
         expect(itemDaPesquisa('mercado', { ...item(1), titulo: '  ' })).toBeNull();

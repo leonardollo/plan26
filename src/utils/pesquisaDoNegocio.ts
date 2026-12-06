@@ -1,6 +1,6 @@
 import type { GrupoDaPesquisa, ItemDaPesquisa, ItemDaPesquisaGuardado } from '../types';
 
-// A pesquisa traz texto de páginas da web: é texto de terceiro. Só entra item com fonte http/https, texto curto
+// A pesquisa traz texto de páginas da web: é texto de terceiro. Só entra item com fonte http/https (origem + caminho), texto curto
 // numa linha só, e o plano guarda no máximo MAX_GUARDADOS itens.
 
 export const GRUPOS_DA_PESQUISA: readonly GrupoDaPesquisa[] = ['mercado', 'concorrentes', 'ferramentas'];
@@ -9,17 +9,25 @@ const MAX_TITULO = 200;
 const MAX_RESUMO = 400;
 const MAX_NOME_DA_FONTE = 100;
 const MAX_URL = 2000;
+const MAX_FONTE = 200;
 
 /** Texto livre numa linha só e curto; o que não é texto vira vazio. \s cobre \r, \n e os separadores do Unicode. */
 export const linhaCurta = (valor: unknown, max = 300): string =>
     typeof valor === 'string' ? valor.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
-/** A URL, se for http ou https e bem formada; senão null (javascript:, data:, texto solto...). */
+/**
+ * A fonte como origem + caminho, se for http ou https e bem formada; senão null (javascript:, data:, texto solto...).
+ * Query e fragmento saem: podem carregar dado do plano para fora. Com usuário ou senha, ou passando de
+ * MAX_FONTE caracteres já sem a query, é descartada.
+ */
 export const fonteSegura = (valor: unknown): string | null => {
     if (typeof valor !== 'string' || valor.length > MAX_URL) return null;
     try {
         const url = new URL(valor.trim());
-        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+        if (url.username || url.password) return null;
+        const limpa = `${url.origin}${url.pathname}`;
+        return limpa.length <= MAX_FONTE ? limpa : null;
     } catch {
         return null;
     }

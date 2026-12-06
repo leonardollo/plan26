@@ -160,6 +160,51 @@ describe('Rever o resto do ano — sugestão da IA', () => {
         expect(meses).toEqual(['mar', 'mar', 'mar']);
     });
 
+    const tela = (mesFechado: 'fev' | 'mar', realizadoAqui: any = realizado) =>
+        <ReverORestoDoAno sugestao={sugestao} orcamento={orcamento} revisado={undefined} mesDaAnalise="fev"
+            realizado={realizadoAqui} mesFechado={mesFechado} />;
+
+    it('março lançado depois do pedido (fechado fev): a sugestão some e nada grava', async () => {
+        const s = await servico();
+        (s.iaConfigurada as any).mockReturnValue(true);
+        (s.sugerirRevisaoDoAno as any).mockResolvedValue(respostaDaIa);
+        montar({ planData: { companyProfile: {} }, anoPlano: 2027, anoBase: 2026 });
+        const { rerender } = render(tela('fev'));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pedir sugestão à IA' })); });
+        expect(screen.getByTestId('revisao-ia-mar')).toBeTruthy();
+        rerender(tela('mar', { ...realizado, mar: { receita: 70000, custos: 0, despesas: 0 } }));
+        expect(screen.queryByTestId('revisao-ia-mar')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Usar todos' })).toBeNull();
+        expect(planoFalso.updateOrcamentoRevisado).not.toHaveBeenCalled();
+    });
+
+    it('troca do ano do plano: a sugestão some', async () => {
+        const s = await servico();
+        (s.sugerirRevisaoDoAno as any).mockResolvedValue(respostaDaIa);
+        montar({ planData: { companyProfile: {} }, anoPlano: 2027, anoBase: 2026 });
+        const { rerender } = render(tela('fev'));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pedir sugestão à IA' })); });
+        expect(screen.getByTestId('revisao-ia-mar')).toBeTruthy();
+        planoFalso.anoPlano = 2028;
+        planoFalso.anoBase = 2027;
+        rerender(tela('fev'));
+        expect(screen.queryByTestId('revisao-ia-mar')).toBeNull();
+    });
+
+    it('resposta que chega depois de março ser lançado é descartada', async () => {
+        const s = await servico();
+        let responder: (v: unknown) => void = () => {};
+        (s.sugerirRevisaoDoAno as any).mockImplementation(() => new Promise(r => { responder = r; }));
+        montar({ planData: { companyProfile: {} }, anoPlano: 2027, anoBase: 2026 });
+        const { rerender } = render(tela('fev'));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pedir sugestão à IA' })); });
+        rerender(tela('mar', { ...realizado, mar: { receita: 70000, custos: 0, despesas: 0 } }));
+        await act(async () => { responder(respostaDaIa); });
+        expect(screen.queryByTestId('revisao-ia-mar')).toBeNull();
+        expect(screen.queryByTestId('revisao-ia-abr')).toBeNull();
+        expect(screen.queryByText('A IA está pensando...')).toBeNull();
+    });
+
     it('sem nenhum mês válido: diz que não conseguiu', async () => {
         const s = await servico();
         (s.sugerirRevisaoDoAno as any).mockResolvedValue({ meses: [], avisos: [] });

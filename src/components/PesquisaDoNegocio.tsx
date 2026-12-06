@@ -57,8 +57,8 @@ const PesquisaDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPar
             <h2 className="text-xl font-bold text-gray-900 border-b pb-3">Pesquisa sobre o seu negócio</h2>
             <p className="text-sm text-gray-600">
                 A IA pesquisa na internet sobre o seu mercado, os concorrentes da sua cidade e as ferramentas do seu ramo.
-                Cada item mostra de onde veio. Nada entra no plano até você clicar em "Guardar no plano"; o que você guardar
-                ajuda a análise estratégica completa.
+                Cada item mostra de onde veio. Nada entra no plano até você clicar em "Guardar no plano". Ficam guardados no
+                plano para consulta.
             </p>
             <button type="button" onClick={pesquisar} disabled={pesquisando}
                 className="px-4 py-2 bg-brand-orange text-white text-sm font-semibold rounded-xl hover:opacity-90 disabled:opacity-50">
