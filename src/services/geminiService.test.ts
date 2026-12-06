@@ -255,6 +255,16 @@ describe('sugerirImpostos', () => {
     }
   });
 
+  it('alíquota efetiva chega no meio ponto (13,87 → 14; 6,65 → 6,5); IRPJ e CSLL, percentuais de lei, ficam como vieram', async () => {
+    responder({ aliquotaEfetiva: item(13.87, 'x', '2.774.000 ÷ 20.000.000'), irpj: item(4.8), csll: item(2.88) });
+    const { sugestoes } = await sugerirImpostos(entrada);
+    expect(sugestoes.map(s => [s.campo, s.valor])).toEqual([['aliquotaEfetiva', 14], ['irpj', 4.8], ['csll', 2.88]]);
+    expect(sugestoes[0].contaFeita).toBe('2.774.000 ÷ 20.000.000');
+    generateContent.mockClear();
+    responder({ aliquotaEfetiva: item(6.65) });
+    expect((await sugerirImpostos(entrada)).sugestoes[0].valor).toBe(6.5);
+  });
+
   it('número sem a conta feita é descartado: o sistema não chuta', async () => {
     responder({ aliquotaEfetiva: item(8, 'x', '  '), csll: { valor: 2.88, explicacao: 'x' } });
     const { sugestoes, avisos } = await sugerirImpostos(entrada);

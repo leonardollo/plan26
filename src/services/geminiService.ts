@@ -4,7 +4,7 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
-import { lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
+import { arredondarParaMeioPonto, lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
 import { MONTHS, MONTH_LABELS, type Month } from '../types';
 import type { LinhaDoMes, PorMes } from '../utils/calculos/forecast';
 import { LIMITE_MENSAL } from '../utils/calculos/orcamentoPelaMeta';
@@ -483,7 +483,9 @@ export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImposto
             avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULOS_DOS_IMPOSTOS[campo]}; não usei.`);
             continue;
         }
-        sugestoes.push({ campo, valor: valor as string | number, explicacao, contaFeita });
+        // O número único chega redondo (meio ponto); IRPJ e CSLL são percentuais de lei (4,8 e 2,88) e ficam como vieram.
+        const final = campo === 'aliquotaEfetiva' ? arredondarParaMeioPonto(valor as number) : valor as string | number;
+        sugestoes.push({ campo, valor: final, explicacao, contaFeita });
     }
     let aliquotaIncluiIrpjCsll: RespostaDoIrDaIa | null = null;
     if ('aliquotaIncluiIrpjCsll' in objeto) {

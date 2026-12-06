@@ -175,14 +175,31 @@ describe('Taxes — imposto sobre a venda em uma pergunta', () => {
     };
     const detalhes = (c: HTMLElement) => c.querySelector('[data-testid="detalhes-impostos"]') as HTMLDetailsElement;
 
-    it('Coleta com receita 1.200.000 e impostos 96.000: sugere 8,00% e grava só ao clicar', () => {
+    it('Coleta com receita 1.200.000 e impostos 96.000: sugere 8% e grava só ao clicar; a conta sai em reais sem centavos', () => {
         montarPlano(mesesIguais(8000));
         taxesDe({});
-        render(<Taxes />);
+        const { container } = render(<Taxes />);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 8,00%' }));
+        expect(container.textContent).toMatch(/R\$\s96\.000 ÷ R\$\s1\.200\.000 = 8,00%/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 8%' }));
         expect(planoFalso.updateTaxes).toHaveBeenCalledTimes(1);
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '8.00');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '8');
+    });
+
+    it('pelos números, 79.800 sobre 1.200.000 = 6,65%: o botão arredonda para 6,5 e grava 6.5', () => {
+        montarPlano(mesesIguais(6650));
+        taxesDe({});
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 6,5%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '6.5');
+    });
+
+    it('o que o aluno digitou não é arredondado: 6,65 continua 6,65', () => {
+        montarPlano({});
+        taxesDe({ aliquotaEfetiva: 6.65 });
+        render(<Taxes />);
+        expect(screen.getByText(/O plano está usando 6,65%/)).toBeTruthy();
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
     });
 
     it('Coleta sem impostos: botão desabilitado e pede para lançar na Coleta', () => {
@@ -201,13 +218,14 @@ describe('Taxes — imposto sobre a venda em uma pergunta', () => {
         expect((screen.getByRole('button', { name: 'Usar pelos números' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it('Simples, Anexo III, receita 1.200.000: 13,03% e grava 13.03', () => {
+    it('Simples, Anexo III, receita 1.200.000: a conta mostra 13,03% e o botão grava 13', () => {
         montarPlano({});
         taxesDe({ anexoSimples: 'Anexo III' });
-        render(<Taxes />);
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 13,03%' }));
+        const { container } = render(<Taxes />);
+        expect(container.textContent).toMatch(/= 13,03%/);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 13%' }));
         expect(planoFalso.updateTaxes).toHaveBeenCalledTimes(1);
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '13.03');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '13');
     });
 
     it('Simples acima de 4,8 milhões: avisa e não oferece número', () => {
@@ -223,7 +241,7 @@ describe('Taxes — imposto sobre a venda em uma pergunta', () => {
         montarPlano({});
         taxesDe({ anexoSimples: '3' });
         render(<Taxes />);
-        expect(screen.getByRole('button', { name: 'Usar 13,03%' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Usar 13%' })).toBeTruthy();
     });
 
     it('fora do Simples: a tabela diz que vale só para o Simples', () => {
@@ -308,8 +326,9 @@ describe('Taxes — correções da revisão', () => {
         montarPlano(mesesIguais(8000));
         taxesDe({ regimeTributario: 'Lucro Presumido', irpj: 4.8, csll: 2.88 });
         render(<Taxes />);
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 8,00% + IRPJ e CSLL = 15,68%' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '15.68');
+        // 8 + 4,8 + 2,88 = 15,68 → 15,5.
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 8% + IRPJ e CSLL = 15,5%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '15.5');
     });
 
     it('ano base incompleto: só os meses com receita e imposto entram e a tela diz quantos', () => {
@@ -317,7 +336,7 @@ describe('Taxes — correções da revisão', () => {
         taxesDe({});
         render(<Taxes />);
         expect(screen.getByText(/Só 3 meses entraram na conta/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Usar 8,00%' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Usar 8%' })).toBeTruthy();
     });
 
     it('faturamento da tabela é editável e avisa quando faltam meses', () => {
@@ -330,7 +349,7 @@ describe('Taxes — correções da revisão', () => {
         fireEvent.focus(campo);
         fireEvent.change(campo, { target: { value: '1.200.000' } });
         fireEvent.blur(campo);
-        expect(screen.getByRole('button', { name: 'Usar 13,03%' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Usar 13%' })).toBeTruthy();
         expect(screen.queryByText(/Só 6 meses lançados/)).toBeNull();
     });
 
@@ -493,7 +512,7 @@ describe('Taxes — a IA ajuda a preencher', () => {
         render(<Taxes />);
         pedir();
         const linha = await screen.findByTestId('sugestao-aliquotaEfetiva');
-        expect(within(linha).getByText('6,0% → 8,0%')).toBeTruthy();
+        expect(within(linha).getByText('6,0% → 8%')).toBeTruthy();
         expect(within(linha).getByText('Faixa 2 do Anexo III.')).toBeTruthy();
         expect(gravacoes()).toEqual([]);
         fireEvent.click(within(linha).getByRole('button', { name: 'Usar' }));
@@ -727,7 +746,7 @@ describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', ()
         presumido({}, { abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': { chave: 'x', nome: null, colunas } }, listas: {} } } });
         const { container } = render(<Taxes />);
         // 36.000 ÷ 1.200.000 = 3%.
-        expect(container.textContent).toMatch(/No levantamento você informou R\$\s36\.000,00 de IRPJ e CSLL pagos à parte \(3,00% da receita\)\./);
+        expect(container.textContent).toMatch(/No levantamento você informou R\$\s36\.000 de IRPJ e CSLL pagos à parte \(3,00% da receita\)\./);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('irpj', expect.anything());
         fireEvent.click(screen.getByRole('button', { name: 'Usar 3,00%' }));
         expect(planoFalso.updateTaxes.mock.calls).toEqual(expect.arrayContaining([
@@ -746,12 +765,12 @@ describe('Taxes — percentual que já embute o IR volta a resposta para "Sim"',
     beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
     afterEach(cleanup);
 
-    it('"Não" → "Usar 6,65% + IRPJ e CSLL = 14,33%": grava 14,33 com "sim" e o IR à parte da DRE fica 0', () => {
+    it('"Não" → "Usar 6,5% + IRPJ e CSLL = 14,5%": grava 14,5 (6,65 + 7,68 = 14,33) com "sim" e o IR à parte da DRE fica 0', () => {
         montarPlano(mesesIguais(6650));
         planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 };
         render(<Taxes />);
-        fireEvent.click(screen.getByRole('button', { name: 'Usar 6,65% + IRPJ e CSLL = 14,33%' }));
-        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14.33');
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 6,5% + IRPJ e CSLL = 14,5%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14.5');
         expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
         // Aplica o que a tela gravou, como o atualizador faz, e confere o IR à parte.
         const gravado = planoFalso.updateTaxes.mock.calls.reduce((t: any, [campo, valor]: [string, string]) => ({

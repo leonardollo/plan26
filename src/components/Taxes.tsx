@@ -4,7 +4,7 @@ import { MONTHS } from '../types';
 import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
-    aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
+    aliquotaDeducao, aliquotaDoAnoDoPlano, arredondarParaMeioPonto, textoDoMeioPonto, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
     cbsSugerida, faixaDoSimplesDoAnexo, impostosPagosPorTipoDoLevantamento, irpjCsllDoLevantamento, lerAnexoDoSimples,
     linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
@@ -42,6 +42,17 @@ const ELEMENTOS_DA_RESPOSTA = [
     'code', 'pre', 'hr', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
 ];
 
+// Na tela de Impostos, reais sem centavos: o número inteiro é mais fácil de ler. O compacto (R$ 1,2M) continua.
+const reais = (valor: number | null | undefined, compacto = false): string => {
+    const v = num(valor);
+    if (compacto && Math.abs(v) >= 1000) return formatCurrency(v, true);
+    return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+};
+
+// O percentual sugerido (tabela, números do ano base, IA) aparece e grava no meio ponto; o digitado fica como está.
+const meioPonto = (valor: number) => textoDoMeioPonto(arredondarParaMeioPonto(valor));
+const gravarMeioPonto = (valor: number) => String(arredondarParaMeioPonto(valor));
+
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Valor de hoje e valor sugerido, como a linha da sugestão mostra.
@@ -50,6 +61,9 @@ const textoDoImposto = (campo: CampoDeImposto, valor: unknown): string => {
     if (campo === 'regimeTributario' || campo === 'anexoSimples') return String(valor);
     return formatPercentage(num(valor));
 };
+// A alíquota sugerida pela IA já chega no meio ponto: aparece sem casa sobrando (8%, 6,5%).
+const textoDaSugestao = (campo: CampoDeImposto, valor: unknown): string =>
+    campo === 'aliquotaEfetiva' && typeof valor === 'number' ? `${textoDoMeioPonto(valor)}%` : textoDoImposto(campo, valor);
 
 interface LinhaDaSugestao extends SugestaoDeImposto { usada: boolean }
 interface SugestaoNaTela {
@@ -372,7 +386,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             )}
             {irDoLevantamento && (
                 <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-gray-700">
-                    <p>{`No levantamento você informou ${formatCurrency(irDoLevantamento.valor)} de IRPJ e CSLL pagos à parte (${pct(irDoLevantamento.percentual)}% da receita).`}</p>
+                    <p>{`No levantamento você informou ${reais(irDoLevantamento.valor)} de IRPJ e CSLL pagos à parte (${pct(irDoLevantamento.percentual)}% da receita).`}</p>
                     <p className="text-xs text-gray-500">O botão marca "Não" e põe tudo no IRPJ, com a CSLL em 0: para a conta, o que importa é o total.</p>
                     <button
                         type="button"
@@ -424,15 +438,15 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     </div>
                     <div className="bg-blue-50 p-4 rounded-lg text-center">
                         <p className="text-xs font-semibold text-gray-500 uppercase">Receita Bruta {anoBase}</p>
-                        <p className="text-xl font-bold text-gray-900 mt-1">{formatCurrency(receitaBruta2025, true)}</p>
+                        <p className="text-xl font-bold text-gray-900 mt-1">{reais(receitaBruta2025, true)}</p>
                     </div>
                     <div className="bg-red-50 p-4 rounded-lg text-center">
                         <p className="text-xs font-semibold text-gray-500 uppercase">Total Impostos Estimado</p>
-                        <p className="text-2xl font-bold text-red-600 mt-1">{formatCurrency(impostoCalculado, true)}</p>
+                        <p className="text-2xl font-bold text-red-600 mt-1">{reais(impostoCalculado, true)}</p>
                     </div>
                     <div className="bg-green-50 p-4 rounded-lg text-center">
                         <p className="text-xs font-semibold text-gray-500 uppercase">Receita Líquida Estimada</p>
-                        <p className="text-2xl font-bold text-green-600 mt-1">{formatCurrency(receitaBruta2025 - impostoCalculado, true)}</p>
+                        <p className="text-2xl font-bold text-green-600 mt-1">{reais(receitaBruta2025 - impostoCalculado, true)}</p>
                     </div>
                 </div>
                 <div className="flex items-center p-3 bg-green-50 border border-green-200 rounded-lg">
@@ -455,7 +469,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">A linha de impostos da Coleta foi preenchida pelo próprio PLAN com a alíquota configurada. Ela não serve para conferir: use a guia de impostos paga ou pergunte ao contador.</p>
                         ) : (
                             <>
-                                <p className="text-sm text-gray-700">{`${formatCurrency(numerosDaColeta.impostos)} ÷ ${formatCurrency(numerosDaColeta.receita)} = ${pct(aliquotaPelaColeta)}%`}</p>
+                                <p className="text-sm text-gray-700">{`${reais(numerosDaColeta.impostos)} ÷ ${reais(numerosDaColeta.receita)} = ${pct(aliquotaPelaColeta)}%`}</p>
                                 {numerosDaColeta.meses < 12 && (
                                     <p className="text-xs text-gray-500">{`Só ${numerosDaColeta.meses} ${numerosDaColeta.meses === 1 ? 'mês entrou' : 'meses entraram'} na conta (os que têm receita e imposto lançados).`}</p>
                                 )}
@@ -474,22 +488,22 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <button
                                 type="button"
                                 disabled={!podeUsarPelaColeta}
-                                onClick={() => podeUsarPelaColeta && aliquotaPelaColeta !== null && updateTaxes('aliquotaEfetiva', aliquotaPelaColeta.toFixed(2))}
+                                onClick={() => podeUsarPelaColeta && aliquotaPelaColeta !== null && updateTaxes('aliquotaEfetiva', gravarMeioPonto(aliquotaPelaColeta))}
                                 className="w-full rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
                             >
-                                {podeUsarPelaColeta && aliquotaPelaColeta !== null ? `Usar ${pct(aliquotaPelaColeta)}%` : 'Usar pelos números'}
+                                {podeUsarPelaColeta && aliquotaPelaColeta !== null ? `Usar ${meioPonto(aliquotaPelaColeta)}%` : 'Usar pelos números'}
                             </button>
                             {podeUsarPelaColeta && aliquotaPelaColeta !== null && taxes.regimeTributario === 'Lucro Presumido' && irpjMaisCsll > 0 && (
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        updateTaxes('aliquotaEfetiva', (aliquotaPelaColeta + irpjMaisCsll).toFixed(2));
+                                        updateTaxes('aliquotaEfetiva', gravarMeioPonto(aliquotaPelaColeta + irpjMaisCsll));
                                         // O percentual já embute IRPJ e CSLL: a resposta volta a "sim" para não descontar o IR duas vezes.
                                         updateTaxes('aliquotaIncluiIrpjCsll', 'sim');
                                     }}
                                     className="w-full rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
                                 >
-                                    {`Usar ${pct(aliquotaPelaColeta)}% + IRPJ e CSLL = ${pct(aliquotaPelaColeta + irpjMaisCsll)}%`}
+                                    {`Usar ${meioPonto(aliquotaPelaColeta)}% + IRPJ e CSLL = ${meioPonto(aliquotaPelaColeta + irpjMaisCsll)}%`}
                                 </button>
                             )}
                         </div>
@@ -547,7 +561,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 ) : (
                                     <div className="space-y-2">
                                     <p className="text-sm text-gray-700">
-                                        {`Faixa ${faixaSimples.faixa}: (${formatCurrency(faturamentoSimples)} × ${pct(faixaSimples.nominal)}% − ${formatCurrency(faixaSimples.parcela)}) ÷ ${formatCurrency(faturamentoSimples)} = ${pct(aliquotaSimples)}%`}
+                                        {`Faixa ${faixaSimples.faixa}: (${reais(faturamentoSimples)} × ${pct(faixaSimples.nominal)}% − ${reais(faixaSimples.parcela)}) ÷ ${reais(faturamentoSimples)} = ${pct(aliquotaSimples)}%`}
                                     </p>
                                     {faixaSimples.faixa === 6 && (
                                         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Acima de R$ 3,6 milhões o ISS e o ICMS são pagos fora do Simples. Some-os a este número ou fale com o contador.</p>
@@ -560,10 +574,10 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <button
                                 type="button"
                                 disabled={aliquotaSimples === null}
-                                onClick={() => aliquotaSimples !== null && updateTaxes('aliquotaEfetiva', aliquotaSimples.toFixed(2))}
+                                onClick={() => aliquotaSimples !== null && updateTaxes('aliquotaEfetiva', gravarMeioPonto(aliquotaSimples))}
                                 className="mt-auto rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
                             >
-                                {aliquotaSimples === null ? 'Usar pela tabela' : `Usar ${pct(aliquotaSimples)}%`}
+                                {aliquotaSimples === null ? 'Usar pela tabela' : `Usar ${meioPonto(aliquotaSimples)}%`}
                             </button>
                         )}
                     </div>
@@ -633,7 +647,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 <li key={linha.campo} data-testid={`sugestao-${linha.campo}`} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2">
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-semibold text-gray-900">{ROTULOS_DOS_IMPOSTOS[linha.campo]}</p>
-                                        <p className="text-sm text-gray-700">{`${textoDoImposto(linha.campo, taxes[linha.campo])} → ${textoDoImposto(linha.campo, linha.valor)}`}</p>
+                                        <p className="text-sm text-gray-700">{`${textoDoImposto(linha.campo, taxes[linha.campo])} → ${textoDaSugestao(linha.campo, linha.valor)}`}</p>
                                         {linha.explicacao && <p className="text-xs text-gray-500">{linha.explicacao}</p>}
                                     </div>
                                     {linha.usada ? (
@@ -1076,13 +1090,13 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <p className="text-sm text-blue-600 mt-1">Alíquota efetiva</p>
                             <div className="mt-3 pt-3 border-t border-blue-200">
                                 <p className="text-xs text-blue-500">Imposto estimado/ano</p>
-                                <p className="text-lg font-bold text-blue-800">{formatCurrency(impostoAtual)}</p>
+                                <p className="text-lg font-bold text-blue-800">{reais(impostoAtual)}</p>
                             </div>
                         </div>
                         <div className="flex items-center justify-center">
                             <div className="text-center">
                                 <div className={`text-3xl font-extrabold ${diferenca > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                                    {diferenca > 0 ? '+' : ''}{formatCurrency(diferenca)}
+                                    {diferenca > 0 ? '+' : ''}{reais(diferenca)}
                                 </div>
                                 <p className="text-sm text-gray-500 mt-1">Diferença estimada/ano</p>
                                 <div className="mt-2">
@@ -1100,7 +1114,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             <p className="text-sm text-orange-600 mt-1">Carga efetiva estimada</p>
                             <div className="mt-3 pt-3 border-t border-orange-200">
                                 <p className="text-xs text-orange-500">Imposto estimado/ano</p>
-                                <p className="text-lg font-bold text-orange-800">{formatCurrency(impostoFuturo)}</p>
+                                <p className="text-lg font-bold text-orange-800">{reais(impostoFuturo)}</p>
                             </div>
                         </div>
                     </div>
@@ -1118,15 +1132,15 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                <tr><td className="p-3 text-gray-700">Receita Bruta Anual (base {anoBase})</td><td className="p-3 text-right font-bold">{formatCurrency(receitaBruta2025)}</td></tr>
+                                <tr><td className="p-3 text-gray-700">Receita Bruta Anual (base {anoBase})</td><td className="p-3 text-right font-bold">{reais(receitaBruta2025)}</td></tr>
                                 <tr><td className="p-3 text-gray-700">Alíquota IVA Bruta Estimada (CBS + IBS)</td><td className="p-3 text-right font-bold text-orange-600">{formatPercentage(ivaEstimadoRegime)}</td></tr>
                                 <tr><td className="p-3 text-gray-700">Créditos Tributários Estimados</td><td className="p-3 text-right font-bold text-green-600">-{formatPercentage(creditoEstimado)}</td></tr>
                                 <tr className="bg-orange-50"><td className="p-3 font-bold text-gray-900">Carga Efetiva Estimada</td><td className="p-3 text-right font-extrabold text-orange-700">{formatPercentage(cargaEfetivaEstimada)}</td></tr>
-                                <tr><td className="p-3 text-gray-700">Imposto Anual Estimado (novo sistema)</td><td className="p-3 text-right font-bold text-red-600">{formatCurrency(impostoFuturo)}</td></tr>
-                                <tr><td className="p-3 text-gray-700">Imposto Anual Atual</td><td className="p-3 text-right font-bold text-blue-600">{formatCurrency(impostoAtual)}</td></tr>
+                                <tr><td className="p-3 text-gray-700">Imposto Anual Estimado (novo sistema)</td><td className="p-3 text-right font-bold text-red-600">{reais(impostoFuturo)}</td></tr>
+                                <tr><td className="p-3 text-gray-700">Imposto Anual Atual</td><td className="p-3 text-right font-bold text-blue-600">{reais(impostoAtual)}</td></tr>
                                 <tr className={diferenca > 0 ? 'bg-red-50' : 'bg-green-50'}>
                                     <td className="p-3 font-bold text-gray-900">Diferença Anual</td>
-                                    <td className={`p-3 text-right font-extrabold ${diferenca > 0 ? 'text-red-700' : 'text-green-700'}`}>{diferenca > 0 ? '+' : ''}{formatCurrency(diferenca)}</td>
+                                    <td className={`p-3 text-right font-extrabold ${diferenca > 0 ? 'text-red-700' : 'text-green-700'}`}>{diferenca > 0 ? '+' : ''}{reais(diferenca)}</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1145,17 +1159,17 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="p-4 bg-red-50 rounded-xl border border-red-200 text-center">
                             <p className="text-xs font-bold text-red-500 uppercase">Capital de Giro Retido/Mês</p>
-                            <p className="text-2xl font-extrabold text-red-700 mt-2">{formatCurrency(impostoFuturo / 12)}</p>
+                            <p className="text-2xl font-extrabold text-red-700 mt-2">{reais(impostoFuturo / 12)}</p>
                             <p className="text-xs text-red-500 mt-1">Que antes ficava no seu caixa</p>
                         </div>
                         <div className="p-4 bg-orange-50 rounded-xl border border-orange-200 text-center">
                             <p className="text-xs font-bold text-orange-500 uppercase">Impacto Diário</p>
-                            <p className="text-2xl font-extrabold text-orange-700 mt-2">{formatCurrency(impostoFuturo / 365)}</p>
+                            <p className="text-2xl font-extrabold text-orange-700 mt-2">{reais(impostoFuturo / 365)}</p>
                             <p className="text-xs text-orange-500 mt-1">Retido automaticamente por dia</p>
                         </div>
                         <div className="p-4 bg-yellow-50 rounded-xl border border-yellow-200 text-center">
                             <p className="text-xs font-bold text-yellow-600 uppercase">Necessidade Extra de Capital</p>
-                            <p className="text-2xl font-extrabold text-yellow-700 mt-2">{formatCurrency(impostoFuturo / 12 * 1.5)}</p>
+                            <p className="text-2xl font-extrabold text-yellow-700 mt-2">{reais(impostoFuturo / 12 * 1.5)}</p>
                             <p className="text-xs text-yellow-600 mt-1">Reserva recomendada (1,5x mensal)</p>
                         </div>
                     </div>
@@ -1403,7 +1417,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         </div>
                         <div>
                             <p className="text-xs text-gray-500">Receita Bruta {anoBase}</p>
-                            <p className="text-sm font-semibold text-gray-800">{formatCurrency(receitaBruta2025)}</p>
+                            <p className="text-sm font-semibold text-gray-800">{reais(receitaBruta2025)}</p>
                         </div>
                     </div>
                 </div>
