@@ -45,3 +45,13 @@ export const divergenciaDaFolha = (folhaPessoas: unknown, folhaFinanceiro: unkno
     if (pessoas <= 0 || financeiro <= 0) return null;
     return Math.abs(pessoas - financeiro) / financeiro > 0.05 ? { pessoas, financeiro } : null;
 };
+
+/**
+ * ROI de marketing: (receita que veio do marketing − investimento) ÷ investimento. A receita é a que a pessoa informou
+ * na Coleta › Marketing; sem ela (vazia ou zero), null ("não medido"). Antes a conta usava a receita inteira da empresa.
+ */
+export const roiDoMarketing = (receitaDoMarketing: unknown, investimento: unknown): number | null => {
+    const receita = num(receitaDoMarketing);
+    const invest = num(investimento);
+    return receita > 0 && invest > 0 ? (receita - invest) / invest : null;
+};

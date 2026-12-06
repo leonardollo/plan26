@@ -27,7 +27,7 @@ import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
-import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac } from '../utils/calculos/indicadores';
+import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac, roiDoMarketing } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
@@ -1046,7 +1046,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const totalClientesValues = Object.values(commercial.clientes.totalClientesAtivos || {}).filter(v => v != null) as number[];
         const mediaClientesAtivos = totalClientesValues.length > 0 ? totalClientesValues.reduce((a,b)=>a+b,0)/totalClientesValues.length : 0;
         const ticketMedio = mediaClientesAtivos > 0 ? (receitaBrutaTotal / 12) / mediaClientesAtivos : 0;
-        const roiMarketing = investMktTotal > 0 ? (receitaTotal - investMktTotal) / investMktTotal : 0;
+        // Só com a receita que veio do marketing informada; a receita inteira da empresa não é do marketing.
+        const roiMarketing = roiDoMarketing(sumRawMonthlyData(marketing.resultado?.receitaDoMarketing), investMktTotal);
         const margemContribuicaoPercent = receitaTotal > 0 ? (margemBruta / receitaTotal) : 0;
 
         /**
@@ -1322,7 +1323,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 [section]: {
                     ...prev.marketing[section],
                     [metric]: {
-                        ...(prev.marketing[section] as any)[metric],
+                        // Seção opcional (resultado) não existe em plano antigo.
+                        ...(prev.marketing[section] as any)?.[metric],
                         [month]: parseFloat(value) || 0
                     }
                 }

@@ -35,3 +35,39 @@ describe('MarketingDataSheet — LTV/CAC', () => {
         expect(celulas[2].textContent).toBe('3.600x');
     });
 });
+
+describe('MarketingDataSheet — ROI de marketing só com receita informada', () => {
+    const NAO_MEDIDO = 'não medido: informe a receita que veio do marketing em Coleta › Marketing';
+    const montarRoi = (resultado: unknown, roiMarketing: number | null) => render(
+        <MarketingDataSheet
+            data={{ investimentos: { investimentoTotal: { jan: 100000, fev: 100000 }, midiaPaga: {}, conteudo: {} }, performance: { impressoes: {}, cliques: {}, conversoes: {} }, ...(resultado ? { resultado } : {}) } as any}
+            onUpdate={vi.fn()}
+            summary={{ receitaBrutaTotal: 2000000, investimentoMarketingTotal: 200000, cac: 100, ltv: null, relacaoLtvCac: null, roiMarketing } as any}
+            financialSheet={{ receitaBruta: { values2025: { jan: 1000000, fev: 1000000 } } } as any}
+            commercial={{ clientes: { novosClientes: {} } } as any}
+        />,
+    );
+
+    it('o campo novo, com a frase de como preencher', () => {
+        montarRoi(undefined, null);
+        const linha = screen.getByText('Receita que veio do marketing (R$)').closest('tr')!;
+        expect(linha.textContent).toContain('Quanto da receita do mês você sabe que veio das ações de marketing. Se não sabe, deixe vazio.');
+        expect(linha.querySelectorAll('input')).toHaveLength(12);
+    });
+
+    it('campo vazio: total e meses "não medido"/"-", nunca a receita inteira da empresa (900%)', () => {
+        montarRoi(undefined, null);
+        const celulas = screen.getByText('ROI Marketing (%)').closest('tr')!.querySelectorAll('td');
+        expect(celulas[1].textContent).toBe(NAO_MEDIDO);
+        expect(celulas[2].textContent).toBe('-');
+        expect(screen.getByText('ROI Marketing (%)').closest('tr')!.textContent).not.toMatch(/900/);
+    });
+
+    it('com receita informada em janeiro (400.000 contra 100.000): 300% em janeiro; fevereiro sem receita fica "-"', () => {
+        montarRoi({ receitaDoMarketing: { jan: 400000 } }, 1);
+        const celulas = screen.getByText('ROI Marketing (%)').closest('tr')!.querySelectorAll('td');
+        expect(celulas[1].textContent).toBe('100,0%');
+        expect(celulas[2].textContent).toBe('300,0%');
+        expect(celulas[3].textContent).toBe('-');
+    });
+});

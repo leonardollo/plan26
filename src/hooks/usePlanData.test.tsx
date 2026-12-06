@@ -616,6 +616,36 @@ describe('usePlanData — R$ por pessoa no ano base', () => {
   });
 });
 
+describe('usePlanData — ROI de marketing só com receita informada', () => {
+  const comMarketing = (marketing: Record<string, any>) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: baseDeExemplo(),
+      marketing,
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
+  });
+  const investimentos = { investimentoTotal: mesesIguais(100000), midiaPaga: {}, conteudo: {} };
+  const performance = { impressoes: {}, cliques: {}, conversoes: {} };
+
+  it('investimento 1.200.000 e receita do marketing 4.800.000: 3,0', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: mesesIguais(400000) } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(3, 10);
+  });
+
+  it('plano antigo, sem o campo: null ("não medido"), e não a receita inteira (que daria uns 15 vezes); preencher o campo não quebra', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeNull();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '1300000'));
+    await act(async () => {});
+    // Só janeiro informado: (1.300.000 − 1.200.000) ÷ 1.200.000.
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+  });
+});
+
 describe('usePlanData — LTV pela retenção', () => {
   it('bases iguais: bruta 24.000.000, impostos 2.400.000, contribuição 14.400.000, 200 ativos, 40 perdidos → LTV 360.000 (não 400.000)', async () => {
     // Ticket bruto 24.000.000 ÷ 12 ÷ 200 = 10.000; margem 14.400.000 ÷ 24.000.000 = 60% da BRUTA; vida 12 ÷ (40/200) = 60 meses.

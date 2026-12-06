@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TaxesData } from '../../types';
-import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac } from './indicadores';
+import { divergenciaDaFolha, ltvPelaRetencao, roiDoMarketing, nopat, paybackCacMeses, porPessoa, relacaoLtvCac } from './indicadores';
 
 const simples: Partial<TaxesData> = { regimeTributario: 'Simples Nacional', simplesNacional: 6 };
 const real: Partial<TaxesData> = { regimeTributario: 'Lucro Real' };
@@ -83,5 +83,20 @@ describe('divergenciaDaFolha', () => {
     it('um dos lados vazio: nada a comparar', () => {
         expect(divergenciaDaFolha(0, 900000)).toBeNull();
         expect(divergenciaDaFolha(1000000, 0)).toBeNull();
+    });
+});
+
+describe('roiDoMarketing', () => {
+    it('investimento 1.200.000 e receita informada 4.800.000: 3,0 (300%)', () => {
+        expect(roiDoMarketing(4800000, 1200000)).toBeCloseTo(3, 10);
+    });
+
+    it('receita do marketing não informada (vazia ou zero): null, não a receita inteira da empresa', () => {
+        expect(roiDoMarketing(0, 1200000)).toBeNull();
+        expect(roiDoMarketing(undefined, 1200000)).toBeNull();
+    });
+
+    it('sem investimento: null', () => {
+        expect(roiDoMarketing(4800000, 0)).toBeNull();
     });
 });
