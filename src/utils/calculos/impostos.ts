@@ -222,6 +222,43 @@ export const irpjCsllAnual = (
     return irpjCsllLucroReal(num(lairAnual), MONTHS.length);
 };
 
+/** O IRPJ e a CSLL estão dentro da alíquota? 'nao-respondido': Presumido com o percentual único e a resposta ausente
+ *  (padrão de plano antigo), que a conta trata como "sim". */
+export type RespostaDoIr = 'sim' | 'nao' | 'nao-respondido';
+
+export interface TotalDeImpostos {
+    /** Impostos sobre a venda, em % da receita (a alíquota que o plano usa). */
+    sobreAVenda: number;
+    /** IRPJ + CSLL à parte, em % da receita; null no Lucro Real sem lucro do cenário ou sem receita. */
+    irpjCsll: number | null;
+    total: number;
+    incluiIr: RespostaDoIr;
+}
+
+/**
+ * O total de impostos sobre a receita do ano do plano: a venda mais o IRPJ e a CSLL à parte, pelas mesmas funções que
+ * a DRE usa (aliquotaDoAnoDoPlano e irpjCsllAnual). Só mostra: não muda nenhuma conta do plano.
+ */
+export const totalDeImpostosSobreAReceita = (
+    taxes: Partial<TaxesData>,
+    entrada: { receita: unknown; lucroDoCenario: number | null; anoPlano: number; base: Partial<FinancialSheetData> },
+): TotalDeImpostos => {
+    const sobreAVenda = aliquotaDoAnoDoPlano(taxes, entrada.anoPlano, entrada.base);
+    const receita = num(entrada.receita);
+    const regime = regimeDe(taxes);
+    const pronto = (irpjCsll: number | null, incluiIr: RespostaDoIr): TotalDeImpostos =>
+        ({ sobreAVenda, irpjCsll, total: sobreAVenda + (irpjCsll ?? 0), incluiIr });
+    if (regime === 'Simples Nacional') return pronto(0, 'sim');
+    if (regime === 'Lucro Presumido') {
+        if (efetivaJaIncluiIrpjCsll(taxes)) return pronto(0, taxes.aliquotaIncluiIrpjCsll === true ? 'sim' : 'nao-respondido');
+        // No Presumido o IR é um percentual da receita: sem receita, o percentual continua valendo.
+        const sobre = receita > 0 ? receita : 100;
+        return pronto((irpjCsllAnual(taxes, sobre, 0) / sobre) * 100, 'nao');
+    }
+    if (entrada.lucroDoCenario === null || !(receita > 0)) return pronto(null, 'nao');
+    return pronto((irpjCsllAnual(taxes, receita, num(entrada.lucroDoCenario)) / receita) * 100, 'nao');
+};
+
 // Linha "Imposto de renda e CSLL" da aba 2 do levantamento (fora da operação); colunas B a M = janeiro a dezembro.
 const ABA_FINANCEIRO = ABA.financeiro;
 const LINHA_IRPJ_CSLL = `${SECAO_FORA_DA_OPERACAO}imposto-de-renda-e-csll`;

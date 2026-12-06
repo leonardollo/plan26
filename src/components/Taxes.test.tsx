@@ -447,12 +447,64 @@ describe('Taxes — correções da revisão', () => {
         expect(screen.queryByText(/IRPJ e CSLL à parte/)).toBeNull();
     });
 
-    it('item 3 no Presumido com "Não": o IR à parte aparece (4,8 + 2,88 sobre 1.800.000 = 138.240)', () => {
+    it('item 3 no Presumido com "Não": o IR à parte aparece (4,8 + 2,88 sobre 1.800.000 = 138.240) e entra no total', () => {
         montarPlano({});
         taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 });
         planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
-        const { container } = render(<Taxes />);
-        expect(container.textContent).toMatch(/IRPJ e CSLL à parte: R\$\s138\.240 por ano \(R\$\s11\.520 por mês\)\./);
+        render(<Taxes />);
+        expect(screen.getByTestId('total-ir').textContent).toMatch(/: 7,68% → R\$\s138\.240$/);
+        // 144.000 + 138.240 = 282.240 por ano, 23.520 por mês.
+        expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 15,68% → R\$\s282\.240 por ano, R\$\s23\.520 por mês$/);
+        expect(screen.getByTestId('imposto-do-ano').textContent).toMatch(/^R\$\s282\.240$/);
+    });
+
+    describe('o total com o IRPJ e a CSLL (pedido de 06/12: "tem ali o valor de 8%... acho que não tá certo")', () => {
+        // Meta de 26.000.000 no ano, Presumido com 8% sobre a venda e 10,8% de IR à parte.
+        const leonardo = (extra: Record<string, any>) => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0, ...extra });
+            planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+        };
+
+        it('"Não": venda 8% (2.080.000) + IR 10,8% (2.808.000) = 18,8% (4.888.000 por ano, 407.333 por mês)', () => {
+            leonardo({ aliquotaIncluiIrpjCsll: false });
+            render(<Taxes />);
+            expect(screen.getByTestId('total-venda').textContent).toMatch(/^Imposto sobre a venda: 8% → R\$\s2\.080\.000$/);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/^Imposto de renda e contribuição social \(IRPJ e CSLL\): 10,8% → R\$\s2\.808\.000$/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 18,8% → R\$\s4\.888\.000 por ano, R\$\s407\.333 por mês$/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('18,8%');
+            expect(screen.getByText('Total de impostos sobre a receita')).toBeTruthy();
+            expect(screen.getByLabelText('Imposto sobre a venda (%), sem IRPJ e CSLL')).toBeTruthy();
+            expect(planoFalso.updateTaxes).not.toHaveBeenCalled();
+        });
+
+        it('"Sim": o IR já está dentro dos 8%; total 8% (2.080.000)', () => {
+            leonardo({ aliquotaIncluiIrpjCsll: true });
+            render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/já está dentro dos 8%/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 8% → R\$\s2\.080\.000 por ano/);
+            expect(screen.getByTestId('resumo-total').textContent).toBe('8,0%');
+            expect(screen.getByLabelText('Imposto sobre a venda (%)')).toBeTruthy();
+        });
+
+        it('Simples: total = alíquota, o IR está dentro', () => {
+            montarPlano({});
+            taxesDe({ aliquotaEfetiva: 8 });
+            planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+            render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/já está dentro dos 8%/);
+            expect(screen.getByTestId('total-geral').textContent).toMatch(/^Total: 8% → R\$\s144\.000 por ano, R\$\s12\.000 por mês$/);
+        });
+
+        it('Real sem cenário: o IR depende do lucro; o total mostra só a venda e diz isso', () => {
+            montarPlano({});
+            taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+            planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+            const { container } = render(<Taxes />);
+            expect(screen.getByTestId('total-ir').textContent).toMatch(/depende do lucro/);
+            expect(screen.getByLabelText('Imposto sobre a venda (%), sem IRPJ e CSLL')).toBeTruthy();
+            expect(container.textContent).not.toMatch(/NaN/);
+        });
     });
 
     it('item 3 sem meta: pede a meta e leva a Metas', () => {

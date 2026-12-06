@@ -4,6 +4,7 @@ import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
     irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda, compararRegimes, LIMITE_DO_SIMPLES,
+    totalDeImpostosSobreAReceita,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -476,5 +477,61 @@ describe('compararRegimes (meta 1.800.000)', () => {
             taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10, aliquotaIncluiIrpjCsll: false }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null,
         }));
         expect(r['Lucro Presumido']).toMatchObject({ imposto: null, falta: 'irpjCsll', atual: true });
+    });
+});
+
+describe('totalDeImpostosSobreAReceita (o total com IRPJ e CSLL)', () => {
+    const RECEITA = 26000000;
+    const presumido8: Partial<TaxesData> = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, irpj: 10.8, csll: 0 };
+    const total = (taxes: Partial<TaxesData>, receita = RECEITA, lucroDoCenario: number | null = null) =>
+        totalDeImpostosSobreAReceita(taxes, { receita, lucroDoCenario, anoPlano: 2026, base: {} });
+
+    it('Presumido 8% com "Não" e IR de 10,8%: 2.080.000 + 2.808.000 = 4.888.000; total 18,8%', () => {
+        const t = total({ ...presumido8, aliquotaIncluiIrpjCsll: false });
+        expect(t).toMatchObject({ sobreAVenda: 8, incluiIr: 'nao' });
+        expect(t.irpjCsll).toBeCloseTo(10.8, 9);
+        expect(t.total).toBeCloseTo(18.8, 9);
+        expect((RECEITA * t.sobreAVenda) / 100).toBeCloseTo(2080000, 4);
+        expect((RECEITA * (t.irpjCsll ?? 0)) / 100).toBeCloseTo(2808000, 4);
+        expect((RECEITA * t.total) / 100).toBeCloseTo(4888000, 4);
+    });
+
+    it('"Sim" explícito: o IR está dentro dos 8%; total 8%', () => {
+        expect(total({ ...presumido8, aliquotaIncluiIrpjCsll: true })).toEqual({ sobreAVenda: 8, irpjCsll: 0, total: 8, incluiIr: 'sim' });
+    });
+
+    it('resposta ausente (plano antigo): conta como hoje (8%), mas marca "não respondido"', () => {
+        expect(total(presumido8)).toEqual({ sobreAVenda: 8, irpjCsll: 0, total: 8, incluiIr: 'nao-respondido' });
+    });
+
+    it('Presumido sem o número único: soma os Detalhes e o IR à parte, mesmo sem receita', () => {
+        const t = total({ regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3, irpj: 4.8, csll: 2.88 }, 0);
+        expect(t.incluiIr).toBe('nao');
+        expect(t.irpjCsll).toBeCloseTo(7.68, 9);
+        expect(t.total).toBeCloseTo(16.33, 9);
+    });
+
+    it('Simples: o DAS já inclui o IR; total = alíquota', () => {
+        expect(total({ regimeTributario: 'Simples Nacional', simplesNacional: 6 })).toEqual({ sobreAVenda: 6, irpjCsll: 0, total: 6, incluiIr: 'sim' });
+    });
+
+    it('Real: IR sobre o lucro do cenário (1.000.000 de lucro sobre 10.000.000: 15% + 9% + adicional de 76.000 = 316.000 → 3,16%)', () => {
+        const t = total({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, 10000000, 1000000);
+        expect(t.incluiIr).toBe('nao');
+        expect(t.irpjCsll).toBeCloseTo(3.16, 9);
+        expect(t.total).toBeCloseTo(13.16, 9);
+    });
+
+    it('Real sem cenário ou sem receita: IR sem número (null), total só a venda', () => {
+        expect(total({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, 10000000, null)).toEqual({ sobreAVenda: 10, irpjCsll: null, total: 10, incluiIr: 'nao' });
+        expect(total({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, 0, 500000).irpjCsll).toBeNull();
+    });
+
+    it('alíquota vazia, texto e receita em texto: sem NaN', () => {
+        const t = totalDeImpostosSobreAReceita({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 'abc' as any, irpj: '' as any }, {
+            receita: 'x' as any, lucroDoCenario: null, anoPlano: 2026, base: {},
+        });
+        expect(Number.isNaN(t.total)).toBe(false);
+        expect(t.total).toBe(0);
     });
 });
