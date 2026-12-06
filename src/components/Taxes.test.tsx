@@ -1704,6 +1704,7 @@ describe('Taxes — revisão da conta do sistema', () => {
     it('orçamento com o imposto digitado à mão no cenário base: o "Usar" da venda fica desabilitado, diz por quê e leva aos Cenários', () => {
         plano({ iss: 3, aliquotaEfetiva: 8 });
         planoFalso.baseScenario = 'Conservador';
+        planoFalso.planData.scenariosInputMode = { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' };
         planoFalso.scenarios2026 = { Conservador: { projection: {
             receitaBruta: { jan: 26000000 }, impostosSobreFaturamento: { jan: 1000000 },
         } } };
@@ -1715,6 +1716,23 @@ describe('Taxes — revisão da conta do sistema', () => {
         fireEvent.click(botao);
         expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
         expect(venda().textContent).toContain('O seu orçamento tem o imposto digitado à mão no cenário base: mude lá, ou volte o cenário para o cálculo automático.');
+        fireEvent.click(within(venda()).getByRole('button', { name: 'Ir para Orçamento e Cenários' }));
+        expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
+    });
+
+    it('cenário base em modo manual com o imposto igual à alíquota (receita 100 mil, imposto 8 mil, 8%): o "Usar" fica desabilitado', () => {
+        plano({ iss: 3, aliquotaEfetiva: 8 });
+        planoFalso.baseScenario = 'Conservador';
+        planoFalso.planData.scenariosInputMode = { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' };
+        planoFalso.scenarios2026 = { Conservador: { projection: {
+            receitaBruta: { jan: 100000 }, impostosSobreFaturamento: { jan: 8000 },
+        } } };
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        // Nada de diferença entre os totais: a trava vem do modo manual, não da conta.
+        expect(screen.queryByTestId('total-diferenca')).toBeNull();
+        expect((within(venda()).getByRole('button', { name: 'Usar 12,1%' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(venda().textContent).toContain('O seu orçamento tem o imposto digitado à mão no cenário base');
         fireEvent.click(within(venda()).getByRole('button', { name: 'Ir para Orçamento e Cenários' }));
         expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
     });

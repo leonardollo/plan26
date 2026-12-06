@@ -39,7 +39,7 @@ import { mesclarAcoesDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico'
 import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, jaEhOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
     aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
-    listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, type DadosDoPlano,
+    listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, taxesLidos, type DadosDoPlano,
 } from '../services/planos';
 import { semServidor, supabase, usuarioDoSupabase, type UsuarioDoApp } from '../services/supabase';
 import { repositorioDoCliente, repositorioProprio } from '../services/repositorioDoPlano';
@@ -383,7 +383,7 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
     const investment2026 = normalizarInvestimento2026(lido.investment2026);
     const custoContratacoes = custoContratacoesMensal(lido.hiringProjection);
     const inflacao = { ...initialGoals, ...data.goals2026 }.inflacaoPrevista ?? 0;
-    const taxes: TaxesData = { ...initialTaxes, ...data.taxes };
+    const taxes: TaxesData = { ...initialTaxes, ...taxesLidos(data.taxes) };
     const cenarios: Scenarios2026 = { ...initialScenarios, ...data.scenarios2026 };
     const recalculados: Partial<Scenarios2026> = {};
     // Score e bônus recalculados dos dados lidos, mesclados como no setter da carga: o valor gravado pode
@@ -629,7 +629,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             if (!modoCliente) espelharIaDoPlano(p.companyProfile);
             setGoals2026({ ...initialGoals, ...lido.goals2026 });
             setTracking2026({ ...lido.tracking2026 });
-            setTaxes({ ...initialTaxes, ...lido.taxes });
+            // Resposta sim/não gravada com outro tipo sai na leitura: o plano não a copia nem a regrava.
+            setTaxes({ ...initialTaxes, ...taxesLidos(lido.taxes) });
             setPricingItems(lido.pricingItems ?? []);
             setAnoCarregado(ano);
             // No mesmo tique dos setters acima: o commit que traz o plano lido é o mesmo que entra em 'carregado'.

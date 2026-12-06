@@ -672,9 +672,10 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         // A venda sem o IR: o "Não" faz a DRE descontar o IRPJ e a CSLL à parte, sem contar duas vezes.
         if (p.chave === 'venda') updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
     };
-    // Cenário base com o imposto digitado à mão (a mesma condição da linha "há imposto digitado à mão no cenário"): o
-    // orçamento lê a projeção, e um "Usar" que mexe só nos impostos não mudaria o que ele cobra.
-    const orcamentoComImpostoAMao = diferencaDoOrcamento;
+    // Cenário base em modo manual: o orçamento lê a projeção digitada, e um "Usar" que mexe só nos impostos não mudaria
+    // o que ele cobra. Pelo modo do cenário, não pela diferença dos totais: imposto digitado igual à alíquota de hoje não mostra
+    // diferença, e mesmo assim o "Usar" não chegaria ao orçamento (usePlanData não recalcula projeção manual).
+    const orcamentoComImpostoAMao = planData.scenariosInputMode?.[baseScenario] === 'manual';
     const ROTULO_DO_CAMPO_QUE_FALTA: Record<NonNullable<ParcelaDaEstimativa['campoQueFalta']>, string> = {
         iss: 'ISS da sua cidade (%)', icms: 'ICMS sobre a venda (%)', cbsEfetiva: 'CBS desta conta (%)',
     };

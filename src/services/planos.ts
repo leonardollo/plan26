@@ -106,19 +106,28 @@ const CAMPOS_DE_IMPOSTO_COPIADOS = [
     'semIssNemIcms',
 ] as const;
 
+/**
+ * Os impostos como vieram do plano gravado, com as respostas sim/não conferidas: `semIssNemIcms` só vale `true`;
+ * objeto, texto, número ou false gravados saem do objeto (valem ausente) e não são copiados nem regravados.
+ */
+export function taxesLidos<T extends Partial<TaxesData>>(lidos: T | null | undefined): Partial<TaxesData> {
+    const { semIssNemIcms, ...resto } = (lidos ?? {}) as Partial<TaxesData>;
+    return semIssNemIcms === true ? { ...resto, semIssNemIcms } : resto;
+}
+
 // Ano novo: copia o cadastro (perfil, produtos sem números, mercado e regime tributário) e deixa o resto no valor inicial.
 export function montarPlanoDoAnoSeguinte(
     origem: Partial<DadosDoPlano>, iniciais: DadosDoPlano, anosDeDistancia: number,
 ): DadosDoPlano {
     const lido: Partial<PlanData> = origem.planData ?? {};
-    const taxesLidos: Partial<TaxesData> = origem.taxes ?? {};
+    const lidos = taxesLidos(origem.taxes);
     const taxes: TaxesData = { ...iniciais.taxes };
     for (const campo of CAMPOS_DE_IMPOSTO_COPIADOS) {
-        if (taxesLidos[campo] !== undefined) (taxes as any)[campo] = taxesLidos[campo];
+        if (lidos[campo] !== undefined) (taxes as any)[campo] = lidos[campo];
     }
     // Só com anos seguidos o ano base da origem é o ano anterior ao base do plano novo (mesmo ano civil).
-    if (anosDeDistancia === 1 && taxesLidos.totalImpostos2025 !== undefined) {
-        taxes.totalImpostos2024 = taxesLidos.totalImpostos2025;
+    if (anosDeDistancia === 1 && lidos.totalImpostos2025 !== undefined) {
+        taxes.totalImpostos2024 = lidos.totalImpostos2025;
     }
     taxes.totalImpostos2025 = null;
 
