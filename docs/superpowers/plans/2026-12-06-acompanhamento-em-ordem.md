@@ -38,6 +38,20 @@
 
 **Muda número de plano existente:** ROI de marketing e LTV/CAC do ano base. Aprovado ("ok").
 
+## Tarefa 4 — Ritmo claro, com R$ por pessoa (`ritmo.ts`, `RitmoDiario.tsx`)
+
+Pedido do Leonardo, 06/12: "no ritmo tem que melhorar porque não ficou claro, quais mais dados dá pra trazer, inclui também aqui o R$/pessoa".
+
+- **Erro de conta (`ritmo.ts:48-52`):** "Vendas por dia" e "Leads por dia" dividem o alvo de receita TOTAL pelo ticket por venda, contando como venda nova a receita de cliente que já é da casa. Passam a usar só a receita nova do mês (a mesma `receitaNova` de `descidaDaMeta`/`entradaDaDescida` em `orcamentoPelaMeta.ts`, na proporção do mês). Sem dado de receita recorrente, a tela diz "não sei quanto da meta vem de clientes atuais; informe em …" e mantém a conta de hoje com o aviso "conta como se toda a receita fosse venda nova". Exemplo: alvo do mês 1.000.000, 600.000 de clientes atuais, ticket 10.000, 20 dias úteis → 40 vendas no mês, 2 por dia (hoje: 100 e 5).
+- **Colunas novas:** "Por pessoa no mês" (alvo ÷ equipe no mês, com as contratações entrando no mês de entrada) e "Por pessoa por dia". Sem equipe informada: "informe a equipe".
+- **Cartão do mês:** acrescenta "Por pessoa" e, quando há realizado, "No ritmo de hoje o mês fecha em R$ X" (realizado ÷ dias úteis passados × dias úteis do mês).
+- **Legibilidade:** cada coluna com a frase "de onde vem" sob o título; a tabela em dois grupos com cabeçalho: "Quanto vender" (alvo, dias, por dia, por hora, por pessoa) e "O que fazer para chegar lá" (vendas, leads, por vendedor, atendimentos).
+
+## Tarefa 5 — Um número só para faturamento por pessoa
+
+- `CommercialPlanning.tsx:499-501, 632, 642, 773` ("Receita/Colaborador", "Receita/Colab.") usam a receita líquida; o indicador novo usa a bruta (`usePlanData.tsx:1098`). Todos passam a usar a bruta e o rótulo "Faturamento por pessoa". Muda o número mostrado nesses cartões (aprovado: "sem pular nada").
+- Dashboard (`Dashboard.tsx`): cartão novo "Faturamento por pessoa" (ano e mês); o cartão que chama receita líquida de "Faturamento total do ano" (`:330-332`) passa a dizer "Receita líquida"; o bloco "Desempenho vs. Mercado" (`:44-64`) ganha a nota "Referência geral, não é do seu setor."
+
 ## Foco da revisão
 
 1. Mês lançado antes desta entrega aparece igual nas três telas.
