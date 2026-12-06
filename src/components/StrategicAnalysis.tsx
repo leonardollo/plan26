@@ -12,6 +12,14 @@ import PesquisaDoNegocio from './PesquisaDoNegocio';
 import ComoSeConecta, { LinhaDoEfeito } from './shared/ComoSeConecta';
 import { efeitoDaNotaEstrategica } from '../utils/calculos/efeitosNoCenario';
 import type { View } from '../types';
+import OQueVoceGanha from './shared/OQueVoceGanha';
+import CanvasDoNegocio from './CanvasDoNegocio';
+import CaminhosDeCrescimento from './CaminhosDeCrescimento';
+import ValorDaEmpresa from './ValorDaEmpresa';
+import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
+import { acaoDasQuatroAcoes } from '../utils/acoesSugeridas';
+import { posicaoNoBowman } from '../utils/calculos/bowman';
+import { scoreEstrategico, type ScoreEstrategico } from '../utils/calculos/analise';
 
 // Sub-componente para Pontuação Estratégica
 const StrategicScoreSummary: React.FC = () => {
@@ -71,7 +79,7 @@ const StrategicScoreSummary: React.FC = () => {
 };
 
 // Sub-componente para SWOT
-const SwotAnalysis: React.FC = () => {
+const SwotAnalysis: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
     const { planData, updateSWOTData, updateSwotImpact } = usePlan();
     const swot = planData.marketAnalysis?.swot;
     
@@ -126,6 +134,7 @@ const SwotAnalysis: React.FC = () => {
                 Identifique os fatores internos (Forças e Fraquezas) e externos (Oportunidades e Ameaças) que impactam seu negócio.
                 O nível de impacto influencia diretamente o Fator Estratégico.
             </p>
+            <OQueVoceGanha ferramenta="swot" score={score} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {renderTextarea('strengths', 'strengthsImpact', 'Forças', 'Fatores internos positivos - O que sua empresa faz bem?', 'bg-green-50', 'border-green-300', '- Equipe qualificada\n- Marca reconhecida\n- Processos eficientes')}
                 {renderTextarea('weaknesses', 'weaknessesImpact', 'Fraquezas', 'Fatores internos negativos - O que precisa melhorar?', 'bg-red-50', 'border-red-300', '- Falta de capital de giro\n- Alta rotatividade\n- Dependência de poucos clientes')}
@@ -137,10 +146,14 @@ const SwotAnalysis: React.FC = () => {
 };
 
 // Sub-componente para Blue Ocean
-const BlueOcean: React.FC = () => {
-    const { planData, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions } = usePlan();
+const BlueOcean: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
+    const { planData, updateBlueOceanFactor, addBlueOceanFactor, removeBlueOceanFactor, updateBlueOceanFourActions, adicionarAcoesSugeridas } = usePlan();
     const blueOcean = planData.marketAnalysis?.blueOcean;
     const marketCompetition = planData.marketAnalysis?.marketCompetition;
+    // Propostas abertas por ação. A proposta é montada do texto de agora a cada desenho: se o aluno mudar o texto
+    // antes do clique, o cartão e o que é gravado mudam juntos.
+    const [abertas, setAbertas] = useState<(keyof BlueOceanFourActions)[]>([]);
+    const [levadas, setLevadas] = useState<(keyof BlueOceanFourActions)[]>([]);
 
     if (!blueOcean || !marketCompetition) return null;
 
@@ -168,6 +181,32 @@ const BlueOcean: React.FC = () => {
                 className="w-full h-28 p-3 bg-white text-gray-900 border border-gray-200 focus:ring-2 focus:ring-brand-orange rounded-lg resize-none text-sm"
                 placeholder={placeholder}
             />
+            {(() => {
+                const proposta = acaoDasQuatroAcoes(name, blueOcean.fourActions?.[name]);
+                const aberta = abertas.includes(name) && proposta;
+                const fechar = () => setAbertas(l => l.filter(c => c !== name));
+                return (
+                    <div className="mt-2 space-y-2">
+                        {!aberta && (
+                            <button type="button" disabled={!proposta}
+                                onClick={() => { setAbertas(l => [...l, name]); setLevadas(l => l.filter(c => c !== name)); }}
+                                className="text-sm font-semibold text-brand-orange hover:underline disabled:text-gray-400 disabled:no-underline">
+                                Levar para o Plano de Ação
+                            </button>
+                        )}
+                        {aberta && (
+                            <ul aria-label="Ação proposta para o Plano de Ação">
+                                <CartaoDeAcaoSugerida acao={proposta}
+                                    onAdicionar={() => { adicionarAcoesSugeridas([proposta]); fechar(); setLevadas(l => [...l, name]); }}
+                                    onIgnorar={fechar} />
+                            </ul>
+                        )}
+                        {levadas.includes(name) && !aberta && (
+                            <p role="status" className="text-xs text-green-700">Ação adicionada ao Plano de Ação.</p>
+                        )}
+                    </div>
+                );
+            })()}
         </div>
     );
 
@@ -194,6 +233,7 @@ const BlueOcean: React.FC = () => {
                         </div>
                     </div>
                 </div>
+                <div className="mt-4"><OQueVoceGanha ferramenta="oceanoAzul" score={score} /></div>
             </div>
 
             {/* CURVA DE VALOR */}
@@ -286,7 +326,7 @@ const BlueOcean: React.FC = () => {
             {/* MATRIZ DAS 4 AÇÕES */}
             <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-gray-800">Matriz das Quatro Ações</h3>
-                <p className="text-sm text-gray-600">Com base na Curva de Valor, defina como você irá se diferenciar e criar seu Oceano Azul. Cada ação redefine a proposta de valor.</p>
+                <p className="text-sm text-gray-600">Com base na Curva de Valor, defina como você irá se diferenciar e criar seu Oceano Azul. Cada ação redefine a proposta de valor. Quando uma delas virar tarefa, use "Levar para o Plano de Ação": você vê a ação antes e ela só entra com o seu clique.</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {renderTextarea('eliminate', 'Eliminar', 'O que o setor oferece que pode ser eliminado?', 'bg-red-50', 'border-red-200', 'text-red-600', '\u2716', '- Burocracia desnecessária\n- Funcionalidades que ninguém usa\n- Intermediários que não agregam valor')}
                     {renderTextarea('reduce', 'Reduzir', 'O que pode ser reduzido abaixo do padrão do setor?', 'bg-yellow-50', 'border-yellow-200', 'text-yellow-600', '\u25BC', '- Custos de estrutura\n- Tempo de entrega\n- Complexidade do produto')}
@@ -299,7 +339,7 @@ const BlueOcean: React.FC = () => {
 };
 
 // Sub-componente para Bowman's Clock
-const BowmanClock: React.FC = () => {
+const BowmanClock: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
     const { planData, updateBowmanClockProduct, addBowmanClockProduct, removeBowmanClockProduct } = usePlan();
     const bowmanClockProducts = planData.marketAnalysis?.bowmanClockProducts || [];
 
@@ -309,17 +349,21 @@ const BowmanClock: React.FC = () => {
     );
 
     // Calcular posição estratégica de cada produto
+    // A posição vem de posicaoNoBowman (a mesma regra do relatório); aqui só entram as cores.
+    const CORES_DA_POSICAO: Record<number, { color: string; bgColor: string }> = {
+        0: { color: 'text-gray-400', bgColor: 'bg-gray-100' },
+        1: { color: 'text-green-700', bgColor: 'bg-green-100' },
+        2: { color: 'text-emerald-700', bgColor: 'bg-emerald-100' },
+        3: { color: 'text-blue-700', bgColor: 'bg-blue-100' },
+        4: { color: 'text-yellow-700', bgColor: 'bg-yellow-100' },
+        5: { color: 'text-red-700', bgColor: 'bg-red-100' },
+        6: { color: 'text-teal-700', bgColor: 'bg-teal-100' },
+        7: { color: 'text-orange-700', bgColor: 'bg-orange-100' },
+        8: { color: 'text-gray-700', bgColor: 'bg-gray-100' },
+    };
     const getStrategyInfo = (price: number, value: number): { name: string; color: string; bgColor: string; description: string; position: number } => {
-        if (price <= 0 || value <= 0) return { name: '-', color: 'text-gray-400', bgColor: 'bg-gray-100', description: '', position: 0 };
-        const ratio = value / price;
-        if (value >= 4 && price <= 2) return { name: '1. Baixo Preço / Alto Valor', color: 'text-green-700', bgColor: 'bg-green-100', description: 'Posição ideal. Entrega muito valor por um preço acessível. Difícil de sustentar sem escala.', position: 1 };
-        if (value >= 3.5 && price <= 3) return { name: '2. Diferenciação', color: 'text-emerald-700', bgColor: 'bg-emerald-100', description: 'Boa posição. Alto valor percebido com preço justo. Foco em qualidade e experiência.', position: 2 };
-        if (value >= 3.5 && price >= 3.5) return { name: '3. Diferenciação Focada', color: 'text-blue-700', bgColor: 'bg-blue-100', description: 'Premium. Alto valor e alto preço. Funciona em nichos e marcas fortes.', position: 3 };
-        if (value <= 2 && price <= 2) return { name: '4. Baixo Preço', color: 'text-yellow-700', bgColor: 'bg-yellow-100', description: 'Competição por custo. Margens apertadas. Precisa de volume alto para lucrar.', position: 4 };
-        if (value <= 2.5 && price >= 3) return { name: '5. Destinado ao Fracasso', color: 'text-red-700', bgColor: 'bg-red-100', description: 'Perigo! Preço alto sem entregar valor. Clientes vão migrar para concorrentes.', position: 5 };
-        if (ratio >= 1.2) return { name: '6. Híbrido Positivo', color: 'text-teal-700', bgColor: 'bg-teal-100', description: 'Bom equilíbrio. Valor ligeiramente acima do preço. Posição sustentável.', position: 6 };
-        if (ratio <= 0.8) return { name: '7. Híbrido Negativo', color: 'text-orange-700', bgColor: 'bg-orange-100', description: 'Atenção. Preço acima do valor percebido. Risco de perder clientes.', position: 7 };
-        return { name: '8. Posição Neutra', color: 'text-gray-700', bgColor: 'bg-gray-100', description: 'Preço e valor equilibrados. Sem diferenciação clara. Vulnerável a concorrentes.', position: 8 };
+        const p = posicaoNoBowman(price, value);
+        return { name: p.posicao === 0 ? '-' : `${p.posicao}. ${p.nome}`, description: p.descricao, position: p.posicao, ...CORES_DA_POSICAO[p.posicao] };
     };
 
     // Calcular posição estratégica média
@@ -362,6 +406,7 @@ const BowmanClock: React.FC = () => {
                         O Relógio Estratégico de Bowman mapeia <strong>8 posições competitivas</strong> com base na relação entre <strong>preço praticado</strong> e <strong>valor percebido pelo cliente</strong>. Diferente do Oceano Azul (que foca em criar novos mercados), o Bowman analisa <strong>onde você está posicionado dentro do mercado existente</strong>.
                     </p>
                 </div>
+                <div className="mt-4"><OQueVoceGanha ferramenta="bowman" score={score} /></div>
             </div>
 
             {/* 8 POSIÇÕES DO RELÓGIO */}
@@ -468,7 +513,7 @@ const ToolComparison: React.FC = () => {
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6 mt-6">
             <h2 className="text-xl font-bold text-gray-900 border-b pb-3 flex items-center gap-2">
                 <span className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600 text-lg">&#9878;</span>
-                Oceano Azul vs Bowman: Quando Usar Cada Ferramenta
+                Qual a diferença entre as duas: Oceano Azul e Relógio de Bowman
             </h2>
             <p className="text-sm text-gray-600">
                 As duas ferramentas se complementam. Use a tabela abaixo para entender como cada uma contribui para sua estratégia.
@@ -522,10 +567,15 @@ const ToolComparison: React.FC = () => {
 export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
   const { planData, baseScenario, goals2026 } = usePlan();
   const efeito = efeitoDaNotaEstrategica(planData, baseScenario, planData?.scenariosInputMode, goals2026);
+  // A mesma conta que alimenta os cenários (usePlanData), feita na hora: os pontos de cada ferramenta somam a nota.
+  const score = useMemo(
+      () => scoreEstrategico(planData.marketAnalysis, planData.productPortfolio ?? []),
+      [planData.marketAnalysis, planData.productPortfolio],
+  );
   return (
     <div className="space-y-8">
         <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-            <h1 className="text-4xl font-bold text-gray-900">3. Análise Estratégica</h1>
+            <h1 className="text-4xl font-bold text-gray-900">Análise Estratégica</h1>
             <p className="text-lg text-gray-600 mt-2">
                 Analise seu mercado, concorrência e portfólio para encontrar oportunidades de crescimento.
                 Cada análise abaixo alimenta automaticamente o <strong>Fator Estratégico</strong> que impacta seus cenários de orçamento.
@@ -535,10 +585,11 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         {/* Cada afirmação confere com o código: a nota soma ao crescimento dos cenários em modo % (usePlanData) e o
             crescimento do mercado entra na ponte da meta (orcamentoPelaMeta). */}
         <ComoSeConecta
+            titulo="Para que serve esta etapa"
             paraQueServe="Esta tela dá uma nota à sua posição no mercado. A nota aumenta ou diminui o crescimento dos cenários em modo % de crescimento."
             vemDe={[{ texto: 'portfólio de produtos, concorrência (Oceano Azul e Bowman), SWOT e o crescimento do mercado' }]}
             vaiPara={[
-                { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                { texto: 'o crescimento dos cenários em modo % de crescimento, em Orçamento e Cenários', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
                 { texto: 'a ponte da meta, que usa o crescimento do mercado', view: 'scenario-planning' },
             ]}
             onIrPara={onIrPara}
@@ -549,14 +600,20 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
         {/* Score consolidado no topo */}
         <StrategicScoreSummary />
 
-        {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > SWOT > Oceano Azul > Bowman */}
+        {/* Ordem lógica: Mercado (e a pesquisa na web sobre ele) > Portfólio > Canvas > SWOT > Oceano Azul > Bowman */}
+        <OQueVoceGanha ferramenta="mercado" score={score} />
         <MarketAnalysis />
         <PesquisaDoNegocio onIrPara={onIrPara} />
+        <OQueVoceGanha ferramenta="portfolio" score={score} />
         <ProductPortfolio />
-        <SwotAnalysis />
-        <BlueOcean />
-        <BowmanClock />
+        <CanvasDoNegocio onIrPara={onIrPara} />
+        <SwotAnalysis score={score} />
+        <BlueOcean score={score} />
+        <BowmanClock score={score} />
         <ToolComparison />
+        <ValorDaEmpresa />
+        {/* No fim: a IA lê tudo o que foi preenchido acima. */}
+        <CaminhosDeCrescimento onIrPara={onIrPara} />
     </div>
   );
 };

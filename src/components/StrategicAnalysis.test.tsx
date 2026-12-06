@@ -57,6 +57,81 @@ describe('StrategicAnalysis — para que serve', () => {
         expect(container.textContent).toMatch(/preencha a receita do ano base/);
     });
 
+    it('título "Para que serve esta etapa" e a diferença entre Oceano Azul e Bowman sob o título novo', () => {
+        montar('percentage');
+        render(<StrategicAnalysis />);
+        expect(screen.getByRole('heading', { name: 'Para que serve esta etapa' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /Qual a diferença entre as duas/ })).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: /^3\./ })).toBeNull();
+    });
+
+    it('cada ferramenta diz o que você ganha, o que o sistema faz e quantos pontos dá hoje (a mesma conta dos cenários)', () => {
+        montar('percentage');
+        // Mercado 12% → +3; SWOT forças alto (2) → +3; sem portfólio, Oceano Azul e Bowman → 0.
+        planoFalso.planData.marketAnalysis = {
+            swot: { strengths: '', weaknesses: '', opportunities: '', threats: '', strengthsImpact: 2, weaknessesImpact: 0, opportunitiesImpact: 0, threatsImpact: 0 },
+            blueOcean: { factors: [], fourActions: { eliminate: '', reduce: '', raise: '', create: '' } },
+            marketCompetition: { taxaCrescimentoMercado: 12 },
+            bowmanClockProducts: [],
+        };
+        render(<StrategicAnalysis />);
+        const notas = screen.getAllByRole('note', { name: 'O que você ganha com esta ferramenta' });
+        expect(notas).toHaveLength(5);
+        const textos = notas.map(n => n.textContent);
+        expect(textos[0]).toMatch(/saber se você cresce junto, acima ou abaixo do mercado/);
+        expect(textos[0]).toMatch(/Quantos pontos esta ferramenta dá hoje: soma 3 pontos à nota/);
+        expect(textos[1]).toMatch(/de quais produtos vem o dinheiro/);
+        expect(textos[1]).toMatch(/nenhum ponto/);
+        expect(textos[2]).toMatch(/forças para apoiar o plano/);
+        expect(textos[2]).toMatch(/soma 3 pontos à nota/);
+        expect(textos[3]).toMatch(/briga de preço/);
+        expect(textos[4]).toMatch(/caro, barato ou no ponto/);
+    });
+
+    it('mercado sem crescimento tira pontos e a frase diz isso', () => {
+        montar('percentage');
+        planoFalso.planData.marketAnalysis.marketCompetition = { taxaCrescimentoMercado: 0 };
+        render(<StrategicAnalysis />);
+        const [mercado] = screen.getAllByRole('note', { name: 'O que você ganha com esta ferramenta' });
+        expect(mercado.textContent).toMatch(/tira 1,5 pontos da nota/);
+    });
+
+    it('Oceano Azul: "Levar para o Plano de Ação" mostra a proposta inteira e só grava no clique', () => {
+        montar('percentage');
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: '', reduce: '', raise: '- Atendimento', create: '' };
+        planoFalso.adicionarAcoesSugeridas = vi.fn();
+        planoFalso.updateBlueOceanFourActions = vi.fn();
+        const { rerender } = render(<StrategicAnalysis />);
+        const botoes = screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' });
+        expect(botoes).toHaveLength(4);
+        // Sem texto, nada a levar.
+        expect((botoes[0] as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(botoes[2]);
+        expect(planoFalso.adicionarAcoesSugeridas).not.toHaveBeenCalled();
+        expect(screen.getByText('Elevar: Atendimento')).toBeTruthy();
+        expect(screen.getByText('Estratégico')).toBeTruthy();
+        // O texto mudou antes do clique: a proposta é refeita com o texto novo.
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: '', reduce: '', raise: 'Velocidade', create: '' };
+        rerender(<StrategicAnalysis />);
+        expect(screen.queryByText('Elevar: Atendimento')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao plano de ação' }));
+        expect(planoFalso.adicionarAcoesSugeridas).toHaveBeenCalledTimes(1);
+        expect(planoFalso.adicionarAcoesSugeridas.mock.calls[0][0][0]).toMatchObject({ what: 'Elevar: Velocidade', category: 'Estratégico' });
+        expect(screen.queryByRole('button', { name: 'Adicionar ao plano de ação' })).toBeNull();
+        expect(screen.getByText(/Ação adicionada ao Plano de Ação/)).toBeTruthy();
+    });
+
+    it('Oceano Azul: "Ignorar" fecha a proposta sem gravar', () => {
+        montar('percentage');
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: 'Burocracia', reduce: '', raise: '', create: '' };
+        planoFalso.adicionarAcoesSugeridas = vi.fn();
+        render(<StrategicAnalysis />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'Ignorar' }));
+        expect(planoFalso.adicionarAcoesSugeridas).not.toHaveBeenCalled();
+        expect(screen.queryByText('Eliminar: Burocracia')).toBeNull();
+    });
+
     it('o atalho leva aos cenários', () => {
         montar('percentage');
         const irPara = vi.fn();

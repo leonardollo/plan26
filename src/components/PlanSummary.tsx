@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import type { AcaoSugerida } from '../types';
-import { CAMPOS_DA_ACAO_SUGERIDA, validarAcoesSugeridas } from '../utils/acoesSugeridas';
+import { validarAcoesSugeridas } from '../utils/acoesSugeridas';
+import CartaoDeAcaoSugerida from './shared/CartaoDeAcaoSugerida';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from 'recharts';
@@ -252,32 +253,7 @@ const PlanSummary: React.FC = () => {
                         </p>
                         <ul className="space-y-3">
                             {propostas.map(({ chave, acao }) => (
-                                <li key={chave} className="p-3 bg-white border border-gray-200 rounded-lg space-y-1">
-                                    {/* Texto da IA sempre como texto puro: nunca HTML nem link. */}
-                                    <p className="font-semibold text-gray-900 break-words">{acao.what}</p>
-                                    {/* Todos os campos que o aceite grava, com rótulo: nada escondido do aluno. */}
-                                    {CAMPOS_DA_ACAO_SUGERIDA.filter(([campo]) => campo !== 'what').map(([campo, rotulo]) => {
-                                        const valor = acao[campo];
-                                        const escrito = campo === 'howMuch'
-                                            ? (valor === null ? 'não informado' : formatCurrency(valor as number))
-                                            : (valor ? String(valor) : 'não informado');
-                                        return (
-                                            <p key={campo} className="text-sm text-gray-700 break-words">
-                                                <span className="font-medium">{rotulo}:</span> {escrito}
-                                            </p>
-                                        );
-                                    })}
-                                    <div className="flex flex-wrap gap-2 pt-2">
-                                        <button type="button" onClick={() => adicionar([chave])}
-                                            className="px-3 py-2 text-sm font-semibold text-white bg-brand-blue rounded-lg hover:opacity-90">
-                                            Adicionar ao plano de ação
-                                        </button>
-                                        <button type="button" onClick={() => ignorar(chave)}
-                                            className="px-3 py-2 text-sm font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
-                                            Ignorar
-                                        </button>
-                                    </div>
-                                </li>
+                                <CartaoDeAcaoSugerida key={chave} acao={acao} onAdicionar={() => adicionar([chave])} onIgnorar={() => ignorar(chave)} />
                             ))}
                         </ul>
                     </section>

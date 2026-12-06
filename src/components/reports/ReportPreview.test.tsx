@@ -221,3 +221,79 @@ describe('ReportPreview — números do relatório do plano', () => {
         expect(celulas[1].textContent).toBe(formatCurrency(420000));
     });
 });
+
+describe('ReportPreview — valuation no relatório do plano', () => {
+    it('com o múltiplo preenchido: a tabela da conta simples, com a nota', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        planoFalso.planData.analysis.valuation = { multiplo: 5, dividaLiquida: 1_000_000 };
+        planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: mesesIguais(375000) } } };
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        const tabela = screen.getByRole('table', { name: 'Quanto a empresa vale' });
+        const empresa = within(tabela).getByText('Valor da empresa').closest('tr')!.textContent!.replace(/\s/g, ' ');
+        expect(empresa).toMatch(/R\$ 15\.000\.000,00.*R\$ 22\.500\.000,00.*\(\+50,0%\)/);
+        expect(screen.getByText('É uma conta de referência, não uma avaliação formal.')).toBeTruthy();
+    });
+
+    it('sem múltiplo (ou no diagnóstico): nada aparece', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+        cleanup();
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 250000);
+        planoFalso.planData.analysis.valuation = { multiplo: 5 };
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+    });
+});
+
+describe('ReportPreview — Bowman e as quatro ações do Oceano Azul', () => {
+    const comPosicionamento = () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        planoFalso.planData.marketAnalysis.blueOcean.fourActions = { eliminate: 'Burocracia', reduce: '', raise: 'Atendimento', create: '' };
+        planoFalso.planData.marketAnalysis.bowmanClockProducts = [
+            { id: 'b1', name: 'Bolo de noiva', priceLevel: 2, perceivedValue: 5 },
+            { id: 'b2', name: '', priceLevel: null, perceivedValue: null },
+        ];
+    };
+
+    it('relatório do diagnóstico: tabela do Bowman (produto, preço, valor, posição) e das quatro ações preenchidas', () => {
+        comPosicionamento();
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        const bowman = screen.getByRole('table', { name: 'Relógio de Bowman' });
+        const linhas = within(bowman).getAllByRole('row');
+        expect(linhas).toHaveLength(2); // cabeçalho + o produto com nome
+        expect(linhas[1].textContent).toContain('Bolo de noiva');
+        expect(linhas[1].textContent).toContain('Baixo Preço / Alto Valor');
+        const acoes = screen.getByRole('table', { name: 'Oceano Azul: as quatro ações' });
+        expect(within(acoes).getAllByRole('row')).toHaveLength(3);
+        expect(acoes.textContent).toContain('Burocracia');
+        expect(acoes.textContent).toContain('Atendimento');
+    });
+
+    it('relatório do plano: tabela do Bowman no contexto estratégico', () => {
+        comPosicionamento();
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        expect(screen.getByRole('table', { name: 'Relógio de Bowman' }).textContent).toContain('Bolo de noiva');
+    });
+
+    it('canvas preenchido aparece nos dois relatórios, só os blocos com texto e como texto (nunca HTML)', () => {
+        for (const tipo of ['diagnosis', 'plan'] as const) {
+            montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+            planoFalso.planData.marketAnalysis.canvas = { propostaDeValor: 'Bolo <b>artesanal</b>', canais: '' };
+            const { unmount } = render(<ReportPreview reportType={tipo} onClose={() => {}} />);
+            const tabela = screen.getByRole('table', { name: 'Canvas do modelo de negócio' });
+            expect(within(tabela).getAllByRole('row')).toHaveLength(2);
+            expect(tabela.textContent).toContain('Bolo <b>artesanal</b>');
+            expect(tabela.querySelector('b')).toBeNull();
+            unmount();
+        }
+    });
+
+    it('plano antigo sem Bowman nem ações: nada aparece e nada quebra', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.queryByRole('table', { name: 'Relógio de Bowman' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Oceano Azul: as quatro ações' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Canvas do modelo de negócio' })).toBeNull();
+    });
+});

@@ -68,7 +68,20 @@ export const scoreEstrategico = (
     };
 };
 
-const headcountMedioDe = (people: PeopleData2025): number => {
+/**
+ * Participação de mercado em %: receita bruta do ano base ÷ tamanho do mercado × 100. null quando falta um dos
+ * dois (ou não é maior que zero): o 0 gravado em suaParticipacao não é participação, é campo nunca calculado.
+ */
+export const participacaoDeMercado = (receitaBruta: unknown, tamanhoMercado: unknown): number | null => {
+    const receita = Number(receitaBruta);
+    const mercado = Number(tamanhoMercado);
+    if (typeof receitaBruta !== 'number' || typeof tamanhoMercado !== 'number') return null;
+    if (!Number.isFinite(receita) || !Number.isFinite(mercado) || receita <= 0 || mercado <= 0) return null;
+    const pct = (receita / mercado) * 100;
+    return Number.isFinite(pct) ? pct : null;
+};
+
+const headcountMedioDe =(people: PeopleData2025): number => {
     const valores = Object.values(people?.headcount?.totalColaboradores || {}).filter(v => v !== undefined && v !== null) as number[];
     return valores.length > 0 ? valores.reduce((a, b) => a + b, 0) / valores.length : 0;
 };

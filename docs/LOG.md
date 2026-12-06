@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Análise Estratégica que serve: o que você ganha, canvas, como crescer e quanto vale
+
+- **O quê:** ramo `feat/analise-estrategica-que-serve` (worktree, com `main` `bc4c99b` juntado em `4b60a29`,
+  sem conflito). Nível Estrutural + Sensível (`geminiService.ts`, `usePlanData.tsx`, `planos.ts`). Plano
+  `docs/superpowers/plans/2026-12-06-analise-estrategica-que-serve.md`. Itens 17 a 20 da fila.
+- **Por quê:** Leonardo, 06/12: a Análise Estratégica não dizia para que servia cada ferramenta, não tinha
+  canvas, não ajudava a pensar crescimento nem valor da empresa.
+  - **"O que você ganha"** em Mercado, Curva ABC, SWOT, Oceano Azul e Bowman, com os pontos que cada uma dá
+    hoje na nota (lidos de `scoreEstrategico`, sem mexer na fórmula).
+  - **Fios soltos:** as quatro ações do Oceano Azul vão ao Plano de Ação por clique (categoria "Estratégico",
+    prioridade "Média"); Bowman e canvas entram nos relatórios; o prompt de metas deixa de levar "Market Share"
+    sem tamanho de mercado; o "3." do título saiu.
+  - **Canvas do negócio** (`CanvasDoNegocio.tsx`, `utils/canvasDoNegocio.ts`): sugestões montadas do que o plano
+    já tem (participação calculada sobre a receita total, como a Curva ABC) e ajuda da IA bloco a bloco.
+  - **Como crescer:** `sugerirCaminhosDeCrescimento`, com ações propostas que só entram por clique.
+  - **Quanto a empresa vale** (`utils/calculos/valuation.ts`): EBITDA do cenário base × múltiplo digitado, hoje
+    e batendo o plano; múltiplo acima de 100 ou texto inválido não calcula; dívida vazia deixa o valor dos
+    sócios sem número.
+- **Muda em plano existente:** nota estratégica e cenários idênticos (testado). O prompt da análise completa
+  passa a levar o portfólio. Saiu da tela: o "3." do título; o título "Oceano Azul vs Bowman: Quando Usar Cada
+  Ferramenta" virou "Qual a diferença entre as duas".
+- **Verificação:** `tsc` limpo, 135 arquivos / 2408 testes, `vite build` ok (Node 24), no worktree, em `5fdf389`.
+  - **Não conferido:** telas no navegador; IA de verdade; `test:db`. Parte dos testes de `canvasDoNegocio.ts`
+    foi escrita junto com o código (não vista falhando). `StrategicAnalysisReport.tsx` segue sem uso.
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 3 should-fix (múltiplo `1e9` virava 19;
+  produto sem nome sumia do denominador do canvas; URL do canvas ia ao prompt), corrigidos em `d4c64a8`.
+  Releitura com o olhar de segurança: 2 should-fix (URLs com outros esquemas e espaços; `1e9` digitado tecla
+  por tecla), corrigidos em `5fdf389`, não relido (limite de uma releitura).
+- **Depois do PR 42 (`main` `1324a61` juntado em `c1763da`; conflito só em `usePlanData.tsx`, os dois lados
+  mantidos):** a foto da economia entra na análise estratégica completa e nos caminhos de crescimento
+  (`d15bc6b`); plano sem foto: prompts idênticos. Fecha o "Em aberto" da entrada abaixo. 137 arquivos / 2454
+  testes, `tsc` e build ok. Codex releu `d15bc6b` e a junção com o olhar de segurança: nada.
+- **Em aberto:** nada novo. Commits: `3c1bff2`, `38d48d8`, `0af80a4`, `c8839d3`, `2546733`, `d4c64a8`, `5fdf389`,
+  `d15bc6b`.
 ## 2026-12-06 — Layout do Planejamento Financeiro, economia chegando na IA e reforma numa aba só
 
 - **O quê:** ramo `feat/financeiro-economia-reforma`, sobre `main` (`bc4c99b`). Nível Estrutural + Sensível

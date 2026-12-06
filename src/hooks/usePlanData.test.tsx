@@ -3088,3 +3088,70 @@ describe('usePlanData — explicação da nota estratégica por cenário', () =>
     expect(vi.mocked(api.getStrategicScoreImpactAnalysis).mock.calls[2][2]).toMatchObject({ modo: 'meta', metaAtiva: true });
   });
 });
+
+describe('usePlanData — Análise Estratégica: canvas, caminhos e valuation não mexem em número', () => {
+  it('plano antigo abre sem canvas; escrever no canvas grava só o bloco e a nota e os cenários ficam idênticos', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    expect(result.current.planData.marketAnalysis.canvas).toBeUndefined();
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+
+    // Mesmo valor (vazio) não grava nada.
+    act(() => result.current.updateCanvas({ canais: '' }));
+    await avancar(3500);
+    expect(gravarMock).not.toHaveBeenCalled();
+
+    act(() => result.current.updateCanvas({ propostaDeValor: `Bolo ${'x'.repeat(700)}` }));
+    await avancar(3500);
+    expect(result.current.planData.marketAnalysis.canvas?.propostaDeValor).toHaveLength(600);
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+    expect(gravarMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('guardar um caminho de crescimento grava só o texto, não repete, e não mexe na nota nem nos cenários', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+    const acoes = result.current.planData.actionPlan;
+    const caminho = { nome: 'Noivas', tipo: 'novo mercado' as const, porQue: 'p', oQuePrecisa: 'o', risco: 'r' };
+
+    act(() => result.current.guardarCaminhoDeCrescimento({ ...caminho, acoes: [{ what: 'X' }] } as any));
+    act(() => result.current.guardarCaminhoDeCrescimento(caminho));
+    await avancar(3500);
+    expect(result.current.planData.analysis.caminhosDeCrescimento).toEqual([{ ...caminho, guardadoEm: expect.any(String) }]);
+    expect(result.current.planData.actionPlan).toBe(acoes);
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+
+    act(() => result.current.removerCaminhoDeCrescimento(caminho));
+    expect(result.current.planData.analysis.caminhosDeCrescimento).toEqual([]);
+  });
+  it('valuation: grava o que foi digitado, o mesmo valor não regrava, e a nota e os cenários ficam idênticos', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    await avancar(10000);
+    expect(result.current.planData.analysis.valuation).toBeUndefined();
+    const nota = result.current.planData.analysis.strategicScore;
+    const cenarios = JSON.stringify(result.current.scenarios2026);
+
+    act(() => result.current.updateValuation('multiplo', ''));
+    await avancar(3500);
+    expect(gravarMock).not.toHaveBeenCalled();
+
+    act(() => result.current.updateValuation('multiplo', '5'));
+    act(() => result.current.updateValuation('dividaLiquida', '1000000'));
+    await avancar(3500);
+    expect(result.current.planData.analysis.valuation).toEqual({ multiplo: 5, dividaLiquida: 1000000 });
+    expect(result.current.planData.analysis.strategicScore).toEqual(nota);
+    expect(JSON.stringify(result.current.scenarios2026)).toBe(cenarios);
+    const gravacoes = gravarMock.mock.calls.length;
+    act(() => result.current.updateValuation('multiplo', '5'));
+    await avancar(3500);
+    expect(gravarMock.mock.calls.length).toBe(gravacoes);
+  });
+});

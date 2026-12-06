@@ -195,6 +195,19 @@ export interface BlueOceanData {
     fourActions: BlueOceanFourActions;
 }
 
+/** Os nove blocos do canvas do modelo de negócio, cada um texto de até 600 caracteres. Todos opcionais. */
+export interface CanvasDoNegocio {
+    segmentosDeClientes?: string;
+    propostaDeValor?: string;
+    canais?: string;
+    relacionamento?: string;
+    fontesDeReceita?: string;
+    recursosPrincipais?: string;
+    atividadesPrincipais?: string;
+    parceirosPrincipais?: string;
+    estruturaDeCustos?: string;
+}
+
 export interface BowmanClockProduct {
     id: string;
     name: string;
@@ -446,6 +459,8 @@ export interface PlanData {
         swot: SWOTData;
         blueOcean: BlueOceanData;
         bowmanClockProducts: BowmanClockProduct[];
+        /** Canvas do modelo de negócio (utils/canvasDoNegocio.ts). Ausente: nunca preenchido. Não entra na nota. */
+        canvas?: CanvasDoNegocio;
     };
     okrsAndKpis: OkrsAndKpis;
     commercialPlanning: CommercialPlanning2026;
@@ -487,7 +502,25 @@ export interface PlanData {
         };
         /** Itens da "Pesquisa sobre o seu negócio" que o aluno guardou, um por clique. Ausente: nada guardado. */
         pesquisaDoNegocio?: ItemDaPesquisaGuardado[];
+        /** Caminhos de crescimento sugeridos pela IA que o aluno guardou (só o texto, até 6). Ausente: nenhum. */
+        caminhosDeCrescimento?: CaminhoDeCrescimentoGuardado[];
+        /** Valuation simples por múltiplo digitado (utils/calculos/valuation.ts). Ausente: nunca preenchido. */
+        valuation?: ValuationDoPlano;
     };
+}
+
+export interface ValuationDoPlano { multiplo?: number | null; dividaLiquida?: number | null }
+
+export type TipoDeCaminho = 'vender mais para quem já compra' | 'novos clientes no mercado atual' | 'novo produto ou serviço' | 'novo mercado';
+/** Texto de um caminho de crescimento guardado (utils/caminhosDeCrescimento.ts); as ações vão para o Plano de Ação. */
+export interface CaminhoDeCrescimentoGuardado {
+    nome: string;
+    tipo: TipoDeCaminho;
+    porQue: string;
+    oQuePrecisa: string;
+    risco: string;
+    /** ISO 8601 */
+    guardadoEm: string;
 }
 
 export interface LevantamentoGuardado {
@@ -991,6 +1024,13 @@ export interface PlanContextType {
     updateOrcamentoRevisado: (mes: Month, campo: 'receita' | 'custos' | 'despesas', valor: string) => void;
     guardarPesquisaDoNegocio: (item: ItemDaPesquisa) => void;
     removerPesquisaDoNegocio: (item: Pick<ItemDaPesquisa, 'fonte' | 'titulo'>) => void;
+    /** Grava no canvas só os blocos mudados (cada um cortado em 600 caracteres); sem mudança real, nada é salvo. */
+    updateCanvas: (mudancas: Partial<CanvasDoNegocio>) => void;
+    /** Guarda o texto de um caminho de crescimento (sem as ações); repetido ou com 6 guardados, nada muda. */
+    guardarCaminhoDeCrescimento: (caminho: Omit<CaminhoDeCrescimentoGuardado, 'guardadoEm'>) => void;
+    removerCaminhoDeCrescimento: (caminho: Pick<CaminhoDeCrescimentoGuardado, 'nome' | 'tipo'>) => void;
+    /** Grava o múltiplo ou a dívida líquida digitados (vazio vira null); sem mudança real, nada é salvo. */
+    updateValuation: (campo: keyof ValuationDoPlano, valor: string) => void;
     /** Grava dias e horas de funcionamento, datas do aluno ou a economia buscada; o resto do calendário fica. */
     updateCalendario: (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => void;
     /** Grava no plano a foto da economia (só no clique em "Atualizar"); foto inválida é ignorada. */

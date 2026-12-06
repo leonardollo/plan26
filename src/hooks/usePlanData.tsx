@@ -47,7 +47,10 @@ import { repositorioDoCliente, repositorioProprio } from '../services/repositori
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
-import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
+import type { CaminhoDeCrescimentoGuardado, CanvasDoNegocio, ItemDaPesquisa, KeyResult, OKR, ValuationDoPlano } from '../types';
+import { canvasComMudancas } from '../utils/canvasDoNegocio';
+import { guardarCaminho, removerCaminho } from '../utils/caminhosDeCrescimento';
+import { valuationComMudanca } from '../utils/calculos/valuation';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
 import { INDICADORES_DO_KPI, kpisDasMetas } from '../utils/calculos/indicadoresDosKpis';
@@ -1638,6 +1641,41 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
 
+    // Canvas: só os blocos que o aluno mudou (ou aceitou), cortados em 600; sem mudança real o plano fica o mesmo.
+    // Não entra em scoreEstrategico: a nota e os cenários não mudam com ele.
+    const updateCanvas = (mudancas: Partial<CanvasDoNegocio>) => {
+        setPlanData(prev => {
+            const novo = canvasComMudancas(prev.marketAnalysis?.canvas, mudancas);
+            return novo === prev.marketAnalysis?.canvas ? prev : { ...prev, marketAnalysis: { ...prev.marketAnalysis, canvas: novo } };
+        });
+    };
+
+    // Caminhos de crescimento: só o texto do caminho clicado (guardarCaminho limpa, não repete e para em 6).
+    const guardarCaminhoDeCrescimento = (caminho: Omit<CaminhoDeCrescimentoGuardado, 'guardadoEm'>) => {
+        setPlanData(prev => {
+            const atual = prev.analysis?.caminhosDeCrescimento;
+            const nova = guardarCaminho(atual, caminho, new Date().toISOString());
+            return nova === atual || (atual === undefined && nova.length === 0) ? prev : { ...prev, analysis: { ...prev.analysis, caminhosDeCrescimento: nova } };
+        });
+    };
+    const removerCaminhoDeCrescimento = (caminho: Pick<CaminhoDeCrescimentoGuardado, 'nome' | 'tipo'>) => {
+        setPlanData(prev => {
+            const atual = prev.analysis?.caminhosDeCrescimento;
+            if (!atual?.length) return prev;
+            const nova = removerCaminho(atual, caminho);
+            return nova.length === atual.length ? prev : { ...prev, analysis: { ...prev.analysis, caminhosDeCrescimento: nova } };
+        });
+    };
+
+    // Valuation: só o campo digitado (vazio vira null); mesmo valor não regrava. Não entra na nota nem nos cenários.
+    const updateValuation = (campo: keyof ValuationDoPlano, valor: string) => {
+        setPlanData(prev => {
+            const atual = prev.analysis?.valuation;
+            const novo = valuationComMudanca(atual, campo, valor);
+            return novo === atual ? prev : { ...prev, analysis: { ...prev.analysis, valuation: novo } };
+        });
+    };
+
     // Grava só o que o aluno mexeu no calendário; sem mudança real, nada é salvo. A economia nunca é escrita
     // daqui (fica no navegador): a de um plano antigo é preservada como estava.
     const updateCalendario = (mudanca: Partial<Omit<CalendarioDoPlano, 'economia'>>) => {
@@ -2093,7 +2131,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         escolherTipoDoCusto: (acaoId, tipo) => setPlanData(p => trocarTipoDoCusto(p, acaoId, tipo)),
         tirarAcaoDoOrcamento: (acaoId) => setPlanData(p => tirarDoOrcamento(p, acaoId)),
         generateGoalSuggestions, updateGoal, updateObjective, updateInflation,
-        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
+        updateScenarioGrowthPercentage, updateScenarioInputMode, updateReajusteMedio, updateOrcamentoRevisado, guardarPesquisaDoNegocio, removerPesquisaDoNegocio, updateCanvas, guardarCaminhoDeCrescimento, removerCaminhoDeCrescimento, updateValuation, updateCalendario, guardarFotoDaEconomia, updateScenarioManualValue, updateScenarioProjectionValue, updateScenarioProjectionAllValues,
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,

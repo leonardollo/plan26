@@ -674,7 +674,6 @@ describe('perfil completo da empresa nos prompts', () => {
               - Margem EBITDA: 12,0%
               - Novos Clientes: 50
               - Ticket Médio: R$ 2.000,00
-              - Market Share: 5,0%
               - Headcount Final: 8
               - Turnover Anual: 10,0%
 
