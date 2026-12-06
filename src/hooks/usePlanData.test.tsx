@@ -599,6 +599,23 @@ function documentoComBonusDesatualizado() {
   });
 }
 
+describe('usePlanData — R$ por pessoa no ano base', () => {
+  it('receita bruta 1.200.000 e 10 pessoas: 120.000 de faturamento por pessoa; resultado por pessoa = resultado ÷ 10', async () => {
+    lerMock.mockResolvedValue(documentoComBonusDesatualizado());
+    const { result } = await montar();
+    const s = result.current.summary2025;
+    expect(s.faturamentoPorPessoa).toBeCloseTo(120000, 2);
+    expect(s.resultadoPorPessoa).toBeCloseTo(s.ebitda / 10, 2);
+  });
+
+  it('sem pessoas informadas: null', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    expect(result.current.summary2025.faturamentoPorPessoa).toBeNull();
+    expect(result.current.summary2025.resultadoPorPessoa).toBeNull();
+  });
+});
+
 describe('usePlanData — score e produtividade na abertura', () => {
   it('score desatualizado: abrir mostra o score novo (3) no cenário e não grava; a próxima edição grava', async () => {
     lerMock.mockResolvedValue(documentoComScoreDesatualizado());
@@ -675,7 +692,14 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
   });
 
   it('adicionar empréstimo recalcula a DRE, os indicadores e grava', async () => {
-    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const dados = documentoDePlanoAntigo();
+    // Prazo vazio vale 0 dias (sem fornecedores): com prazo de pagamento informado há passivo circulante antes do empréstimo.
+    dados.planData.investment = {
+      capex: { maquinasEquipamentos: null, software: null, pesquisaDesenvolvimento: null, totalCapex: null },
+      workingCapital: { prazoMedioRecebimento: 30, prazoMedioEstocagem: 30, prazoMedioPagamento: 30, cicloFinanceiro: 30 },
+      financing: { financiamentoCurtoPrazo: null, financiamentoLongoPrazo: null, aporteCapital: null, saldoCaixaFinal2025: null },
+    };
+    lerMock.mockResolvedValue(documentoCom(dados));
     const { result } = await montar();
     const liquidezAntes = result.current.financialIndicators.ratios.liquidity.currentRatio;
     act(() => result.current.addItemInvestimento2026('emprestimos'));
@@ -694,6 +718,54 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
     expect(result.current.financialIndicators.ratios.liquidity.currentRatio).toBeLessThan(liquidezAntes);
     await avancar(3500);
     expect(gravarMock).toHaveBeenCalled();
+  });
+
+  it('Presumido com alíquota efetiva: responder "não" põe IRPJ e CSLL na DRE; "sim" tira', async () => {
+    const dados = documentoDePlanoAntigo();
+    dados.taxes = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 6.65, irpj: 4.8, csll: 2.88 };
+    lerMock.mockResolvedValue(documentoCom(dados));
+    const { result } = await montar();
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBe(0);
+    act(() => result.current.updateTaxes('aliquotaIncluiIrpjCsll', 'nao'));
+    await act(async () => {});
+    expect(result.current.taxes.aliquotaIncluiIrpjCsll).toBe(false);
+    const receitaJan = result.current.planData.financialPlan2026.dre.receitaBruta.jan!;
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBeCloseTo(receitaJan * 0.0768, 2);
+    act(() => result.current.updateTaxes('aliquotaIncluiIrpjCsll', 'sim'));
+    await act(async () => {});
+    expect(result.current.taxes.aliquotaIncluiIrpjCsll).toBe(true);
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBe(0);
+  });
+
+  it('retirada de lucros por mês tira do caixa, não mexe no resultado e grava', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    const antes = result.current.planData.financialPlan2026;
+    act(() => result.current.updateRetiradaMensal('40000'));
+    await act(async () => {});
+    const depois = result.current.planData.financialPlan2026;
+    expect(result.current.planData.investment2026.retiradaMensal).toBe(40000);
+    expect(antes.bp.caixa.dez! - depois.bp.caixa.dez!).toBeCloseTo(480000, 2);
+    expect(depois.dre).toEqual(antes.dre);
+    await avancar(3500);
+    expect(gravarMock).toHaveBeenCalled();
+  });
+
+  it('mudar o dezembro do ano base na Coleta atualiza o capital de giro inicial do plano', async () => {
+    const dados = documentoDePlanoAntigo();
+    dados.planData.investment = {
+      capex: { maquinasEquipamentos: null, software: null, pesquisaDesenvolvimento: null, totalCapex: null },
+      workingCapital: { prazoMedioRecebimento: 30, prazoMedioEstocagem: 0, prazoMedioPagamento: 0, cicloFinanceiro: 30 },
+      financing: { financiamentoCurtoPrazo: null, financiamentoLongoPrazo: null, aporteCapital: null, saldoCaixaFinal2025: null },
+    };
+    lerMock.mockResolvedValue(documentoCom(dados));
+    const { result } = await montar();
+    const antes = result.current.planData.financialPlan2026.dfc.variacaoContasAReceber.jan!;
+    act(() => result.current.updateSheetValue('receitaBruta', 'dez', '50000'));
+    await act(async () => {});
+    // Contas a receber iniciais caem 50.000 (receita de dezembro do ano base com prazo de 30 dias):
+    // em janeiro o aumento de contas a receber tira 50.000 a mais do caixa.
+    expect(result.current.planData.financialPlan2026.dfc.variacaoContasAReceber.jan! - antes).toBeCloseTo(-50000, 2);
   });
 
   it('mudar contratações recalcula cenários percentuais e não o manual', async () => {

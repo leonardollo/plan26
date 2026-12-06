@@ -3,6 +3,48 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Planejamento financeiro que fecha, R$ por pessoa e contratações claras
+
+- **O quê:** ramo `fix/plano-financeiro`, sobre `main` (`0a71bcb`). Nível Estrutural + Sensível (`usePlanData.tsx`,
+  `services/planos.ts`). Plano `docs/superpowers/plans/2026-12-06-plano-financeiro-que-fecha.md`.
+- **Por quê:** Leonardo, 06/12: "acho que o planejamento financeiro tá errado em DRE, fluxo de caixa e balanço,
+  verifica tudo". A auditoria com receita de 26 milhões achou: coluna Total do fluxo de caixa somando saldos
+  (saldo inicial "49.010.010"); caixa da operação ignorando contas a receber, estoque e fornecedores; patrimônio
+  como "ativo − passivo" (lucro de 398.425 em dezembro com patrimônio caindo 137.695); prazo 0 virando 30 dias;
+  estoque sobre comissão e frete; IR zerado no Presumido sem perguntar. Resposta dele aos achados: "sim, organiza
+  isso e os indicadores cria o de R$/pessoa. Preciso melhorar essa parte porque tá confusa a contratação".
+  - **Conta (`planoFinanceiro.ts`):** fluxo de caixa pelo método indireto (lucro + depreciação ± capital de giro;
+    financiamentos só com o principal; retirada de lucros nova, `retiradaMensal`); balanço com posição inicial em
+    dezembro do ano base, patrimônio construído (inicial + aportes; lucro − retiradas) e linha `conferencia`.
+    Prazo vazio ou 0 vale 0; estoque só sobre o CMV.
+  - **Telas:** todas as linhas com "de onde vem", total do ano certo, bloco "Como ler", aviso de conta
+    desatualizada, rótulos em português. Linhas num arquivo só (`src/utils/linhasDoPlanoFinanceiro.ts`), usado
+    pela tela e pelo relatório. O relatório (`ReportPreview`) lia chaves que não existem e mostrava o fluxo de
+    caixa zerado: corrigido.
+  - **Impostos:** no Lucro Presumido, pergunta "esse percentual já inclui IRPJ e CSLL?" (`aliquotaIncluiIrpjCsll`,
+    ausente = sim, mesmos números). O campo é copiado na virada do ano.
+  - **Indicadores:** faturamento por pessoa (ano e mês) ao lado do custo por colaborador.
+  - **Contratações:** aba em português, custo por pessoa por mês (grava o anual × 12), cartões de resumo e a
+    coluna "custo das novas no ano" pelos meses trabalhados.
+- **Muda número de plano existente (aprovado):** fluxo de caixa e balanço. A DRE só muda no Presumido quando o
+  aluno responder "Não". Plano com prazos vazios perde contas a receber, estoque e fornecedores inventados.
+- **Verificação:** `tsc` limpo, 114 arquivos / 1857 testes, `vite build` ok (Node 24), em `1e06670`. O teste do
+  balanço junta investimento, empréstimo novo, dívida antiga, aporte e retirada, nos três regimes.
+  - **Não conferido:** telas no navegador (computador e celular); `npm run test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 2 blockers, 1 should-fix, 1 nit, todos
+  corrigidos em `1e06670`: dezembro zerado era trocado por janeiro e inventava patrimônio; depois de um "Não", o
+  botão "Usar X% + IRPJ e CSLL" descontava o IR duas vezes; faltava o R$ por pessoa na aba Equipe; focar e sair
+  do custo mensal regravava o anual arredondado. Releitura de `1e06670`: nada.
+- **Em aberto:**
+  - "Usar" da sugestão da IA grava a alíquota sem mexer na resposta do IR: no Presumido, depois de um "Não", uma
+    sugestão que já embute o IR desconta duas vezes. Entra na próxima entrega (impostos com a IA lendo o ano).
+  - `resultadoPorPessoa` é calculado e não aparece em tela. `reports/FinancialPlanReport.tsx` não é importado por
+    ninguém e ainda soma saldos: decidir se apaga.
+  - Retirada de lucros é um valor igual todo mês; mês a mês se o Leonardo pedir.
+  - Próximas entregas, planos já escritos: `2026-12-06-impostos-ia-le-o-ano.md` e
+    `2026-12-06-acompanhamento-em-ordem.md`.
+  - Commits: `b2592c6`, `50134c5`, `7c0d3bc`, `7e3f595`, `fb60760`, `8925ace`, `1e06670`.
+
 ## 2026-12-06 — Decisões finais: bônus do treinamento, ações da IA com aceite, pesquisa na análise
 
 - **O quê:** ramo `feat/decisoes-finais`, sobre `main` (`fc1b294`). Nível Estrutural + Sensível

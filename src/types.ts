@@ -317,6 +317,8 @@ export interface InvestmentData2026 {
     emprestimos: Emprestimo2026[];
     aportes: Aporte2026[];
     jurosDividaAtualPct: number | null; // juros médios a.m. da dívida que já existe em 31/12/25
+    /** Retirada de lucros dos sócios, o mesmo valor todo mês. Ausente (plano antigo) vale 0. */
+    retiradaMensal?: number | null;
 }
 
 export type ListaInvestimento2026 = 'investimentos' | 'emprestimos' | 'aportes';
@@ -360,9 +362,20 @@ export interface DRE2026 {
     lucroLiquido: FinancialPlanSheetRow;
 }
 
+// Método indireto. Cada linha guarda o efeito no caixa (saída negativa), como o `fci`:
+// a soma das linhas de cima dá o subtotal. Planos gravados antes delas não trazem as linhas novas.
 export interface DFC2026 {
     [key: string]: FinancialPlanSheetRow;
+    lucroLiquido: FinancialPlanSheetRow;
+    depreciacao: FinancialPlanSheetRow;
+    variacaoContasAReceber: FinancialPlanSheetRow;
+    variacaoEstoques: FinancialPlanSheetRow;
+    variacaoFornecedores: FinancialPlanSheetRow;
     fco: FinancialPlanSheetRow;
+    entradasDeEmprestimos: FinancialPlanSheetRow;
+    aportes: FinancialPlanSheetRow;
+    amortizacaoDeDividas: FinancialPlanSheetRow;
+    retiradaDeLucros: FinancialPlanSheetRow;
     fci: FinancialPlanSheetRow;
     fcf: FinancialPlanSheetRow;
     variacaoCaixa: FinancialPlanSheetRow;
@@ -387,6 +400,8 @@ export interface BP2026 {
     lucrosAcumulados: FinancialPlanSheetRow;
     patrimonioLiquido: FinancialPlanSheetRow;
     totalPassivoPL: FinancialPlanSheetRow;
+    /** Total de ativos − total do passivo e patrimônio. Tem de dar 0. */
+    conferencia: FinancialPlanSheetRow;
 }
 
 export interface FinancialPlan2026 {
@@ -605,6 +620,8 @@ export interface TaxesData {
     totalImpostos2024: number | null;
     totalImpostos2025: number | null;
     cbsEfetiva: number | null;
+    /** Lucro Presumido com alíquota efetiva: ela já inclui IRPJ e CSLL? Ausente (plano antigo) vale sim. */
+    aliquotaIncluiIrpjCsll?: boolean;
 }
 
 export interface Summary2025 {
@@ -631,6 +648,10 @@ export interface Summary2025 {
     turnoverPercent: number;
     salarioMedioMensal: number;
     custoColaboradorAno: number;
+    /** Receita bruta do ano base ÷ nº médio de colaboradores (o mesmo do custo por colaborador). null sem equipe. */
+    faturamentoPorPessoa: number | null;
+    /** Resultado da operação (EBITDA) do ano base ÷ o mesmo nº de colaboradores. null sem equipe. */
+    resultadoPorPessoa: number | null;
     roiTreinamento: number;
     investimentoMarketingTotal: number;
     cac: number;
@@ -898,6 +919,8 @@ export interface PlanContextType {
     addHiringProjectionItem: () => void;
     removeHiringProjectionItem: (id: string) => void;
     updateJurosDividaAtual: (value: string) => void;
+    /** Retirada de lucros dos sócios por mês; vazio grava null (vale 0 na conta). */
+    updateRetiradaMensal: (value: string) => void;
     addItemInvestimento2026: (lista: ListaInvestimento2026) => void;
     updateItemInvestimento2026: (lista: ListaInvestimento2026, id: string, campo: string, value: string) => void;
     removeItemInvestimento2026: (lista: ListaInvestimento2026, id: string) => void;

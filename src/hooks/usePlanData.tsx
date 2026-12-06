@@ -27,7 +27,7 @@ import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
-import { nopat, paybackCacMeses } from '../utils/calculos/indicadores';
+import { nopat, paybackCacMeses, porPessoa } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
@@ -425,7 +425,7 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
         };
     });
     const projecaoBase = (recalculados[baseScenario] ?? cenarios[baseScenario])?.projection;
-    const financialPlan2026 = calcularPlanoFinanceiro2026(projecaoBase, taxes, investment, investment2026);
+    const financialPlan2026 = calcularPlanoFinanceiro2026(projecaoBase, taxes, investment, investment2026, financialSheet);
     return { recalculados, financialPlan2026, strategicScore, peopleAnalytics, investment2026 };
 };
 
@@ -969,7 +969,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         JSON.stringify(scenarios2026[baseScenario]?.projection),
         JSON.stringify(taxes),
         JSON.stringify(planData.investment),
-        JSON.stringify(planData.investment2026)
+        JSON.stringify(planData.investment2026),
+        // O dezembro do ano base dá o capital de giro inicial, mesmo com o cenário base manual.
+        JSON.stringify(planData.financialSheet)
     ]);
 
     // Declarado depois dos efeitos que olham acabouDeCarregar: só é limpo quando todos já viram o commit da carga.
@@ -1093,6 +1095,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             temBaseConversao, temBaseRetencao,
             novosClientesTotal: novosClientes, ticketMedio, taxaRetencao, taxaConversaoLeadCliente, classARevenuePercent: 0,
             headcountFinal, headcountMedio, turnoverPercent, salarioMedioMensal, custoColaboradorAno, roiTreinamento,
+            faturamentoPorPessoa: porPessoa(receitaBrutaTotal, headcountMedio),
+            resultadoPorPessoa: porPessoa(ebitda, headcountMedio),
             investimentoMarketingTotal: investMktTotal, cac, ltv, relacaoLtvCac: cac > 0 ? ltv/cac : 0, roiMarketing,
             pontoEquilibrioContabil, pontoEquilibrioFinanceiro: 0, roas: 0,
             monthlySummary: monthlyStats.map(stat => ({
@@ -1762,7 +1766,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const calculateFinancialPlan2026 = () => {
-        const plano = calcularPlanoFinanceiro2026(scenarios2026[baseScenario].projection, taxes, planData.investment, planData.investment2026);
+        const plano = calcularPlanoFinanceiro2026(scenarios2026[baseScenario].projection, taxes, planData.investment, planData.investment2026, planData.financialSheet);
         // Liquidez e Indicadores chamam ao montar: sem mudança real, não mexe no estado nem dispara gravação.
         setPlanData(prev => JSON.stringify(prev.financialPlan2026) === JSON.stringify(plano)
             ? prev
@@ -1785,7 +1789,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const updateTaxes = (field: keyof TaxesData, value: string) => {
         setTaxes(prev => ({
             ...prev,
-            [field]: field === 'regimeTributario' || field === 'anexoSimples' ? value : (parseFloat(value) || 0)
+            // A resposta sim/não da alíquota do Presumido chega como 'sim' ou 'nao' e grava booleano.
+            [field]: field === 'regimeTributario' || field === 'anexoSimples' ? value
+                : field === 'aliquotaIncluiIrpjCsll' ? value !== 'nao'
+                : (parseFloat(value) || 0)
         }));
     };
     
@@ -1994,6 +2001,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addHiringProjectionItem: () => setPlanData(p => ({...p, hiringProjection: [...p.hiringProjection, { id: uuidv4(), department: '', currentHeadcount: 0, newHires: 0, avgAnnualCost: 0, mesEntrada: 'jan' }]})),
         removeHiringProjectionItem: (id) => setPlanData(p => ({...p, hiringProjection: p.hiringProjection.filter(i => i.id !== id)})),
         updateJurosDividaAtual: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, jurosDividaAtualPct: numeroOuNulo(value)}})),
+        updateRetiradaMensal: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, retiradaMensal: numeroOuNulo(value)}})),
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
         removeItemInvestimento2026: (lista, id) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).filter(i => i.id !== id)}})),

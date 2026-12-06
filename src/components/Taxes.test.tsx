@@ -14,6 +14,7 @@ vi.mock('../services/geminiService', async (importOriginal) => ({
 }));
 
 import Taxes from './Taxes';
+import { irpjCsllAnual } from '../utils/calculos/impostos';
 
 const montarPlano = (impostos2025: Record<string, any>) => {
     Object.assign(planoFalso, {
@@ -554,5 +555,95 @@ describe('Taxes — a IA ajuda a preencher', () => {
         pedir();
         expect(await screen.findByText(/resposta vazia ou inválida/)).toBeTruthy();
         expect(gravacoes()).toEqual([]);
+    });
+});
+
+describe('Taxes — Lucro Presumido: a alíquota inclui o imposto de renda?', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const presumido = (extras: Record<string, any> = {}, levantamento?: any) => {
+        montarPlano({});
+        planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 6.65, ...extras };
+        if (levantamento) planoFalso.planData.levantamento = levantamento;
+    };
+    const PERGUNTA = 'Esse percentual já inclui o imposto de renda e a contribuição social (IRPJ e CSLL)?';
+
+    it('a pergunta aparece só no Lucro Presumido com o percentual preenchido; ausente marca "Sim"', () => {
+        presumido();
+        const { unmount } = render(<Taxes />);
+        const grupo = screen.getByRole('radiogroup', { name: PERGUNTA });
+        expect((within(grupo).getByRole('radio', { name: 'Sim' }) as HTMLInputElement).checked).toBe(true);
+        expect(screen.queryByLabelText('IRPJ (% sobre a receita)')).toBeNull();
+        unmount();
+        montarPlano({});
+        render(<Taxes />);
+        expect(screen.queryByText(PERGUNTA)).toBeNull();
+    });
+
+    it('clicar em "Não" grava a resposta pelo atualizador dos impostos', () => {
+        presumido();
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('radio', { name: 'Não' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'nao');
+    });
+
+    it('"Não": mostra os dois campos, os botões da regra geral e a nota do contador', () => {
+        presumido({ aliquotaIncluiIrpjCsll: false, irpj: 0, csll: 0 });
+        const { container } = render(<Taxes />);
+        expect(screen.getByLabelText('IRPJ (% sobre a receita)')).toBeTruthy();
+        expect(screen.getByLabelText('CSLL (% sobre a receita)')).toBeTruthy();
+        expect(container.textContent).toMatch(/Sem o adicional de 10% do IRPJ\. Confirme com o contador\./);
+        expect(container.textContent).toMatch(/Sem esses dois percentuais o imposto de renda fica zerado no resultado\./);
+        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de serviços (4,8% e 2,88%)' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '4.8');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '2.88');
+        fireEvent.click(screen.getByRole('button', { name: 'Regra geral de comércio e indústria (1,2% e 1,08%)' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('irpj', '1.2');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('csll', '1.08');
+    });
+
+    it('"Não" com os percentuais preenchidos: sem o aviso de imposto zerado', () => {
+        presumido({ aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 });
+        render(<Taxes />);
+        expect(screen.queryByText(/Sem esses dois percentuais/)).toBeNull();
+    });
+
+    it('levantamento com IRPJ e CSLL pagos à parte: mostra o valor e o percentual, e só o clique preenche', () => {
+        const colunas = Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, 3000]));
+        presumido({}, { abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': { chave: 'x', nome: null, colunas } }, listas: {} } } });
+        const { container } = render(<Taxes />);
+        // 36.000 ÷ 1.200.000 = 3%.
+        expect(container.textContent).toMatch(/No levantamento você informou R\$\s36\.000,00 de IRPJ e CSLL pagos à parte \(3,00% da receita\)\./);
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('irpj', expect.anything());
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 3,00%' }));
+        expect(planoFalso.updateTaxes.mock.calls).toEqual(expect.arrayContaining([
+            ['aliquotaIncluiIrpjCsll', 'nao'], ['irpj', '3.00'], ['csll', '0'],
+        ]));
+    });
+
+    it('levantamento sem a linha (ou zerada): nada do levantamento aparece', () => {
+        presumido({}, { abas: { '2-financeiro': { campos: {}, listas: {} } } });
+        const { container } = render(<Taxes />);
+        expect(container.textContent).not.toMatch(/No levantamento você informou/);
+    });
+});
+
+describe('Taxes — percentual que já embute o IR volta a resposta para "Sim"', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('"Não" → "Usar 6,65% + IRPJ e CSLL = 14,33%": grava 14,33 com "sim" e o IR à parte da DRE fica 0', () => {
+        montarPlano(mesesIguais(6650));
+        planoFalso.taxes = { ...planoFalso.taxes, regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 };
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar 6,65% + IRPJ e CSLL = 14,33%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '14.33');
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaIncluiIrpjCsll', 'sim');
+        // Aplica o que a tela gravou, como o atualizador faz, e confere o IR à parte.
+        const gravado = planoFalso.updateTaxes.mock.calls.reduce((t: any, [campo, valor]: [string, string]) => ({
+            ...t, [campo]: campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : parseFloat(valor),
+        }), { ...planoFalso.taxes });
+        expect(irpjCsllAnual(gravado, 1200000, 0)).toBe(0);
     });
 });

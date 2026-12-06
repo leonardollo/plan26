@@ -53,9 +53,11 @@ const BotaoAdicionar: React.FC<{ rotulo: string; onClick: () => void }> = ({ rot
 export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara?: IrPara } = {}): React.JSX.Element {
     const {
         planData, updateJurosDividaAtual, addItemInvestimento2026, updateItemInvestimento2026, removeItemInvestimento2026, anoPlano, anoBase,
+        updateRetiradaMensal, updateInvestmentData,
     } = usePlan();
     const bloco = planData.investment2026;
     const financing = planData.investment?.financing;
+    const workingCapital = planData.investment?.workingCapital;
     const editar = (lista: ListaInvestimento2026, id: string) => (campo: string) => (value: string) =>
         updateItemInvestimento2026(lista, id, campo, value);
 
@@ -158,6 +160,45 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                     </div>
                 </div>
             </Secao>
+
+            <Secao titulo="Retirada de lucros dos sócios">
+                <div className="p-4 pt-0 sm:max-w-sm">
+                    <p className="text-sm font-medium text-gray-700" aria-hidden="true">Retirada de lucros dos sócios por mês (R$)</p>
+                    <CurrencyInput
+                        aria-label="Retirada de lucros dos sócios por mês (R$)"
+                        value={bloco.retiradaMensal ?? null}
+                        onChange={updateRetiradaMensal}
+                        className={`mt-1 ${CAMPO}`}
+                    />
+                    <p className="mt-1 text-xs text-gray-500">Sai do caixa todo mês e não entra no resultado.</p>
+                </div>
+            </Secao>
+
+            <Secao titulo="Prazos do capital de giro">
+                {/* Mesmo dado e mesmo atualizador da Coleta de Dados › Investimentos. */}
+                <p className="px-4 text-xs text-gray-500">Em dias. 0 = à vista / sem estoque. É o mesmo dado da Coleta de Dados.</p>
+                <div className="grid gap-4 p-4 sm:grid-cols-3">
+                    {PRAZOS.map(({ campo, rotulo }) => (
+                        <div key={campo}>
+                            <label htmlFor={`prazo-${campo}`} className="block text-sm font-medium text-gray-700">{rotulo}</label>
+                            <input
+                                id={`prazo-${campo}`}
+                                type="number"
+                                min={0}
+                                value={workingCapital?.[campo] ?? ''}
+                                onChange={e => updateInvestmentData('workingCapital', campo, e.target.value)}
+                                className={`mt-1 ${CAMPO}`}
+                            />
+                        </div>
+                    ))}
+                </div>
+            </Secao>
         </div>
     );
 }
+
+const PRAZOS = [
+    { campo: 'prazoMedioRecebimento', rotulo: 'Prazo médio de recebimento (dias)' },
+    { campo: 'prazoMedioEstocagem', rotulo: 'Prazo médio de estoque (dias)' },
+    { campo: 'prazoMedioPagamento', rotulo: 'Prazo médio de pagamento (dias)' },
+] as const;

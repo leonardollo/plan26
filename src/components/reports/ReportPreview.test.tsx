@@ -75,6 +75,39 @@ describe('ReportPreview — números do relatório do plano', () => {
         expect(jan('(=) Lucro Bruto')).toBe(formatCurrency(94000 - 35000));
     });
 
+    it('fluxo de caixa do relatório: linhas do método indireto; total do caixa do início = janeiro, do fim = dezembro', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        const crescendo = (inicio: number) => Object.fromEntries(MESES.map((m, i) => [m, inicio + 10000 * i]));
+        planoFalso.planData.financialPlan2026.dfc = {
+            lucroLiquido: mesesIguais(12000), variacaoContasAReceber: mesesIguais(-2000), fco: mesesIguais(10000),
+            saldoInicialCaixa: crescendo(1650000), saldoFinalCaixa: crescendo(1660000),
+        };
+        render(<ReportPreview reportType="plan" onClose={() => {}} />);
+        const total = (rotulo: string) => {
+            const celulas = screen.getByText(rotulo).closest('tr')!.querySelectorAll('td');
+            return celulas[celulas.length - 1].textContent;
+        };
+        expect(total('Caixa no início do mês')).toBe(formatCurrency(1650000));
+        expect(total('(=) Caixa no fim do mês')).toBe(formatCurrency(1770000));
+        expect(total('(±) Contas a receber')).toBe(formatCurrency(-24000));
+        expect(total('(=) Caixa da operação (FCO, fluxo de caixa operacional)')).toBe(formatCurrency(120000));
+        expect(screen.queryByText('Entradas')).toBeNull();
+    });
+
+    it('faturamento por pessoa ao lado do custo por colaborador: no ano e por mês; sem equipe, pede a equipe', () => {
+        montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000);
+        planoFalso.summary2025.faturamentoPorPessoa = 20000000 / 48;
+        const { unmount } = render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        const cartao = screen.getByText('Faturamento por pessoa (R$/pessoa no ano)').parentElement!;
+        expect(cartao.textContent).toContain(formatCurrency(20000000 / 48));
+        expect(cartao.textContent).toContain(`${formatCurrency(20000000 / 48 / 12)} por mês`);
+        unmount();
+        planoFalso.summary2025.faturamentoPorPessoa = null;
+        render(<ReportPreview reportType="diagnosis" onClose={() => {}} />);
+        expect(screen.getByText('Faturamento por pessoa (R$/pessoa no ano)').parentElement!.textContent)
+            .toContain('informe a equipe em Coleta › Pessoas');
+    });
+
     it('sem custos personalizados, a linha mostra só os custos variáveis (30 mil)', () => {
         montarPlano({ regimeTributario: 'Simples Nacional', simplesNacional: 6 }, 50000, { custosVariaveis: { jan: 30000 } });
         render(<ReportPreview reportType="plan" onClose={() => {}} />);

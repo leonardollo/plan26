@@ -236,6 +236,13 @@ describe('montarPlanoDoAnoSeguinte', () => {
     expect(novo.taxes.cbsEfetiva).toBeNull();
     expect(novo.taxes.aliquotaEfetiva).toBe(15);
   });
+
+  it('a resposta "a alíquota inclui IRPJ e CSLL?" segue com a alíquota efetiva; ausente continua ausente', () => {
+    const cheia = origemCheia();
+    const origem = { ...cheia, taxes: { ...cheia.taxes, aliquotaEfetiva: 6.65, aliquotaIncluiIrpjCsll: false } };
+    expect(montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes.aliquotaIncluiIrpjCsll).toBe(false);
+    expect('aliquotaIncluiIrpjCsll' in montarPlanoDoAnoSeguinte(cheia, iniciais(), 1).taxes).toBe(false);
+  });
 });
 
 describe('criarPlanoSeNaoExistir', () => {

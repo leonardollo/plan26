@@ -1,45 +1,38 @@
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-// FIX: Split type and value imports to allow MONTHS and MONTH_LABELS to be used as values. Also import statement-specific types.
-import type { FinancialPlan2026, Month, DRE2026, DFC2026, BP2026, FinancialPlanSheetRow, ScenarioName } from '../types';
+import type { FinancialPlanSheetRow, ScenarioName } from '../types';
 import { MONTHS, MONTH_LABELS } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import clsx from 'clsx';
 import InvestimentosFinanciamentos2026 from './InvestimentosFinanciamentos2026';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
+import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
+import {
+    LINHAS_BP, LINHAS_DFC, LINHAS_DRE, LinhaDoPlano, diferencaDoBalanco, totalDoAno,
+} from '../utils/linhasDoPlanoFinanceiro';
 
 type FinancialStatement = 'dre' | 'dfc' | 'bp' | 'investimentos';
 
-// Helper component to render a financial statement table
-// FIX: Converted from React.FC to a generic function component to correctly handle union types for data and rows.
-// This resolves the 'never' type error when accessing keys.
-// FIX: Changed generic constraint to be on the data object type itself, which resolves the type inference issue.
+// Diferença até R$ 1 é arredondamento; acima disso o balanço não fecha (não deve acontecer).
+const TOLERANCIA_DO_BALANCO = 1;
+
 const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>>({
     title,
     data,
     rows,
-    isBalanceSheet = false, // New prop to control total calculation logic
+    isBalanceSheet = false,
 }: {
     title: string;
     data: T;
-    rows: { key: keyof T, label: string, isHeader?: boolean, isBold?: boolean }[];
+    rows: (LinhaDoPlano<string> & { isHeader?: boolean })[];
     isBalanceSheet?: boolean;
 }) => {
-    
+
     const { anoPlano } = usePlan();
-    const calculateTotal = (rowKey: keyof T) => {
-        const rowData = data?.[rowKey];
-        if (!rowData) return 0;
-
-        // FIX: For Balance Sheet (Stock), the "Total" is the position at the end of the period (December).
-        // For DRE/DFC (Flow), the "Total" is the sum of all months.
-        if (isBalanceSheet) {
-            return Number(rowData?.['dez']) || 0;
-        }
-
-        return MONTHS.reduce((sum, month) => sum + (Number(rowData?.[month]) || 0), 0);
-    };
+    // Balanço é saldo: a coluna do ano é dezembro. Fluxo soma, salvo os saldos de caixa (ver linhasDoPlanoFinanceiro).
+    const calculateTotal = (row: LinhaDoPlano<string>) =>
+        totalDoAno(data?.[row.key], isBalanceSheet ? 'dezembro' : row.total);
 
     return (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
@@ -55,15 +48,19 @@ const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                    {rows.map(({ key, label, isHeader, isBold }) => {
+                    {rows.map((row) => {
+                        const { key, label, isHeader, isBold, deOndeVem } = row;
                         if (isHeader) {
-                            return <tr key={key as string} className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">{label}</td></tr>
+                            return <tr key={key} className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">{label}</td></tr>
                         }
-                        const total = calculateTotal(key);
+                        const total = calculateTotal(row);
                         const rowData = data?.[key];
                         return (
-                             <tr key={key as string} className={clsx(isBold && 'font-bold bg-gray-50')}>
-                                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800">{label}</td>
+                             <tr key={key} className={clsx(isBold && 'font-bold bg-gray-50')}>
+                                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800" title={deOndeVem}>
+                                    <span>{label}</span>
+                                    {deOndeVem && <span className="block text-xs font-normal text-gray-500">{deOndeVem}</span>}
+                                </td>
                                 <td className="p-3 text-right font-semibold text-gray-900 bg-gray-50 border-l border-gray-200">{formatCurrency(total)}</td>
                                 {MONTHS.map(month => (
                                     <td key={month} className="p-2 text-right text-gray-700">{formatCurrency(rowData?.[month])}</td>
@@ -88,71 +85,33 @@ const ExplanationBox: React.FC<{ title: string; children: React.ReactNode }> = (
 
 
 const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
-    const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano } = usePlan();
+    const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano, scenarios2026, taxes } = usePlan();
     // Atalho de outra tela pode pedir a aba dos investimentos; qualquer outro valor abre na DRE.
     const [activeTab, setActiveTab] = useState<FinancialStatement>(abaInicial === 'investimentos' ? 'investimentos' : 'dre');
-    
+
     const TABS: { id: FinancialStatement, label: string }[] = [
-        { id: 'dre', label: 'DRE (Resultados)' },
-        { id: 'dfc', label: 'Fluxo de Caixa (DFC)' },
-        { id: 'bp', label: 'Balanço Patrimonial' },
+        { id: 'dre', label: 'Resultado (DRE)' },
+        { id: 'dfc', label: 'Fluxo de caixa' },
+        { id: 'bp', label: 'Balanço' },
         { id: 'investimentos', label: `Investimentos e financiamentos de ${anoPlano}` },
     ];
-    
-    // FIX: Added explicit types to row definitions for better type safety and to help the generic component.
-    const DRE_ROWS: { key: keyof DRE2026, label: string, isHeader?: boolean, isBold?: boolean }[] = [
-        { key: 'receitaBruta', label: 'Receita Bruta' },
-        { key: 'impostosVendas', label: '(-) Impostos s/ Vendas' },
-        { key: 'receitaLiquida', label: '(=) Receita Líquida', isBold: true },
-        { key: 'custosVariaveis', label: '(-) Custos Variáveis (Padrão)' },
-        { key: 'outrosCustosVariaveis', label: '(-) Outros Custos Variáveis (Personalizados)' },
-        { key: 'lucroBruto', label: '(=) Lucro Bruto', isBold: true },
-        { key: 'despesasFolha', label: '(-) Despesas com Pessoal' },
-        { key: 'despesasMarketing', label: '(-) Despesas de Marketing' },
-        { key: 'despesasOperacionais', label: '(-) Despesas Operacionais' },
-        { key: 'outrasDespesasFixas', label: '(-) Outras Despesas Fixas (Personalizadas)' },
-        { key: 'ebitda', label: '(=) EBITDA', isBold: true },
-        { key: 'depreciacao', label: '(-) Depreciação e Amort.' },
-        { key: 'ebit', label: '(=) EBIT (Lucro Operacional)', isBold: true },
-        { key: 'despesasFinanceiras', label: '(-) Desp./Rec. Financeiras' },
-        { key: 'lucroAntesImpostos', label: '(=) Lucro Antes dos Impostos', isBold: true },
-        { key: 'irpjCsll', label: '(-) IRPJ e CSLL' },
-        { key: 'lucroLiquido', label: '(=) Lucro Líquido', isBold: true },
-    ];
-    
-    const DFC_ROWS: { key: keyof DFC2026, label: string, isHeader?: boolean, isBold?: boolean }[] = [
-        { key: 'fco', label: 'Fluxo de Caixa Operacional (FCO)', isBold: true },
-        { key: 'fci', label: 'Fluxo de Caixa de Investimentos (FCI)', isBold: true },
-        { key: 'fcf', label: 'Fluxo de Caixa de Financiamentos (FCF)', isBold: true },
-        { key: 'variacaoCaixa', label: '(=) Variação Líquida de Caixa', isBold: true },
-        { key: 'saldoInicialCaixa', label: '(+) Saldo Inicial de Caixa' },
-        { key: 'saldoFinalCaixa', label: '(=) Saldo Final de Caixa', isBold: true },
-    ];
-    
-    const BP_ROWS: { key: keyof BP2026, label: string, isHeader?: boolean, isBold?: boolean }[] = [
-        { key: 'caixa', label: 'Caixa e Equivalentes' },
-        { key: 'contasAReceber', label: 'Contas a Receber' },
-        { key: 'estoques', label: 'Estoques' },
-        { key: 'ativoCirculante', label: '(=) Ativo Circulante', isBold: true },
-        { key: 'ativoNaoCirculante', label: '(+) Ativo Não Circulante' },
-        { key: 'totalAtivos', label: '(=) Total de Ativos', isBold: true },
-        { key: 'fornecedores', label: 'Fornecedores' },
-        { key: 'emprestimosCurtoPrazo', label: 'Empréstimos Curto Prazo' },
-        { key: 'passivoCirculante', label: '(=) Passivo Circulante', isBold: true },
-        { key: 'emprestimosLongoPrazo', label: '(+) Empréstimos Longo Prazo' },
-        { key: 'passivoNaoCirculante', label: '(=) Passivo Não Circulante', isBold: true },
-        { key: 'capitalSocial', label: 'Capital Social' },
-        { key: 'lucrosAcumulados', label: 'Lucros Acumulados' },
-        { key: 'patrimonioLiquido', label: '(=) Patrimônio Líquido', isBold: true },
-        { key: 'totalPassivoPL', label: '(=) Total Passivo + PL', isBold: true },
-    ];
-    
+
+    // A tela refaz a conta em memória e compara com a gravada: se diferem, os números mostrados estão velhos.
+    const desatualizado = useMemo(() => {
+        const refeito = calcularPlanoFinanceiro2026(
+            scenarios2026?.[baseScenario]?.projection, taxes ?? {}, planData.investment, planData.investment2026, planData.financialSheet,
+        );
+        return JSON.stringify(refeito) !== JSON.stringify(planData.financialPlan2026);
+    }, [scenarios2026, baseScenario, taxes, planData.investment, planData.investment2026, planData.financialSheet, planData.financialPlan2026]);
+
+    const diferencaNoBalanco = diferencaDoBalanco(planData.financialPlan2026?.bp);
+
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">10. Planejamento Financeiro {anoPlano}</h1>
                 <p className="text-gray-500 mt-2">
-                    Gere as projeções financeiras (DRE, DFC, BP) com base no cenário selecionado e nos dados inseridos.
+                    O resultado (DRE), o fluxo de caixa (DFC) e o balanço (BP) do cenário selecionado, com os dados que você informou.
                 </p>
             </header>
 
@@ -183,8 +142,21 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     onClick={calculateFinancialPlan2026}
                     className="px-6 py-3 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm"
                 >
-                    Gerar/Atualizar Planejamento Financeiro
+                    Atualizar o planejamento financeiro
                 </button>
+            </div>
+
+            {desatualizado && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+                    Estes números são de antes da sua última mudança. Clique em Atualizar.
+                </div>
+            )}
+
+            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-gray-700">
+                <h2 className="font-bold text-brand-blue">Como ler</h2>
+                <p className="mt-1">O resultado mostra se sobra dinheiro depois de todos os custos e despesas.</p>
+                <p>O fluxo de caixa mostra quando o dinheiro entra e sai da conta.</p>
+                <p>O balanço mostra o que a empresa tem e deve no fim de cada mês.</p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
@@ -211,7 +183,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 <div className="mt-6">
                     {activeTab === 'dre' && (
                         <>
-                            <FinancialStatementTable title="DRE - Demonstrativo de Resultados" data={planData.financialPlan2026.dre} rows={DRE_ROWS} />
+                            <FinancialStatementTable title="Resultado (DRE): o que sobra das vendas" data={planData.financialPlan2026.dre} rows={LINHAS_DRE} />
                             <ExplanationBox title="O que é o DRE?">
                                 <p>O DRE (Demonstrativo do Resultado do Exercício) é um relatório que evidencia se as operações da empresa estão gerando lucro ou prejuízo, confrontando receitas, custos e despesas.</p>
                                 <p><strong>Principais Indicadores:</strong> Lucro Bruto, EBITDA e Lucro Líquido.</p>
@@ -220,7 +192,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     )}
                     {activeTab === 'dfc' && (
                         <>
-                            <FinancialStatementTable title="DFC - Demonstrativo de Fluxo de Caixa" data={planData.financialPlan2026.dfc} rows={DFC_ROWS} />
+                            <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} />
                              <ExplanationBox title="O que é o DFC?">
                                 <p>O DFC (Demonstrativo de Fluxo de Caixa) mostra as entradas e saídas de dinheiro do caixa da empresa, classificadas em atividades operacionais, de investimento e de financiamento.</p>
                                 <p><strong>Principal Indicador:</strong> Saldo Final de Caixa, que indica a saúde financeira e a liquidez da empresa.</p>
@@ -229,7 +201,12 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     )}
                     {activeTab === 'bp' && (
                         <>
-                             <FinancialStatementTable title="BP - Balanço Patrimonial (Simplificado)" data={planData.financialPlan2026.bp} rows={BP_ROWS} isBalanceSheet={true} />
+                             {diferencaNoBalanco > TOLERANCIA_DO_BALANCO && (
+                                <div role="alert" className="mb-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-800">
+                                    O balanço não fecha: diferença de {formatCurrency(diferencaNoBalanco)}. Avise o suporte.
+                                </div>
+                             )}
+                             <FinancialStatementTable title="Balanço (BP): o que a empresa tem e deve" data={planData.financialPlan2026.bp} rows={LINHAS_BP} isBalanceSheet={true} />
                              <ExplanationBox title="O que é o BP?">
                                 <p>O Balanço Patrimonial é uma "fotografia" da situação patrimonial e financeira da empresa em uma data específica, listando seus Bens e Direitos (Ativos) e suas Obrigações (Passivo + Patrimônio Líquido).</p>
                                 <p><strong>Dica de Visualização:</strong> A coluna "Saldo Dez/{String(anoPlano).slice(-2)}" mostra como você terminará o ano. Diferente do DRE, o BP não se soma mês a mês, pois representa o saldo acumulado.</p>

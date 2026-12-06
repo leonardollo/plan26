@@ -8,6 +8,9 @@ vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import CommercialPlanning from './CommercialPlanning';
 import { diasUteisPorMes } from '../utils/calculos/calendario';
+import { formatCurrency } from '../utils/formatters';
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 // "TI" e não "Comercial": o ajuste automático do newHires só mexe no departamento Comercial.
 const contratacao = { id: 'h1', department: 'TI', currentHeadcount: 2, newHires: 1, avgAnnualCost: 60000 };
@@ -39,7 +42,7 @@ const montarPlano = (item: Record<string, any> = contratacao) => {
 
 const abrirContratacoes = () => {
     render(<CommercialPlanning />);
-    fireEvent.click(screen.getByRole('button', { name: '4. Contratacoes' }));
+    fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
 };
 
 describe('CommercialPlanning — mês de entrada das contratações', () => {
@@ -67,6 +70,106 @@ describe('CommercialPlanning — mês de entrada das contratações', () => {
         expect(seletor.value).toBe('mar');
         fireEvent.change(seletor, { target: { value: 'jul' } });
         expect(planoFalso.updateHiringProjectionItem).toHaveBeenCalledWith('h1', 'mesEntrada', 'jul');
+    });
+});
+
+describe('CommercialPlanning — aba Contratações clara', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    // 5 pessoas hoje, 3 novas a R$ 7.500 por mês a partir de fevereiro: 3 × 7.500 × 11 = 247.500.
+    const montarEquipe = (extras: Record<string, any> = {}) => {
+        montarPlano({ id: 'h1', department: 'TI', currentHeadcount: 5, newHires: 3, avgAnnualCost: 90000, mesEntrada: 'fev' });
+        Object.assign(planoFalso, { anoPlano: 2027, anoBase: 2026, ...extras });
+        planoFalso.summary2025 = { ...planoFalso.summary2025, custoColaboradorAno: 84000, faturamentoPorPessoa: 400000, ...(extras.summary2025 || {}) };
+        abrirContratacoes();
+    };
+    // O rótulo do cartão é um <p>; "Pessoas hoje" também é cabeçalho da tabela.
+    const cartao = (rotulo: string) => screen.getAllByText(rotulo).find(el => el.tagName === 'P')!.parentElement!.textContent;
+
+    it('título do ano, sem palavras em inglês nem palavras sem acento', () => {
+        montarEquipe();
+        expect(screen.getByRole('heading', { name: 'Contratações de 2027' })).toBeTruthy();
+        const texto = document.body.textContent!;
+        ['Headcount', 'Budget', 'Custo Medio', 'Contratacoes', 'Referencia', 'Unitario', 'Salario', 'Beneficios'].forEach(p =>
+            expect(texto, p).not.toContain(p));
+    });
+
+    it('os quatro cartões do topo: pessoas hoje, vai contratar, equipe no fim e o que entra a mais na folha', () => {
+        montarEquipe();
+        expect(cartao('Pessoas hoje')).toContain('5');
+        expect(cartao('Vai contratar em 2027')).toContain('3');
+        expect(cartao('Equipe no fim de 2027')).toContain('8');
+        expect(cartao('Quanto entra a mais na folha em 2027')).toContain(formatCurrency(247500));
+    });
+
+    it('produtividade: faturamento por pessoa hoje e no plano (meta ÷ equipe no fim), com a variação', () => {
+        // Meta de 4.000.000 no ano ÷ 8 pessoas = 500.000; hoje 400.000 → +25,0%.
+        montarEquipe({ goals2026: { financeiras: { metaReceita: Object.fromEntries(MESES.map(m => [m, 4000000 / 12])) }, pessoas: {} } });
+        expect(cartao('Faturamento por pessoa hoje')).toContain(formatCurrency(400000));
+        expect(cartao('Faturamento por pessoa no plano')).toContain(formatCurrency(500000));
+        expect(cartao('Faturamento por pessoa no plano')).toContain('+25,0%');
+    });
+
+    it('sem equipe informada ou sem meta: "não informado", sem NaN nem Infinity', () => {
+        montarEquipe({ summary2025: { faturamentoPorPessoa: null } });
+        expect(cartao('Faturamento por pessoa hoje')).toMatch(/informe a equipe em Coleta › Pessoas/);
+        expect(cartao('Faturamento por pessoa no plano')).toMatch(/não informado/i);
+        expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+    });
+
+    it('as colunas da tabela, nesta ordem', () => {
+        montarEquipe();
+        expect(screen.getAllByRole('columnheader').map(c => c.textContent).filter(Boolean)).toEqual([
+            'Setor', 'Pessoas hoje', 'Vai contratar', 'Mês de entrada', 'Custo por pessoa por mês (R$)',
+            'Custo por pessoa por ano (R$)', 'Custo das novas em 2027', 'Equipe no fim do ano',
+            'Custo da equipe inteira em um ano cheio (referência)',
+        ]);
+    });
+
+    it('custo por mês mostra o anual ÷ 12 e, ao digitar, grava o anual (× 12) no mesmo dado', () => {
+        montarEquipe();
+        const mensal = screen.getByLabelText('Custo por pessoa por mês (R$)');
+        expect((mensal as HTMLInputElement).value).toBe('7.500');
+        fireEvent.focus(mensal);
+        fireEvent.change(mensal, { target: { value: '8000' } });
+        fireEvent.blur(mensal);
+        expect(planoFalso.updateHiringProjectionItem).toHaveBeenCalledWith('h1', 'avgAnnualCost', '96000');
+        const anual = screen.getByLabelText('Custo por pessoa por ano (R$)');
+        fireEvent.focus(anual);
+        fireEvent.change(anual, { target: { value: '120000' } });
+        fireEvent.blur(anual);
+        expect(planoFalso.updateHiringProjectionItem).toHaveBeenCalledWith('h1', 'avgAnnualCost', '120000');
+    });
+
+    it('focar e sair do custo por mês sem digitar não regrava o anual (100.000 não vira 99.999,96)', () => {
+        montarPlano({ id: 'h1', department: 'TI', currentHeadcount: 5, newHires: 3, avgAnnualCost: 100000, mesEntrada: 'fev' });
+        Object.assign(planoFalso, { anoPlano: 2027, anoBase: 2026 });
+        abrirContratacoes();
+        const mensal = screen.getByLabelText('Custo por pessoa por mês (R$)');
+        fireEvent.focus(mensal);
+        fireEvent.blur(mensal);
+        expect(planoFalso.updateHiringProjectionItem).not.toHaveBeenCalledWith('h1', 'avgAnnualCost', expect.anything());
+    });
+
+    it('custo das novas só nos meses trabalhados, o total igual e a frase de que é este que vai para o orçamento', () => {
+        montarEquipe();
+        const linha = screen.getByDisplayValue('TI').closest('tr')!;
+        expect(linha.textContent).toContain(formatCurrency(247500));
+        // Equipe inteira em um ano cheio: 8 × 90.000.
+        expect(linha.textContent).toContain(formatCurrency(720000));
+        const total = screen.getByText('Total').closest('tr')!;
+        expect(total.textContent).toContain(formatCurrency(247500));
+        expect(total.textContent).toContain(formatCurrency(720000));
+        expect(document.body.textContent).toMatch(/É este número que vai para o orçamento/);
+    });
+
+    it('a caixa azul em três frases: o que digitar, o que o sistema faz e a referência do ano base', () => {
+        montarEquipe();
+        const texto = document.body.textContent!;
+        expect(texto).toMatch(/Digite o custo de uma pessoa por mês: salário \+ encargos \+ benefícios\./);
+        expect(texto).toMatch(/O sistema soma na folha só as novas contratações, a partir do mês de entrada; quem já trabalha entra pela folha de 2026 corrigida\./);
+        expect(texto).toContain(`Em 2026, cada pessoa custou em média ${formatCurrency(7000)} por mês (${formatCurrency(84000)} por ano).`);
     });
 });
 
@@ -189,22 +292,22 @@ describe('CommercialPlanning — de onde vem e para onde vai', () => {
         expect(container.textContent).toMatch(/os canais da aba Demanda e as taxas que você digita aqui/);
     });
 
-    it('Contratações: no Comercial vale o cálculo do Funil; nos outros, o digitado; e a coluna Budget Total tem legenda', () => {
+    it('Contratações: no Comercial vale o cálculo do Funil; nos outros, o digitado; e a coluna da equipe inteira tem legenda', () => {
         montarPlano();
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '4. Contratacoes' }));
+        fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
         expect(document.body.textContent).toMatch(/No departamento Comercial, as novas contratações vêm do Funil/);
         expect(document.body.textContent).toMatch(/substitui o que você digitar\. Nos outros departamentos vale o que você digita/);
         expect(screen.getByText('Custo da equipe inteira, para referência. No orçamento entra só a parte das novas contratações.')).toBeTruthy();
-        expect(screen.getByRole('columnheader', { name: 'Budget Total R$' })).toBeTruthy();
+        expect(screen.getByRole('columnheader', { name: 'Custo da equipe inteira em um ano cheio (referência)' })).toBeTruthy();
     });
 
     it('Contratações: entra na folha a partir do mês de entrada, e só as novas contratações', () => {
         montarPlano();
         render(<CommercialPlanning />);
-        fireEvent.click(screen.getByRole('button', { name: '4. Contratacoes' }));
+        fireEvent.click(screen.getByRole('button', { name: '4. Contratações' }));
         expect(screen.getByText('Cada contratação entra na folha a partir do mês de entrada.')).toBeTruthy();
-        expect(screen.getByText(/só pelas novas contratações/)).toBeTruthy();
+        expect(screen.getByText(/só as novas contratações/)).toBeTruthy();
         // A frase antiga dizia que o custo multiplicava o headcount final: não era o que a conta faz.
         expect(screen.queryByText(/Headcount Final \(Atuais \+ Contratações\)/)).toBeNull();
     });
@@ -237,6 +340,20 @@ describe('CommercialPlanning — aba da equipe', () => {
         render(<CommercialPlanning onIrPara={onIrPara} abaInicial={abaInicial} />);
         if (!abaInicial) fireEvent.click(screen.getByRole('button', { name: '5. Equipe: o que muda no resultado' }));
     };
+
+    it('ao lado do custo anual por colaborador, o faturamento por pessoa no ano e por mês; sem equipe, pede a equipe', () => {
+        montarEquipe();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, faturamentoPorPessoa: 416666.67 };
+        const { unmount } = render(<CommercialPlanning abaInicial="people-analytics" />);
+        const cartao = () => screen.getByText('Faturamento por pessoa').parentElement!.textContent;
+        expect(cartao()).toContain(formatCurrency(416666.67));
+        expect(cartao()).toContain(`${formatCurrency(416666.67 / 12)} por mês`);
+        unmount();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, faturamentoPorPessoa: null };
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+        expect(cartao()).toContain('informe a equipe em Coleta › Pessoas');
+        expect(cartao()).not.toMatch(/NaN|Infinity/);
+    });
 
     it('o rótulo da aba mudou e a conta do bônus vem com os números do plano e o efeito em reais', () => {
         montarEquipe();
