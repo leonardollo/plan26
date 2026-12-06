@@ -1804,3 +1804,57 @@ describe('Taxes — revisão da conta do sistema', () => {
         expect(planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha')).toEqual([]);
     });
 });
+
+describe('Taxes — bloco 2: a conta do sistema ao lado do campo (pergunta de 06/12: "tem o 8% ali, não tá errado?")', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    // Presumido, serviços, meta de 26 milhões; ano base com receita 113.000 e custos variáveis 22.000 (CBS 9,1%).
+    const plano = (taxes: Record<string, any>) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { regimeTributario: 'Lucro Presumido', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, ...taxes };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+    };
+    const linha = () => screen.getByTestId('conta-do-sistema-no-campo');
+    const gravacoes = () => planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha');
+
+    it('8% no campo e ISS 3%: mostra 12,1% (ISS 3% + CBS 9,1%) em âmbar, sem gravar; o "Usar" grava como o cartão', () => {
+        plano({ iss: 3, aliquotaEfetiva: 8 });
+        render(<Taxes />);
+        expect(linha().textContent).toContain('Pela regra de 2027, a conta do sistema dá 12,1% sobre a venda (ISS 3% + CBS 9,1%).');
+        expect(linha().className).toMatch(/amber/);
+        expect(gravacoes()).toEqual([]);
+        fireEvent.click(within(linha()).getByRole('button', { name: 'Usar 12,1%' }));
+        expect(gravacoes()).toEqual([['aliquotaEfetiva', '12.1'], ['aliquotaIncluiIrpjCsll', 'nao']]);
+    });
+
+    it('campo perto da conta (12% contra 12,1%): a linha não fica em âmbar', () => {
+        plano({ iss: 3, aliquotaEfetiva: 12, aliquotaIncluiIrpjCsll: false });
+        render(<Taxes />);
+        expect(linha().textContent).toContain('a conta do sistema dá 12,1% sobre a venda');
+        expect(linha().className).not.toMatch(/amber/);
+    });
+
+    it('sem ISS: diz o que falta e não tem "Usar"', () => {
+        plano({ iss: 0, aliquotaEfetiva: 8 });
+        render(<Taxes />);
+        expect(linha().textContent).toMatch(/Falta informar o percentual de ISS da sua cidade \(2% a 5%\)\./);
+        expect(within(linha()).queryByRole('button')).toBeNull();
+    });
+
+    it('cenário base em modo manual: o "Usar" fica desabilitado, com a mesma frase do cartão', () => {
+        plano({ iss: 3, aliquotaEfetiva: 8 });
+        planoFalso.baseScenario = 'Conservador';
+        planoFalso.planData.scenariosInputMode = { Otimista: 'percentage', Conservador: 'manual', Disruptivo: 'percentage' };
+        planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: { jan: 100000 }, impostosSobreFaturamento: { jan: 8000 } } } };
+        render(<Taxes />);
+        const botao = within(linha()).getByRole('button', { name: 'Usar 12,1%' }) as HTMLButtonElement;
+        expect(botao.disabled).toBe(true);
+        fireEvent.click(botao);
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
+        expect(linha().textContent).toContain('O seu orçamento tem o imposto digitado à mão no cenário base');
+    });
+});
