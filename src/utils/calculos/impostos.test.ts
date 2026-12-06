@@ -379,17 +379,19 @@ describe('aliquotaSugeridaRedonda', () => {
 describe('compararRegimes (meta 1.800.000)', () => {
     const META = 1800000;
     const por = (lista: ReturnType<typeof compararRegimes>) => Object.fromEntries(lista.map(e => [e.regime, e]));
+    // Cenário em que o imposto sobre a venda do regime atual é o mesmo do simulado: o lucro não muda.
+    const semAjuste = (lucro: number) => ({ receita: META, impostosSobreAVenda: META * 0.163, lucroAntesImpostos: lucro });
 
     it('limite do Simples vem da tabela: 4.800.000', () => expect(LIMITE_DO_SIMPLES).toBe(4800000));
 
     it('sem meta: todos pedem a meta', () => {
-        const r = compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: 0, lucroProjetado: 0 });
+        const r = compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: 0, cenario: semAjuste(0) });
         expect(r.map(e => e.falta)).toEqual(['meta', 'meta', 'meta']);
     });
 
     it('Simples atual sem número, Anexo III: tabela na meta (14,02% = 252.360); Presumido e Real pedem os impostos da venda', () => {
         const r = por(compararRegimes({
-            taxes: { regimeTributario: 'Simples Nacional', anexoSimples: 'Anexo III' }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: 300000,
+            taxes: { regimeTributario: 'Simples Nacional', anexoSimples: 'Anexo III' }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(300000),
         }));
         expect(r['Simples Nacional'].atual).toBe(true);
         expect(r['Simples Nacional'].imposto).toBeCloseTo(252360);
@@ -399,53 +401,80 @@ describe('compararRegimes (meta 1.800.000)', () => {
     });
 
     it('Simples atual com 6% no plano: usa os números do plano (108.000)', () => {
-        const r = por(compararRegimes({ taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: null }));
+        const r = por(compararRegimes({ taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
         expect(r['Simples Nacional'].imposto).toBeCloseTo(108000);
     });
 
     it('Simples sem anexo ou acima do limite: diz o que falta', () => {
-        const semAnexo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido' }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: null }));
+        const semAnexo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido' }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
         expect(semAnexo['Simples Nacional'].falta).toBe('anexo');
-        const acima = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', anexoSimples: 'III' }, anoPlano: 2026, base: {}, receitaMeta: 5000000, lucroProjetado: null }));
+        const acima = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', anexoSimples: 'III' }, anoPlano: 2026, base: {}, receitaMeta: 5000000, cenario: null }));
         expect(acima['Simples Nacional'].falta).toBe('acimaDoSimples');
     });
 
     it('Presumido atual pelos Detalhes (ISS 5 + PIS 0,65 + COFINS 3 + IRPJ 4,8 + CSLL 2,88): 155.700 + 138.240 = 293.940; Real antes da CBS pede os impostos', () => {
         const taxes = { regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3, irpj: 4.8, csll: 2.88 };
-        const r = por(compararRegimes({ taxes, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: 300000 }));
+        const r = por(compararRegimes({ taxes, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(300000) }));
         expect(r['Lucro Presumido'].imposto).toBeCloseTo(293940);
         expect(r['Lucro Presumido'].percentual).toBeCloseTo(16.33);
         expect(r['Lucro Real'].falta).toBe('impostosSobreAVenda');
     });
 
     it('Presumido atual com o número único: 14% que inclui o IR = 252.000; com "não" soma o IR à parte (138.240)', () => {
-        const sim = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14 }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: null }));
+        const sim = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
         expect(sim['Lucro Presumido'].imposto).toBeCloseTo(252000);
         const nao = por(compararRegimes({
             taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 },
-            anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: null,
+            anoPlano: 2026, base: {}, receitaMeta: META, cenario: null,
         }));
         expect(nao['Lucro Presumido'].imposto).toBeCloseTo(390240);
     });
 
     it('com a CBS (2027), ISS 5: Presumido e Real usam ISS + CBS de 11,3 = 16,3%; Real soma o IR do lucro de 300.000 (78.000)', () => {
         const taxes = { regimeTributario: 'Lucro Presumido', iss: 5, irpj: 4.8, csll: 2.88 };
-        const r = por(compararRegimes({ taxes, anoPlano: 2027, base: {}, receitaMeta: META, lucroProjetado: 300000 }));
+        const r = por(compararRegimes({ taxes, anoPlano: 2027, base: {}, receitaMeta: META, cenario: semAjuste(300000) }));
         expect(r['Lucro Presumido'].imposto).toBeCloseTo(293400 + 138240);
         expect(r['Lucro Real'].imposto).toBeCloseTo(293400 + 78000);
     });
 
     it('Real sem lucro projetado: pede o lucro; Real atual com prejuízo: só o imposto da venda', () => {
-        const semLucro = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: null }));
+        const semLucro = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
         expect(semLucro['Lucro Real'].falta).toBe('lucro');
-        const prejuizo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, lucroProjetado: -50000 }));
+        const prejuizo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(-50000) }));
         expect(prejuizo['Lucro Real'].imposto).toBeCloseTo(180000);
         expect(prejuizo['Lucro Real'].atual).toBe(true);
     });
 
     it('Presumido fora do atual, com a CBS, sem IRPJ e CSLL: pede os dois', () => {
-        const r = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', iss: 5 }, anoPlano: 2027, base: {}, receitaMeta: META, lucroProjetado: 0 }));
+        const r = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', iss: 5 }, anoPlano: 2027, base: {}, receitaMeta: META, cenario: semAjuste(0) }));
         expect(r['Lucro Presumido'].falta).toBe('irpjCsll');
         expect(r['Lucro Real'].imposto).toBeCloseTo(293400);
+    });
+
+    it('Real simulado recalcula o lucro com os impostos sobre a venda dele (2027, Presumido 14%, ISS 5, lucro 300.000)', () => {
+        // Cenário: 14% de 1.800.000 = 252.000 de imposto sobre a venda. No Real: ISS 5 + CBS 11,3 = 16,3% → 293.400.
+        // Lucro no Real = 300.000 + 252.000 − 293.400 = 258.600; IR = 15% 38.790 + 10% de 18.600 = 1.860 + 9% 23.274 = 63.924.
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14, iss: 5 }, anoPlano: 2027, base: {}, receitaMeta: META,
+            cenario: { receita: META, impostosSobreAVenda: 252000, lucroAntesImpostos: 300000 },
+        }));
+        expect(r['Lucro Real'].imposto).toBeCloseTo(357324);
+        expect(r['Lucro Presumido'].imposto).toBeCloseTo(252000);
+    });
+
+    it('Real atual usa o lucro antes do imposto da DRE, sem ajuste (EBITDA 300.000 − depreciação e juros 100.000 = 200.000)', () => {
+        // IR: 15% 30.000 + 9% 18.000 = 48.000 (sem adicional: 200.000 < 240.000).
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META,
+            cenario: { receita: META, impostosSobreAVenda: 180000, lucroAntesImpostos: 200000 },
+        }));
+        expect(r['Lucro Real'].imposto).toBeCloseTo(180000 + 48000);
+    });
+
+    it('Presumido atual com o número único, "Não" e sem IRPJ e CSLL: pede os dois em vez de somar zero', () => {
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10, aliquotaIncluiIrpjCsll: false }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null,
+        }));
+        expect(r['Lucro Presumido']).toMatchObject({ imposto: null, falta: 'irpjCsll', atual: true });
     });
 });

@@ -517,9 +517,40 @@ describe('Taxes — correções da revisão', () => {
         taxesDe({ regimeTributario: 'Lucro Presumido', iss: 5, irpj: 4.8, csll: 2.88 }, 2027);
         planoFalso.planData.financialSheet.cmv = undefined;
         planoFalso.baseScenario = 'Conservador';
-        planoFalso.scenarios2026 = { Conservador: { projection: { receitaBruta: mesesIguais(150000), cmv: mesesIguais(125000) } } };
+        // Projeção coerente: 16,3% de imposto sobre a venda (24.450 por mês) e lucro antes do imposto de 300.000 no ano.
+        planoFalso.scenarios2026 = { Conservador: { projection: {
+            receitaBruta: mesesIguais(150000), impostosSobreFaturamento: mesesIguais(24450), cmv: mesesIguais(100550),
+        } } };
         render(<Taxes />);
         expect(screen.getByTestId('quanto-Lucro Real').textContent).toMatch(/R\$\s371\.400 por ano/);
+    });
+
+    it('"Quanto daria" no Real atual usa o lucro antes do imposto da DRE: EBITDA 300.000 − juros 75.000 = 225.000', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 });
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        planoFalso.baseScenario = 'Conservador';
+        // Receita 1.800.000 − imposto 180.000 − custo 1.320.000 = EBITDA 300.000.
+        planoFalso.scenarios2026 = { Conservador: { projection: {
+            receitaBruta: mesesIguais(150000), impostosSobreFaturamento: mesesIguais(15000), cmv: mesesIguais(110000),
+        } } };
+        // Dívida de longo prazo de 1.250.000 a 0,5% ao mês: 75.000 de juros no ano.
+        planoFalso.planData.investment = { financing: { financiamentoLongoPrazo: 1250000 } };
+        planoFalso.planData.investment2026 = { investimentos: [], emprestimos: [], aportes: [], jurosDividaAtualPct: 0.5 };
+        render(<Taxes />);
+        // IR: 15% e 9% de 225.000 = 54.000 (sem adicional). Total 180.000 + 54.000 = 234.000; pelo EBITDA daria 258.000.
+        expect(screen.getByTestId('quanto-Lucro Real').textContent).toMatch(/R\$\s234\.000 por ano/);
+    });
+
+    it('"Quanto daria" no Presumido com o número único, "Não" e sem IRPJ e CSLL: pede os dois, com atalho', () => {
+        montarPlano({});
+        taxesDe({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10, aliquotaIncluiIrpjCsll: false });
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(150000) } };
+        render(<Taxes />);
+        const presumido = screen.getByTestId('quanto-Lucro Presumido');
+        expect(presumido.textContent).toMatch(/Falta informar o IRPJ e a CSLL do Lucro Presumido nos Detalhes\./);
+        expect(presumido.textContent).not.toMatch(/R\$/);
+        expect(within(presumido).getByRole('button', { name: 'Abrir os Detalhes' })).toBeTruthy();
     });
 
     it('"Quanto daria" no Real sem cenário: pede o lucro e leva a Cenários', () => {
@@ -918,6 +949,71 @@ describe('Taxes — Lucro Presumido: a alíquota da IA vem com a resposta do IR'
         fireEvent.click(within(screen.getByTestId('sugestao-csll')).getByRole('button', { name: 'Usar' }));
         expect(planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha')).toEqual([['csll', '2.88']]);
         expect(irpjCsllAnual(aplicarGravacoes(), 1200000, 0)).toBe(0);
+    });
+
+    describe('Simples → IA sugere Presumido e alíquota que não inclui o IR', () => {
+        const montarSimples = async () => {
+            const { sugerirImpostos } = await import('../services/geminiService');
+            (sugerirImpostos as any).mockResolvedValue({
+                sugestoes: [
+                    { campo: 'regimeTributario', valor: 'Lucro Presumido', explicacao: 'a', contaFeita: '' },
+                    { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'Sem o IR.', contaFeita: 'c' },
+                ],
+                avisos: [], aliquotaIncluiIrpjCsll: { valor: false, explicacao: 'Não inclui.', contaFeita: '' },
+                oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+            });
+            montarPlano({});
+            planoFalso.anoPlano = 2027;
+            planoFalso.anoBase = 2026;
+            // O atualizador grava de verdade no plano falso, como o hook faz.
+            planoFalso.updateTaxes = vi.fn((campo: string, valor: string) => {
+                planoFalso.taxes = {
+                    ...planoFalso.taxes,
+                    [campo]: campo === 'aliquotaIncluiIrpjCsll' ? valor !== 'nao' : campo === 'regimeTributario' ? valor : parseFloat(valor),
+                };
+            });
+            const tela = render(<Taxes />);
+            fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+            await screen.findByTestId('sugestao-aliquotaEfetiva');
+            return tela;
+        };
+        const usar = (campo: string, rerender: (ui: React.ReactElement) => void) => {
+            fireEvent.click(within(screen.getByTestId(`sugestao-${campo}`)).getByRole('button', { name: 'Usar' }));
+            rerender(<Taxes />);
+        };
+
+        it('alíquota e depois regime: a resposta "Não" da IA é gravada ao aceitar o regime', async () => {
+            const { rerender } = await montarSimples();
+            usar('aliquotaEfetiva', rerender);
+            expect(planoFalso.taxes.aliquotaIncluiIrpjCsll).toBeUndefined();
+            usar('regimeTributario', rerender);
+            expect(planoFalso.taxes).toMatchObject({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false });
+        });
+
+        it('regime e depois alíquota: a resposta vai junto com a alíquota', async () => {
+            const { rerender } = await montarSimples();
+            usar('regimeTributario', rerender);
+            usar('aliquotaEfetiva', rerender);
+            expect(planoFalso.taxes).toMatchObject({ regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false });
+        });
+
+        it('alíquota mudada à mão no meio: aceitar o regime não grava a resposta antiga', async () => {
+            const { rerender } = await montarSimples();
+            usar('aliquotaEfetiva', rerender);
+            planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 14 };
+            rerender(<Taxes />);
+            usar('regimeTributario', rerender);
+            expect(planoFalso.taxes.aliquotaIncluiIrpjCsll).toBeUndefined();
+        });
+
+        it('resposta dada à mão no meio: aceitar o regime não a sobrescreve', async () => {
+            const { rerender } = await montarSimples();
+            usar('aliquotaEfetiva', rerender);
+            planoFalso.taxes = { ...planoFalso.taxes, aliquotaIncluiIrpjCsll: true };
+            rerender(<Taxes />);
+            usar('regimeTributario', rerender);
+            expect(planoFalso.taxes.aliquotaIncluiIrpjCsll).toBe(true);
+        });
     });
 
     it('IA sem a resposta do IR: a alíquota não entra e a tela explica', async () => {

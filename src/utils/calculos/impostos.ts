@@ -341,7 +341,9 @@ export interface EstimativaDoRegime {
  * - Simples fora do atual: a tabela pelo anexo escolhido;
  * - Presumido e Real fora do atual: os impostos sobre a venda dos Detalhes. Antes da CBS, PIS e COFINS mudam de um
  *   regime para o outro, então os campos de outro regime não servem e a linha pede o dado;
- * - IR: Presumido pelos percentuais de IRPJ e CSLL; Real pelo lucro projetado (o resultado do cenário base).
+ * - IR: Presumido pelos percentuais de IRPJ e CSLL; Real pelo lucro antes do imposto da DRE do cenário base. Real
+ *   simulado (fora do atual): esse lucro volta a somar os impostos sobre a venda do regime atual e desconta os do Real,
+ *   sobre a receita do cenário.
  * Onde falta dado, a linha diz o que falta: nunca um número chutado.
  */
 export const compararRegimes = (entrada: {
@@ -349,9 +351,10 @@ export const compararRegimes = (entrada: {
     anoPlano: number;
     base: Partial<FinancialSheetData>;
     receitaMeta: number;
-    lucroProjetado: number | null;
+    /** Do ano do plano, pela DRE do cenário base (com os impostos do regime atual); null sem projeção. */
+    cenario: { receita: number; impostosSobreAVenda: number; lucroAntesImpostos: number } | null;
 }): EstimativaDoRegime[] => {
-    const { taxes, anoPlano, base, lucroProjetado } = entrada;
+    const { taxes, anoPlano, base, cenario } = entrada;
     const meta = num(entrada.receitaMeta);
     const atual = regimeDe(taxes);
     const efetiva = num(taxes.aliquotaEfetiva);
@@ -384,13 +387,18 @@ export const compararRegimes = (entrada: {
         if (consumo === null) return faltando(regime, 'impostosSobreAVenda');
         const sobreAVenda = (meta * consumo) / 100;
         if (regime === 'Lucro Presumido') {
-            if (regime === atual && efetiva > 0) return pronto(regime, sobreAVenda + irpjCsllAnual(taxes, meta, 0));
             const ir = num(taxes.irpj) + num(taxes.csll);
+            // Número único que inclui o IR: nada à parte. Com "Não", o IR à parte precisa dos percentuais: sem eles,
+            // pede o dado em vez de somar zero.
+            if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll !== false) return pronto(regime, sobreAVenda);
             if (!(ir > 0)) return faltando(regime, 'irpjCsll');
             return pronto(regime, sobreAVenda + (meta * ir) / 100);
         }
-        if (lucroProjetado === null) return faltando(regime, 'lucro');
-        return pronto(regime, sobreAVenda + irpjCsllAnual({ regimeTributario: 'Lucro Real' }, meta, lucroProjetado));
+        if (cenario === null) return faltando(regime, 'lucro');
+        const lucro = regime === atual
+            ? cenario.lucroAntesImpostos
+            : cenario.lucroAntesImpostos + cenario.impostosSobreAVenda - (num(cenario.receita) * consumo) / 100;
+        return pronto(regime, sobreAVenda + irpjCsllAnual({ regimeTributario: 'Lucro Real' }, meta, lucro));
     });
 };
 

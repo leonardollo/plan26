@@ -9,7 +9,7 @@ import {
     irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
 import type { ConferenciaDaAliquota, EstimativaDoRegime, FaltaNoComparativo, Regime } from '../utils/calculos/impostos';
-import { resumoDoCenario } from '../utils/calculos/resumo';
+import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import CurrencyInput from './shared/CurrencyInput';
 import {
     getTaxRecommendation, iaConfigurada, pesquisarRegrasDeImpostoDoAno, ROTULOS_DOS_IMPOSTOS, sugerirImpostos,
@@ -78,6 +78,9 @@ interface SugestaoNaTela {
     naoSabe: CampoDeImposto[];
     regrasDoAno: RegraDoAno[];
     pesquisaFalhou: boolean;
+    /** A alíquota da IA aceita e a resposta do IR que ficou no plano naquele clique: para saber, ao aceitar o regime
+     *  depois, se o aluno mexeu à mão desde então. */
+    aliquotaAceita?: { valor: number; respostaNaHora: boolean | undefined };
 }
 
 // O que é cada regime, em português simples. O limite do Simples vem da tabela (LIMITE_DO_SIMPLES); o do Presumido
@@ -179,8 +182,23 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         }
         aUsar.forEach(l => updateTaxes(l.campo, String(l.valor)));
         if (aliquotaNoPresumido && irDaIa) updateTaxes('aliquotaIncluiIrpjCsll', irDaIa.valor ? 'sim' : 'nao');
+        const linhaDaAliquota = aUsar.find(l => l.campo === 'aliquotaEfetiva');
+        let { aliquotaAceita } = sugestaoDaIa;
+        if (linhaDaAliquota) {
+            aliquotaAceita = {
+                valor: Number(linhaDaAliquota.valor),
+                respostaNaHora: aliquotaNoPresumido && irDaIa ? irDaIa.valor : taxes.aliquotaIncluiIrpjCsll,
+            };
+        } else if (regimeDepois === 'Lucro Presumido' && aUsar.some(l => l.campo === 'regimeTributario') && irDaIa && aliquotaAceita
+            // Alíquota aceita antes (fora do Presumido) e regime agora: a resposta da IA vale só se o aluno não mudou,
+            // à mão, nem a alíquota nem a resposta desde aquele clique.
+            && num(taxes.aliquotaEfetiva) === aliquotaAceita.valor && taxes.aliquotaIncluiIrpjCsll === aliquotaAceita.respostaNaHora) {
+            updateTaxes('aliquotaIncluiIrpjCsll', irDaIa.valor ? 'sim' : 'nao');
+            aliquotaAceita = { ...aliquotaAceita, respostaNaHora: irDaIa.valor };
+        }
         setSugestaoDaIa({
             ...sugestaoDaIa,
+            aliquotaAceita,
             avisos,
             linhas: sugestaoDaIa.linhas.map(l => (aUsar.includes(l) ? { ...l, usada: true } : l)),
         });
@@ -440,11 +458,20 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const impostoDaMeta = receitaMeta * (aliquotaDoPlano / 100);
     const irAParteDaMeta = taxes.regimeTributario === 'Lucro Presumido' ? irpjCsllAnual(taxes, receitaMeta, 0) : 0;
 
-    // Item 1: o que é cada regime e quanto daria em cada um. O lucro do Real é o resultado do cenário base, o mesmo
-    // que a DRE usa; sem projeção, a linha pede o lucro em vez de chutar.
-    const resumoDoCenarioBase = resumoDoCenario(scenarios2026?.[baseScenario]?.projection);
-    const lucroProjetado = somaDoAno(resumoDoCenarioBase.receita) > 0 ? somaDoAno(resumoDoCenarioBase.ebitda) : null;
-    const estimativas: EstimativaDoRegime[] = compararRegimes({ taxes, anoPlano, base: baseDoPlano ?? {}, receitaMeta, lucroProjetado });
+    // Item 1: o que é cada regime e quanto daria em cada um. O lucro do Real é o lucro antes do imposto da DRE do
+    // cenário base (depois de depreciação e juros), para o cartão bater com a DRE; sem projeção, pede o lucro.
+    const projecaoBase = scenarios2026?.[baseScenario]?.projection;
+    const dreDoCenario = projecaoBase
+        ? calcularPlanoFinanceiro2026(projecaoBase, taxes, planData.investment, planData.investment2026, baseDoPlano).dre
+        : null;
+    const cenarioDoComparativo = dreDoCenario && somaDoAno(dreDoCenario.receitaBruta) > 0
+        ? {
+            receita: somaDoAno(dreDoCenario.receitaBruta),
+            impostosSobreAVenda: somaDoAno(dreDoCenario.impostosVendas),
+            lucroAntesImpostos: somaDoAno(dreDoCenario.lucroAntesImpostos),
+        }
+        : null;
+    const estimativas: EstimativaDoRegime[] = compararRegimes({ taxes, anoPlano, base: baseDoPlano ?? {}, receitaMeta, cenario: cenarioDoComparativo });
     const abrirDetalhes = () => setDetalhesAbertos(true);
     const textoDaFalta = (falta: FaltaNoComparativo): string => ({
         meta: `Falta informar a meta de receita de ${anoPlano}.`,
