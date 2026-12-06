@@ -7,6 +7,7 @@ import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { calcularForecast, custosQueAcompanham, Leitura, LinhaDoMes, PorMes, realizadoDoMes, revisaoSegura } from '../utils/calculos/forecast';
 import CurrencyInput from './shared/CurrencyInput';
+import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 
 type Campo = 'receita' | 'custos' | 'despesas';
 const CAMPOS: { id: Campo; rotulo: string; revisado: string }[] = [
@@ -90,9 +91,10 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
     return (
         <div className="space-y-6">
+            <PassosDaExecucao atual="forecast" onIrPara={onIrPara} />
             <header>
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Forecast {anoPlano}</h1>
-                <p className="text-gray-500 mt-2">No ritmo atual, o ano fecha em quanto? E quanto falta por mês para bater a meta?</p>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{tituloDoPasso('forecast')}</h1>
+                <p className="text-gray-500 mt-2">{`No ritmo atual, ${anoPlano} fecha em quanto? E quanto falta por mês para bater a meta?`}</p>
                 <p className="text-xs text-brand-orange font-bold mt-1">Cenário base: {baseScenario}</p>
             </header>
 
@@ -140,7 +142,7 @@ const Forecast: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
                 {semLancamento && (
                     <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-sm text-gray-600">Lance o que já aconteceu em Lançar o mês (DRE) para ver o ritmo do ano.</span>
+                        <span className="text-sm text-gray-600">Lance o que já aconteceu no passo 1, Lançar o mês, para ver o ritmo do ano.</span>
                         {onIrPara && (
                             <button type="button" onClick={() => onIrPara('dre-comparison')}
                                 className="px-3 py-2 bg-brand-orange text-white text-sm font-semibold rounded-xl hover:opacity-90 no-print">

@@ -389,7 +389,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     <CamposDeFuncionamento campo="p-2 border border-gray-300 rounded-lg bg-white text-gray-900 text-sm" />
                 </div>
                 <p className="text-sm text-gray-500 flex flex-wrap items-center gap-2">
-                    <span>Usado no Calendário e no Ritmo diário.</span>
+                    <span>Usado no Calendário e no Ritmo por dia.</span>
                     {onIrPara && (
                         <button type="button" onClick={() => onIrPara('calendario-economia')} className="font-semibold text-brand-orange hover:underline">
                             Abrir o Calendário

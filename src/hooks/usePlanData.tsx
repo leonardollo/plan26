@@ -27,7 +27,7 @@ import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual } from '../utils/calculos/impostos';
-import { nopat, paybackCacMeses, porPessoa } from '../utils/calculos/indicadores';
+import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac, roiDoMarketing, somaDaSerie, valorMensalValido } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { aplicarNaFolha, ChaveFinanceira, LinhaExtra, LinhaReconhecida } from '../utils/importarPlanilha';
 import { estimativaAtual, mesmosValores, semOsCampos } from '../utils/estimativaInicial';
@@ -1046,8 +1046,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         const totalClientesValues = Object.values(commercial.clientes.totalClientesAtivos || {}).filter(v => v != null) as number[];
         const mediaClientesAtivos = totalClientesValues.length > 0 ? totalClientesValues.reduce((a,b)=>a+b,0)/totalClientesValues.length : 0;
         const ticketMedio = mediaClientesAtivos > 0 ? (receitaBrutaTotal / 12) / mediaClientesAtivos : 0;
-        const ltv = ticketMedio * 12 * 3; 
-        const roiMarketing = investMktTotal > 0 ? (receitaTotal - investMktTotal) / investMktTotal : 0;
+        // Só com a receita que veio do marketing informada; a receita inteira da empresa não é do marketing.
+        const roiMarketing = roiDoMarketing(somaDaSerie(marketing.resultado?.receitaDoMarketing), investMktTotal);
         const margemContribuicaoPercent = receitaTotal > 0 ? (margemBruta / receitaTotal) : 0;
 
         /**
@@ -1079,6 +1079,13 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
 
         const clientesPerdidosTotal = sumRawMonthlyData(commercial.clientes.clientesPerdidos);
         const temBaseRetencao = mediaClientesAtivos > 0 && clientesPerdidosTotal > 0;
+        // LTV pela vida real do cliente (retenção), não 3 anos fixos; sem base de retenção, null ("não medido").
+        // Bases iguais: o ticket sai da receita BRUTA, então a margem também é sobre a bruta (contribuição ÷ bruta);
+        // a margem sobre a líquida inflaria o LTV.
+        const ltv = ltvPelaRetencao({
+            ticketMensal: ticketMedio, margemContribuicaoPct: receitaBrutaTotal > 0 ? (margemBruta / receitaBrutaTotal) * 100 : 0,
+            clientesPerdidosNoAno: clientesPerdidosTotal, mediaClientesAtivos,
+        });
         const taxaRetencao = temBaseRetencao
             ? Math.max(0, (1 - clientesPerdidosTotal / mediaClientesAtivos) * 100)
             : 0;
@@ -1095,9 +1102,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             temBaseConversao, temBaseRetencao,
             novosClientesTotal: novosClientes, ticketMedio, taxaRetencao, taxaConversaoLeadCliente, classARevenuePercent: 0,
             headcountFinal, headcountMedio, turnoverPercent, salarioMedioMensal, custoColaboradorAno, roiTreinamento,
+            divergenciaDaFolha: divergenciaDaFolha(totalFolhaAnual, sumRawMonthlyData(financialSheet.folhaPagamento.values2025)),
             faturamentoPorPessoa: porPessoa(receitaBrutaTotal, headcountMedio),
             resultadoPorPessoa: porPessoa(ebitda, headcountMedio),
-            investimentoMarketingTotal: investMktTotal, cac, ltv, relacaoLtvCac: cac > 0 ? ltv/cac : 0, roiMarketing,
+            investimentoMarketingTotal: investMktTotal, cac, ltv, relacaoLtvCac: relacaoLtvCac(ltv, cac), roiMarketing,
             pontoEquilibrioContabil, pontoEquilibrioFinanceiro: 0, roas: 0,
             monthlySummary: monthlyStats.map(stat => ({
                 month: stat.month,
@@ -1315,8 +1323,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 [section]: {
                     ...prev.marketing[section],
                     [metric]: {
-                        ...(prev.marketing[section] as any)[metric],
-                        [month]: parseFloat(value) || 0
+                        // Seção opcional (resultado) não existe em plano antigo.
+                        ...(prev.marketing[section] as any)?.[metric],
+                        // A série nova (resultado) só aceita número finito ≥ 0 até o teto; as antigas seguem como antes.
+                        [month]: section === 'resultado' ? valorMensalValido(value) : parseFloat(value) || 0
                     }
                 }
             }

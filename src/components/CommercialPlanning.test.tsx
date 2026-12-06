@@ -118,6 +118,16 @@ describe('CommercialPlanning — aba Contratações clara', () => {
         expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
     });
 
+    it('folha de Pessoas que não bate com a do financeiro (mais de 5%): a tela avisa com os dois números', () => {
+        montarEquipe({ summary2025: { divergenciaDaFolha: { pessoas: 1000000, financeiro: 900000 } } });
+        expect(document.body.textContent).toContain(`A folha em Pessoas (${formatCurrency(1000000)}) não bate com a do financeiro (${formatCurrency(900000)}).`);
+    });
+
+    it('folhas que batem: sem aviso', () => {
+        montarEquipe({ summary2025: { divergenciaDaFolha: null } });
+        expect(screen.queryByText(/não bate com a do financeiro/)).toBeNull();
+    });
+
     it('as colunas da tabela, nesta ordem', () => {
         montarEquipe();
         expect(screen.getAllByRole('columnheader').map(c => c.textContent).filter(Boolean)).toEqual([
@@ -353,6 +363,27 @@ describe('CommercialPlanning — aba da equipe', () => {
         render(<CommercialPlanning abaInicial="people-analytics" />);
         expect(cartao()).toContain('informe a equipe em Coleta › Pessoas');
         expect(cartao()).not.toMatch(/NaN|Infinity/);
+    });
+
+    it('faturamento por pessoa: um número só, pela receita BRUTA (120 mil, não os 100 mil da líquida), no ano base e no plano', () => {
+        montarEquipe();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, receitaTotal: 1000000, headcountMedio: 10, faturamentoPorPessoa: 120000 };
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+        const cartao = (rotulo: string) => screen.getAllByText(rotulo)[0].parentElement!.textContent;
+        expect(cartao('Faturamento por pessoa 2026')).toContain('R$ 120k');
+        // Bônus de 5%: 126 mil no plano, no cartão da produtividade e na projeção pela equipe.
+        expect(screen.getAllByText('Faturamento por pessoa 2027')).toHaveLength(2);
+        expect(cartao('Faturamento por pessoa 2027')).toContain('R$ 126k');
+        expect(document.body.textContent).not.toMatch(/Receita\/Colab/);
+    });
+
+    it('faturamento por pessoa sem equipe: "não informado", sem R$ 0', () => {
+        montarEquipe();
+        planoFalso.summary2025 = { ...planoFalso.summary2025, receitaTotal: 1000000, headcountMedio: 0, faturamentoPorPessoa: null };
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+        const cartao = screen.getByText('Faturamento por pessoa 2026').parentElement!.textContent!;
+        expect(cartao).toMatch(/não informado/i);
+        expect(cartao).not.toContain('R$ 0');
     });
 
     it('o rótulo da aba mudou e a conta do bônus vem com os números do plano e o efeito em reais', () => {

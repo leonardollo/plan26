@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Execução em ordem, Ritmo com R$ por pessoa e indicadores sem chute
+
+- **O quê:** ramo `feat/execucao-em-ordem`, sobre `main` (`78f1e98`). Nível Estrutural + Sensível
+  (`usePlanData.tsx`). Plano `docs/superpowers/plans/2026-12-06-acompanhamento-em-ordem.md`. Itens 17, 23, 24 e 25
+  da fila (`2026-12-06-fila-das-25.md`).
+- **Por quê:** Leonardo, 06/12: "não tá fácil de entender a parte de onde preencho as informações mês a mês";
+  "no ritmo tem que melhorar, inclui também o R$/pessoa"; "cadê os indicadores do faturamento por pessoa".
+  - **Menu "Execução":** 1. Lançar o mês, 2. Como está o ano, 3. Previsão de fechamento (era Forecast), 4. Ritmo
+    por dia (saiu do bloco de Planejamento); faixa dos quatro passos no topo das quatro telas
+    (`shared/PassosDaExecucao.tsx`). Ids das views iguais.
+  - **Um lugar para digitar:** "Lançar o mês" com jeito rápido (3 números) e detalhado (linha por linha); ao
+    digitar uma linha num mês lançado pelo rápido, a tela mostra "era X; passa a ser Y, a soma das linhas".
+  - **Ritmo:** vendas, leads e atendimentos por dia só sobre a receita nova (fração calculada sobre os alvos
+    efetivos da tabela); colunas "por pessoa no mês" e "por pessoa por dia"; "de onde vem" em cada coluna.
+  - **Indicadores:** LTV = ticket × margem de contribuição (as duas sobre a receita bruta) × vida pela retenção;
+    sem clientes perdidos, "não medido" e os alertas de LTV/CAC não disparam. Aviso quando a folha de Pessoas
+    difere mais de 5% da do financeiro. Faturamento por pessoa sempre sobre a receita bruta; cartão no Dashboard.
+  - **ROI de marketing:** não existia receita atribuída ao marketing no ano base (parada do plano). Decisão minha
+    sob o "vai fazendo tudo": campo opcional mensal "Receita que veio do marketing" em Coleta › Marketing; vazio,
+    o ROI mostra "não medido". Avisado ao Leonardo.
+- **Muda número mostrado em plano existente:** LTV e LTV/CAC; vendas e leads por dia do Ritmo (caem quando há
+  histórico); "Faturamento por pessoa" em Comercial e RH (era sobre a líquida); ROI de marketing vira "não medido".
+- **Saiu ou foi recolhido da tela:** os três totais de "Como está o ano" ficam sob "Corrigir os totais aqui"; as
+  palavras "Forecast" e "Faturamento total do ano"; "Média do setor" virou "Média geral". Nenhum dado apagado.
+- **Verificação:** `tsc` limpo, 117 arquivos / 2016 testes, `vite build` ok (Node 24), em `6124688`.
+  - **Não conferido:** telas no navegador (computador e celular); `test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada. Base: 2 should-fix (LTV com bases diferentes; fração
+  de receita nova zerando com metas parciais) e teste faltando para editar depois de trocar de jeito: corrigidos
+  em `770954f`. Releitura de `770954f` e `c41bba3`: 1 should-fix (campo novo lido sem validação podia impedir o
+  plano de abrir), corrigido em `6124688`; este último não foi relido.
+- **Em aberto:** campo apagado da receita do marketing grava 0 e conta como não informado (ROI de −100% real não
+  aparece). Próximas entregas com plano escrito: importação e Coleta, metas/OKRs/ações, Comercial e RH, Análise
+  Estratégica. Commits: `401b8be`, `c3bbb50`, `07a7e42`, `903646e`, `5e0d3b3`, `770954f`, `c41bba3`, `6124688`.
+
 ## 2026-12-06 — Impostos: a IA lê o ano do plano, regimes comparados, número redondo
 
 - **O quê:** ramo `feat/impostos-ia-le-o-ano`, sobre `main` (`ff93a5e`). Nível Estrutural + Sensível

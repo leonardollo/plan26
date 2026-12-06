@@ -8,6 +8,7 @@ import { ITENS_FIXOS, ITENS_VARIAVEIS, origemDosTotais, realizadoDoMes } from '.
 import { itensValidos } from '../utils/calculos/lancamentoDoMes';
 import CurrencyInput from './shared/CurrencyInput';
 import LancarOMes from './dre/LancarOMes';
+import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 import clsx from 'clsx';
 
 const SummaryCard: React.FC<{ title: string; planned: number; actual: number; higherIsBetter?: boolean }> = ({ title, planned, actual, higherIsBetter = true }) => {
@@ -341,9 +342,10 @@ const DreComparison: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara })
 
     return (
         <div className="space-y-8">
+            <PassosDaExecucao atual="dre-comparison" onIrPara={onIrPara} />
             <header className="flex justify-between items-center no-print">
                 <div>
-                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">13. Lançar o mês (Comparativo DRE)</h1>
+                    <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{tituloDoPasso('dre-comparison')}</h1>
                     <p className="text-gray-500 mt-2">
                         Lance o que aconteceu em cada mês, ao lado do que estava orçado. A tabela do ano inteiro fica em "Ver o ano".
                     </p>

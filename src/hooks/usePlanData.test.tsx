@@ -616,6 +616,94 @@ describe('usePlanData — R$ por pessoa no ano base', () => {
   });
 });
 
+describe('usePlanData — ROI de marketing só com receita informada', () => {
+  const comMarketing = (marketing: Record<string, any>) => documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+      financialSheet: baseDeExemplo(),
+      marketing,
+    },
+    taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+    scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
+  });
+  const investimentos = { investimentoTotal: mesesIguais(100000), midiaPaga: {}, conteudo: {} };
+  const performance = { impressoes: {}, cliques: {}, conversoes: {} };
+
+  it('investimento 1.200.000 e receita do marketing 4.800.000: 3,0', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: mesesIguais(400000) } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(3, 10);
+  });
+
+  it('receita gravada estranha ({ toString: null } em fevereiro) não derruba o plano: só janeiro conta', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: { jan: 1300000, fev: { toString: null } } } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+  });
+
+  it('texto numérico ("1300000") soma como número; null, lista ou texto no bloco valem "não informado"', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: { jan: '1300000' } } }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+    for (const estranho of [null, [1300000], 'abc']) {
+      lerMock.mockResolvedValue(comMarketing({ investimentos, performance, resultado: { receitaDoMarketing: estranho } }));
+      const { result: r } = await montar();
+      expect(r.current.summary2025.roiMarketing).toBeNull();
+    }
+  });
+
+  it('gravação: só número finito ≥ 0, até o teto mensal', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance }));
+    const { result } = await montar();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '-500'));
+    await act(async () => {});
+    expect(result.current.planData.marketing.resultado?.receitaDoMarketing?.jan).toBe(0);
+    expect(result.current.summary2025.roiMarketing).toBeNull();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '1e20'));
+    await act(async () => {});
+    expect(result.current.planData.marketing.resultado?.receitaDoMarketing?.jan).toBe(1e12);
+  });
+
+  it('plano antigo, sem o campo: null ("não medido"), e não a receita inteira (que daria uns 15 vezes); preencher o campo não quebra', async () => {
+    lerMock.mockResolvedValue(comMarketing({ investimentos, performance }));
+    const { result } = await montar();
+    expect(result.current.summary2025.roiMarketing).toBeNull();
+    act(() => result.current.updateMarketingData('resultado', 'receitaDoMarketing', 'jan', '1300000'));
+    await act(async () => {});
+    // Só janeiro informado: (1.300.000 − 1.200.000) ÷ 1.200.000.
+    expect(result.current.summary2025.roiMarketing).toBeCloseTo(100000 / 1200000, 10);
+  });
+});
+
+describe('usePlanData — LTV pela retenção', () => {
+  it('bases iguais: bruta 24.000.000, impostos 2.400.000, contribuição 14.400.000, 200 ativos, 40 perdidos → LTV 360.000 (não 400.000)', async () => {
+    // Ticket bruto 24.000.000 ÷ 12 ÷ 200 = 10.000; margem 14.400.000 ÷ 24.000.000 = 60% da BRUTA; vida 12 ÷ (40/200) = 60 meses.
+    lerMock.mockResolvedValue(documentoCom({
+      planData: {
+        companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' },
+        financialSheet: { ...baseDeExemplo(), receitaBruta: linha(2000000), impostosSobreFaturamento: linha(200000), cmv: linha(600000) },
+        commercial: {
+          clientes: { totalClientesAtivos: mesesIguais(200), novosClientes: {}, clientesPerdidos: { jan: 40 } },
+          funilComercial: { leadsGerados: {}, leadsQualificados: {}, propostasEnviadas: {}, vendasFechadas: {} },
+          pipeline: { pipelineAtual: {}, ticketMedioPipeline: {}, cicloVendas: {} },
+        },
+      },
+      taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 },
+      scenarios2026: { Conservador: { growthPercentage: 10, projection: projecaoVazia() } },
+    }));
+    const { result } = await montar();
+    expect(result.current.summary2025.ltv).toBeCloseTo(360000, 2);
+  });
+
+  it('sem clientes perdidos na Coleta: LTV e LTV/CAC null ("não medido"), não 3 anos fixos', async () => {
+    lerMock.mockResolvedValue(documentoComBonusDesatualizado());
+    const { result } = await montar();
+    expect(result.current.summary2025.ltv).toBeNull();
+    expect(result.current.summary2025.relacaoLtvCac).toBeNull();
+    expect(result.current.summary2025.divergenciaDaFolha).toBeNull();
+  });
+});
+
 describe('usePlanData — score e produtividade na abertura', () => {
   it('score desatualizado: abrir mostra o score novo (3) no cenário e não grava; a próxima edição grava', async () => {
     lerMock.mockResolvedValue(documentoComScoreDesatualizado());

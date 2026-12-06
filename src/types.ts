@@ -121,6 +121,10 @@ export interface MarketingData2025 {
         cliques: MonthlyData;
         conversoes: MonthlyData;
     };
+    /** Opcional (planos antigos não têm): a receita que a pessoa sabe que veio do marketing, mês a mês. */
+    resultado?: {
+        receitaDoMarketing?: MonthlyData;
+    };
 }
 
 export interface InvestmentData2025 {
@@ -648,6 +652,8 @@ export interface Summary2025 {
     turnoverPercent: number;
     salarioMedioMensal: number;
     custoColaboradorAno: number;
+    /** Folha anual em Pessoas e a do financeiro quando diferem mais de 5%; null quando batem ou falta um dos dois. */
+    divergenciaDaFolha: { pessoas: number; financeiro: number } | null;
     /** Receita bruta do ano base ÷ nº médio de colaboradores (o mesmo do custo por colaborador). null sem equipe. */
     faturamentoPorPessoa: number | null;
     /** Resultado da operação (EBITDA) do ano base ÷ o mesmo nº de colaboradores. null sem equipe. */
@@ -655,9 +661,12 @@ export interface Summary2025 {
     roiTreinamento: number;
     investimentoMarketingTotal: number;
     cac: number;
-    ltv: number;
-    relacaoLtvCac: number;
-    roiMarketing: number;
+    /** Pela retenção (ticket × margem × vida em meses). null sem base de retenção: mostrar "não medido". */
+    ltv: number | null;
+    /** null quando o LTV não é medido ou não há CAC: mostrar "não medido" e não disparar alerta. */
+    relacaoLtvCac: number | null;
+    /** Com a receita do marketing informada na Coleta; sem ela, null ("não medido"). */
+    roiMarketing: number | null;
     /** Receita MENSAL mínima para não dar prejuízo. */
     pontoEquilibrioContabil: number;
     /** Falso quando não há leads/vendas para calcular conversão — não exibir 0%. */

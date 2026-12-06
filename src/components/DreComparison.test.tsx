@@ -53,6 +53,19 @@ const abrirOAno = () => {
 };
 const cartao = (titulo: string) => screen.getByText(titulo).parentElement!.textContent;
 
+describe('DreComparison — passo 1 da execução', () => {
+    it('o título é o rótulo do menu, com a faixa dos passos no topo', () => {
+        comTracking({});
+        const onIrPara = vi.fn();
+        render(<DreComparison onIrPara={onIrPara} />);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('1. Lançar o mês');
+        const faixa = screen.getByRole('navigation', { name: 'Passos da execução' });
+        expect(faixa.querySelector('[aria-current="step"]')?.textContent).toBe('1Lançar o mês');
+        fireEvent.click(screen.getByRole('button', { name: /Como está o ano/ }));
+        expect(onIrPara).toHaveBeenCalledWith('monthly-tracking');
+    });
+});
+
 describe('DreComparison — receita realizada é bruta', () => {
     it('caminho simples: a receita informada aparece como bruta, a líquida fica vazia e a margem não muda', () => {
         comTracking({ receitaRealizada: 100, custosRealizados: 40, despesasRealizadas: 30 });

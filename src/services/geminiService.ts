@@ -1214,8 +1214,8 @@ export const getBenchmarkAnalysis = async (companyProfile: CompanyProfile, summa
         KPIs da Empresa (${anos.anoBase}):
         - Margem EBITDA: ${formatPercentage(summary.margemEbitda)}
         - Custo de Aquisição de Clientes (CAC): ${formatCurrency(summary.cac)}
-        - Lifetime Value (LTV): ${formatCurrency(summary.ltv)}
-        - Relação LTV/CAC: ${formatNumber(summary.relacaoLtvCac)}
+        - Lifetime Value (LTV): ${summary.ltv == null ? 'não medido' : formatCurrency(summary.ltv)}
+        - Relação LTV/CAC: ${summary.relacaoLtvCac == null ? 'não medido' : formatNumber(summary.relacaoLtvCac)}
         - Taxa de Turnover Anual (Funcionários): ${formatPercentage(summary.turnoverPercent)}
         - Ponto de Equilíbrio (Receita Mínima MENSAL): ${formatCurrency(summary.pontoEquilibrioContabil)}
 

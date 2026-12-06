@@ -103,6 +103,22 @@ describe('sem escolha de IA: tudo como antes, no Gemini', () => {
   });
 });
 
+describe('indicador não medido no prompt', () => {
+  it('LTV e LTV/CAC null chegam à IA como "não medido", nunca R$ 0 nem 0', async () => {
+    await servico.getBenchmarkAnalysis(perfil as any, { ...resumo, ltv: null, relacaoLtvCac: null }, ANOS);
+    const prompt = JSON.stringify(generateContent.mock.calls[0][0].contents);
+    expect(prompt).toContain('Lifetime Value (LTV): não medido');
+    expect(prompt).toContain('Relação LTV/CAC: não medido');
+  });
+
+  it('medidos: os números', async () => {
+    await servico.getBenchmarkAnalysis(perfil as any, { ...resumo, ltv: 360000, relacaoLtvCac: 30 }, ANOS);
+    const prompt = JSON.stringify(generateContent.mock.calls[0][0].contents);
+    expect(prompt).toContain('Relação LTV/CAC: 30');
+    expect(prompt).not.toContain('não medido');
+  });
+});
+
 describe('com o Claude escolhido', () => {
   beforeEach(() => localStorage.setItem('plan:ia:provedor', 'claude'));
 

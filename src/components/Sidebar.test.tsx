@@ -214,32 +214,29 @@ describe('Sidebar — trilha', () => {
     expect(barra.getAttribute('aria-valuemax')).toBe('8');
   });
 
-  it('Forecast fica logo depois de Acompanhamento Mensal e abre a tela', () => {
+  it('Execução em ordem: lançar, como está o ano, previsão e ritmo, cada um abrindo a mesma tela de antes', () => {
     const setCurrentView = vi.fn();
     render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
     const nomes = [...screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button')].map(b => b.textContent?.trim());
-    expect(nomes[nomes.indexOf('Acompanhamento Mensal') + 1]).toBe('Forecast');
-    fireEvent.click(screen.getByText('Forecast'));
-    expect(setCurrentView).toHaveBeenCalledWith('forecast');
+    const i = nomes.indexOf('1. Lançar o mês');
+    expect(nomes.slice(i, i + 4)).toEqual(['1. Lançar o mês', '2. Como está o ano', '3. Previsão de fechamento', '4. Ritmo por dia']);
+    for (const [rotulo, view] of [
+      ['1. Lançar o mês', 'dre-comparison'], ['2. Como está o ano', 'monthly-tracking'],
+      ['3. Previsão de fechamento', 'forecast'], ['4. Ritmo por dia', 'ritmo-diario'],
+    ]) {
+      fireEvent.click(screen.getByText(rotulo));
+      expect(setCurrentView).toHaveBeenLastCalledWith(view);
+    }
   });
 
-  it('o Comparativo DRE aparece como "Lançar o mês (DRE)" e abre a mesma tela', () => {
-    const setCurrentView = vi.fn();
-    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
-    fireEvent.click(screen.getByText('Lançar o mês (DRE)'));
-    expect(setCurrentView).toHaveBeenCalledWith('dre-comparison');
-  });
-
-  it('Calendário e economia e Ritmo vêm logo depois de Metas e abrem as telas', () => {
+  it('Calendário e economia vem logo depois de Metas; o Ritmo saiu do Planejamento', () => {
     const setCurrentView = vi.fn();
     render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
     const nomes = [...screen.getByRole('navigation', { name: 'Menu do plano' }).querySelectorAll('button')].map(b => b.textContent?.trim());
     const i = nomes.indexOf('Metas e Objetivos');
-    expect(nomes.slice(i + 1, i + 3)).toEqual(['Calendário e economia', 'Ritmo: quanto por dia']);
+    expect(nomes.slice(i + 1, i + 3)).toEqual(['Calendário e economia', 'OKRs e KPIs']);
     fireEvent.click(screen.getByText('Calendário e economia'));
     expect(setCurrentView).toHaveBeenCalledWith('calendario-economia');
-    fireEvent.click(screen.getByText('Ritmo: quanto por dia'));
-    expect(setCurrentView).toHaveBeenCalledWith('ritmo-diario');
   });
 
   // Entrega 3 do orçamento pela meta acrescentou o Forecast: 22 → 23. O levantamento (.xlsx): 23 → 24.

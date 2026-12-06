@@ -5,6 +5,7 @@ import { usePlan } from '../hooks/usePlanData';
 import { Month, MONTHS, MONTH_LABELS, View } from '../types';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
+import PassosDaExecucao, { tituloDoPasso } from './shared/PassosDaExecucao';
 import clsx from 'clsx';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { LinhaDoMes, gruposDetalhados, realizadoDoMes } from '../utils/calculos/forecast';
@@ -55,6 +56,8 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
     const { tracking2026, scenarios2026, baseScenario, updateTracking2026, generateMonthlyAnalysis, anoPlano } = usePlan();
     const [selectedMonth, setSelectedMonth] = useState<Month>(MONTHS[0]);
     const [isAnalysisLoading, setIsAnalysisLoading] = useState(false);
+    // Os 3 totais ficam recolhidos: o lugar de lançar é o passo 1 (Lançar o mês). Nada lançado some.
+    const [corrigindo, setCorrigindo] = useState(false);
 
     const trackDoMes = tracking2026[selectedMonth] || { receitaRealizada: null, custosRealizados: null, despesasRealizadas: null, analysisText: null };
     const projecao = scenarios2026[baseScenario]?.projection;
@@ -201,10 +204,11 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
 
     return (
         <div className="space-y-8">
+            <PassosDaExecucao atual="monthly-tracking" onIrPara={onIrPara} />
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Acompanhamento mensal: gráficos e análise</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{tituloDoPasso('monthly-tracking')}</h1>
                 <p className="text-gray-500 mt-2">
-                    Acompanhe o realizado vs. projetado (cenário <span className="font-bold text-brand-orange">{baseScenario}</span>), analise desvios e crie uma previsão (Forecast) para o restante do ano.
+                    Compare o realizado com o projetado (cenário <span className="font-bold text-brand-orange">{baseScenario}</span>), veja os desvios e a previsão de fechamento do ano.
                 </p>
             </header>
 
@@ -245,20 +249,20 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
                 </div>
             </div>
             
-            {/* Forecast Cards */}
+            {/* Cartões da previsão de fechamento */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                <h2 className="text-lg font-bold text-gray-900 mb-2">Forecast Anual {anoPlano}</h2>
-                <p className="text-sm text-gray-500 mb-4">O Forecast combina os dados realizados (até o mês selecionado) com os projetados (meses futuros) para estimar como o ano terminará.</p>
+                <h2 className="text-lg font-bold text-gray-900 mb-2">{`Previsão de fechamento de ${anoPlano}`}</h2>
+                <p className="text-sm text-gray-500 mb-4">A previsão soma o realizado (até o mês escolhido) com o projetado (meses seguintes) para estimar como o ano termina.</p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <ForecastCard title="Projetado (Ano)" subtitle="Meta do cenário base" value={yearEndSummary.projected.receita} ebitda={yearEndSummary.projected.ebitda} margin={yearEndSummary.projected.margin} color="border-blue-200 bg-blue-50/30" />
                     <ForecastCard title="Realizado (Acumulado)" subtitle={`${monthsWithData} meses preenchidos`} value={yearEndSummary.actualYTD.receita} ebitda={yearEndSummary.actualYTD.ebitda} margin={yearEndSummary.actualYTD.margin} color="border-green-200 bg-green-50/30" />
-                    <ForecastCard title="Forecast (Ano)" subtitle="Realizado + Projeção futura" value={yearEndSummary.forecast.receita} ebitda={yearEndSummary.forecast.ebitda} margin={yearEndSummary.forecast.margin} color="border-orange-300 bg-orange-50/30" />
+                    <ForecastCard title="Previsão (ano)" subtitle="Realizado + projeção dos meses seguintes" value={yearEndSummary.forecast.receita} ebitda={yearEndSummary.forecast.ebitda} margin={yearEndSummary.forecast.margin} color="border-orange-300 bg-orange-50/30" />
                 </div>
             </div>
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                 <div className="mb-6">
-                    <label htmlFor="month-select" className="block text-sm font-medium text-gray-700">Selecione o Mês para Análise e Inserção de Dados</label>
+                    <label htmlFor="month-select" className="block text-sm font-medium text-gray-700">Escolha o mês para ver a análise</label>
                     <select
                         id="month-select"
                         value={selectedMonth}
@@ -273,6 +277,20 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
                     {/* Data Input */}
                     <div className="space-y-4">
                         <h2 className="text-lg font-bold text-gray-900">Dados Realizados de {MONTH_LABELS[selectedMonth]}</h2>
+                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 flex flex-wrap items-center gap-3">
+                            <span>O lugar de lançar é o passo 1.</span>
+                            {onIrPara && (
+                                <button type="button" onClick={() => onIrPara('dre-comparison')} className="font-semibold text-brand-orange hover:underline no-print">
+                                    Ir para Lançar o mês
+                                </button>
+                            )}
+                        </div>
+                        <button type="button" aria-expanded={corrigindo} aria-controls="corrigir-os-totais" onClick={() => setCorrigindo(v => !v)}
+                            className="text-sm font-semibold text-gray-600 hover:text-gray-900 underline no-print">
+                            Corrigir os totais aqui
+                        </button>
+                        {corrigindo && (
+                        <div id="corrigir-os-totais" className="space-y-4">
                         <p className="text-xs text-gray-500">Preencha os valores reais do mês. Use o formato brasileiro (ex: 1.500,00).</p>
                         {detalhado && (
                             <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800 flex flex-wrap items-center gap-3">
@@ -305,6 +323,8 @@ const MonthlyTracking: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
                                 )}
                             </div>
                         ))}
+                        </div>
+                        )}
 
                         {/* Gráfico visual de barras */}
                         <div className="mt-4 p-4 bg-gray-50 rounded-lg border">
