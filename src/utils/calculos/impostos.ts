@@ -241,6 +241,57 @@ export const irpjCsllDoLevantamento = (
     return { valor, percentual: (valor / num(receitaDoAnoBase)) * 100 };
 };
 
+/** Percentual sugerido no meio ponto mais próximo (6,65 → 6,5; 13,87 → 14); empate sobe (6,25 → 6,5). */
+export const arredondarParaMeioPonto = (valor: number): number => Math.round(valor * 2) / 2;
+
+/** O percentual de meio ponto como texto, sem zero sobrando: 6,5 e 14. */
+export const textoDoMeioPonto = (valor: number): string =>
+    valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+// Mais de 3 pontos de diferença entre o sugerido e o que a empresa pagou pede conferência; a folga evita o erro de
+// ponto flutuante (9,65 − 6,65 dá 3,0000000000000004).
+const DIFERENCA_QUE_PEDE_CONFERENCIA = 3;
+
+export interface ConferenciaDaAliquota {
+    /** Pago ÷ receita do ano base, em %; null sem um dos dois. */
+    pagaHoje: number | null;
+    /** A tabela do Simples para a receita meta, em %; só no Simples, com anexo e meta. */
+    pelaTabelaDoSimples: number | null;
+    alerta: string | null;
+    /** Sem o valor pago não há com o que conferir: a tela pede o número. */
+    pedido: string | null;
+}
+
+/** Confere a alíquota sugerida pela IA com o que a empresa pagou de verdade e com a tabela do Simples. */
+export const conferirAliquotaSugerida = (entrada: {
+    sugerida: number | null | undefined;
+    pagoAnoBase: unknown;
+    receitaAnoBase: unknown;
+    regime: unknown;
+    anexo: unknown;
+    receitaMeta: unknown;
+    anoBase: number;
+}): ConferenciaDaAliquota => {
+    const pago = num(entrada.pagoAnoBase);
+    const receita = num(entrada.receitaAnoBase);
+    const pagaHoje = pago > 0 && receita > 0 ? (pago / receita) * 100 : null;
+    const anexo = lerAnexoDoSimples(typeof entrada.anexo === 'string' ? entrada.anexo : null);
+    const noSimples = (regimeConhecido(entrada.regime) ?? 'Simples Nacional') === 'Simples Nacional';
+    const pelaTabelaDoSimples = noSimples && anexo && num(entrada.receitaMeta) > 0
+        ? aliquotaEfetivaDoSimples(anexo, num(entrada.receitaMeta))
+        : null;
+    const sugerida = typeof entrada.sugerida === 'number' && Number.isFinite(entrada.sugerida) ? entrada.sugerida : null;
+    const alerta = sugerida !== null && pagaHoje !== null && Math.abs(sugerida - pagaHoje) > DIFERENCA_QUE_PEDE_CONFERENCIA + 1e-9
+        ? `A IA sugeriu ${textoDoMeioPonto(sugerida)}%, mas em ${entrada.anoBase} você pagou ${textoDoMeioPonto(arredondarParaMeioPonto(pagaHoje))}% da receita. Confira antes de usar.`
+        : null;
+    return {
+        pagaHoje,
+        pelaTabelaDoSimples,
+        alerta,
+        pedido: pagaHoje === null ? `Sem o que foi pago em ${entrada.anoBase}: informe os impostos pagos para eu conferir.` : null,
+    };
+};
+
 const SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA = 'mes/impostos-sobre-a-venda/';
 
 /**

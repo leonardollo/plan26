@@ -3,7 +3,7 @@ import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types'
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
-    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento,
+    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -305,5 +305,68 @@ describe('impostosPagosPorTipoDoLevantamento', () => {
     it('sem levantamento ou sem a aba: lista vazia', () => {
         expect(impostosPagosPorTipoDoLevantamento(undefined)).toEqual([]);
         expect(impostosPagosPorTipoDoLevantamento({ abas: {} } as any)).toEqual([]);
+    });
+});
+
+describe('arredondarParaMeioPonto', () => {
+    it.each([
+        [6.65, 6.5], [13.87, 14], [6.25, 6.5], [6.24, 6], [6.75, 7], [0, 0], [8, 8], [11.3, 11.5],
+    ])('%s → %s', (de, para) => expect(arredondarParaMeioPonto(de)).toBe(para));
+
+    it('texto sem zero sobrando', () => {
+        expect(textoDoMeioPonto(6.5)).toBe('6,5');
+        expect(textoDoMeioPonto(14)).toBe('14');
+    });
+});
+
+describe('conferirAliquotaSugerida', () => {
+    const base = { regime: 'Lucro Presumido', anexo: '', receitaMeta: 0, anoBase: 2026 };
+
+    it('pago 1.330.000 sobre 20.000.000 = 6,65%; sugerida 14 → alerta com 6,5%', () => {
+        const c = conferirAliquotaSugerida({ ...base, sugerida: 14, pagoAnoBase: 1330000, receitaAnoBase: 20000000 });
+        expect(c.pagaHoje).toBeCloseTo(6.65);
+        expect(c.alerta).toBe('A IA sugeriu 14%, mas em 2026 você pagou 6,5% da receita. Confira antes de usar.');
+        expect(c.pedido).toBeNull();
+    });
+
+    it('diferença de até 3 pontos não alerta (9,65 contra 6,65 é 3,0 exato)', () => {
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 9.65, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta).toBeNull();
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 6.5, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta).toBeNull();
+        // Para baixo também conta.
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 3, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta)
+            .toBe('A IA sugeriu 3%, mas em 2026 você pagou 6,5% da receita. Confira antes de usar.');
+    });
+
+    it('sem valor pago (ou sem receita): sem alerta, com o pedido do número', () => {
+        for (const [pago, receita] of [[0, 20000000], [null, 20000000], [1330000, 0]]) {
+            const c = conferirAliquotaSugerida({ ...base, sugerida: 14, pagoAnoBase: pago, receitaAnoBase: receita });
+            expect(c.pagaHoje).toBeNull();
+            expect(c.alerta).toBeNull();
+            expect(c.pedido).toBe('Sem o que foi pago em 2026: informe os impostos pagos para eu conferir.');
+        }
+    });
+
+    it('sem sugestão da IA: confere nada, mas mostra o que pagou', () => {
+        const c = conferirAliquotaSugerida({ ...base, sugerida: null, pagoAnoBase: 1330000, receitaAnoBase: 20000000 });
+        expect(c.alerta).toBeNull();
+        expect(c.pagaHoje).toBeCloseTo(6.65);
+    });
+
+    it('Simples com anexo: a tabela pela receita META, não pela do ano base', () => {
+        const c = conferirAliquotaSugerida({
+            sugerida: 8, pagoAnoBase: 0, receitaAnoBase: 0, regime: 'Simples Nacional', anexo: 'Anexo III', receitaMeta: 1500000, anoBase: 2026,
+        });
+        // (1.500.000 × 16% − 35.640) ÷ 1.500.000 = 13,624%.
+        expect(c.pelaTabelaDoSimples).toBeCloseTo(13.624);
+    });
+
+    it('fora do Simples, sem anexo, sem meta ou acima do limite: sem tabela', () => {
+        const simples = { sugerida: 8, pagoAnoBase: 0, receitaAnoBase: 0, regime: 'Simples Nacional', anexo: 'Anexo III', receitaMeta: 1500000, anoBase: 2026 };
+        expect(conferirAliquotaSugerida({ ...simples, regime: 'Lucro Real' }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, anexo: '' }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, receitaMeta: 0 }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, receitaMeta: 5000000 }).pelaTabelaDoSimples).toBeNull();
+        // Regime vazio (plano antigo) vale Simples, como nas contas.
+        expect(conferirAliquotaSugerida({ ...simples, regime: '' }).pelaTabelaDoSimples).toBeCloseTo(13.624);
     });
 });
