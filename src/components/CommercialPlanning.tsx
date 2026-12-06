@@ -1,13 +1,14 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { SalesFunnelData, HiringProjectionItem, DriverBasedPlanningData, Month, MONTHS, MONTH_LABELS, MonthlyData, DemandChannel } from '../types';
+import { SalesFunnelData, HiringProjectionItem, DriverBasedPlanningData, Month, MONTHS, MONTH_LABELS, MonthlyData, DemandChannel, PeopleGoals } from '../types';
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import clsx from 'clsx';
 import ComoSeConecta, { IrPara, LinhaDoEfeito } from './shared/ComoSeConecta';
 import MetasXFunil from './shared/MetasXFunil';
-import { efeitoDaProdutividade, linhasDaContaDoBonus } from '../utils/calculos/efeitosNoCenario';
+import { efeitoDaProdutividade, linhasDaContaDoBonus, pontosEscritos } from '../utils/calculos/efeitosNoCenario';
+import { custoDoTurnover, pessoasDoAnoDoPlano } from '../utils/calculos/equipe';
 import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
@@ -518,313 +519,257 @@ const ExecutionPlanTab: React.FC = () => {
     );
 };
 
+// Porcentagem curta: "12%" e "8,3%", como se fala.
+const pctCurto = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+
 const PeopleAnalyticsDashboard: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const { planData, goals2026, summary2025, anoPlano, anoBase, baseScenario } = usePlan();
-    
+
     // Faturamento por pessoa: um número só no app, pela receita BRUTA (o mesmo de summary2025 e da projeção pela
-    // equipe em analise.ts). Antes esta aba usava a líquida. Sem equipe: null, "não informado".
+    // equipe em analise.ts). Sem equipe: null, "não informado".
     const revenuePerEmployee2025 = summary2025.faturamentoPorPessoa ?? null;
     // Plano sem a análise gravada (ou com lixo nela) abre com bônus 0, sem derrubar a tela.
     const productivityGainFactor = num(planData.analysis?.peopleAnalytics?.productivityGainFactor);
-    const projectedRevenue = num(planData.analysis?.peopleAnalytics?.projectedRevenue);
     const revenuePerEmployee2026 = revenuePerEmployee2025 === null ? null : revenuePerEmployee2025 * (1 + productivityGainFactor / 100);
     const faturamentoPorPessoa = (v: number | null) => (v === null ? 'Não informado' : formatCurrency(v, true));
-    const headcount2026 = goals2026.pessoas.metaHeadcount || 0;
-    const salarioMedio2025 = summary2025.salarioMedioMensal || 0;
-    const custoAnualColab2025 = summary2025.custoColaboradorAno || 0;
-    const turnover2025 = summary2025.turnoverPercent || 0;
-    const turnoverMeta2026 = goals2026.pessoas.metaTurnover || 0;
-    const roi2025 = summary2025.roiTreinamento || 0;
-    const roiMeta2026 = goals2026.pessoas.metaRoiTreinamento || 0;
-    const absenteismoMeta = goals2026.pessoas.metaAbsenteismo || 0;
+    const pessoasGoals: Partial<PeopleGoals> = goals2026?.pessoas ?? {};
+    const salarioMedio2025 = num(summary2025.salarioMedioMensal);
+    const custoAnualColab2025 = num(summary2025.custoColaboradorAno);
+    const turnover2025 = num(summary2025.turnoverPercent);
+    const turnoverMeta2026 = num(pessoasGoals.metaTurnover);
+    const roi2025 = num(summary2025.roiTreinamento);
+    const roiMeta2026 = num(pessoasGoals.metaRoiTreinamento);
+    const absenteismoMeta = num(pessoasGoals.metaAbsenteismo);
 
-    // Custo estimado de turnover (SHRM: 50-200% do salario anual)
-    const custoTurnoverPorPessoa = custoAnualColab2025 * 0.75;
-    const pessoasPerdidas2025 = Math.round(summary2025.headcountMedio * (turnover2025 / 100));
-    const custoTurnoverTotal2025 = pessoasPerdidas2025 * custoTurnoverPorPessoa;
-    const pessoasPerdidas2026Meta = Math.round(headcount2026 * (turnoverMeta2026 / 100));
-    const custoTurnoverTotal2026Meta = pessoasPerdidas2026Meta * custoTurnoverPorPessoa;
-    const economiaTurnover = custoTurnoverTotal2025 - custoTurnoverTotal2026Meta;
+    // Pessoas do ano do plano: a meta de headcount; vazia, as pessoas e as contratações da aba 3. A mesma regra
+    // vale para o custo do turnover e para a receita pela equipe.
+    const contratacoes = Array.isArray(planData.hiringProjection) ? planData.hiringProjection : [];
+    const pessoasDoPlano = pessoasDoAnoDoPlano({
+        metaHeadcount: pessoasGoals.metaHeadcount,
+        pessoasHoje: contratacoes.reduce((s, i) => s + num(i?.currentHeadcount), 0),
+        contratacoes: contratacoes.reduce((s, i) => s + num(i?.newHires), 0),
+    });
+    const origemDasPessoas = pessoasDoPlano?.origem === 'meta' ? 'meta de Metas › Pessoas' : 'hoje + contratações da aba 3';
+    const faltaPessoas = 'Falta informar quantas pessoas a empresa terá: a meta de headcount em Metas › Pessoas, ou as pessoas e as contratações na aba 3.';
 
-    // Comparativo chart data
-    const comparisonData = [
-        { name: 'Faturamento por pessoa', atual: revenuePerEmployee2025 ?? 0, meta: revenuePerEmployee2026 ?? 0 },
-    ];
+    // Custo de trocar uma pessoa: 75% do custo anual dela (referência abaixo).
+    const custoPorSaida = custoAnualColab2025 * 0.75;
+    const turnover = custoDoTurnover({ turnoverAtualPct: turnover2025, metaPct: turnoverMeta2026, pessoas: pessoasDoPlano?.pessoas ?? null, custoPorSaida });
+    const receitaPelaEquipe = pessoasDoPlano !== null && revenuePerEmployee2026 !== null ? revenuePerEmployee2026 * pessoasDoPlano.pessoas : null;
+    const metaDeReceita = sumMonthlyData(goals2026?.financeiras?.metaReceita);
 
-    const headcountData = [
-        { name: String(anoBase), value: summary2025.headcountFinal || summary2025.headcountMedio, fill: '#94a3b8' },
-        { name: String(anoPlano), value: headcount2026, fill: '#f97316' },
-    ];
-
-    const turnoverData = [
-        { name: String(anoBase), value: turnover2025, fill: '#ef4444' },
-        { name: `Meta ${anoPlano}`, value: turnoverMeta2026, fill: '#10b981' },
-    ];
-
-    const getStatusColor = (current: number, target: number, lowerIsBetter: boolean) => {
-        if (lowerIsBetter) return current <= target ? 'text-green-600' : 'text-red-600';
-        return current >= target ? 'text-green-600' : 'text-amber-600';
-    };
-
-    const getStatusBg = (current: number, target: number, lowerIsBetter: boolean) => {
-        if (lowerIsBetter) return current <= target ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200';
-        return current >= target ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200';
-    };
-
-    // A conta do bônus é a mesma de analise.ts (a que o cenário usa); a faixa só a conta em frases e em reais.
-    const conta = detalheDoBonus(planData.people, goals2026.pessoas);
+    // A conta do bônus é a mesma de analise.ts (a que o cenário usa); a tela só a conta em frases e em reais.
+    // O bônus fica como está: mudar a regra mudaria o orçamento de plano existente (decisão pendente do dono).
+    const conta = detalheDoBonus(planData.people, pessoasGoals as PeopleGoals);
     const efeitoDoBonus = efeitoDaProdutividade(planData, baseScenario, planData.scenariosInputMode, goals2026);
+    const mostraReais = efeitoDoBonus.vale && efeitoDoBonus.reaisNoAno !== null && Math.abs(efeitoDoBonus.pontosPct) >= 0.05;
+
+    const temMetaTurnover = turnoverMeta2026 > 0;
+    const corDoTurnover = !temMetaTurnover || turnover.tipo !== 'conta' || turnover.comparacao === null
+        ? 'bg-gray-50 border-gray-200'
+        : turnover.comparacao === 'pior' ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200';
 
     return (
         <div className="space-y-6 mt-6">
             <ComoSeConecta
-                paraQueServe="Mostra o que a sua equipe muda no resultado. As metas de turnover e de treinamento viram um bônus que soma ao crescimento dos cenários em modo % de crescimento."
+                paraQueServe="Mostra quanto custa perder gente e quanto cada pessoa fatura."
                 vemDe={[
                     { texto: 'a aba Pessoas da Coleta de Dados', view: 'data-collection', aba: 'people', rotuloDoAtalho: 'Abrir Coleta de Dados' },
                     { texto: 'as metas de pessoas', view: 'goal-setting', rotuloDoAtalho: 'Abrir Metas' },
                 ]}
                 vaiPara={[
-                    { texto: 'o crescimento dos cenários em modo % de crescimento', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
-                    { texto: 'a projeção pela equipe (mais abaixo) é só para comparar com a meta e não muda o orçamento' },
+                    { texto: 'o crescimento dos cenários em modo % de crescimento (o bônus, abaixo)', view: 'scenario-planning', rotuloDoAtalho: 'Ver Cenários' },
+                    { texto: 'a receita pela equipe é só para comparar com a meta e não muda o orçamento' },
                 ]}
                 onIrPara={onIrPara}
-            >
-                <div>
-                    <p className="font-semibold text-blue-900">A conta do bônus de produtividade:</p>
-                    <ul className="list-disc pl-5">
-                        {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
-                    </ul>
-                    {((conta.turnoverAtual > 0 && !(conta.metaTurnover > 0)) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
-                        <button type="button" onClick={() => onIrPara('goal-setting')} className="mt-1 text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
+            />
+
+            <section aria-label="Bônus de produtividade" className="rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-gray-800 space-y-2">
+                {mostraReais ? (
+                    <p className="text-base font-bold text-green-900">
+                        {`Isto soma +${pontosEscritos(efeitoDoBonus.pontosPct)} de crescimento (${(efeitoDoBonus.reaisNoAno as number) > 0 ? '+' : ''}${formatCurrency(efeitoDoBonus.reaisNoAno)}) ao seu orçamento.`}
+                    </p>
+                ) : (
+                    <LinhaDoEfeito oQue="O bônus" efeito={efeitoDoBonus} />
+                )}
+                <p className="font-semibold text-green-900">A conta do bônus de produtividade:</p>
+                <ul className="list-disc pl-5">
+                    {linhasDaContaDoBonus(conta, productivityGainFactor).map(l => <li key={l}>{l}</li>)}
+                </ul>
+                <p className="text-xs text-gray-600">O bônus vem de três coisas: redução do turnover, melhora do ROI de treinamento e investimento em treinamento sobre a folha. É regra de referência do sistema, não é medição da sua empresa.</p>
+                {((conta.turnoverAtual > 0 && !(conta.metaTurnover > 0)) || (conta.roiAtual > 0 && !conta.metaRoi)) && onIrPara && (
+                    <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Definir as metas de pessoas</button>
+                )}
+            </section>
+
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                    <p className="text-xs font-medium text-gray-500">{`Pessoas em ${anoBase}`}</p>
+                    <p className="text-2xl font-extrabold text-gray-900 mt-1">{formatNumber(summary2025.headcountFinal || summary2025.headcountMedio)}</p>
+                </div>
+                <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                    <p className="text-xs font-medium text-gray-500">{`Pessoas em ${anoPlano}`}</p>
+                    {pessoasDoPlano === null ? (
+                        <p className="text-sm text-amber-700 mt-1">Falta informar</p>
+                    ) : (
+                        <>
+                            <p className="text-2xl font-extrabold text-gray-900 mt-1">{formatNumber(pessoasDoPlano.pessoas)}</p>
+                            <p className="text-xs text-gray-400">{origemDasPessoas}</p>
+                        </>
                     )}
                 </div>
-                <LinhaDoEfeito oQue="O bônus" efeito={efeitoDoBonus} />
-            </ComoSeConecta>
-
-            {/* SECTION 1: KPI Cards */}
-            <div>
-                <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-                    <span className="w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600">
-                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-                    </span>
-                    Indicadores de Pessoas
-                </h2>
-                <p className="text-sm text-gray-500 mb-4">Visão geral da equipe: produtividade, custos e metas de gestão de pessoas.</p>
-
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    <div className="bg-gradient-to-br from-indigo-500 to-indigo-700 text-white p-4 rounded-2xl shadow-lg">
-                        <p className="text-xs font-medium opacity-80 uppercase">Headcount {anoBase}</p>
-                        <p className="text-2xl font-extrabold mt-1">{formatNumber(summary2025.headcountFinal || summary2025.headcountMedio)}</p>
-                        <p className="text-xs opacity-60">colaboradores</p>
-                    </div>
-                    <div className="bg-gradient-to-br from-brand-orange to-orange-600 text-white p-4 rounded-2xl shadow-lg">
-                        <p className="text-xs font-medium opacity-80 uppercase">Meta Headcount {anoPlano}</p>
-                        <p className="text-2xl font-extrabold mt-1">{formatNumber(headcount2026)}</p>
-                        <p className="text-xs opacity-60">colaboradores</p>
-                    </div>
-                    <div className="bg-white p-4 rounded-2xl shadow-sm border">
-                        <p className="text-xs font-medium text-gray-500 uppercase">Salario Medio</p>
-                        <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(salarioMedio2025)}</p>
-                        <p className="text-xs text-gray-400">/mes por colaborador</p>
-                    </div>
-                    <div className="bg-white p-4 rounded-2xl shadow-sm border">
-                        <p className="text-xs font-medium text-gray-500 uppercase">Custo Anual/Colab.</p>
-                        <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(custoAnualColab2025, true)}</p>
-                        <p className="text-xs text-gray-400">salario + encargos + beneficios</p>
-                        {summary2025.divergenciaDaFolha && (
-                            <p className="text-xs text-amber-700 mt-1">{`A folha em Pessoas (${formatCurrency(summary2025.divergenciaDaFolha.pessoas)}) não bate com a do financeiro (${formatCurrency(summary2025.divergenciaDaFolha.financeiro)}).`}</p>
-                        )}
-                    </div>
-                    <div className="bg-white p-4 rounded-2xl shadow-sm border">
-                        <p className="text-xs font-medium text-gray-500 uppercase">Faturamento por pessoa</p>
-                        {summary2025.faturamentoPorPessoa == null ? (
-                            <p className="text-sm text-amber-700 mt-1">Não informado: informe a equipe em Coleta › Pessoas</p>
-                        ) : (
-                            <>
-                                <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(summary2025.faturamentoPorPessoa)}</p>
-                                <p className="text-xs text-gray-400">{`R$/pessoa no ano; ${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês`}</p>
-                            </>
-                        )}
-                    </div>
+                <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                    <p className="text-xs font-medium text-gray-500">Salário médio</p>
+                    <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(salarioMedio2025)}</p>
+                    <p className="text-xs text-gray-400">por mês, por pessoa</p>
+                </div>
+                <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                    <p className="text-xs font-medium text-gray-500">Custo anual por pessoa</p>
+                    <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(custoAnualColab2025, true)}</p>
+                    <p className="text-xs text-gray-400">salário + encargos + benefícios</p>
+                    {summary2025.divergenciaDaFolha && (
+                        <p className="text-xs text-amber-700 mt-1">{`A folha em Pessoas (${formatCurrency(summary2025.divergenciaDaFolha.pessoas)}) não bate com a do financeiro (${formatCurrency(summary2025.divergenciaDaFolha.financeiro)}).`}</p>
+                    )}
+                </div>
+                <div className="bg-white p-4 rounded-2xl shadow-sm border">
+                    <p className="text-xs font-medium text-gray-500">Faturamento por pessoa</p>
+                    {summary2025.faturamentoPorPessoa == null ? (
+                        <p className="text-sm text-amber-700 mt-1">Não informado: informe a equipe em Coleta › Pessoas</p>
+                    ) : (
+                        <>
+                            <p className="text-xl font-extrabold text-gray-900 mt-1">{formatCurrency(summary2025.faturamentoPorPessoa)}</p>
+                            <p className="text-xs text-gray-400">{`R$/pessoa no ano; ${formatCurrency(summary2025.faturamentoPorPessoa / 12)} por mês`}</p>
+                        </>
+                    )}
                 </div>
             </div>
 
-            {/* SECTION 2: Produtividade */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4 flex items-center gap-2">
-                    <span className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center text-green-600">
-                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
-                    </span>
-                    Produtividade da Equipe
-                </h3>
-                <p className="text-sm text-gray-500 mb-6">Quanto cada colaborador gera de receita e como isso evolui com as metas de RH.</p>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <div className="bg-gray-50 p-5 rounded-xl border text-center">
-                        <p className="text-xs font-bold text-gray-500 uppercase mb-1">{`Faturamento por pessoa ${anoBase}`}</p>
-                        <p className="text-2xl font-extrabold text-gray-900">{faturamentoPorPessoa(revenuePerEmployee2025)}</p>
-                        <p className="text-xs text-gray-400 mt-1">{revenuePerEmployee2025 === null ? 'informe a equipe em Coleta › Pessoas' : 'receita bruta ÷ média de pessoas'}</p>
-                    </div>
-                    <div className="bg-green-50 p-5 rounded-xl border border-green-200 text-center">
-                        <p className="text-xs font-bold text-green-700 uppercase mb-1">Bonus de Produtividade</p>
-                        <p className="text-2xl font-extrabold text-green-600">+{formatPercentage(productivityGainFactor)}</p>
-                        <p className="text-xs text-green-600/70 mt-1">Ganho estimado com metas de RH</p>
-                    </div>
-                    <div className="bg-brand-orange/5 p-5 rounded-xl border border-brand-orange/20 text-center">
-                        <p className="text-xs font-bold text-brand-orange uppercase mb-1">{`Faturamento por pessoa ${anoPlano}`}</p>
-                        <p className="text-2xl font-extrabold text-brand-orange">{faturamentoPorPessoa(revenuePerEmployee2026)}</p>
-                        <p className="text-xs text-gray-400 mt-1">Base + Bonus de produtividade</p>
-                    </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-gray-50 p-5 rounded-xl border text-center">
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-1">{`Faturamento por pessoa ${anoBase}`}</p>
+                    <p className="text-2xl font-extrabold text-gray-900">{faturamentoPorPessoa(revenuePerEmployee2025)}</p>
+                    <p className="text-xs text-gray-400 mt-1">{revenuePerEmployee2025 === null ? 'informe a equipe em Coleta › Pessoas' : 'receita bruta ÷ média de pessoas'}</p>
                 </div>
-
-                <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
-                    <div className="flex items-start gap-3">
-                        <svg className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                        <div className="text-sm text-blue-800">
-                            <p><strong>Como funciona:</strong> O bônus de produtividade vem de três coisas: redução do turnover, melhora do ROI de treinamento e investimento em treinamento sobre a folha. Menos rotatividade = equipe mais experiente. Mais treinamento = equipe mais eficiente.</p>
-                        </div>
-                    </div>
+                <div className="bg-green-50 p-5 rounded-xl border border-green-200 text-center">
+                    <p className="text-xs font-bold text-green-700 uppercase mb-1">Bônus de produtividade</p>
+                    <p className="text-2xl font-extrabold text-green-600">+{formatPercentage(productivityGainFactor)}</p>
+                    <p className="text-xs text-green-600/70 mt-1">pela regra de referência acima</p>
+                </div>
+                <div className="bg-brand-orange/5 p-5 rounded-xl border border-brand-orange/20 text-center">
+                    <p className="text-xs font-bold text-brand-orange uppercase mb-1">{`Faturamento por pessoa ${anoPlano}`}</p>
+                    <p className="text-2xl font-extrabold text-brand-orange">{faturamentoPorPessoa(revenuePerEmployee2026)}</p>
+                    <p className="text-xs text-gray-400 mt-1">o de hoje + o bônus de produtividade</p>
                 </div>
             </div>
 
-            {/* SECTION 3: Metas de RH - Comparativo */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4 flex items-center gap-2">
-                    <span className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600">
-                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                    </span>
-                    Metas de Gestao de Pessoas ({anoBase} vs {anoPlano})
-                </h3>
-                <p className="text-sm text-gray-500 mb-6">Comparativo entre o realizado em {anoBase} e as metas definidas para {anoPlano}.</p>
-
+                <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">{`Metas de gestão de pessoas (${anoBase} x ${anoPlano})`}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {/* Turnover */}
-                    <div className={clsx("p-5 rounded-xl border", getStatusBg(turnoverMeta2026, turnover2025, true))}>
+                    <div className={clsx('p-5 rounded-xl border', corDoTurnover)}>
                         <div className="flex justify-between items-start mb-3">
                             <p className="text-sm font-bold text-gray-800">Turnover</p>
-                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">Menor = Melhor</span>
+                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">menor é melhor</span>
                         </div>
-                        <div className="flex items-end gap-4">
-                            <div>
-                                <p className="text-xs text-gray-500">{anoBase}</p>
-                                <p className="text-xl font-bold text-red-500">{formatPercentage(turnover2025)}</p>
-                            </div>
-                            <svg className="h-5 w-5 text-gray-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-                            <div>
-                                <p className="text-xs text-gray-500">Meta {anoPlano}</p>
-                                <p className={clsx("text-xl font-bold", getStatusColor(turnoverMeta2026, turnover2025, true))}>{formatPercentage(turnoverMeta2026)}</p>
-                            </div>
-                        </div>
-                        <p className="text-xs text-gray-500 mt-2">Redução de {formatPercentage(turnover2025 - turnoverMeta2026)} pontos</p>
+                        <p className="text-sm text-gray-700">{`${anoBase}: ${pctCurto(turnover2025)}`}</p>
+                        <p className="text-sm text-gray-700">{`Meta ${anoPlano}: ${temMetaTurnover ? pctCurto(turnoverMeta2026) : 'não definida'}`}</p>
+                        <p className="text-xs text-gray-500 mt-2">
+                            {!temMetaTurnover ? 'Falta definir a meta de turnover (0 não é meta).'
+                                : !(turnover2025 > 0) ? 'Sem turnover medido hoje: não há com o que comparar.'
+                                : turnoverMeta2026 > turnover2025 ? `A meta é ${pctCurto(turnoverMeta2026 - turnover2025).replace('%', '')} pontos pior que hoje.`
+                                : turnoverMeta2026 < turnover2025 ? `Redução de ${pctCurto(turnover2025 - turnoverMeta2026).replace('%', '')} pontos.`
+                                : 'Igual a hoje.'}
+                        </p>
                     </div>
 
-                    {/* ROI Treinamento */}
-                    <div className={clsx("p-5 rounded-xl border", getStatusBg(roiMeta2026, roi2025, false))}>
-                        <div className="flex justify-between items-start mb-3">
-                            <p className="text-sm font-bold text-gray-800">ROI de Treinamento</p>
-                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">Maior = Melhor</span>
-                        </div>
-                        <div className="flex items-end gap-4">
-                            <div>
-                                <p className="text-xs text-gray-500">{anoBase}</p>
-                                <p className="text-xl font-bold text-gray-600">{formatNumber(roi2025)}x</p>
-                            </div>
-                            <svg className="h-5 w-5 text-gray-400 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-                            <div>
-                                <p className="text-xs text-gray-500">Meta {anoPlano}</p>
-                                <p className={clsx("text-xl font-bold", getStatusColor(roiMeta2026, roi2025, false))}>{formatNumber(roiMeta2026)}x</p>
-                            </div>
-                        </div>
-                        <p className="text-xs text-gray-500 mt-2">Cada R$1 investido retorna R${formatNumber(roiMeta2026)}</p>
-                    </div>
-
-                    {/* Absenteismo */}
                     <div className="p-5 rounded-xl border bg-gray-50 border-gray-200">
                         <div className="flex justify-between items-start mb-3">
-                            <p className="text-sm font-bold text-gray-800">Absenteismo</p>
-                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">Menor = Melhor</span>
+                            <p className="text-sm font-bold text-gray-800">ROI de treinamento</p>
+                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">maior é melhor</span>
                         </div>
-                        <div className="flex items-end gap-4">
-                            <div>
-                                <p className="text-xs text-gray-500">Meta {anoPlano}</p>
-                                <p className="text-xl font-bold text-gray-700">{formatPercentage(absenteismoMeta)}</p>
-                            </div>
+                        <p className="text-sm text-gray-700">{`${anoBase}: ${formatNumber(roi2025)}x`}</p>
+                        <p className="text-sm text-gray-700">{`Meta ${anoPlano}: ${roiMeta2026 > 0 ? `${formatNumber(roiMeta2026)}x` : 'meta não definida'}`}</p>
+                        <p className="text-xs text-gray-500 mt-2">{roiMeta2026 > 0 ? `Cada R$ 1 investido retorna R$ ${formatNumber(roiMeta2026)}.` : 'Defina a meta em Metas › Pessoas.'}</p>
+                    </div>
+
+                    <div className="p-5 rounded-xl border bg-gray-50 border-gray-200">
+                        <div className="flex justify-between items-start mb-3">
+                            <p className="text-sm font-bold text-gray-800">Absenteísmo</p>
+                            <span className="text-xs bg-white px-2 py-0.5 rounded-full border">menor é melhor</span>
                         </div>
+                        <p className="text-sm text-gray-700">{`Meta ${anoPlano}: ${absenteismoMeta > 0 ? pctCurto(absenteismoMeta) : 'meta não definida'}`}</p>
                         <p className="text-xs text-gray-500 mt-2">Meta de faltas e atrasos. Por enquanto é só uma meta: não entra na conta do bônus.</p>
                     </div>
                 </div>
             </div>
 
-            {/* SECTION 4: Impacto Financeiro do Turnover */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4 flex items-center gap-2">
-                    <span className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center text-red-600">
-                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1" /></svg>
-                    </span>
-                    Impacto Financeiro do Turnover
-                </h3>
-                <p className="text-sm text-gray-500 mb-6">Quanto custa perder pessoas e quanto você economiza reduzindo o turnover.</p>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                    <div className="bg-red-50 p-5 rounded-xl border border-red-200 text-center">
-                        <p className="text-xs font-bold text-red-700 uppercase mb-1">Custo do Turnover {anoBase}</p>
-                        <p className="text-xl font-extrabold text-red-600">{formatCurrency(custoTurnoverTotal2025, true)}</p>
-                        <p className="text-xs text-red-500/70 mt-1">{formatNumber(pessoasPerdidas2025)} pessoas x {formatCurrency(custoTurnoverPorPessoa, true)}</p>
-                    </div>
-                    <div className="bg-amber-50 p-5 rounded-xl border border-amber-200 text-center">
-                        <p className="text-xs font-bold text-amber-700 uppercase mb-1">Custo Projetado {anoPlano}</p>
-                        <p className="text-xl font-extrabold text-amber-600">{formatCurrency(custoTurnoverTotal2026Meta, true)}</p>
-                        <p className="text-xs text-amber-500/70 mt-1">{formatNumber(pessoasPerdidas2026Meta)} pessoas (com meta de {formatPercentage(turnoverMeta2026)})</p>
-                    </div>
-                    <div className="bg-green-50 p-5 rounded-xl border border-green-200 text-center">
-                        <p className="text-xs font-bold text-green-700 uppercase mb-1">Economia Estimada</p>
-                        <p className="text-xl font-extrabold text-green-600">{formatCurrency(Math.max(0, economiaTurnover), true)}</p>
-                        <p className="text-xs text-green-500/70 mt-1">ao reduzir turnover de {formatPercentage(turnover2025)} para {formatPercentage(turnoverMeta2026)}</p>
-                    </div>
-                </div>
-
-                <div className="bg-gray-50 p-4 rounded-xl border">
-                    <p className="text-xs text-gray-600">
-                        <strong>Referencia:</strong> Segundo a SHRM (Society for Human Resource Management), o custo de substituicao de um colaborador varia entre 50% e 200% do salario anual. Usamos 75% como estimativa conservadora, incluindo recrutamento, treinamento, perda de produtividade e impacto na equipe.
+            <section aria-label="Custo do turnover" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-2 text-sm text-gray-800">
+                <h3 className="text-lg font-bold text-gray-900 border-b pb-2 mb-2">Quanto custa perder gente</h3>
+                {turnover.tipo === 'semMeta' ? (
+                    <p className="text-amber-800">
+                        Falta definir a meta de turnover (0 não é meta).{' '}
+                        {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Abrir Metas</button>}
                     </p>
-                </div>
-            </div>
+                ) : turnover.tipo === 'semPessoas' ? (
+                    <p className="text-amber-800">{faltaPessoas}</p>
+                ) : (
+                    <>
+                        <p>{`Com ${formatNumber(turnover.pessoas)} pessoas em ${anoPlano} (${origemDasPessoas}):`}</p>
+                        {turnover.saidasHoje !== null && (
+                            <p>{`Hoje (${pctCurto(turnover2025)}): ${formatNumber(turnover.saidasHoje)} saídas${turnover.custoHoje !== null ? ` × ${formatCurrency(custoPorSaida)} = ${formatCurrency(turnover.custoHoje)}` : ''}`}</p>
+                        )}
+                        <p>{`Com a meta (${pctCurto(turnoverMeta2026)}): ${formatNumber(turnover.saidasMeta)} saídas${turnover.custoMeta !== null ? ` × ${formatCurrency(custoPorSaida)} = ${formatCurrency(turnover.custoMeta)}` : ''}`}</p>
+                        {turnover.custoMeta === null && <p className="text-amber-800">Falta informar o custo por pessoa (a folha em Coleta › Pessoas) para ver em reais.</p>}
+                        {turnover.comparacao === null ? (
+                            <p className="text-amber-800">Falta informar os desligamentos de hoje (Coleta › Pessoas) para comparar.</p>
+                        ) : (
+                            <p className={clsx('font-semibold', turnover.comparacao === 'pior' ? 'text-red-700' : turnover.comparacao === 'melhor' ? 'text-green-700' : 'text-gray-800')}>
+                                {turnover.comparacao === 'igual' ? 'A meta é igual a hoje: o custo não muda.'
+                                    : `A meta é ${turnover.comparacao === 'pior' ? 'pior' : 'melhor'} que hoje (${pctCurto(turnoverMeta2026)} contra ${pctCurto(turnover2025)})`
+                                        + (turnover.diferenca === null ? '.'
+                                            : turnover.comparacao === 'pior' ? `: custo a mais de ${formatCurrency(Math.max(0, turnover.diferenca))}.`
+                                            : `: economia de ${formatCurrency(Math.max(0, -turnover.diferenca))}.`)}
+                            </p>
+                        )}
+                    </>
+                )}
+                <p className="text-xs text-gray-500">
+                    <strong>Referência:</strong> o custo de trocar uma pessoa fica entre 50% e 200% do custo anual dela (SHRM, associação americana de RH). Usamos 75%: recrutamento, treinamento, produtividade perdida e efeito na equipe.
+                </p>
+            </section>
 
-            {/* SECTION 5: Projecao Bottom-Up */}
-            <div className="bg-gradient-to-br from-brand-dark to-gray-800 p-6 rounded-2xl shadow-lg text-white">
-                <h3 className="text-lg font-bold border-b border-white/20 pb-2 mb-4 flex items-center gap-2">
-                    <span className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center">
-                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-                    </span>
-                    Projecao de Receita Bottom-Up (pela Equipe)
-                </h3>
-                <p className="text-sm text-white/60 mb-6">Se cada colaborador gerar a receita projetada, qual seria o faturamento total?</p>
-
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="bg-white/10 p-4 rounded-xl text-center">
-                        <p className="text-xs font-medium text-white/60 uppercase">{`Faturamento por pessoa ${anoPlano}`}</p>
-                        <p className="text-xl font-extrabold mt-1">{faturamentoPorPessoa(revenuePerEmployee2026)}</p>
-                    </div>
-                    <div className="bg-white/10 p-4 rounded-xl text-center">
-                        <p className="text-xs font-medium text-white/60 uppercase">x</p>
-                        <p className="text-xl font-extrabold mt-1 text-white/40">x</p>
-                    </div>
-                    <div className="bg-white/10 p-4 rounded-xl text-center">
-                        <p className="text-xs font-medium text-white/60 uppercase">Headcount {anoPlano}</p>
-                        <p className="text-xl font-extrabold mt-1">{formatNumber(headcount2026)}</p>
-                    </div>
-                    <div className="bg-brand-orange p-4 rounded-xl text-center shadow-lg">
-                        <p className="text-xs font-medium text-white/80 uppercase">= Receita Projetada</p>
-                        <p className="text-2xl font-extrabold mt-1">{formatCurrency(projectedRevenue, true)}</p>
-                    </div>
-                </div>
-
-                <div className="mt-4 p-4 bg-white/5 rounded-xl border border-white/10">
-                    <p className="text-xs text-white/50">
-                        <strong>Bottom-Up vs Top-Down:</strong> Compare este valor com a meta de receita definida nas Metas {anoPlano}. Se a projecao Bottom-Up for menor que a meta Top-Down, voce precisa aumentar o headcount ou a produtividade. Se for maior, sua equipe tem capacidade de sobra.
-                    </p>
-                </div>
-            </div>
+            <section aria-label="Receita pela equipe" className="bg-gradient-to-br from-brand-dark to-gray-800 p-6 rounded-2xl shadow-lg text-white space-y-3">
+                <h3 className="text-lg font-bold border-b border-white/20 pb-2">Receita pela equipe</h3>
+                <p className="text-sm text-white/70">Se cada pessoa faturar o previsto, quanto a empresa fatura no ano?</p>
+                {pessoasDoPlano === null ? (
+                    <p className="text-sm font-semibold text-amber-200">{faltaPessoas}</p>
+                ) : revenuePerEmployee2026 === null ? (
+                    <p className="text-sm font-semibold text-amber-200">Falta informar a equipe de hoje em Coleta › Pessoas (para o faturamento por pessoa).</p>
+                ) : (
+                    <>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="bg-white/10 p-4 rounded-xl text-center">
+                                <p className="text-xs font-medium text-white/60 uppercase">{`Faturamento por pessoa ${anoPlano}`}</p>
+                                <p className="text-xl font-extrabold mt-1">{formatCurrency(revenuePerEmployee2026)}</p>
+                            </div>
+                            <div className="bg-white/10 p-4 rounded-xl text-center">
+                                <p className="text-xs font-medium text-white/60 uppercase">{`× pessoas em ${anoPlano}`}</p>
+                                <p className="text-xl font-extrabold mt-1">{`${formatNumber(pessoasDoPlano.pessoas)} pessoas`}</p>
+                                <p className="text-xs text-white/60">{origemDasPessoas}</p>
+                            </div>
+                            <div className="bg-brand-orange p-4 rounded-xl text-center shadow-lg">
+                                <p className="text-xs font-medium text-white/80 uppercase">= Receita pela equipe</p>
+                                <p className="text-2xl font-extrabold mt-1">{formatCurrency(receitaPelaEquipe)}</p>
+                            </div>
+                        </div>
+                        <p className="text-xs text-white/60">
+                            <strong>Pela equipe x pela meta:</strong>{' '}
+                            {metaDeReceita > 0
+                                ? `a meta de receita de ${anoPlano} é ${formatCurrency(metaDeReceita)}. Se pela equipe der menos, faltam pessoas ou produtividade; se der mais, a equipe tem folga.`
+                                : `defina a meta de receita em Metas para comparar.`}
+                        </p>
+                    </>
+                )}
+            </section>
         </div>
     );
 };

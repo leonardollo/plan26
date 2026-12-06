@@ -403,7 +403,7 @@ describe('CommercialPlanning — aba da equipe', () => {
         abrir();
         expect(document.body.textContent).not.toMatch(/redução de absenteismo/i);
         expect(document.body.textContent).toMatch(/redução do turnover, melhora do ROI de treinamento e investimento em treinamento sobre a folha/);
-        expect(document.body.textContent).toMatch(/Absenteismo[\s\S]*só uma meta: não entra na conta do bônus/);
+        expect(document.body.textContent).toMatch(/Absenteísmo[\s\S]*só uma meta: não entra na conta do bônus/);
     });
 
     it('cenário base em modo manual: diz que o bônus não muda a receita, sem mostrar reais', () => {
@@ -682,5 +682,90 @@ describe('CommercialPlanning — resumo que conecta', () => {
         expect(cartao('Vendedores: tem / precisa')).toMatch(/2\s*\/\s*5/);
         fireEvent.click(within(screen.getByRole('region', { name: 'Resumo do Comercial' })).getByRole('button', { name: 'Ver a ponte da meta' }));
         expect(irPara).toHaveBeenCalledWith('scenario-planning');
+    });
+});
+
+describe('CommercialPlanning — Equipe: o que muda no resultado, certa e curta', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    // 50 pessoas, turnover de 8,33%, custo por pessoa de R$ 124.000 no ano (75% = R$ 93.000 por saída).
+    const montar = (pessoas: Record<string, unknown>, contratacoes: Record<string, any>[] = [{ id: 'h1', department: 'TI', currentHeadcount: 50, newHires: 0 }]) => {
+        montarPlano();
+        planoFalso.planData.hiringProjection = contratacoes;
+        Object.assign(planoFalso, {
+            baseScenario: 'Conservador', anoPlano: 2027, anoBase: 2026,
+            goals2026: { financeiras: { metaReceita: {} }, pessoas },
+            summary2025: { ...planoFalso.summary2025, turnoverPercent: 8.33, custoColaboradorAno: 124000, headcountFinal: 50, headcountMedio: 50, faturamentoPorPessoa: 100000, roiTreinamento: 1 },
+        });
+        Object.assign(planoFalso.planData, {
+            financialSheet: { receitaBruta: { values2025: { jan: 20000000 } } },
+            scenariosInputMode: { Otimista: 'percentage', Conservador: 'percentage', Disruptivo: 'percentage' },
+            analysis: { strategicScore: { total: 0 }, peopleAnalytics: { productivityGainFactor: 1.9, projectedRevenue: 20400000 } },
+            people: { headcount: { totalColaboradores: { jan: 50 } } },
+        });
+        render(<CommercialPlanning abaInicial="people-analytics" />);
+    };
+
+    it('meta de turnover MAIOR que hoje: "a meta é pior que hoje", custo a mais; nunca "redução" nem "economia"', () => {
+        montar({ metaTurnover: 12, metaHeadcount: 0 });
+        const texto = document.body.textContent!;
+        expect(texto).toMatch(/A meta é pior que hoje \(12% contra 8,3%\): custo a mais de R\$\s?186\.000,00/);
+        expect(texto).toMatch(/6 saídas × R\$\s?93\.000,00 = R\$\s?558\.000,00/);
+        expect(texto).not.toMatch(/Redução de -|Economia estimada|economia/i);
+    });
+
+    it('meta de turnover MENOR que hoje: economia', () => {
+        montar({ metaTurnover: 6, metaHeadcount: 0 });
+        expect(document.body.textContent).toMatch(/A meta é melhor que hoje \(6% contra 8,3%\): economia de R\$\s?93\.000,00/);
+    });
+
+    it('meta de turnover vazia ou 0: "falta definir a meta de turnover"', () => {
+        montar({ metaTurnover: 0, metaHeadcount: 0 });
+        expect(document.body.textContent).toMatch(/Falta definir a meta de turnover/);
+        expect(document.body.textContent).not.toMatch(/Redução de/);
+    });
+
+    it('receita pela equipe: faturamento por pessoa × pessoas do plano (hoje + contratações quando a meta está vazia)', () => {
+        montar({ metaTurnover: 12, metaHeadcount: 0 }, [{ id: 'h1', department: 'TI', currentHeadcount: 40, newHires: 10 }]);
+        const bloco = screen.getByRole('region', { name: 'Receita pela equipe' }).textContent!;
+        // Bônus 1,9%: R$ 101.900 por pessoa × 50 = R$ 5.095.000.
+        expect(bloco).toMatch(/50 pessoas/);
+        expect(bloco).toMatch(/R\$\s?5\.095\.000,00/);
+        expect(bloco).not.toMatch(/20,4M/);
+        expect(bloco).toMatch(/hoje \+ contratações/);
+    });
+
+    it('receita pela equipe sem pessoas: "falta informar quantas pessoas a empresa terá", sem × 0', () => {
+        montar({ metaTurnover: 12, metaHeadcount: 0 }, []);
+        const bloco = screen.getByRole('region', { name: 'Receita pela equipe' }).textContent!;
+        expect(bloco).toMatch(/Falta informar quantas pessoas a empresa terá/);
+        expect(bloco).not.toMatch(/R\$/);
+        // E o turnover também não tem sobre quem calcular.
+        expect(document.body.textContent).toMatch(/Falta informar quantas pessoas a empresa terá/);
+    });
+
+    it('ROI de treinamento com meta vazia: "meta não definida", sem "0x" nem "retorna R$0"', () => {
+        montar({ metaTurnover: 12, metaRoiTreinamento: 0, metaHeadcount: 0 });
+        const texto = document.body.textContent!;
+        expect(texto).toMatch(/ROI de treinamento[\s\S]*meta não definida/);
+        expect(texto).not.toMatch(/retorna R\$\s?0|Meta 2027\s*0x/);
+    });
+
+    it('abre com as três frases e o quadro do bônus com a conta e o aviso de regra de referência', () => {
+        montar({ metaTurnover: 6, metaHeadcount: 0 });
+        const texto = document.body.textContent!;
+        expect(texto).toMatch(/Mostra quanto custa perder gente e quanto cada pessoa fatura/);
+        expect(texto).toMatch(/O que você faz aqui: nada: é só leitura\. As metas de pessoas se definem em Metas › Pessoas/);
+        expect(texto).toMatch(/Para onde vai: orçamento: o bônus/);
+        const quadro = screen.getByRole('region', { name: 'Bônus de produtividade' }).textContent!;
+        // 1,9 ponto sobre R$ 20.000.000 de receita do ano base = R$ 380.000.
+        expect(quadro).toMatch(/Isto soma \+1,9 pontos de crescimento \(\+R\$\s?380\.000,00\) ao seu orçamento/);
+        expect(quadro).toMatch(/regra de referência do sistema, não é medição da sua empresa/);
+    });
+
+    it('sem palavras sem acento nem em inglês na aba da equipe', () => {
+        montar({ metaTurnover: 12, metaHeadcount: 0 });
+        expect(document.body.textContent).not.toMatch(/\b(Salario|Medio|Absenteismo|Gestao|Projecao|Referencia|Bonus|substituicao|salario|voce|projecao|Bottom-Up|Top-Down|Headcount)\b/);
     });
 });
