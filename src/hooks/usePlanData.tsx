@@ -425,7 +425,7 @@ const recalcularPlanoLido = (data: any, baseScenario: ScenarioName, anoPlano: nu
         };
     });
     const projecaoBase = (recalculados[baseScenario] ?? cenarios[baseScenario])?.projection;
-    const financialPlan2026 = calcularPlanoFinanceiro2026(projecaoBase, taxes, investment, investment2026);
+    const financialPlan2026 = calcularPlanoFinanceiro2026(projecaoBase, taxes, investment, investment2026, financialSheet);
     return { recalculados, financialPlan2026, strategicScore, peopleAnalytics, investment2026 };
 };
 
@@ -1762,7 +1762,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const calculateFinancialPlan2026 = () => {
-        const plano = calcularPlanoFinanceiro2026(scenarios2026[baseScenario].projection, taxes, planData.investment, planData.investment2026);
+        const plano = calcularPlanoFinanceiro2026(scenarios2026[baseScenario].projection, taxes, planData.investment, planData.investment2026, planData.financialSheet);
         // Liquidez e Indicadores chamam ao montar: sem mudança real, não mexe no estado nem dispara gravação.
         setPlanData(prev => JSON.stringify(prev.financialPlan2026) === JSON.stringify(plano)
             ? prev

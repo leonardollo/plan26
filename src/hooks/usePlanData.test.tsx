@@ -675,7 +675,14 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
   });
 
   it('adicionar empréstimo recalcula a DRE, os indicadores e grava', async () => {
-    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const dados = documentoDePlanoAntigo();
+    // Prazo vazio vale 0 dias (sem fornecedores): com prazo de pagamento informado há passivo circulante antes do empréstimo.
+    dados.planData.investment = {
+      capex: { maquinasEquipamentos: null, software: null, pesquisaDesenvolvimento: null, totalCapex: null },
+      workingCapital: { prazoMedioRecebimento: 30, prazoMedioEstocagem: 30, prazoMedioPagamento: 30, cicloFinanceiro: 30 },
+      financing: { financiamentoCurtoPrazo: null, financiamentoLongoPrazo: null, aporteCapital: null, saldoCaixaFinal2025: null },
+    };
+    lerMock.mockResolvedValue(documentoCom(dados));
     const { result } = await montar();
     const liquidezAntes = result.current.financialIndicators.ratios.liquidity.currentRatio;
     act(() => result.current.addItemInvestimento2026('emprestimos'));

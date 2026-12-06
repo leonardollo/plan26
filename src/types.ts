@@ -317,6 +317,8 @@ export interface InvestmentData2026 {
     emprestimos: Emprestimo2026[];
     aportes: Aporte2026[];
     jurosDividaAtualPct: number | null; // juros médios a.m. da dívida que já existe em 31/12/25
+    /** Retirada de lucros dos sócios, o mesmo valor todo mês. Ausente (plano antigo) vale 0. */
+    retiradaMensal?: number | null;
 }
 
 export type ListaInvestimento2026 = 'investimentos' | 'emprestimos' | 'aportes';
@@ -360,9 +362,20 @@ export interface DRE2026 {
     lucroLiquido: FinancialPlanSheetRow;
 }
 
+// Método indireto. Cada linha guarda o efeito no caixa (saída negativa), como o `fci`:
+// a soma das linhas de cima dá o subtotal. Planos gravados antes delas não trazem as linhas novas.
 export interface DFC2026 {
     [key: string]: FinancialPlanSheetRow;
+    lucroLiquido: FinancialPlanSheetRow;
+    depreciacao: FinancialPlanSheetRow;
+    variacaoContasAReceber: FinancialPlanSheetRow;
+    variacaoEstoques: FinancialPlanSheetRow;
+    variacaoFornecedores: FinancialPlanSheetRow;
     fco: FinancialPlanSheetRow;
+    entradasDeEmprestimos: FinancialPlanSheetRow;
+    aportes: FinancialPlanSheetRow;
+    amortizacaoDeDividas: FinancialPlanSheetRow;
+    retiradaDeLucros: FinancialPlanSheetRow;
     fci: FinancialPlanSheetRow;
     fcf: FinancialPlanSheetRow;
     variacaoCaixa: FinancialPlanSheetRow;
@@ -387,6 +400,8 @@ export interface BP2026 {
     lucrosAcumulados: FinancialPlanSheetRow;
     patrimonioLiquido: FinancialPlanSheetRow;
     totalPassivoPL: FinancialPlanSheetRow;
+    /** Total de ativos − total do passivo e patrimônio. Tem de dar 0. */
+    conferencia: FinancialPlanSheetRow;
 }
 
 export interface FinancialPlan2026 {

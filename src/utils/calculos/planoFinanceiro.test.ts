@@ -86,22 +86,26 @@ describe('calcularPlanoFinanceiro2026 com o bloco de 2026', () => {
         expect(bp.ativoNaoCirculante.dez).toBeCloseTo(102000);
     });
 
-    it('empréstimo novo: entrada e parcela no FCF, juros na DRE, dívida no Balanço', () => {
+    it('empréstimo novo: entrada e principal no FCF, juros na DRE (e no FCO pelo lucro), dívida no Balanço', () => {
         const sem = calcularPlanoFinanceiro2026(otimista(), simples, investimento);
         const { dre, dfc, bp } = calcularPlanoFinanceiro2026(otimista(), simples, investimento, bloco({ emprestimos: [emprestimo100mil] }));
         expect(dfc.fcf.jan).toBeCloseTo(100000);
-        expect(dfc.fcf.fev).toBeCloseTo(-5287.11, 2);
+        // Parcela de 5.287,11 = 2.000 de juros (já saíram no lucro) + 3.287,11 de principal.
+        expect(dfc.fcf.fev).toBeCloseTo(-3287.11, 2);
         expect(dre.despesasFinanceiras.fev).toBeCloseTo(2000, 2);
-        expect(dfc.fco.fev).toBeCloseTo(sem.dfc.fco.fev!);
+        expect(dfc.fco.fev).toBeCloseTo(sem.dfc.fco.fev! - 2000, 2);
+        expect(dfc.variacaoCaixa.fev).toBeCloseTo(sem.dfc.variacaoCaixa.fev! - 5287.11, 2);
         expect(bp.passivoCirculante.dez).toBeCloseTo(bp.fornecedores.dez! + bp.emprestimosCurtoPrazo.dez!);
         expect(bp.emprestimosLongoPrazo.dez).toBeGreaterThan(0);
         expect(bp.passivoNaoCirculante.dez).toBeCloseTo(bp.emprestimosLongoPrazo.dez!);
     });
 
-    it('dívida atual: amortização e juros no FCF, juros na DRE, LP parado', () => {
+    it('dívida atual: amortização no FCF, juros na DRE, LP parado', () => {
         const { dre, dfc, bp } = calcularPlanoFinanceiro2026(otimista(), simples, comFinanciamento(120000, 240000), bloco({ jurosDividaAtualPct: 1 }));
-        expect(dfc.fcf.jan).toBeCloseTo(-13600);
-        expect(dfc.fcf.fev).toBeCloseTo(-13500);
+        // Antes o FCF levava 10.000 de amortização + 3.600 de juros; os juros agora saem pelo lucro líquido.
+        expect(dfc.fcf.jan).toBeCloseTo(-10000);
+        expect(dfc.fcf.fev).toBeCloseTo(-10000);
+        expect(dfc.variacaoCaixa.jan).toBeCloseTo(23000 - 3600 - 10000);
         expect(dre.despesasFinanceiras.jan).toBeCloseTo(3600);
         expect(bp.emprestimosCurtoPrazo.dez).toBeCloseTo(0);
         MONTHS.forEach(m => expect(bp.emprestimosLongoPrazo[m]).toBe(240000));
@@ -166,6 +170,170 @@ describe('calcularPlanoFinanceiro2026 com o bloco de 2026', () => {
         });
         [dre, dfc, bp].forEach(demo => Object.values(demo).forEach(linha =>
             MONTHS.forEach(m => expect(Number.isNaN((linha as MonthlyData)[m])).toBe(false))));
+    });
+});
+
+// Números da auditoria de 06/12: receita perto de 26 milhões no ano, caixa inicial 1.650.000, prazos 30/10/28.
+const mesesCrescendo = (inicio: number, passo: number): MonthlyData =>
+    MONTHS.reduce((acc, m, i) => ({ ...acc, [m]: inicio + passo * i }), {} as MonthlyData);
+const projAuditoria = (): ScenarioProjectionData => ({
+    receitaBruta: mesesCrescendo(2000000, 30000),
+    impostosSobreFaturamento: mesesCrescendo(120000, 1800),
+    folhaPagamento: mesesIguais(400000),
+    aluguel: mesesIguais(60000),
+    despesasOperacionais: mesesIguais(90000),
+    marketingFixo: mesesIguais(50000),
+    administrativo: mesesIguais(70000),
+    customCustosFixos: [],
+    cmv: mesesCrescendo(800000, 12000),
+    comissoes: mesesCrescendo(60000, 900),
+    fretes: mesesCrescendo(40000, 600),
+    customCustosVariaveis: [],
+} as unknown as ScenarioProjectionData);
+const baseAuditoria = (): FinancialSheetData => ({
+    ...baseDeExemplo(),
+    receitaBruta: { values2025: { ...mesesIguais(1900000), dez: 1950000 } },
+    cmv: { values2025: { ...mesesIguais(760000), dez: 780000 } },
+    comissoes: linha(57000),
+    fretes: linha(38000),
+    aluguel: linha(57000),
+    despesasOperacionais: linha(85000),
+});
+const prazos = (r: unknown, e: unknown, p: unknown) =>
+    ({ prazoMedioRecebimento: r, prazoMedioEstocagem: e, prazoMedioPagamento: p, cicloFinanceiro: null });
+const investimentoAuditoria = (o: { curto?: number; longo?: number; wc?: ReturnType<typeof prazos> } = {}) => ({
+    capex: { totalCapex: 0 },
+    workingCapital: o.wc ?? prazos(30, 10, 28),
+    financing: { saldoCaixaFinal2025: 1650000, financiamentoCurtoPrazo: o.curto ?? 0, financiamentoLongoPrazo: o.longo ?? 0 },
+} as unknown as PlanData['investment']);
+const tudoJunto = (o: Partial<InvestmentData2026> = {}) => bloco({
+    investimentos: [{ id: 'i1', descricao: 'Máquina', valor: 600000, mes: 'mar', vidaUtilAnos: 5 }],
+    emprestimos: [{ id: 'e1', descricao: 'Banco', valor: 500000, mes: 'fev', jurosMensalPct: 1.5, parcelas: 36 }],
+    aportes: [{ id: 'a1', descricao: 'Sócio', valor: 200000, mes: 'jun' }],
+    jurosDividaAtualPct: 1.2,
+    retiradaMensal: 40000,
+    ...o,
+});
+const anterior = (i: number) => MONTHS[i - 1];
+
+describe('o balanço fecha sozinho', () => {
+    const presumido: Partial<TaxesData> = { regimeTributario: 'Lucro Presumido', irpj: 4.8, csll: 2.88 };
+    const casos: [string, Partial<TaxesData>][] = [['Lucro Real', real], ['Lucro Presumido', presumido], ['Simples', simples]];
+
+    casos.forEach(([nome, regime]) => {
+        it(`${nome}: investimento, empréstimo novo, dívida antiga, aporte e retirada juntos fecham nos 12 meses`, () => {
+            const inv = investimentoAuditoria({ curto: 240000, longo: 900000 });
+            const { dre, dfc, bp } = calcularPlanoFinanceiro2026(projAuditoria(), regime, inv, tudoJunto(), baseAuditoria());
+            // Posição inicial: caixa + contas a receber + estoque − fornecedores − dívida antiga.
+            const cr0 = 1950000 * 30 / 30;
+            const est0 = 780000 * 10 / 30;
+            const forn0 = (780000 + 57000 + 38000 + 85000 + 57000) * 28 / 30;
+            const pl0 = 1650000 + cr0 + est0 - forn0 - 240000 - 900000;
+            const aporteDoMes = (m: string) => (m === 'jun' ? 200000 : 0);
+
+            MONTHS.forEach((m, i) => {
+                expect(Math.abs(bp.conferencia[m]!)).toBeLessThan(0.01);
+                expect(Math.abs(bp.totalAtivos[m]! - bp.totalPassivoPL[m]!)).toBeLessThan(0.01);
+                expect(bp.patrimonioLiquido[m]).toBeCloseTo(bp.capitalSocial[m]! + bp.lucrosAcumulados[m]!, 6);
+
+                const plAntes = i === 0 ? pl0 : bp.patrimonioLiquido[anterior(i)]!;
+                expect(bp.patrimonioLiquido[m]! - plAntes).toBeCloseTo(dre.lucroLiquido[m]! + aporteDoMes(m) - 40000, 2);
+
+                const caixaAntes = i === 0 ? 1650000 : bp.caixa[anterior(i)]!;
+                expect(dfc.variacaoCaixa[m]).toBeCloseTo(bp.caixa[m]! - caixaAntes, 2);
+                expect(dfc.saldoInicialCaixa[m]).toBeCloseTo(caixaAntes, 2);
+            });
+            expect(bp.capitalSocial.dez).toBeCloseTo(pl0 + 200000, 2);
+        });
+    });
+
+    it('sem nada novo, o patrimônio de dezembro sobe exatamente o lucro líquido de dezembro', () => {
+        const { dre, bp } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), undefined, baseAuditoria());
+        expect(bp.patrimonioLiquido.dez! - bp.patrimonioLiquido.nov!).toBeCloseTo(dre.lucroLiquido.dez!, 2);
+        expect(bp.lucrosAcumulados.dez).toBeCloseTo(MONTHS.reduce((s, m) => s + dre.lucroLiquido[m]!, 0), 2);
+    });
+});
+
+describe('capital de giro', () => {
+    it('contas a receber = receita × prazo ÷ 30; estoque = só o CMV × prazo ÷ 30; fornecedores = custos variáveis + operacionais × prazo ÷ 30', () => {
+        const { bp } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), undefined, baseAuditoria());
+        expect(bp.contasAReceber.jan).toBeCloseTo(2000000);
+        expect(bp.estoques.jan).toBeCloseTo(800000 * 10 / 30);
+        expect(bp.fornecedores.jan).toBeCloseTo((800000 + 60000 + 40000 + 90000 + 60000) * 28 / 30);
+    });
+
+    [0, null, '', 'abc', -15, undefined].forEach(prazo => {
+        it(`prazo ${JSON.stringify(prazo)} vale 0 dias: nada a receber, sem estoque, sem fornecedores`, () => {
+            const inv = investimentoAuditoria({ wc: prazos(prazo, prazo, prazo) });
+            const { bp } = calcularPlanoFinanceiro2026(projAuditoria(), real, inv, undefined, baseAuditoria());
+            MONTHS.forEach(m => {
+                expect(bp.contasAReceber[m]).toBe(0);
+                expect(bp.estoques[m]).toBe(0);
+                expect(bp.fornecedores[m]).toBe(0);
+                expect(Math.abs(bp.conferencia[m]!)).toBeLessThan(0.01);
+            });
+        });
+    });
+
+    it('a variação do capital de giro de janeiro parte do dezembro do ano base', () => {
+        const { dfc } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), undefined, baseAuditoria());
+        // Contas a receber sobem de 1.950.000 para 2.000.000: tiram 50.000 do caixa.
+        expect(dfc.variacaoContasAReceber.jan).toBeCloseTo(-50000);
+        // Estoque de 260.000 para 266.666,67.
+        expect(dfc.variacaoEstoques.jan).toBeCloseTo(-(800000 - 780000) * 10 / 30);
+        expect(dfc.variacaoFornecedores.jan).toBeCloseTo(((800000 + 60000 + 40000 + 90000 + 60000) - (780000 + 57000 + 38000 + 85000 + 57000)) * 28 / 30);
+    });
+
+    it('sem o ano base, a posição inicial é a de janeiro: nada varia em janeiro', () => {
+        const { dfc } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria());
+        expect(dfc.variacaoContasAReceber.jan).toBe(0);
+        expect(dfc.variacaoEstoques.jan).toBe(0);
+        expect(dfc.variacaoFornecedores.jan).toBe(0);
+    });
+
+    it('receita crescendo com prazo 30: o caixa da operação fica abaixo do lucro', () => {
+        const { dre, dfc } = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria({ wc: prazos(30, 0, 0) }), undefined, baseAuditoria());
+        expect(dfc.fco.fev).toBeCloseTo(dre.lucroLiquido.fev! - 30000);
+        expect(dfc.fco.fev!).toBeLessThan(dre.lucroLiquido.fev!);
+    });
+});
+
+describe('fluxo de caixa pelo método indireto', () => {
+    it('as linhas somam os subtotais e os juros não saem duas vezes', () => {
+        const inv = investimentoAuditoria({ curto: 240000, longo: 900000 });
+        const { dre, dfc } = calcularPlanoFinanceiro2026(projAuditoria(), real, inv, tudoJunto(), baseAuditoria());
+        MONTHS.forEach(m => {
+            expect(dfc.lucroLiquido[m]).toBeCloseTo(dre.lucroLiquido[m]!, 6);
+            expect(dfc.depreciacao[m]).toBeCloseTo(dre.depreciacao[m]!, 6);
+            expect(dfc.fco[m]).toBeCloseTo(dfc.lucroLiquido[m]! + dfc.depreciacao[m]! + dfc.variacaoContasAReceber[m]!
+                + dfc.variacaoEstoques[m]! + dfc.variacaoFornecedores[m]!, 6);
+            expect(dfc.fcf[m]).toBeCloseTo(dfc.entradasDeEmprestimos[m]! + dfc.aportes[m]! + dfc.amortizacaoDeDividas[m]!
+                + dfc.retiradaDeLucros[m]!, 6);
+            expect(dfc.variacaoCaixa[m]).toBeCloseTo(dfc.fco[m]! + dfc.fci[m]! + dfc.fcf[m]!, 6);
+        });
+        // Dívida antiga: só o principal (240.000 ÷ 12) sai no financiamento; os juros já saíram no lucro.
+        expect(dfc.amortizacaoDeDividas.jan).toBeCloseTo(-20000);
+        expect(dfc.entradasDeEmprestimos.fev).toBe(500000);
+        expect(dfc.aportes.jun).toBe(200000);
+        expect(dfc.retiradaDeLucros.jan).toBe(-40000);
+    });
+});
+
+describe('retirada de lucros dos sócios', () => {
+    it('40.000 por mês: caixa de dezembro e lucros acumulados 480.000 menores, resultado igual', () => {
+        const sem = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), bloco(), baseAuditoria());
+        const com = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), bloco({ retiradaMensal: 40000 }), baseAuditoria());
+        expect(sem.bp.caixa.dez! - com.bp.caixa.dez!).toBeCloseTo(480000, 2);
+        expect(sem.bp.lucrosAcumulados.dez! - com.bp.lucrosAcumulados.dez!).toBeCloseTo(480000, 2);
+        expect(com.dre).toEqual(sem.dre);
+    });
+
+    it('retirada vazia, negativa ou texto vale 0', () => {
+        const sem = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), bloco(), baseAuditoria());
+        [null, -5000, 'abc'].forEach(r => {
+            const com = calcularPlanoFinanceiro2026(projAuditoria(), real, investimentoAuditoria(), bloco({ retiradaMensal: r as any }), baseAuditoria());
+            expect(com.bp.caixa.dez).toBeCloseTo(sem.bp.caixa.dez!, 6);
+        });
     });
 });
 
