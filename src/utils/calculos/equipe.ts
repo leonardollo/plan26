@@ -42,6 +42,30 @@ export function pessoasDoAnoDoPlano(e: { metaHeadcount: unknown; pessoasHoje: un
     return soma > 0 ? { pessoas: soma, origem: 'contratacoes' } : null;
 }
 
+export interface ReceitaPelaEquipe {
+    pessoas: number;
+    origem: 'meta' | 'contratacoes';
+    faturamentoPorPessoaBase: number;
+    bonusPct: number;
+    faturamentoPorPessoaPlano: number;
+    receita: number;
+}
+
+/**
+ * Receita pela equipe: pessoas do ano do plano × faturamento por pessoa do ano base × (1 + bônus de produtividade).
+ * A conta da aba Equipe de Comercial e RH e a do quadro "De onde vem a receita" são esta. Sem pessoas ou sem
+ * faturamento por pessoa: null ("falta informar"), nunca 0.
+ */
+export function receitaPelaEquipe(e: { pessoas: PessoasDoPlano | null; faturamentoPorPessoa: number | null | undefined; bonusPct: unknown }): ReceitaPelaEquipe | null {
+    if (e.pessoas === null || e.faturamentoPorPessoa === null || e.faturamentoPorPessoa === undefined) return null;
+    const bonusPct = num(e.bonusPct);
+    const faturamentoPorPessoaPlano = e.faturamentoPorPessoa * (1 + bonusPct / 100);
+    return {
+        pessoas: e.pessoas.pessoas, origem: e.pessoas.origem, faturamentoPorPessoaBase: e.faturamentoPorPessoa, bonusPct,
+        faturamentoPorPessoaPlano, receita: faturamentoPorPessoaPlano * e.pessoas.pessoas,
+    };
+}
+
 export type CustoDoTurnover =
     | { tipo: 'semMeta' }
     | { tipo: 'semPessoas' }

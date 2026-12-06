@@ -3,6 +3,34 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — "De onde vem a receita": a ponte da meta à vista em qualquer modo
+
+- **O quê:** ramo `feat/de-onde-vem-a-receita`, sobre `main` (`3be37a8`). Nível Normal (componentes e
+  `utils/calculos/equipe.ts`). Só leitura: nenhuma conta, dado gravado ou trava muda.
+- **Por quê:** Leonardo, 06/12: "os canais somam 15 milhões, o orçamento é 26 e com a produtividade dá 28: onde
+  tá essa diferença pra mostrar de onde vem?" e "como fica quem não tem cliente de prospecção?". Visto no plano
+  dele (produção, só leitura): base 20.000.000, meta 26.000.000, um canal com 15.000.000, equipe 66 × 416.667 ×
+  1,019 ≈ 28.020.000, cenário Otimista 25.160.000. A ponte da meta (`ponteDaMeta`) só aparecia no cenário em
+  modo "Partir da meta"; os três dele estão em "% Crescimento", e o atalho "Ver a ponte da meta" levava a uma
+  tela sem ela. O cartão dizia "Falta explicar R$ 0,00" com a ponte passando da meta em R$ 6.929.098,20.
+  - **Quadro `DeOndeVemAReceita`** (Orçamento e Cenários, abaixo do comparativo, em qualquer modo; e no topo de
+    Comercial e RH): receita do ano base, cada alavanca da ponte (sem dado = "falta informar"), soma, meta e o
+    resultado (falta, passa ou "A meta está explicada", pela mesma `metaEstaExplicada` da ponte e da trilha).
+    Abaixo, para comparar: receita bruta do cenário base (lida como o Resumo do Plano) e "a equipe sustenta"
+    (`receitaPelaEquipe`, a mesma função que a aba 6 passou a usar).
+  - **Cartão do Comercial:** "Passa da meta" com o valor, "Meta explicada" ou o que falta; atalho "Ver de onde
+    vem a receita".
+  - **Canais:** "Coloque aqui só a receita de clientes novos…" e a orientação para quem não prospecta (canais
+    vazios; contratações digitadas na aba 3).
+- **Verificação:** `tsc` limpo, 139 arquivos / 2501 testes, `vite build` ok (Node 24), em `37426b9`.
+  - **Não conferido:** telas no navegador e no celular. Testes do componente novo não tinham o que falhar antes;
+    o da tolerância foi visto falhando.
+- **Revisão:** Codex (`codex review --base origin/main`), processo separado. 1 should-fix (tolerância de R$ 1
+  contradizia a ponte e a trilha), corrigido em `37426b9` com três ajustes de texto. Sem blocker, sem releitura.
+- **Em aberto:** (dono) no plano dele a soma passa da meta: ou a meta está baixa ou os 15 milhões do canal
+  incluem clientes da base. O reajuste de preço só é digitável no modo "Partir da meta". Commits: `dccf055`,
+  `37426b9`.
+
 ## 2026-12-06 — Impostos mais claros (o 8% contra a conta de 2027) e o quadro do que entra na nota estratégica
 
 - **O quê:** ramo `feat/impostos-tela-clara`, sobre `main` (`24271e0`). Nível Normal (só `Taxes.tsx`,
