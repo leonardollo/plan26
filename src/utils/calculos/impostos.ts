@@ -1,4 +1,5 @@
 import { FinancialSheetData, MONTHS, MonthlyData, TaxesData } from '../../types';
+import { ABA, SECAO_FORA_DA_OPERACAO } from '../levantamento/chaves';
 
 // Lucro Real: IRPJ 15% + adicional de 10% sobre o que passar de R$ 20 mil/mês + CSLL 9% (Lei 9.249/95 e 9.430/96).
 const IRPJ_ALIQUOTA = 0.15;
@@ -170,6 +171,11 @@ const irpjCsllLucroReal = (base: number, meses: number): number => {
 
 const zerado = (): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: 0 }), {} as MonthlyData);
 
+// Lucro Presumido com alíquota efetiva: IRPJ e CSLL estão dentro dela, salvo quando o aluno responde que não.
+// Resposta ausente (plano antigo) vale sim, para a DRE de plano existente não mudar.
+const efetivaJaIncluiIrpjCsll = (taxes: Partial<TaxesData>): boolean =>
+    num(taxes.aliquotaEfetiva) > 0 && taxes.aliquotaIncluiIrpjCsll !== false;
+
 /** IRPJ + CSLL de cada mês pelo regime. Os 12 meses estão sempre presentes. */
 export const irpjCsllMensal = (
     taxes: Partial<TaxesData>,
@@ -183,8 +189,7 @@ export const irpjCsllMensal = (
     if (regime === 'Simples Nacional') return resultado;
 
     if (regime === 'Lucro Presumido') {
-        // Com alíquota efetiva, IRPJ e CSLL já estão dentro dela.
-        if (num(taxes.aliquotaEfetiva) > 0) return resultado;
+        if (efetivaJaIncluiIrpjCsll(taxes)) return resultado;
         const aliquota = (num(taxes.irpj) + num(taxes.csll)) / 100;
         MONTHS.forEach(m => { resultado[m] = aliquota * num(receitaBruta?.[m]); });
         return resultado;
@@ -211,10 +216,29 @@ export const irpjCsllAnual = (
     const regime = regimeDe(taxes);
     if (regime === 'Simples Nacional') return 0;
     if (regime === 'Lucro Presumido') {
-        if (num(taxes.aliquotaEfetiva) > 0) return 0;
+        if (efetivaJaIncluiIrpjCsll(taxes)) return 0;
         return ((num(taxes.irpj) + num(taxes.csll)) / 100) * num(receitaBrutaAnual);
     }
     return irpjCsllLucroReal(num(lairAnual), MONTHS.length);
+};
+
+// Linha "Imposto de renda e CSLL" da aba 2 do levantamento (fora da operação); colunas B a M = janeiro a dezembro.
+const ABA_FINANCEIRO = ABA.financeiro;
+const LINHA_IRPJ_CSLL = `${SECAO_FORA_DA_OPERACAO}imposto-de-renda-e-csll`;
+const COLUNAS_DOS_MESES = 'BCDEFGHIJKLM'.split('');
+
+/**
+ * IRPJ e CSLL pagos à parte que o aluno informou no levantamento, e o % da receita do ano base.
+ * null sem levantamento, sem a linha, com a linha zerada ou sem receita.
+ */
+export const irpjCsllDoLevantamento = (
+    levantamento: { abas?: Record<string, { campos?: Record<string, { colunas?: Record<string, unknown> } | undefined> } | undefined> } | undefined,
+    receitaDoAnoBase: number,
+): { valor: number; percentual: number } | null => {
+    const colunas = levantamento?.abas?.[ABA_FINANCEIRO]?.campos?.[LINHA_IRPJ_CSLL]?.colunas;
+    const valor = COLUNAS_DOS_MESES.reduce((s, c) => s + Math.max(0, num(colunas?.[c])), 0);
+    if (!(valor > 0) || !(num(receitaDoAnoBase) > 0)) return null;
+    return { valor, percentual: (valor / num(receitaDoAnoBase)) * 100 };
 };
 
 /** Lucro líquido de cada mês: LAIR menos IRPJ/CSLL do regime. */

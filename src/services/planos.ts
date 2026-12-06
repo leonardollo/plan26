@@ -100,6 +100,8 @@ export function listarPlanosLocais(storage: Storage, uid: string): number[] {
 const CAMPOS_DE_IMPOSTO_COPIADOS = [
     'regimeTributario', 'anexoSimples', 'aliquotaEfetiva', 'simplesNacional', 'iss', 'icms', 'pis', 'cofins',
     'irpj', 'csll', 'inssPatronal', 'fgts', 'ratTerceiros', 'totalEncargosFolha',
+    // Anda junto com a alíquota efetiva: sem ela, um "não" viraria "sim" e o IR sumiria no ano novo.
+    'aliquotaIncluiIrpjCsll',
 ] as const;
 
 // Ano novo: copia o cadastro (perfil, produtos sem números, mercado e regime tributário) e deixa o resto no valor inicial.

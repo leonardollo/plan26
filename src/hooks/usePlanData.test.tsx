@@ -703,6 +703,23 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
     expect(gravarMock).toHaveBeenCalled();
   });
 
+  it('Presumido com alíquota efetiva: responder "não" põe IRPJ e CSLL na DRE; "sim" tira', async () => {
+    const dados = documentoDePlanoAntigo();
+    dados.taxes = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 6.65, irpj: 4.8, csll: 2.88 };
+    lerMock.mockResolvedValue(documentoCom(dados));
+    const { result } = await montar();
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBe(0);
+    act(() => result.current.updateTaxes('aliquotaIncluiIrpjCsll', 'nao'));
+    await act(async () => {});
+    expect(result.current.taxes.aliquotaIncluiIrpjCsll).toBe(false);
+    const receitaJan = result.current.planData.financialPlan2026.dre.receitaBruta.jan!;
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBeCloseTo(receitaJan * 0.0768, 2);
+    act(() => result.current.updateTaxes('aliquotaIncluiIrpjCsll', 'sim'));
+    await act(async () => {});
+    expect(result.current.taxes.aliquotaIncluiIrpjCsll).toBe(true);
+    expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBe(0);
+  });
+
   it('retirada de lucros por mês tira do caixa, não mexe no resultado e grava', async () => {
     lerMock.mockResolvedValue(documentoDePlanoAntigo());
     const { result } = await montar();

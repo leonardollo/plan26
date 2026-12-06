@@ -5,7 +5,7 @@ import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
     aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
-    cbsSugerida, faixaDoSimplesDoAnexo, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
+    cbsSugerida, faixaDoSimplesDoAnexo, irpjCsllDoLevantamento, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
 import CurrencyInput from './shared/CurrencyInput';
 import { getTaxRecommendation, iaConfigurada, ROTULOS_DOS_IMPOSTOS, sugerirImpostos } from '../services/geminiService';
@@ -275,6 +275,72 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         );
     };
 
+    // Lucro Presumido com o percentual único: ele inclui IRPJ e CSLL? Sem o percentual a pergunta não muda nada.
+    const perguntaDoIrNoPresumido = taxes.regimeTributario === 'Lucro Presumido' && efetivaPreenchida;
+    // Ausente (plano antigo) vale sim: os números de hoje não mudam.
+    const respostaDoIr: 'sim' | 'nao' = taxes.aliquotaIncluiIrpjCsll === false ? 'nao' : 'sim';
+    const irDoLevantamento = irpjCsllDoLevantamento(planData.levantamento, receitaDaColeta);
+    const preencherIr = (irpj: string, csll: string) => {
+        updateTaxes('irpj', irpj);
+        updateTaxes('csll', csll);
+    };
+    const RADIO = 'flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium cursor-pointer has-[:checked]:border-brand-orange has-[:checked]:bg-orange-50';
+    const BOTAO_SECUNDARIO = 'rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50';
+
+    const renderPerguntaDoIr = () => (
+        <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <div role="radiogroup" aria-labelledby="pergunta-ir-presumido" className="space-y-2">
+                <p id="pergunta-ir-presumido" className="text-sm font-semibold text-gray-900">Esse percentual já inclui o imposto de renda e a contribuição social (IRPJ e CSLL)?</p>
+                <div className="flex flex-wrap gap-3">
+                    {([['sim', 'Sim'], ['nao', 'Não']] as const).map(([valor, rotulo]) => (
+                        <label key={valor} className={RADIO}>
+                            <input
+                                type="radio"
+                                name="aliquota-inclui-ir"
+                                value={valor}
+                                checked={respostaDoIr === valor}
+                                onChange={() => updateTaxes('aliquotaIncluiIrpjCsll', valor)}
+                            />
+                            {rotulo}
+                        </label>
+                    ))}
+                </div>
+            </div>
+            {respostaDoIr === 'nao' && (
+                <div className="space-y-3">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {renderPercentInput('irpj', 'IRPJ (% sobre a receita)')}
+                        {renderPercentInput('csll', 'CSLL (% sobre a receita)')}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => preencherIr('4.8', '2.88')} className={BOTAO_SECUNDARIO}>Regra geral de serviços (4,8% e 2,88%)</button>
+                        <button type="button" onClick={() => preencherIr('1.2', '1.08')} className={BOTAO_SECUNDARIO}>Regra geral de comércio e indústria (1,2% e 1,08%)</button>
+                    </div>
+                    <p className="text-xs text-gray-500">Sem o adicional de 10% do IRPJ. Confirme com o contador.</p>
+                    {irpjMaisCsll <= 0 && (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sem esses dois percentuais o imposto de renda fica zerado no resultado.</p>
+                    )}
+                </div>
+            )}
+            {irDoLevantamento && (
+                <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-gray-700">
+                    <p>{`No levantamento você informou ${formatCurrency(irDoLevantamento.valor)} de IRPJ e CSLL pagos à parte (${pct(irDoLevantamento.percentual)}% da receita).`}</p>
+                    <p className="text-xs text-gray-500">O botão marca "Não" e põe tudo no IRPJ, com a CSLL em 0: para a conta, o que importa é o total.</p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
+                            preencherIr(irDoLevantamento.percentual.toFixed(2), '0');
+                        }}
+                        className={BOTAO_SECUNDARIO}
+                    >
+                        {`Usar ${pct(irDoLevantamento.percentual)}%`}
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+
     // ===== TAB: CONFIGURAÇÃO =====
     const origemDaAliquota = efetivaPreenchida
         ? 'do número acima'
@@ -297,6 +363,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         {`Em ${anoPlano} o PIS e a COFINS deixam de existir e entra a CBS. Se a alíquota efetiva inclui PIS e COFINS, revise-a ou deixe-a em branco para o app calcular.`}
                     </p>
                 )}
+                {perguntaDoIrNoPresumido && renderPerguntaDoIr()}
             </div>
 
             {/* Resumo Visual */}

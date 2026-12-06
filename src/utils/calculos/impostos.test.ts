@@ -3,6 +3,7 @@ import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types'
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
+    irpjCsllDoLevantamento,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -224,5 +225,61 @@ describe('alíquota efetiva do Simples pela tabela', () => {
     it('zero e negativo: null', () => {
         expect(aliquotaEfetivaDoSimples('III', 0)).toBeNull();
         expect(aliquotaEfetivaDoSimples('III', -5)).toBeNull();
+    });
+});
+
+describe('Lucro Presumido: a alíquota efetiva inclui o IRPJ e a CSLL?', () => {
+    const comEfetiva: Partial<TaxesData> = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 6.65, irpj: 4.8, csll: 2.88 };
+    const receitaAnual = 1000000;
+    const receitaMensal = mesesIguais(receitaAnual / 12);
+
+    it('campo ausente (plano antigo): IR 0, igual a hoje', () => {
+        expect(soma(irpjCsllMensal(comEfetiva, receitaMensal, mesesIguais(0)))).toBe(0);
+        expect(irpjCsllAnual(comEfetiva, receitaAnual, 0)).toBe(0);
+    });
+
+    it('"sim" (true): IR 0', () => {
+        const sim = { ...comEfetiva, aliquotaIncluiIrpjCsll: true };
+        expect(soma(irpjCsllMensal(sim, receitaMensal, mesesIguais(0)))).toBe(0);
+        expect(irpjCsllAnual(sim, receitaAnual, 0)).toBe(0);
+    });
+
+    it('"não" (false), IRPJ 4,8 e CSLL 2,88, receita 1.000.000: IR 76.800', () => {
+        const nao = { ...comEfetiva, aliquotaIncluiIrpjCsll: false };
+        expect(soma(irpjCsllMensal(nao, receitaMensal, mesesIguais(0)))).toBeCloseTo(76800, 6);
+        expect(irpjCsllAnual(nao, receitaAnual, 0)).toBeCloseTo(76800, 6);
+    });
+
+    it('"não" sem os dois percentuais: IR 0', () => {
+        const nao: Partial<TaxesData> = { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 6.65, aliquotaIncluiIrpjCsll: false };
+        expect(irpjCsllAnual(nao, receitaAnual, 0)).toBe(0);
+    });
+
+    it('Simples e Real: a resposta não muda nada', () => {
+        const lair = mesesIguais(20000);
+        [simples, real].forEach(regime => {
+            const antes = irpjCsllMensal({ ...regime, aliquotaEfetiva: 8 }, receitaMensal, lair);
+            const depois = irpjCsllMensal({ ...regime, aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false }, receitaMensal, lair);
+            expect(depois).toEqual(antes);
+            expect(irpjCsllAnual({ ...regime, aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false }, receitaAnual, 240000))
+                .toBe(irpjCsllAnual({ ...regime, aliquotaEfetiva: 8 }, receitaAnual, 240000));
+        });
+    });
+});
+
+describe('irpjCsllDoLevantamento', () => {
+    const lev = (colunas: Record<string, unknown>) =>
+        ({ abas: { '2-financeiro': { campos: { 'mes/fora-da-operacao/imposto-de-renda-e-csll': { chave: 'x', nome: null, colunas } }, listas: {} } } }) as any;
+
+    it('soma os 12 meses e divide pela receita do ano base', () => {
+        const colunas = Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, 3000]));
+        expect(irpjCsllDoLevantamento(lev(colunas), 1200000)).toEqual({ valor: 36000, percentual: 3 });
+    });
+
+    it('sem levantamento, sem a linha, zerada ou sem receita: null', () => {
+        expect(irpjCsllDoLevantamento(undefined, 1200000)).toBeNull();
+        expect(irpjCsllDoLevantamento({ abas: {} } as any, 1200000)).toBeNull();
+        expect(irpjCsllDoLevantamento(lev({ B: 0, C: 'abc' }), 1200000)).toBeNull();
+        expect(irpjCsllDoLevantamento(lev({ B: 1000 }), 0)).toBeNull();
     });
 });

@@ -1787,7 +1787,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const updateTaxes = (field: keyof TaxesData, value: string) => {
         setTaxes(prev => ({
             ...prev,
-            [field]: field === 'regimeTributario' || field === 'anexoSimples' ? value : (parseFloat(value) || 0)
+            // A resposta sim/não da alíquota do Presumido chega como 'sim' ou 'nao' e grava booleano.
+            [field]: field === 'regimeTributario' || field === 'anexoSimples' ? value
+                : field === 'aliquotaIncluiIrpjCsll' ? value !== 'nao'
+                : (parseFloat(value) || 0)
         }));
     };
     

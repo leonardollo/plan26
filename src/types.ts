@@ -620,6 +620,8 @@ export interface TaxesData {
     totalImpostos2024: number | null;
     totalImpostos2025: number | null;
     cbsEfetiva: number | null;
+    /** Lucro Presumido com alíquota efetiva: ela já inclui IRPJ e CSLL? Ausente (plano antigo) vale sim. */
+    aliquotaIncluiIrpjCsll?: boolean;
 }
 
 export interface Summary2025 {
