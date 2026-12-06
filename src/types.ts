@@ -262,12 +262,17 @@ export interface OKR {
     origem?: 'metas';
 }
 
+/** Número do sistema a que o KPI pode ser ligado (utils/calculos/indicadoresDosKpis.ts). */
+export type IndicadorDoKpi = 'receita' | 'margemEbitda' | 'ticketMedio' | 'taxaConversao' | 'turnover' | 'faturamentoPorPessoa' | 'cac';
+
 export interface KPI {
     id: string;
     name: string;
     value2025: number | null; 
     target2026: number | null;
     unit: 'number' | 'currency' | 'percentage';
+    /** Ligado a um número do sistema: o real do ano base e o realizado vêm dele. Ausente em plano antigo. */
+    indicador?: IndicadorDoKpi;
 }
 
 export interface OkrsAndKpis {
@@ -924,7 +929,8 @@ export interface PlanContextType {
     criarOkrDoObjetivo: (titulo: string, setor?: SetorDoOkr, resultados?: import('./utils/resultadosSugeridos').ResultadoChaveSugerido[]) => boolean;
     updateOkrDetalhe: (okrId: string, campo: 'setor' | 'responsavel', value: string) => void;
     addKpi: (department: keyof OkrsAndKpis['kpis']) => void;
-    updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id' | 'value2025'>, value: string) => void;
+    /** Número vazio grava null (nunca NaN); indicador fora da lista desliga; ligar troca a unidade para a do indicador. */
+    updateKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string, field: keyof Omit<KPI, 'id'>, value: string) => void;
     removeKpi: (department: keyof OkrsAndKpis['kpis'], kpiId: string) => void;
     updateCommercialPlanning: (section: 'salesFunnel', field: keyof SalesFunnelData, value: string) => void;
     addDemandChannel: () => void;

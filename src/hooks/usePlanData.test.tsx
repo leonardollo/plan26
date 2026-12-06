@@ -2901,3 +2901,37 @@ describe('usePlanData — sugestão de metas da IA só pergunta', () => {
     expect(result.current.goals2026.pessoas.metaAbsenteismo).toBe(3);
   });
 });
+
+describe('usePlanData — KPI com real digitado e ligado a um número do sistema', () => {
+  const kpisVazios = { financeiro: [], comercial: [], pessoas: [], operacoes: [] };
+  const comKpi = () => lerMock.mockResolvedValue(documentoCom({
+    planData: {
+      companyProfile: { name: 'Empresa', cnpj: '', industry: '', geminiApiKey: '' }, financialSheet: baseDeExemplo(),
+      okrsAndKpis: { okrs: [], kpis: { ...kpisVazios, financeiro: [{ id: 'kp', name: 'NPS', value2025: 40, target2026: 70, unit: 'number' }] } },
+    },
+  }));
+  const kpi = (r: any) => r.current.planData.okrsAndKpis.kpis.financeiro[0];
+
+  it('real digitado grava número; vazio grava null, nunca NaN; zero é zero', async () => {
+    comKpi();
+    const { result } = await montar();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', '45.5'));
+    expect(kpi(result).value2025).toBe(45.5);
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', '0'));
+    expect(kpi(result).value2025).toBe(0);
+    act(() => result.current.updateKpi('financeiro', 'kp', 'value2025', ''));
+    expect(kpi(result).value2025).toBeNull();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'target2026', 'abc'));
+    expect(kpi(result).target2026).toBeNull();
+  });
+
+  it('ligar traz a unidade do indicador e não mexe no real gravado; valor fora da lista desliga', async () => {
+    comKpi();
+    const { result } = await montar();
+    act(() => result.current.updateKpi('financeiro', 'kp', 'indicador', 'margemEbitda'));
+    expect(kpi(result)).toMatchObject({ indicador: 'margemEbitda', unit: 'percentage', value2025: 40, target2026: 70 });
+    act(() => result.current.updateKpi('financeiro', 'kp', 'indicador', '<script>'));
+    expect('indicador' in kpi(result)).toBe(false);
+    expect(kpi(result).value2025).toBe(40);
+  });
+});

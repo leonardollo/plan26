@@ -45,7 +45,7 @@ afterEach(cleanup);
 describe('OkrsAndKpis — OKRs a partir das metas', () => {
     it('"Montar a partir das metas" fica ao lado do botão de IA e monta pelo hook', () => {
         render(<OkrsAndKpis />);
-        expect(screen.getByRole('button', { name: 'Gerar Sugestões com IA' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Gerar sugestões com IA' })).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Montar a partir das metas' }));
         expect(planoFalso.mesclarOkrsDasMetas).toHaveBeenCalledTimes(1);
     });
@@ -368,5 +368,68 @@ describe('OkrsAndKpis — de onde vem e para onde vai', () => {
         expect(irPara).toHaveBeenLastCalledWith('goal-setting');
         fireEvent.click(screen.getByRole('button', { name: 'Ver Plano de Ação' }));
         expect(irPara).toHaveBeenLastCalledWith('action-plan');
+    });
+});
+
+describe('OkrsAndKpis — KPIs com valor real', () => {
+    const kpiManual = { id: 'kp1', name: 'NPS', value2025: 40, target2026: 70, unit: 'number' };
+    const kpiLigado = { id: 'kp2', name: 'Faturamento', value2025: 5, target2026: 2_000_000, unit: 'currency', indicador: 'receita' };
+    const kpiMargem = { id: 'kp3', name: 'Margem', value2025: null, target2026: 20, unit: 'percentage', indicador: 'margemEbitda' };
+    const kpiTicket = { id: 'kp4', name: 'Ticket', value2025: null, target2026: 3000, unit: 'currency', indicador: 'ticketMedio' };
+    const comKpis = (financeiro: unknown[], extra: Record<string, unknown> = {}) => {
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [], kpis: { financeiro, comercial: [], pessoas: [], operacoes: [] } } };
+        Object.assign(planoFalso, { summary2025: { receitaBrutaTotal: 1_000_000, ebitda: 150_000, ticketMedio: 0 }, ...extra });
+    };
+    afterEach(cleanup);
+
+    it('KPI sem ligação (plano antigo): o real do ano base é digitável e grava; passar sem digitar não grava', () => {
+        comKpis([kpiManual]);
+        render(<OkrsAndKpis />);
+        const campo = screen.getByLabelText('Real 2026 de NPS') as HTMLInputElement;
+        expect(campo.value).toBe('40');
+        fireEvent.focus(campo); fireEvent.blur(campo);
+        expect(planoFalso.updateKpi).not.toHaveBeenCalled();
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '45' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateKpi).toHaveBeenCalledWith('financeiro', 'kp1', 'value2025', '45');
+        expect((screen.getByLabelText('Ligar NPS a um número do sistema') as HTMLSelectElement).value).toBe('');
+    });
+
+    it('ligado a faturamento: real lido do resumo (não o gravado) e realizado do Lançar o mês até o último mês', () => {
+        comKpis([kpiLigado, kpiMargem], { tracking2026: { jan: { receitaRealizada: 100_000 }, fev: { receitaRealizada: 100_000 } } });
+        const { container } = render(<OkrsAndKpis />);
+        const linha = (nome: string) => Array.from(container.querySelectorAll('tr')).find(tr => (tr.querySelector('input') as HTMLInputElement | null)?.value === nome)!;
+        expect(linha('Faturamento').textContent).toMatch(/R\$\s1,0M/);
+        expect(linha('Faturamento').textContent).toMatch(/R\$\s200k \(até fevereiro\)/);
+        expect(screen.queryByLabelText('Real 2026 de Faturamento')).toBeNull();
+        // Margem sobre o faturamento bruto: 150.000 ÷ 1.000.000 = 15%; no ano do plano, sem custos lançados, 100%.
+        expect(linha('Margem').textContent).toMatch(/15,0%/);
+    });
+
+    it('ligado a ticket: real sem base diz "não medido"; ano do plano diz "ainda não medido"', () => {
+        comKpis([kpiTicket]);
+        const { container } = render(<OkrsAndKpis />);
+        expect(container.textContent).toMatch(/não medido em 2026/);
+        expect(container.textContent).toMatch(/ainda não medido em 2027/);
+        expect(container.textContent).not.toMatch(/NaN/);
+    });
+
+    it('escolher a ligação chama o hook com o indicador; indicador gravado estranho abre como não ligado', () => {
+        comKpis([{ ...kpiManual, indicador: 'qualquer' }]);
+        render(<OkrsAndKpis />);
+        const sel = screen.getByLabelText('Ligar NPS a um número do sistema') as HTMLSelectElement;
+        expect(sel.value).toBe('');
+        expect(screen.getByLabelText('Real 2026 de NPS')).toBeTruthy();
+        fireEvent.change(sel, { target: { value: 'turnover' } });
+        expect(planoFalso.updateKpi).toHaveBeenCalledWith('financeiro', 'kp1', 'indicador', 'turnover');
+    });
+
+    it('resultado-chave de ticket e clientes novos: "ainda não medido" no ano do plano', () => {
+        planoFalso.planData = { ...planoFalso.planData, okrsAndKpis: { okrs: [{ id: 'o', objective: 'X', keyResults: [
+            { id: 'k', name: 'Ticket', startValue: null, currentValue: null, targetValue: 3000, unit: 'currency', origemDaMeta: 'ticket' },
+        ] }], kpis: { financeiro: [], comercial: [], pessoas: [], operacoes: [] } } };
+        const { container } = render(<OkrsAndKpis />);
+        expect(container.textContent).toMatch(/Realizado: ainda não medido em 2027/);
     });
 });

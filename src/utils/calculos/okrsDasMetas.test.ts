@@ -351,6 +351,8 @@ describe('o progresso lê o realizado do Lançar o mês', () => {
         expect(r.receita).toBe(270_000);
         expect(r.ultimoMes).toBe('mar');
         expect(typeof r.lucroLiquido).toBe('number');
+        // Sem custos nem despesas lançados, o resultado (receita − custos − despesas) é a própria receita.
+        expect(r.resultado).toBe(270_000);
     });
 
     it('nenhum mês lançado, ou lançamento estragado: null, sem lançar', () => {

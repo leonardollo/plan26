@@ -49,6 +49,7 @@ import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
 import type { ItemDaPesquisa, KeyResult, OKR } from '../types';
 import { acaoDoPlano, validarAcoesSugeridas } from '../utils/acoesSugeridas';
 import { validarResultadosSugeridos } from '../utils/resultadosSugeridos';
+import { INDICADORES_DO_KPI } from '../utils/calculos/indicadoresDosKpis';
 
 // Sem servidor configurado, o app roda no "modo local": login fictício e plano só neste navegador.
 const isOfflineMode = semServidor;
@@ -2005,7 +2006,18 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             : campo === 'setor' ? {...o, setor: ehSetorDoOkr(val) ? val : undefined}
             : {...o, responsavel: String(val ?? '').replace(/^\s+/, '').slice(0, 200)})}})),
         addKpi: (dept) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: [...p.okrsAndKpis.kpis[dept], { id: uuidv4(), name: '', value2025: 0, target2026: 0, unit: 'number' }]}}})),
-        updateKpi: (dept, id, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].map(k => k.id === id ? {...k, [field]: field === 'name' || field === 'unit' ? val : parseFloat(val)} : k)}}})),
+        updateKpi: (dept, id, field, val) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].map(k => {
+            if (k.id !== id) return k;
+            if (field === 'name' || field === 'unit') return {...k, [field]: val};
+            // Ligar a um número do sistema traz a unidade dele; valor fora da lista desliga (o real digitado fica guardado).
+            if (field === 'indicador') {
+                const ind = INDICADORES_DO_KPI.find(i => i.id === val);
+                if (!ind) { const { indicador: _i, ...solto } = k; return solto; }
+                return {...k, indicador: ind.id, unit: ind.unidade};
+            }
+            // Campo apagado chega como '' ao desfocar: grava vazio (null), nunca NaN.
+            return {...k, [field]: Number.isFinite(parseFloat(val)) ? parseFloat(val) : null};
+        })}}})),
         removeKpi: (dept, id) => setPlanData(p => ({...p, okrsAndKpis: {...p.okrsAndKpis, kpis: {...p.okrsAndKpis.kpis, [dept]: p.okrsAndKpis.kpis[dept].filter(k => k.id !== id)}}})),
         updateCommercialPlanning: (sec, field, val) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, [sec]: {...p.commercialPlanning[sec], [field]: parseFloat(val)}}})),
         addDemandChannel: () => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: [...p.commercialPlanning.demandPlanning.channels, { id: uuidv4(), name: '', budget: 0, leads: 0, expectedRevenue: 0 }]}}})),
