@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { driversDoFunilEDemanda, paraGravar } from './comercial';
+import { divergeMaisDe5Pct, driversDoFunilEDemanda, paraGravar } from './comercial';
 
 describe('paraGravar: o número vai com ponto decimal, que o parseFloat da gravação entende', () => {
     it.each([
@@ -52,5 +52,21 @@ describe('driversDoFunilEDemanda: sem dado não inventa número', () => {
     it('texto, NaN ou negativo gravados: tratados como sem dado, nunca NaN', () => {
         const d = driversDoFunilEDemanda({ leadsDoAno: NaN, taxas: ['abc', 30, 5], conversaoDoAnoBase: NaN, ticketDoFunil: -5, ticketDoAnoBase: NaN, receitaDoAnoBase: 100 });
         expect([d.leadsQualificados, d.taxaConversao, d.ticketMedio, d.clientesRecorrentes]).toEqual([null, null, null, null]);
+    });
+});
+
+describe('divergeMaisDe5Pct: o aviso "qual vale?" de Metas contra o Comercial', () => {
+    it.each([
+        [2, 0.75, true],
+        [0.78, 0.75, false],
+        [0.79, 0.75, true],
+        [25, 10, true],
+        [10.4, 10, false],
+        [null, 10, false],
+        [0, 10, false],
+        ['abc', 10, false],
+        [5, 0, false],
+    ])('aqui %s, no Comercial %s → %s', (aqui, la, esperado) => {
+        expect(divergeMaisDe5Pct(aqui, la)).toBe(esperado);
     });
 });

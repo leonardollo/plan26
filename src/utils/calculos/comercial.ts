@@ -65,3 +65,13 @@ export function driversDoFunilEDemanda(e: EntradaDosDrivers): DriversPropostos {
         faltas,
     };
 }
+
+/**
+ * O valor digitado em Metas diverge do que está no Planejamento Comercial em mais de 5% (do número do Comercial)?
+ * Vazio ou 0 aqui não diverge: é falta, e a tela já oferece "Usar".
+ */
+export function divergeMaisDe5Pct(aqui: unknown, la: number): boolean {
+    const a = positivo(aqui);
+    if (a === null || !(la > 0)) return false;
+    return Math.abs(a - la) / la > 0.05;
+}
