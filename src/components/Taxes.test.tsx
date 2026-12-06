@@ -1652,3 +1652,95 @@ describe('Taxes — a IA devolve o que sabe, e o tempo é dito certo', () => {
         expect(within(erro).getByTestId('estimativa-recomendacao')).toBeTruthy();
     });
 });
+
+describe('Taxes — revisão da conta do sistema', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    // O estado real: a carga mescla initialTaxes (ISS e ICMS em 0) com o que o plano tem.
+    const PADROES = {
+        regimeTributario: 'Simples Nacional', anexoSimples: '', aliquotaEfetiva: 0, simplesNacional: 0, iss: 0, icms: 0, pis: 0, cofins: 0,
+        irpj: 0, csll: 0, inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, totalImpostos2024: 0, totalImpostos2025: 0, cbsEfetiva: null,
+    };
+    const plano = (taxes: Record<string, any>) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { ...PADROES, regimeTributario: 'Lucro Presumido', ...taxes };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+    };
+    const cartao = () => screen.getByTestId('estimativa-cartao');
+    const venda = () => within(cartao()).getByTestId('parcela-venda');
+
+    it('ISS 0 do padrão: falta o ISS, com o controle "Não pago ISS nem ICMS"; marcar grava a resposta', () => {
+        plano({});
+        render(<Taxes />);
+        expect(venda().textContent).toMatch(/Falta informar o percentual de ISS da sua cidade \(2% a 5%\)\./);
+        expect(screen.getByTestId('estimativa-cartao-total').textContent).toBe('Total incompleto: falta o ISS.');
+        fireEvent.click(within(venda()).getByRole('checkbox', { name: 'Não pago ISS nem ICMS' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('semIssNemIcms', 'sim');
+    });
+
+    it('marcado "Não pago ISS nem ICMS": a venda é a CBS (9,1%) e o controle desmarca', () => {
+        plano({ semIssNemIcms: true });
+        render(<Taxes />);
+        expect(within(venda()).getByRole('button', { name: 'Usar 9,1%' })).toBeTruthy();
+        const controle = within(venda()).getByRole('checkbox', { name: 'Não pago ISS nem ICMS' }) as HTMLInputElement;
+        expect(controle.checked).toBe(true);
+        fireEvent.click(controle);
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('semIssNemIcms', 'nao');
+    });
+
+    it('ISS 0 do padrão + levantamento com 3.390 de ISS: vale o levantamento (12,1%)', () => {
+        plano({});
+        planoFalso.planData.levantamento = { abas: { '2-financeiro': { campos: {
+            'mes/impostos-sobre-a-venda/iss': { nome: 'ISS', colunas: { B: 3390 } },
+        } } } };
+        render(<Taxes />);
+        expect(within(venda()).getByRole('button', { name: 'Usar 12,1%' })).toBeTruthy();
+    });
+
+    it('orçamento com o imposto digitado à mão no cenário base: o "Usar" da venda fica desabilitado, diz por quê e leva aos Cenários', () => {
+        plano({ iss: 3, aliquotaEfetiva: 8 });
+        planoFalso.baseScenario = 'Conservador';
+        planoFalso.scenarios2026 = { Conservador: { projection: {
+            receitaBruta: { jan: 26000000 }, impostosSobreFaturamento: { jan: 1000000 },
+        } } };
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        expect(screen.getByTestId('total-diferenca')).toBeTruthy();
+        const botao = within(venda()).getByRole('button', { name: 'Usar 12,1%' }) as HTMLButtonElement;
+        expect(botao.disabled).toBe(true);
+        fireEvent.click(botao);
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
+        expect(venda().textContent).toContain('O seu orçamento tem o imposto digitado à mão no cenário base: mude lá, ou volte o cenário para o cálculo automático.');
+        fireEvent.click(within(venda()).getByRole('button', { name: 'Ir para Orçamento e Cenários' }));
+        expect(onIrPara).toHaveBeenCalledWith('scenario-planning');
+    });
+
+    it('orçamento pelo cálculo automático: o "Usar" da venda continua habilitado', () => {
+        plano({ iss: 3, aliquotaEfetiva: 8 });
+        planoFalso.baseScenario = 'Conservador';
+        planoFalso.scenarios2026 = { Conservador: { projection: {
+            receitaBruta: { jan: 26000000 }, impostosSobreFaturamento: { jan: 2080000 },
+        } } };
+        render(<Taxes />);
+        expect((within(venda()).getByRole('button', { name: 'Usar 12,1%' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('alíquota com quatro casas (13,624) e ISS (2,1234): passar pelo campo sem digitar não regrava', () => {
+        plano({ regimeTributario: 'Simples Nacional', aliquotaEfetiva: 13.624 });
+        const { unmount } = render(<Taxes />);
+        const aliquota = screen.getByLabelText('Imposto sobre a venda (%)') as HTMLInputElement;
+        fireEvent.focus(aliquota);
+        fireEvent.blur(aliquota);
+        unmount();
+        plano({ iss: 2.1234 });
+        render(<Taxes />);
+        const iss = screen.getByLabelText('ISS (%)') as HTMLInputElement;
+        fireEvent.focus(iss);
+        fireEvent.blur(iss);
+        expect(planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha')).toEqual([]);
+    });
+});

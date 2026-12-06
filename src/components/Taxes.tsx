@@ -63,6 +63,8 @@ const meioPonto = (valor: number) => textoDoMeioPonto(aliquotaSugeridaRedonda(va
 const gravarMeioPonto = (valor: number) => String(aliquotaSugeridaRedonda(valor));
 
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Recebem número de "Usar" com mais casas do que a tela mostra.
+const CAMPOS_QUE_RECEBEM_USAR: Array<keyof TaxesData> = ['aliquotaEfetiva', 'irpj', 'csll', 'iss'];
 // A conta do sistema grava quatro casas: o botão mostra o número que grava.
 const pct4 = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 // O total do item 3 sem zero sobrando: 8%, 10,8%, 7,68%.
@@ -416,9 +418,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         placeholder={opcoes?.placeholder ?? '0'}
                         disabled={disabled}
                         percentual
-                        // IRPJ e CSLL da regra do governo gravam quatro casas e a tela mostra duas: passar pelo campo
+                        // Campos que recebem número de "Usar" (quatro casas) e a tela mostra com duas: passar pelo campo
                         // sem digitar regravaria o número arredondado.
-                        soGravaSeEditou={name === 'irpj' || name === 'csll'}
+                        soGravaSeEditou={CAMPOS_QUE_RECEBEM_USAR.includes(name)}
                         aria-label={label}
                     />
                     <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
@@ -660,6 +662,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         .parcelas.find(p => p.chave === 'ir' && p.irpj !== undefined) ?? null;
     const usarParcela = (p: ParcelaDaEstimativa) => {
         if (p.percentual === null || !p.gravavel) return;
+        if (p.chave !== 'ir' && orcamentoComImpostoAMao) return;
         if (p.chave === 'ir') {
             if (p.irpj === undefined || p.csll === undefined) return;
             preencherIr(String(p.irpj), String(p.csll));
@@ -669,6 +672,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         // A venda sem o IR: o "Não" faz a DRE descontar o IRPJ e a CSLL à parte, sem contar duas vezes.
         if (p.chave === 'venda') updateTaxes('aliquotaIncluiIrpjCsll', 'nao');
     };
+    // Cenário base com o imposto digitado à mão (a mesma condição da linha "há imposto digitado à mão no cenário"): o
+    // orçamento lê a projeção, e um "Usar" que mexe só nos impostos não mudaria o que ele cobra.
+    const orcamentoComImpostoAMao = diferencaDoOrcamento;
     const ROTULO_DO_CAMPO_QUE_FALTA: Record<NonNullable<ParcelaDaEstimativa['campoQueFalta']>, string> = {
         iss: 'ISS da sua cidade (%)', icms: 'ICMS sobre a venda (%)', cbsEfetiva: 'CBS desta conta (%)',
     };
@@ -694,8 +700,33 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </div>
             )}
             {p.percentual !== null && !p.gravavel && <p className="text-xs text-gray-500">O plano já faz esta conta sozinho; não há o que gravar.</p>}
+            {p.chave === 'venda' && (p.campoQueFalta === 'iss' || p.campoQueFalta === 'icms' || taxes.semIssNemIcms === true) && (
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                        type="checkbox"
+                        checked={taxes.semIssNemIcms === true}
+                        onChange={(e) => updateTaxes('semIssNemIcms', e.target.checked ? 'sim' : 'nao')}
+                    />
+                    Não pago ISS nem ICMS
+                </label>
+            )}
+            {p.percentual !== null && p.gravavel && p.chave !== 'ir' && orcamentoComImpostoAMao && (
+                <div className="space-y-1">
+                    <p className="text-xs text-amber-800">O seu orçamento tem o imposto digitado à mão no cenário base: mude lá, ou volte o cenário para o cálculo automático.</p>
+                    {onIrPara && (
+                        <button type="button" onClick={() => onIrPara('scenario-planning')} className="text-sm font-semibold text-brand-orange underline">
+                            Ir para Orçamento e Cenários
+                        </button>
+                    )}
+                </div>
+            )}
             {p.percentual !== null && p.gravavel && (
-                <button type="button" onClick={() => usarParcela(p)} className={BOTAO_SECUNDARIO}>
+                <button
+                    type="button"
+                    onClick={() => usarParcela(p)}
+                    disabled={p.chave !== 'ir' && orcamentoComImpostoAMao}
+                    className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-50`}
+                >
                     {p.chave === 'ir' ? `Usar IRPJ ${pct4(p.irpj ?? 0)}% e CSLL ${pct4(p.csll ?? 0)}%` : `Usar ${pct4(p.percentual)}%`}
                 </button>
             )}

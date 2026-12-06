@@ -669,10 +669,32 @@ describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o
         expect(e.faltam).toEqual(['o ISS']);
     });
 
-    it('vazio é diferente de zero: ISS 0 digitado conta como informado', () => {
-        expect(parcela(leonardo({ iss: 0 }), 'venda').percentual).toBe(9.1);
-        expect(parcela(leonardo({ iss: '' as any }), 'venda').percentual).toBeNull();
-        expect(parcela(leonardo({ iss: null as any }), 'venda').percentual).toBeNull();
+    // O plano nasce com ISS e ICMS em 0 (initialTaxes) e a carga mescla esse padrão: 0 não se distingue de "nunca
+    // preenchido". Quem não paga nenhum dos dois diz isso no controle explícito (semIssNemIcms).
+    const padroesMesclados = { aliquotaEfetiva: 0, simplesNacional: 0, iss: 0, icms: 0, pis: 0, cofins: 0, irpj: 0, csll: 0, cbsEfetiva: null };
+
+    it('ISS 0 (o padrão do plano) não conta como informado: falta o ISS; vazio, nulo e plano legado também', () => {
+        for (const iss of [0, '', null, undefined]) {
+            const venda = parcela(leonardo({ ...padroesMesclados, iss: iss as any }), 'venda');
+            expect(venda.percentual).toBeNull();
+            expect(venda.falta).toBe('o percentual de ISS da sua cidade (2% a 5%)');
+        }
+        // Plano legado, sem as chaves.
+        expect(parcela(leonardo({}), 'venda').falta).toBe('o percentual de ISS da sua cidade (2% a 5%)');
+    });
+
+    it('padrão 0 + levantamento com 3%: vale o levantamento (12,1%, não 9,1%)', () => {
+        const venda = parcela(leonardo({ ...padroesMesclados }, { pagosPorTipo: [{ nome: 'iss', valor: 3390 }] }), 'venda');
+        expect(venda.percentual).toBe(12.1);
+    });
+
+    it('"Não pago ISS nem ICMS" marcado: a venda é só a CBS (9,1%), com a origem dita; ISS digitado ainda vale', () => {
+        const venda = parcela(leonardo({ ...padroesMesclados, semIssNemIcms: true }), 'venda');
+        expect(venda.percentual).toBe(9.1);
+        expect(venda.falta).toBeUndefined();
+        expect(venda.origem).toMatch(/Você marcou que não paga ISS nem ICMS/);
+        expect(parcela(leonardo({ ...padroesMesclados, semIssNemIcms: true, iss: 3 }), 'venda').percentual).toBe(12.1);
+        expect(parcela(leonardo({ ...padroesMesclados, semIssNemIcms: false }), 'venda').percentual).toBeNull();
     });
 
     it('ISS do levantamento: o pago ÷ a receita do ano base (3.390 ÷ 113.000 = 3%)', () => {
@@ -741,13 +763,24 @@ describe('estimativaDeImpostosDoAno (a conta do sistema quando a IA não fecha o
             taxes: { regimeTributario: 'Lucro Real', iss: 3 }, tipo: 'servicos', anoPlano: ANO_COM_CBS, anoBase: ANO_COM_CBS - 1,
             receitaDoAno: 10000000, base: baseComCbsDe9vir1, pagosPorTipo: [], acrescimo: 0.1, cenario: cenario as any,
         });
-        const e = realCom({ receita: 10000000, lucroAntesImpostos: 1000000 });
+        // O cenário desconta hoje 8% (800.000) de imposto sobre a venda; com a venda proposta de 12,1% (1.210.000), o
+        // lucro antes do IR cai de 1.000.000 para 590.000: 88.500 + 35.000 de adicional + 53.100 = 176.600 (1,766%).
+        const e = realCom({ receita: 10000000, impostosSobreAVenda: 800000, lucroAntesImpostos: 1000000 });
         expect(parcela(e, 'venda').percentual).toBe(12.1);
-        // 150.000 + 90.000 + 76.000 = 316.000 sobre 10.000.000.
-        expect(parcela(e, 'ir').percentual).toBe(3.16);
+        expect(parcela(e, 'ir').percentual).toBe(1.766);
         expect(parcela(e, 'ir').gravavel).toBe(false);
-        expect(e.total).toBe(15.26);
+        expect(e.total).toBe(13.866);
         expect(parcela(realCom(null), 'ir').falta).toMatch(/lucro/);
+    });
+
+    it('Lucro Real sem a venda (falta o ISS): o IR também fica sem número, porque o lucro depende da venda', () => {
+        const e = estimativaDeImpostosDoAno({
+            taxes: { regimeTributario: 'Lucro Real' }, tipo: 'servicos', anoPlano: ANO_COM_CBS, anoBase: ANO_COM_CBS - 1,
+            receitaDoAno: 10000000, base: baseComCbsDe9vir1, pagosPorTipo: [], acrescimo: 0.1,
+            cenario: { receita: 10000000, impostosSobreAVenda: 800000, lucroAntesImpostos: 1000000 },
+        });
+        expect(parcela(e, 'ir').percentual).toBeNull();
+        expect(e.faltam).toEqual(['o ISS']);
     });
 
     it('o número anunciado é o que a conta do plano usa depois dos dois "Usar" (12,1% sobre a venda, Não, IRPJ e CSLL)', () => {

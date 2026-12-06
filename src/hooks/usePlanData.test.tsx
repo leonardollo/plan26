@@ -825,6 +825,19 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
     expect(result.current.planData.financialPlan2026.dre.irpjCsll.jan).toBe(0);
   });
 
+  it('"não pago ISS nem ICMS" grava booleano: "sim" vira true, "nao" vira false; nenhum número da DRE muda', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    const dreAntes = result.current.planData.financialPlan2026.dre;
+    act(() => result.current.updateTaxes('semIssNemIcms', 'sim'));
+    await act(async () => {});
+    expect(result.current.taxes.semIssNemIcms).toBe(true);
+    expect(result.current.planData.financialPlan2026.dre).toEqual(dreAntes);
+    act(() => result.current.updateTaxes('semIssNemIcms', 'nao'));
+    await act(async () => {});
+    expect(result.current.taxes.semIssNemIcms).toBe(false);
+  });
+
   it('retirada de lucros por mês tira do caixa, não mexe no resultado e grava', async () => {
     lerMock.mockResolvedValue(documentoDePlanoAntigo());
     const { result } = await montar();

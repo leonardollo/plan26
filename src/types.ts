@@ -631,6 +631,8 @@ export interface TaxesData {
     cbsEfetiva: number | null;
     /** Lucro Presumido com alíquota efetiva: ela já inclui IRPJ e CSLL? Ausente (plano antigo) vale sim. */
     aliquotaIncluiIrpjCsll?: boolean;
+    /** A empresa disse que não paga ISS nem ICMS. ISS e ICMS em 0 não bastam: é o padrão de todo plano novo. */
+    semIssNemIcms?: boolean;
 }
 
 export interface Summary2025 {

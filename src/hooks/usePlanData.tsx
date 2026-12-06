@@ -1791,9 +1791,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const updateTaxes = (field: keyof TaxesData, value: string) => {
         setTaxes(prev => ({
             ...prev,
-            // A resposta sim/não da alíquota do Presumido chega como 'sim' ou 'nao' e grava booleano.
+            // As respostas sim/não (o IR está na alíquota do Presumido? não paga ISS nem ICMS?) chegam como 'sim' ou
+            // 'nao' e gravam booleano.
             [field]: field === 'regimeTributario' || field === 'anexoSimples' ? value
-                : field === 'aliquotaIncluiIrpjCsll' ? value !== 'nao'
+                : field === 'aliquotaIncluiIrpjCsll' || field === 'semIssNemIcms' ? value !== 'nao'
                 : (parseFloat(value) || 0)
         }));
     };

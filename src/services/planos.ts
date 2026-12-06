@@ -102,6 +102,8 @@ const CAMPOS_DE_IMPOSTO_COPIADOS = [
     'irpj', 'csll', 'inssPatronal', 'fgts', 'ratTerceiros', 'totalEncargosFolha',
     // Anda junto com a alíquota efetiva: sem ela, um "não" viraria "sim" e o IR sumiria no ano novo.
     'aliquotaIncluiIrpjCsll',
+    // Anda junto com o ISS e o ICMS: sem ela, o 0 do ano novo voltaria a ser "falta informar".
+    'semIssNemIcms',
 ] as const;
 
 // Ano novo: copia o cadastro (perfil, produtos sem números, mercado e regime tributário) e deixa o resto no valor inicial.

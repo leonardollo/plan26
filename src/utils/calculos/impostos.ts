@@ -562,9 +562,6 @@ const COFINS_CUMULATIVA = 3;
 const pctTexto = (valor: number) => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}%`;
 const reaisTexto = (valor: number) =>
     valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
-// Vazio é diferente de zero: 0 digitado é informado; undefined, null e '' não.
-const informado = (valor: unknown): boolean =>
-    valor !== undefined && valor !== null && valor !== '' && Number.isFinite(Number(valor));
 
 /**
  * O imposto do ano do plano pelas regras do governo, parcela por parcela, sem chutar: parcela sem dado fica com
@@ -586,7 +583,7 @@ export function estimativaDeImpostosDoAno(entrada: {
     pagosPorTipo: Array<{ nome: string; valor: number }>;
     acrescimo: typeof ACRESCIMO_DA_PRESUNCAO | typeof ACRESCIMO_DO_PROJETO;
     /** Do cenário base, para o IR do Lucro Real; null sem projeção. */
-    cenario: { receita: number; lucroAntesImpostos: number } | null;
+    cenario: { receita: number; impostosSobreAVenda: number; lucroAntesImpostos: number } | null;
 }): EstimativaDoSistema {
     const { taxes, tipo, anoPlano, anoBase, base } = entrada;
     const regime = regimeDe(taxes);
@@ -634,8 +631,12 @@ export function estimativaDeImpostosDoAno(entrada: {
         const receitaBase = somaDoAno(base.receitaBruta?.values2025);
         const doLevantamento = entrada.pagosPorTipo.find(p => p.nome === campoLocal && p.valor > 0);
         let local: { valor: number; origem: string } | null = null;
-        if (informado(taxes[campoLocal])) {
+        // 0 não conta: é o padrão de todo plano novo (initialTaxes), igual ao "nunca preenchido". Quem não paga diz
+        // isso no controle explícito; o levantamento vem antes da falta.
+        if (num(taxes[campoLocal]) > 0) {
             local = { valor: num(taxes[campoLocal]), origem: `${siglaLocal} informado nos Detalhes` };
+        } else if (taxes.semIssNemIcms === true) {
+            local = { valor: 0, origem: 'Você marcou que não paga ISS nem ICMS' };
         } else if (doLevantamento && receitaBase > 0) {
             const valor = (doLevantamento.valor / receitaBase) * 100;
             local = { valor, origem: `${siglaLocal} pago em ${anoBase} no levantamento: ${reaisTexto(doLevantamento.valor)} ÷ ${reaisTexto(receitaBase)} de receita` };
@@ -646,7 +647,8 @@ export function estimativaDeImpostosDoAno(entrada: {
         let falta: string | undefined;
         let campoQueFalta: ParcelaDaEstimativa['campoQueFalta'];
         if (local) {
-            partes.push(`${siglaLocal} ${pctTexto(quatroCasas(local.valor))}`);
+            partes.push(taxes.semIssNemIcms === true && !(num(taxes[campoLocal]) > 0)
+                ? `${siglaLocal} 0% (não paga)` : `${siglaLocal} ${pctTexto(quatroCasas(local.valor))}`);
             origens.push(local.origem);
             soma += local.valor;
         } else {
@@ -683,7 +685,8 @@ export function estimativaDeImpostosDoAno(entrada: {
             partes.push(`PIS ${pctTexto(PIS_CUMULATIVO)} + COFINS ${pctTexto(COFINS_CUMULATIVA)}`);
             origens.push('PIS e COFINS cumulativos do Lucro Presumido (Lei 9.718/98)');
             soma += PIS_CUMULATIVO + COFINS_CUMULATIVA;
-        } else if (informado(taxes.pis) && informado(taxes.cofins)) {
+        } else if (num(taxes.pis) + num(taxes.cofins) > 0) {
+            // 0 e 0 é o padrão do plano novo, não um PIS e COFINS informados.
             partes.push(`PIS ${pctTexto(num(taxes.pis))} + COFINS ${pctTexto(num(taxes.cofins))}`);
             origens.push('PIS e COFINS informados nos Detalhes');
             soma += num(taxes.pis) + num(taxes.cofins);
@@ -720,11 +723,18 @@ export function estimativaDeImpostosDoAno(entrada: {
             faltam.push(`o lucro de ${anoPlano}`);
             return { chave: 'ir', nome, percentual: null, conta: '', origem: '', falta: `o lucro projetado de ${anoPlano} (monte os cenários)`, gravavel: false };
         }
-        const valor = irpjCsllAnual({ regimeTributario: 'Lucro Real' }, cen.receita, cen.lucroAntesImpostos);
+        // O lucro do cenário já desconta o imposto sobre a venda de hoje: troca pelo da venda proposta, senão o total
+        // anunciado não é o que o orçamento cobra depois do "Usar".
+        if (venda.percentual === null) {
+            return { chave: 'ir', nome, percentual: null, conta: '', origem: 'O lucro depende do imposto sobre a venda, que ainda falta', gravavel: false };
+        }
+        const vendaProposta = (num(cen.receita) * venda.percentual) / 100;
+        const lucro = num(cen.lucroAntesImpostos) + num(cen.impostosSobreAVenda) - vendaProposta;
+        const valor = irpjCsllAnual({ regimeTributario: 'Lucro Real' }, cen.receita, lucro);
         const percentual = quatroCasas((valor / num(cen.receita)) * 100);
         return {
             chave: 'ir', nome, percentual, gravavel: false,
-            conta: `${reaisTexto(valor)} sobre o lucro de ${reaisTexto(num(cen.lucroAntesImpostos))} = ${pctTexto(percentual)} da receita do cenário`,
+            conta: `${reaisTexto(valor)} sobre o lucro de ${reaisTexto(lucro)} (o do cenário, ${reaisTexto(num(cen.lucroAntesImpostos))}, com a venda de ${pctTexto(venda.percentual)} no lugar de ${reaisTexto(num(cen.impostosSobreAVenda))}) = ${pctTexto(percentual)} da receita do cenário`,
             origem: 'IRPJ de 15% com o adicional de 10% acima de R$ 20 mil por mês e CSLL de 9%, sobre o lucro do cenário base. A DRE já faz esta conta sozinha',
         };
     })();

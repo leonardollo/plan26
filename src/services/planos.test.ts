@@ -243,6 +243,13 @@ describe('montarPlanoDoAnoSeguinte', () => {
     expect(montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes.aliquotaIncluiIrpjCsll).toBe(false);
     expect('aliquotaIncluiIrpjCsll' in montarPlanoDoAnoSeguinte(cheia, iniciais(), 1).taxes).toBe(false);
   });
+
+  it('"não pago ISS nem ICMS" segue para o ano novo; ausente continua ausente', () => {
+    const cheia = origemCheia();
+    const origem = { ...cheia, taxes: { ...cheia.taxes, semIssNemIcms: true } };
+    expect(montarPlanoDoAnoSeguinte(origem, iniciais(), 1).taxes.semIssNemIcms).toBe(true);
+    expect('semIssNemIcms' in montarPlanoDoAnoSeguinte(cheia, iniciais(), 1).taxes).toBe(false);
+  });
 });
 
 describe('criarPlanoSeNaoExistir', () => {
