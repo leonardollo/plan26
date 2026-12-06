@@ -1952,3 +1952,45 @@ describe('Taxes — bloco 2: qual opção de IRPJ e CSLL está em uso', () => {
         expect(screen.getByTestId('ir-digitado-a-mao').textContent).toBe('O seu plano está com IRPJ 7% e CSLL 2%, digitados à mão.');
     });
 });
+
+describe('Taxes — a resposta "já inclui IRPJ e CSLL?" manda na etiqueta e na frase verde', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const plano = (taxes: Record<string, any>) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = {
+            regimeTributario: 'Lucro Presumido', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, iss: 3, ...taxes,
+        };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+    };
+
+    it('9,2 e 3,35 com "Sim": sem etiqueta, sem botão travado e a linha de que já estão dentro; com "Não": em uso', () => {
+        plano({ aliquotaEfetiva: 8, irpj: 9.2, csll: 3.35, aliquotaIncluiIrpjCsll: true });
+        const { unmount } = render(<Taxes />);
+        expect(screen.queryByText('Em uso no seu plano')).toBeNull();
+        expect(screen.getByTestId('ir-ja-dentro').textContent).toBe('O seu plano diz que o IRPJ e a CSLL já estão dentro do imposto sobre a venda.');
+        expect(screen.queryByRole('button', { name: 'Já está em uso' })).toBeNull();
+        unmount();
+        plano({ aliquotaEfetiva: 8, irpj: 9.2, csll: 3.35, aliquotaIncluiIrpjCsll: false });
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Calcular pela regra do governo' }));
+        expect(within(screen.getByTestId('conta-projeto')).getByText('Em uso no seu plano')).toBeTruthy();
+    });
+
+    it('12,10% com "Sim": âmbar com o complemento e o botão; com "Não": verde', () => {
+        plano({ aliquotaEfetiva: 12.1, aliquotaIncluiIrpjCsll: true });
+        const { unmount } = render(<Taxes />);
+        const linha = screen.getByTestId('conta-do-sistema-no-campo');
+        expect(linha.className).toMatch(/amber/);
+        expect(linha.textContent).toContain('O seu número inclui IRPJ e CSLL; a conta do sistema é só o imposto sobre a venda.');
+        expect(within(linha).getByRole('button', { name: 'Trocar para 12,10%' })).toBeTruthy();
+        unmount();
+        plano({ aliquotaEfetiva: 12.1, aliquotaIncluiIrpjCsll: false });
+        render(<Taxes />);
+        expect(screen.getByTestId('conta-do-sistema-no-campo').className).toMatch(/green/);
+    });
+});

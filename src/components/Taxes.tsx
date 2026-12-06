@@ -500,7 +500,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const opcaoDoIrEmUso = () => {
         const i = arred2(num(taxes.irpj)), c = arred2(num(taxes.csll));
         const preenchido = i + c > 0;
-        const bate = (irpj: number, csll: number) => preenchido && i === arred2(irpj) && c === arred2(csll);
+        // Com "Sim" (ou sem resposta) o IRPJ e a CSLL gravados não são descontados à parte: nenhuma opção está em uso.
+        const foraDaVenda = taxes.aliquotaIncluiIrpjCsll === false;
+        const bate = (irpj: number, csll: number) => preenchido && foraDaVenda && i === arred2(irpj) && c === arred2(csll);
         const lei = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DA_PRESUNCAO });
         const projeto = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DO_PROJETO });
         const emUso = {
@@ -508,7 +510,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             projeto: !!projeto && bate(projeto.irpjPct, projeto.csllPct),
             levantamento: !!irDoLevantamento && bate(irDoLevantamento.percentual, 0),
         };
-        return { ...emUso, aMao: preenchido && !emUso.lei && !emUso.projeto && !emUso.levantamento, irpj: num(taxes.irpj), csll: num(taxes.csll) };
+        return { ...emUso, aMao: preenchido && foraDaVenda && !emUso.lei && !emUso.projeto && !emUso.levantamento, irpj: num(taxes.irpj), csll: num(taxes.csll) };
     };
     const ETIQUETA_EM_USO = 'Em uso no seu plano';
     const TITULO_DAS_OPCOES_DO_IR = 'Escolha uma opção para o IRPJ e a CSLL. Só uma vale.';
@@ -592,6 +594,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     ))}
                 </div>
             </div>
+            {respostaDoIr === 'sim' && irpjMaisCsll > 0 && (
+                <p data-testid="ir-ja-dentro" className="text-sm text-gray-700">O seu plano diz que o IRPJ e a CSLL já estão dentro do imposto sobre a venda.</p>
+            )}
             {respostaDoIr === 'nao' && (
                 <div className="space-y-3">
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -755,7 +760,10 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         const noPlano = aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano);
         const difere = Math.abs(noPlano - p.percentual) > 0.5;
         const origem = efetivaPreenchida ? 'que é o número digitado' : `que vem ${origemDaAliquota}`;
-        if (!difere) {
+        // Presumido com "Sim": o número do plano inclui IRPJ e CSLL e a conta do sistema é só a venda; igual não é o mesmo.
+        const irDentro = perguntaDoIrNoPresumido && respostaDoIr === 'sim';
+        const complemento = irDentro ? ' O seu número inclui IRPJ e CSLL; a conta do sistema é só o imposto sobre a venda.' : '';
+        if (!difere && !irDentro) {
             return (
                 <div data-testid="conta-do-sistema-no-campo" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
                     <p>{`O seu plano está com ${pct(noPlano)}%, igual à conta do sistema para ${anoPlano}.`}</p>
@@ -764,7 +772,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         }
         return (
             <div data-testid="conta-do-sistema-no-campo" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                <p>{`O seu plano está com ${pct(noPlano)}%, ${origem}. Para ${anoPlano} a conta do sistema dá ${pct(p.percentual)}%${p.composicao ? ` (${p.composicao})` : ''}.`}</p>
+                <p>{`O seu plano está com ${pct(noPlano)}%, ${origem}. Para ${anoPlano} a conta do sistema dá ${pct(p.percentual)}%${p.composicao ? ` (${p.composicao})` : ''}.${complemento}`}</p>
                 {renderUsarParcela(p, `Trocar para ${pct(p.percentual)}%`)}
             </div>
         );
