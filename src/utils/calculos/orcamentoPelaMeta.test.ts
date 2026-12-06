@@ -490,6 +490,13 @@ describe('descidaDaMeta (entrega 2)', () => {
         });
     });
 
+    it('vendedores contam prospecções (leads) + atendimentos (SQL): 12.000 leads e 30% viram SQL → 15.600 ÷ 5.040 → 4', () => {
+        const d = porId(descidaDaMeta(exemplo({ sqlPorLeadPct: 30 })));
+        expect(d.vendedores).toMatchObject({ necessario: 4, planejado: 2, falta: 2 });
+        // Sem a taxa de lead em SQL, conta só as prospecções: 12.000 ÷ 5.040 → 3.
+        expect(porId(descidaDaMeta(exemplo({ sqlPorLeadPct: null }))).vendedores.necessario).toBe(3);
+    });
+
     it('vendas e leads quebrados arredondam para cima; nada sai NaN ou Infinity', () => {
         const d = porId(descidaDaMeta(exemplo({ ticketMedio: 1000, conversaoLeadEmVendaPct: 3 })));
         // 216.000 ÷ 1.000 = 216 vendas; 216 ÷ 3% = 7.200 leads.
@@ -541,6 +548,8 @@ describe('entradaDaDescida (entrega 2)', () => {
         expect(e.verbaPlanejada).toBe(120000);
         expect(e.receitaNovaPlanejada).toBe(144000);
         expect(e.atividadesPorVendedorAoAno).toBe(5040);
+        // Lead em SQL: 10% × 50% = 5% (cada SQL é um atendimento do vendedor).
+        expect(e.sqlPorLeadPct).toBeCloseTo(5);
         expect(e.vendedoresPlanejados).toBe(2);
     });
 

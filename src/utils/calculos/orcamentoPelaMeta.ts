@@ -257,8 +257,10 @@ export interface EntradaDaDescida {
     verbaPlanejada: number;
     /** Soma da receita esperada dos canais. */
     receitaNovaPlanejada: number;
-    /** activitiesPerRep × workingDays. */
+    /** activitiesPerRep × workingDays: prospecções + atendimentos de um vendedor no ano. */
     atividadesPorVendedorAoAno: number | null;
+    /** Quanto dos leads vira SQL, em % (Lead > MQL × MQL > SQL); cada SQL é um atendimento. Sem taxas: só prospecções. */
+    sqlPorLeadPct?: number | null;
     /** currentHeadcount + newHires do departamento "comercial". */
     vendedoresPlanejados: number;
 }
@@ -283,6 +285,7 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
     const leadsPlanejados = Math.max(0, finito(num(e.leadsPlanejados)));
     const verbaPlanejada = Math.max(0, finito(num(e.verbaPlanejada)));
     const atividades = positivoOuNulo(e.atividadesPorVendedorAoAno);
+    const sqlPorLead = (positivoOuNulo(e.sqlPorLeadPct) ?? 0) / 100;
 
     const receitaNova = Math.max(0, meta - base);
     // A base já entrega a meta: nada a descer, e nenhuma linha pede dado para chegar a zero.
@@ -292,7 +295,8 @@ export function descidaDaMeta(e: EntradaDaDescida): LinhaDaDescida[] {
     // Sem leads ou sem verba nos canais não se sabe o custo por lead: a verba fica sem número.
     const custoPorLead = leadsPlanejados > 0 && verbaPlanejada > 0 ? verbaPlanejada / leadsPlanejados : null;
     const verba = nada ? 0 : leads !== null && custoPorLead !== null ? finito(leads * custoPorLead) : null;
-    const vendedores = nada ? 0 : leads !== null && atividades !== null ? finito(leads / atividades) : null;
+    // Como no Funil: cada lead é uma prospecção e cada SQL é um atendimento do vendedor.
+    const vendedores = nada ? 0 : leads !== null && atividades !== null ? finito(leads * (1 + sqlPorLead) / atividades) : null;
 
     const preencherTicket = 'a receita esperada e os leads dos canais, e as taxas do funil (Comercial e RH)';
     const preencherFunil = 'as taxas de conversão do funil (Comercial e RH)';
@@ -337,6 +341,7 @@ export function entradaDaDescida(plano: PlanoParaPonte): EntradaDaDescida {
     const taxas = [funil?.conversionRateLeadToMql, funil?.conversionRateMqlToSql, funil?.conversionRateSqlToSale].map(positivoOuNulo);
     const conversao = taxas.every(t => t !== null) ? finito(taxas.reduce((acc, t) => acc * (t as number) / 100, 1) * 100) : null;
     const porVendedorDia = positivoOuNulo(funil?.activitiesPerRep);
+    const sqlPorLeadPct = taxas[0] !== null && taxas[1] !== null ? finito((taxas[0] as number) * (taxas[1] as number) / 100) : null;
     const dias = positivoOuNulo(funil?.workingDays);
 
     const leadsPlanejados = somaDosCanais(p, 'leads');
@@ -362,6 +367,7 @@ export function entradaDaDescida(plano: PlanoParaPonte): EntradaDaDescida {
         verbaPlanejada: verbaDeMarketingDosCanais(p),
         receitaNovaPlanejada,
         atividadesPorVendedorAoAno: porVendedorDia !== null && dias !== null ? porVendedorDia * dias : null,
+        sqlPorLeadPct,
         vendedoresPlanejados: Math.max(0, finito(num(comercialRh?.currentHeadcount)) + finito(num(comercialRh?.newHires))),
     };
 }

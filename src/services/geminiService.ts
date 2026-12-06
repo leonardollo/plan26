@@ -1312,7 +1312,7 @@ export const getFunnelSuggestions = async (funnel: SalesFunnelData, revenueGoal:
         - Taxa de Conversão (Lead > MQL): ${formatPercentage(funnel.conversionRateLeadToMql)}
         - Taxa de Conversão (MQL > SQL): ${formatPercentage(funnel.conversionRateMqlToSql)}
         - Taxa de Conversão (SQL > Venda): ${formatPercentage(funnel.conversionRateSqlToSale)}
-        - Atividades por Vendedor por Dia (ex: prospecções): ${formatNumber(funnel.activitiesPerRep)}
+        - Atividades por dia de um vendedor (prospecções + atendimentos: cada lead é uma prospecção, cada SQL um atendimento): ${formatNumber(funnel.activitiesPerRep)}
 
         Com base nestes dados, forneça sugestões práticas e criativas para otimizar este funil e atingir a meta.
         Estruture sua resposta em tópicos, focando em:

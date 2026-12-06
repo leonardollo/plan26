@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { divergeMaisDe5Pct, driversDoFunilEDemanda, paraGravar } from './comercial';
+import { divergeMaisDe5Pct, driversDoFunilEDemanda, paraGravar, vendedoresPelaConta } from './comercial';
 
 describe('paraGravar: o número vai com ponto decimal, que o parseFloat da gravação entende', () => {
     it.each([
@@ -83,5 +83,54 @@ describe('driversDoFunilEDemanda: diz de onde veio cada número', () => {
     it('sem nada: origem null', () => {
         const d = driversDoFunilEDemanda({ leadsDoAno: 0, taxas: [], conversaoDoAnoBase: null, ticketDoFunil: null, ticketDoAnoBase: null, receitaDoAnoBase: null });
         expect([d.origemConversao, d.origemTicket]).toEqual([null, null]);
+    });
+});
+
+describe('vendedoresPelaConta: cada lead é uma prospecção e cada SQL é um atendimento', () => {
+    const base = { leadsDoAno: 10000, sqlsDoAno: 2000, atividadesPorDia: 20, diasUteis: 252, vendedoresHoje: 2, rampaMeses: 0 };
+
+    it('10.000 leads + 2.000 SQL = 12.000 atividades ÷ (20 × 252 = 5.040) = 2,38 → 3 vendedores, contratar 1', () => {
+        const c = vendedoresPelaConta(base)!;
+        expect(c.atividadesNoAno).toBe(12000);
+        expect(c.vendedores).toBe(3);
+        expect(c.contratar).toBe(1);
+    });
+
+    it('sem SQL (taxas do funil em branco) conta só as prospecções: 10.000 ÷ 5.040 → 2, contratar 0', () => {
+        const c = vendedoresPelaConta({ ...base, sqlsDoAno: null })!;
+        expect(c.atividadesNoAno).toBe(10000);
+        expect(c.vendedores).toBe(2);
+        expect(c.contratar).toBe(0);
+    });
+
+    it.each([
+        ['sem leads', { leadsDoAno: null }],
+        ['leads vazios', { leadsDoAno: '' }],
+        ['leads zero', { leadsDoAno: 0 }],
+        ['sem atividades por dia', { atividadesPorDia: null }],
+        ['atividades vazias', { atividadesPorDia: '' }],
+        ['zero atividades digitadas', { atividadesPorDia: 0 }],
+        ['0 dias úteis', { diasUteis: 0 }],
+        ['dias vazios', { diasUteis: undefined }],
+    ])('%s: falta informar (null), nunca 0', (_, troca) => {
+        expect(vendedoresPelaConta({ ...base, ...troca })).toBeNull();
+    });
+
+    it('rampa: o novo rende menos no ano (6 meses → 75%), então pede mais gente', () => {
+        // 12.000 − 2 × 5.040 = 1.920 a cobrir; um novo faz 5.040 × 0,75 = 3.780 → 0,51 → 3 no total.
+        // Com 1 hoje: 12.000 − 5.040 = 6.960 ÷ 3.780 = 1,84 → 1 + 2 = 3; sem rampa seriam 1 + 1,38 → 3. Com 0 hoje: 12.000 ÷ 3.780 = 3,17 → 4.
+        expect(vendedoresPelaConta({ ...base, rampaMeses: 6 })!.vendedores).toBe(3);
+        expect(vendedoresPelaConta({ ...base, rampaMeses: 6, vendedoresHoje: 0 })!.vendedores).toBe(4);
+        expect(vendedoresPelaConta({ ...base, rampaMeses: 0, vendedoresHoje: 0 })!.vendedores).toBe(3);
+    });
+
+    it('time maior que o necessário: a conta pede o que precisa e não contrata ninguém', () => {
+        const c = vendedoresPelaConta({ ...base, vendedoresHoje: 5 })!;
+        expect(c.vendedores).toBe(3);
+        expect(c.contratar).toBe(0);
+    });
+
+    it('vendedores de hoje em branco contam como zero', () => {
+        expect(vendedoresPelaConta({ ...base, vendedoresHoje: null })!.contratar).toBe(3);
     });
 });
