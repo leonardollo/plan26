@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS } from '../types';
 import type { MonthlyData } from '../types';
-import { LINHAS_BP, LINHAS_DFC, LINHAS_DRE, diferencaDoBalanco, totalDoAno } from './linhasDoPlanoFinanceiro';
+import {
+    LINHAS_BP, LINHAS_DFC, LINHAS_DRE, colunasDaVisao, diferencaDoBalanco, resumoDoAno, totalDoAno, totalDoPeriodo,
+} from './linhasDoPlanoFinanceiro';
 
 const crescendo = (inicio: number, passo: number): MonthlyData =>
     MONTHS.reduce((acc, m, i) => ({ ...acc, [m]: inicio + passo * i }), {} as MonthlyData);
@@ -49,6 +51,61 @@ describe('rótulos', () => {
         expect(LINHAS_BP[LINHAS_BP.length - 1]).toMatchObject({ key: 'conferencia', label: 'Conferência (tem de dar zero)' });
         expect(LINHAS_BP.find(l => l.key === 'capitalSocial')?.label).toBe('Patrimônio no início do ano e aportes');
         expect(LINHAS_BP.find(l => l.key === 'lucrosAcumulados')?.label).toBe('Lucros do ano que ficaram na empresa');
+    });
+});
+
+describe('ver por trimestre ou só o ano', () => {
+    const fluxo = { jan: 10, fev: 20, mar: 30, abr: 1, mai: 1, jun: 1, jul: 0, ago: 0, set: 0, out: 0, nov: 0, dez: 0 };
+    const saldoFim = { jan: 100, fev: 120, mar: 150, abr: 160, mai: 170, jun: 180, jul: 0, ago: 0, set: 0, out: 0, nov: 0, dez: 0 };
+
+    it('fluxo jan 10, fev 20, mar 30 → 1º trimestre 60; saldo final 100, 120, 150 → 150; saldo inicial = o de janeiro', () => {
+        const [t1, t2] = colunasDaVisao('trimestre');
+        expect(t1.rotulo).toBe('1º trimestre');
+        expect(totalDoPeriodo(fluxo, t1.meses)).toBe(60);
+        expect(totalDoPeriodo(saldoFim, t1.meses, 'dezembro')).toBe(150);
+        expect(totalDoPeriodo(saldoFim, t1.meses, 'janeiro')).toBe(100);
+        expect(totalDoPeriodo(saldoFim, t2.meses, 'janeiro')).toBe(160);
+        expect(totalDoPeriodo(saldoFim, t2.meses, 'dezembro')).toBe(180);
+    });
+
+    it('as visões têm 12, 4 e 1 colunas; a do ano é a mesma regra da coluna do ano', () => {
+        expect(colunasDaVisao('mes')).toHaveLength(12);
+        expect(colunasDaVisao('trimestre').map(c => c.meses.length)).toEqual([3, 3, 3, 3]);
+        const [ano] = colunasDaVisao('ano');
+        expect(totalDoPeriodo(saldoFim, ano.meses, 'dezembro')).toBe(totalDoAno(saldoFim, 'dezembro'));
+        expect(totalDoPeriodo(fluxo, ano.meses)).toBe(totalDoAno(fluxo));
+    });
+});
+
+describe('resumoDoAno (cartões do topo)', () => {
+    const linha = (valores: number[]) => MONTHS.reduce((acc, m, i) => ({ ...acc, [m]: valores[i] ?? 0 }), {} as MonthlyData);
+    const caixa = linha([500, 200, -300, -100, 50, 60, 70, 80, 90, 100, 110, 120]);
+    const plano = {
+        dre: { lucroLiquido: linha(Array(12).fill(10)) },
+        dfc: { saldoFinalCaixa: caixa },
+        bp: { emprestimosCurtoPrazo: linha([...Array(11).fill(0), 40]), emprestimosLongoPrazo: linha([...Array(11).fill(0), 60]) },
+    } as any;
+
+    it('lê as mesmas linhas das tabelas: lucro somado, caixa de dezembro, menor caixa com o mês, dívida de dezembro', () => {
+        const r = resumoDoAno(plano);
+        expect(r.lucroLiquido).toBe(120);
+        expect(r.caixaNoFim).toBe(120);
+        expect(r.menorCaixa).toEqual({ mes: 'mar', valor: -300 });
+        expect(r.dividaNoFim).toBe(100);
+        expect(r.primeiroMesNegativo).toEqual({ mes: 'mar', valor: -300 });
+    });
+
+    it('caixa nunca negativo: sem aviso', () => {
+        const r = resumoDoAno({ ...plano, dfc: { saldoFinalCaixa: linha(Array(12).fill(5)) } });
+        expect(r.primeiroMesNegativo).toBeNull();
+        expect(r.menorCaixa).toEqual({ mes: 'jan', valor: 5 });
+    });
+
+    it('plano não calculado ou dado estragado: vazio, não zero, e nunca derruba', () => {
+        const vazio = { lucroLiquido: null, caixaNoFim: null, menorCaixa: null, dividaNoFim: null, primeiroMesNegativo: null };
+        expect(resumoDoAno(undefined)).toEqual(vazio);
+        expect(resumoDoAno({ dre: {}, dfc: {}, bp: {} } as any)).toEqual(vazio);
+        expect(resumoDoAno({ dre: 'x', dfc: { saldoFinalCaixa: 'abc' }, bp: { emprestimosCurtoPrazo: { jan: {} } } } as any)).toEqual(vazio);
     });
 });
 

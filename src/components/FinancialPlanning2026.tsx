@@ -9,30 +9,40 @@ import InvestimentosFinanciamentos2026 from './InvestimentosFinanciamentos2026';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import {
-    LINHAS_BP, LINHAS_DFC, LINHAS_DRE, LinhaDoPlano, diferencaDoBalanco, totalDoAno,
+    LINHAS_BP, LINHAS_DFC, LINHAS_DRE, LinhaDoPlano, VisaoDaTabela, colunasDaVisao, diferencaDoBalanco, resumoDoAno,
+    totalDoAno, totalDoPeriodo,
 } from '../utils/linhasDoPlanoFinanceiro';
+import { num } from '../utils/calculos/impostos';
 
 type FinancialStatement = 'dre' | 'dfc' | 'bp' | 'investimentos';
 
 // Diferença até R$ 1 é arredondamento; acima disso o balanço não fecha (não deve acontecer).
 const TOLERANCIA_DO_BALANCO = 1;
 
+/** Negativo em vermelho; o sinal já vem do formato de moeda ("-R$ 50,00"). */
+const corDoValor = (valor: number) => (valor < 0 ? 'text-red-600' : undefined);
+
 const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>>({
     title,
     data,
     rows,
+    visao,
     isBalanceSheet = false,
 }: {
     title: string;
     data: T;
     rows: (LinhaDoPlano<string> & { isHeader?: boolean })[];
+    visao: VisaoDaTabela;
     isBalanceSheet?: boolean;
 }) => {
 
     const { anoPlano } = usePlan();
-    // Balanço é saldo: a coluna do ano é dezembro. Fluxo soma, salvo os saldos de caixa (ver linhasDoPlanoFinanceiro).
-    const calculateTotal = (row: LinhaDoPlano<string>) =>
-        totalDoAno(data?.[row.key], isBalanceSheet ? 'dezembro' : row.total);
+    // Balanço é saldo: a coluna do ano (e a do trimestre) é o último mês. Fluxo soma, salvo os saldos de caixa
+    // (ver linhasDoPlanoFinanceiro).
+    const regra = (row: LinhaDoPlano<string>) => (isBalanceSheet ? 'dezembro' : row.total);
+    const calculateTotal = (row: LinhaDoPlano<string>) => totalDoAno(data?.[row.key], regra(row));
+    // "Só o ano" mostra apenas a coluna do ano.
+    const colunas = visao === 'ano' ? [] : colunasDaVisao(visao);
 
     return (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
@@ -44,27 +54,30 @@ const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>
                         <th className="p-3 text-right font-semibold bg-gray-200 text-gray-900 border-l border-white">
                             {isBalanceSheet ? `Saldo Dez/${String(anoPlano).slice(-2)}` : `Total ${anoPlano}`}
                         </th>
-                        {MONTHS.map(m => <th key={m} className="p-2 text-center font-medium">{MONTH_LABELS[m]}</th>)}
+                        {colunas.map(c => <th key={c.chave} className="p-2 text-center font-medium whitespace-nowrap">{c.rotulo}</th>)}
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {rows.map((row) => {
                         const { key, label, isHeader, isBold, deOndeVem } = row;
                         if (isHeader) {
-                            return <tr key={key} className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">{label}</td></tr>
+                            return <tr key={key} className="bg-orange-50"><td colSpan={2 + colunas.length} className="p-2 font-bold text-orange-800">{label}</td></tr>
                         }
                         const total = calculateTotal(row);
                         const rowData = data?.[key];
+                        // Subtotal (=) destacado; a 1ª coluna tem fundo próprio para ficar fixa ao rolar de lado.
+                        const fundo = isBold ? 'bg-blue-50' : 'bg-white';
                         return (
-                             <tr key={key} className={clsx(isBold && 'font-bold bg-gray-50')}>
-                                <td className="sticky left-0 bg-inherit z-10 p-3 text-gray-800" title={deOndeVem}>
+                             <tr key={key} className={clsx(isBold && 'font-bold', fundo)}>
+                                <td className={clsx('sticky left-0 z-10 p-3 text-gray-800', fundo)} title={deOndeVem}>
                                     <span>{label}</span>
                                     {deOndeVem && <span className="block text-xs font-normal text-gray-500">{deOndeVem}</span>}
                                 </td>
-                                <td className="p-3 text-right font-semibold text-gray-900 bg-gray-50 border-l border-gray-200">{formatCurrency(total)}</td>
-                                {MONTHS.map(month => (
-                                    <td key={month} className="p-2 text-right text-gray-700">{formatCurrency(rowData?.[month])}</td>
-                                ))}
+                                <td className={clsx('p-3 text-right font-semibold text-gray-900 bg-gray-50 border-l border-gray-200 whitespace-nowrap', corDoValor(total))}>{formatCurrency(total)}</td>
+                                {colunas.map(c => {
+                                    const valor = c.meses.length === 1 ? num(rowData?.[c.meses[0]]) : totalDoPeriodo(rowData, c.meses, regra(row));
+                                    return <td key={c.chave} className={clsx('p-2 text-right text-gray-700 whitespace-nowrap', corDoValor(valor))}>{formatCurrency(valor)}</td>;
+                                })}
                             </tr>
                         )
                     })}
@@ -83,17 +96,28 @@ const ExplanationBox: React.FC<{ title: string; children: React.ReactNode }> = (
     </div>
 );
 
+const Cartao: React.FC<{ titulo: string; valor: number | null; detalhe?: string }> = ({ titulo, valor, detalhe }) => (
+    <div data-cartao className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <p className="text-sm font-medium text-gray-500">{titulo}</p>
+        <p className={clsx('mt-1 text-2xl font-extrabold text-gray-900', valor !== null && corDoValor(valor))}>
+            {valor === null ? '—' : formatCurrency(valor)}
+        </p>
+        {detalhe && <p className="text-xs text-gray-500">{detalhe}</p>}
+    </div>
+);
 
 const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
     const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano, scenarios2026, taxes } = usePlan();
     // Atalho de outra tela pode pedir a aba dos investimentos; qualquer outro valor abre na DRE.
     const [activeTab, setActiveTab] = useState<FinancialStatement>(abaInicial === 'investimentos' ? 'investimentos' : 'dre');
+    const [visao, setVisao] = useState<VisaoDaTabela>('mes');
 
+    // Ordem de uso: primeiro o que se digita, depois o que se lê.
     const TABS: { id: FinancialStatement, label: string }[] = [
-        { id: 'dre', label: 'Resultado (DRE)' },
-        { id: 'dfc', label: 'Fluxo de caixa' },
-        { id: 'bp', label: 'Balanço' },
-        { id: 'investimentos', label: `Investimentos e financiamentos de ${anoPlano}` },
+        { id: 'investimentos', label: `1. O que vai acontecer em ${anoPlano}` },
+        { id: 'dre', label: '2. Resultado (DRE)' },
+        { id: 'dfc', label: '3. Fluxo de caixa' },
+        { id: 'bp', label: '4. Balanço' },
     ];
 
     // A tela refaz a conta em memória e compara com a gravada: se diferem, os números mostrados estão velhos.
@@ -105,11 +129,13 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
     }, [scenarios2026, baseScenario, taxes, planData.investment, planData.investment2026, planData.financialSheet, planData.financialPlan2026]);
 
     const diferencaNoBalanco = diferencaDoBalanco(planData.financialPlan2026?.bp);
+    // Os cartões leem o plano gravado, o mesmo que as tabelas mostram.
+    const resumo = resumoDoAno(planData.financialPlan2026);
 
     return (
         <div className="space-y-8">
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
-                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">10. Planejamento Financeiro {anoPlano}</h1>
+                <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Planejamento Financeiro {anoPlano}</h1>
                 <p className="text-gray-500 mt-2">
                     O resultado (DRE), o fluxo de caixa (DFC) e o balanço (BP) do cenário selecionado, com os dados que você informou.
                 </p>
@@ -124,9 +150,9 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 onIrPara={onIrPara}
             />
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-4 justify-between items-center">
+            <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-end">
                 <div>
-                    <label htmlFor="scenario-select" className="block text-sm font-medium text-gray-700">Selecione o Cenário para Geração:</label>
+                    <label htmlFor="scenario-select" className="block text-sm font-medium text-gray-700">Cenário usado na conta</label>
                     <select
                         id="scenario-select"
                         value={baseScenario}
@@ -138,17 +164,29 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                         <option>Disruptivo</option>
                     </select>
                 </div>
-                <button 
+                <button
                     onClick={calculateFinancialPlan2026}
                     className="px-6 py-3 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm"
                 >
                     Atualizar o planejamento financeiro
                 </button>
+                {desatualizado && (
+                    <p className="flex-1 min-w-[14rem] rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+                        Estes números são de antes da sua última mudança. Clique em Atualizar.
+                    </p>
+                )}
             </div>
 
-            {desatualizado && (
-                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
-                    Estes números são de antes da sua última mudança. Clique em Atualizar.
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Cartao titulo="Sobra no ano (lucro líquido)" valor={resumo.lucroLiquido} />
+                <Cartao titulo="Caixa no fim do ano" valor={resumo.caixaNoFim} />
+                <Cartao titulo="Menor caixa do ano (mês)" valor={resumo.menorCaixa?.valor ?? null} detalhe={resumo.menorCaixa ? MONTH_LABELS[resumo.menorCaixa.mes] : undefined} />
+                <Cartao titulo="Dívida no fim do ano" valor={resumo.dividaNoFim} />
+            </div>
+
+            {resumo.primeiroMesNegativo && (
+                <div role="status" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-800">
+                    Em {MONTH_LABELS[resumo.primeiroMesNegativo.mes]} o caixa fica negativo em {formatCurrency(Math.abs(resumo.primeiroMesNegativo.valor))}: reveja prazos, retirada ou empréstimo.
                 </div>
             )}
 
@@ -160,9 +198,9 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
             </div>
 
             <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
-                {/* Com a 4ª aba, a barra rola na horizontal no celular em vez de alargar a página. */}
+                {/* Com 4 abas, a barra rola na horizontal no celular em vez de alargar a página. */}
                 <div className="border-b border-gray-200 overflow-x-auto">
-                    <nav className="-mb-px flex space-x-8" aria-label="Tabs">
+                    <nav className="-mb-px flex space-x-8" aria-label="Abas">
                         {TABS.map((tab) => (
                             <button
                                 key={tab.id}
@@ -180,10 +218,26 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     </nav>
                 </div>
 
+                {activeTab !== 'investimentos' && (
+                    <div className="mt-4 flex items-center gap-2">
+                        <label htmlFor="visao-da-tabela" className="text-sm font-medium text-gray-700">Ver:</label>
+                        <select
+                            id="visao-da-tabela"
+                            value={visao}
+                            onChange={(e) => setVisao(e.target.value as VisaoDaTabela)}
+                            className="rounded-md border-gray-300 py-1 pl-2 pr-8 text-sm focus:border-brand-orange focus:ring-brand-orange"
+                        >
+                            <option value="mes">mês a mês</option>
+                            <option value="trimestre">por trimestre</option>
+                            <option value="ano">só o ano</option>
+                        </select>
+                    </div>
+                )}
+
                 <div className="mt-6">
                     {activeTab === 'dre' && (
                         <>
-                            <FinancialStatementTable title="Resultado (DRE): o que sobra das vendas" data={planData.financialPlan2026.dre} rows={LINHAS_DRE} />
+                            <FinancialStatementTable title="Resultado (DRE): o que sobra das vendas" data={planData.financialPlan2026.dre} rows={LINHAS_DRE} visao={visao} />
                             <ExplanationBox title="O que é o DRE?">
                                 <p>O DRE (Demonstrativo do Resultado do Exercício) é um relatório que evidencia se as operações da empresa estão gerando lucro ou prejuízo, confrontando receitas, custos e despesas.</p>
                                 <p><strong>Principais Indicadores:</strong> Lucro Bruto, EBITDA e Lucro Líquido.</p>
@@ -192,7 +246,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     )}
                     {activeTab === 'dfc' && (
                         <>
-                            <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} />
+                            <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} visao={visao} />
                              <ExplanationBox title="O que é o DFC?">
                                 <p>O DFC (Demonstrativo de Fluxo de Caixa) mostra as entradas e saídas de dinheiro do caixa da empresa, classificadas em atividades operacionais, de investimento e de financiamento.</p>
                                 <p><strong>Principal Indicador:</strong> Saldo Final de Caixa, que indica a saúde financeira e a liquidez da empresa.</p>
@@ -206,7 +260,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                                     O balanço não fecha: diferença de {formatCurrency(diferencaNoBalanco)}. Avise o suporte.
                                 </div>
                              )}
-                             <FinancialStatementTable title="Balanço (BP): o que a empresa tem e deve" data={planData.financialPlan2026.bp} rows={LINHAS_BP} isBalanceSheet={true} />
+                             <FinancialStatementTable title="Balanço (BP): o que a empresa tem e deve" data={planData.financialPlan2026.bp} rows={LINHAS_BP} visao={visao} isBalanceSheet={true} />
                              <ExplanationBox title="O que é o BP?">
                                 <p>O Balanço Patrimonial é uma "fotografia" da situação patrimonial e financeira da empresa em uma data específica, listando seus Bens e Direitos (Ativos) e suas Obrigações (Passivo + Patrimônio Líquido).</p>
                                 <p><strong>Dica de Visualização:</strong> A coluna "Saldo Dez/{String(anoPlano).slice(-2)}" mostra como você terminará o ano. Diferente do DRE, o BP não se soma mês a mês, pois representa o saldo acumulado.</p>

@@ -14,6 +14,7 @@ import { LIMITE_MENSAL } from '../utils/calculos/orcamentoPelaMeta';
 import { fonteSegura, GRUPOS_DA_PESQUISA, itemDaPesquisa, linhaCurta, pesquisaGuardada } from '../utils/pesquisaDoNegocio';
 import type { GrupoDaPesquisa, ItemDaPesquisa } from '../types';
 import type { AnosDoPlano } from './planos';
+import { dataDaFoto, fotoDaEconomiaSegura } from '../utils/economiaDoPlano';
 import { validarResultadosSugeridos, type ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import { validarAcoesParaResultados, type AcaoParaResultado, type ResultadoPedido } from '../utils/acoesSugeridas';
 import { chaveDoClaude, provedorAtual } from './ia/provedor';
@@ -382,7 +383,39 @@ const blocoDoContexto = (perfil: Partial<CompanyProfile> | undefined, recuo = ''
     return texto ? `\n${texto}` : '';
 };
 
-const ROTULO_DO_GRUPO: Record<GrupoDaPesquisa, string> = { mercado: 'Mercado', concorrentes: 'Concorrentes', ferramentas: 'Ferramentas' };
+/**
+ * A foto da economia do plano (Banco Central) como bloco de prompt: a data e só os números que existem.
+ * Previsão do Focus de outro ano não entra. Sem foto válida, texto vazio — e o prompt sai igual ao de antes.
+ * Entra em: sugestão de metas e gatilhos de decisão dos cenários. Não entra na sugestão de impostos.
+ */
+export const contextoDaEconomia = (economia: unknown, anos: AnosDoPlano, recuo = ''): string => {
+    const foto = fotoDaEconomiaSegura(economia);
+    if (!foto) return '';
+    const p = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+    const linhas: string[] = [];
+    if (foto.selicHoje !== null) linhas.push(`Selic hoje: ${p(foto.selicHoje)} ao ano`);
+    if (foto.ipca12m !== null) linhas.push(`Inflação dos últimos 12 meses (IPCA): ${p(foto.ipca12m)}`);
+    if (foto.dolar !== null) linhas.push(`Dólar hoje: ${formatCurrency(foto.dolar)}`);
+    const f = foto.focus.ano === anos.anoPlano ? foto.focus : null;
+    const previsao = f ? [
+        f.ipca !== null ? `inflação ${p(f.ipca)}` : '',
+        f.selic !== null ? `Selic ${p(f.selic)} ao ano` : '',
+        f.pib !== null ? `crescimento do PIB ${p(f.pib)}` : '',
+        f.cambio !== null ? `dólar ${formatCurrency(f.cambio)}` : '',
+    ].filter(Boolean) : [];
+    if (previsao.length) linhas.push(`Previsão do mercado (Focus) para ${anos.anoPlano}: ${previsao.join(', ')}`);
+    if (!linhas.length) return '';
+    return [
+        `${recuo}Cenário econômico (Banco Central, buscado em ${dataDaFoto(foto)}; números públicos, não gerados por IA):`,
+        ...linhas.map(l => `${recuo}- ${l}`),
+    ].join('\n');
+};
+const blocoDaEconomia = (economia: unknown, anos: AnosDoPlano, recuo = ''): string => {
+    const texto = contextoDaEconomia(economia, anos, recuo);
+    return texto ? `\n${texto}` : '';
+};
+
+const ROTULO_DO_GRUPO: Record<GrupoDaPesquisa, string> ={ mercado: 'Mercado', concorrentes: 'Concorrentes', ferramentas: 'Ferramentas' };
 
 /**
  * A pesquisa guardada como bloco extra do prompt da análise estratégica: grupo, título e resumo (até 400 caracteres),
@@ -929,7 +962,7 @@ export const getGoalSuggestions = async (planData: PlanData, summary: Summary202
 
         Perfil da Empresa:
         - Nome: ${companyProfile.name || 'Não informado'}
-        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}
+        - Ramo de Atividade: ${companyProfile.industry || 'Não informado'}${blocoDoContexto(companyProfile, '        ')}${blocoDaEconomia(planData.economia, anos, '        ')}
 
         Resumo do Desempenho em ${anos.anoBase}:
         - Receita Total: ${formatCurrency(summary.receitaTotal)}
@@ -1296,7 +1329,7 @@ export const getDecisionTriggers = async (planData: PlanData, summary2025: Summa
         : `Sugira 3 a 4 "Gatilhos de Decisão" para cada um dos 3 cenários (Otimista, Conservador, Disruptivo).`;
 
     const prompt = `
-        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).${blocoDoContexto(companyProfile, '        ')}
+        Você é um consultor de negócios experiente. Para a empresa '${companyProfile.name}' do ramo de '${companyProfile.industry}', estou criando um planejamento por cenários para ${anos.anoPlano} (Otimista, Conservador, Disruptivo).${blocoDoContexto(companyProfile, '        ')}${blocoDaEconomia(planData.economia, anos, '        ')}
         O desempenho em ${anos.anoBase} teve uma receita de ${formatCurrency(summary2025.receitaTotal)} e ${summary2025.novosClientesTotal} novos clientes.
 
         ${context}
