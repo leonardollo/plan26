@@ -144,7 +144,7 @@ describe('Taxes — cronograma marca o ano do plano', () => {
     const faseMarcada = (ano: number) => {
         montarPlanoCbs(ano);
         render(<Taxes />);
-        fireEvent.click(screen.getByText('Cenário Tributário'));
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
         const selo = screen.getByText(`Ano do seu plano (${ano})`);
         return selo.closest('[data-fase]')?.getAttribute('data-fase');
     };
@@ -157,7 +157,7 @@ describe('Taxes — cronograma marca o ano do plano', () => {
         montarPlanoCbs(2028);
         render(<Taxes />);
         expect(screen.getByText(/prepare sua empresa para a reforma em 2028/)).toBeTruthy();
-        fireEvent.click(screen.getByText('Cenário Tributário'));
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
         expect(screen.queryByText(/AGORA em 2026/)).toBeNull();
     });
 });
@@ -692,18 +692,60 @@ describe('Taxes — correções da revisão', () => {
             'Se o percentual do item 2 está preenchido, é ele que vale e estes campos não mudam a conta. Eles só entram quando o item 2 está vazio. Exceção: no Lucro Presumido, se você respondeu que o percentual não inclui o imposto de renda, o IRPJ e a CSLL daqui entram na conta. Os encargos da folha e os valores pagos nunca entram na conta: os valores pagos servem para a IA conferir a sugestão.');
     });
 
-    it('as abas da reforma vêm sob "Para entender a reforma", com a nota de referência; a principal não tem a nota', () => {
+    it('três abas: Seus impostos, Reforma tributária e Análise da IA; só a da reforma tem a nota de referência', () => {
+        montarPlano({});
+        taxesDe({});
+        const { container } = render(<Taxes />);
+        const abas = Array.from(container.querySelectorAll('[data-testid="abas-dos-impostos"] button')).map(b => b.lastChild?.textContent);
+        expect(abas).toEqual(['Seus impostos', 'Reforma tributária', 'Análise da IA']);
+        expect(screen.queryByTestId('nota-da-reforma')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
+        expect(within(screen.getByTestId('nota-da-reforma')).getByText(
+            'Texto de referência sobre a reforma. As regras de 2026 para a sua empresa estão em Seus impostos, no quadro da IA, com a fonte.')).toBeTruthy();
+    });
+
+    it('a aba da reforma junta, nesta ordem: o que muda e quando, quanto pode mudar para você, o que fazer', () => {
         montarPlano({});
         taxesDe({});
         render(<Taxes />);
-        expect(screen.queryByTestId('nota-da-reforma')).toBeNull();
-        const rotulo = screen.getByText('Para entender a reforma');
-        expect(screen.getByRole('button', { name: /Configuração/ }).compareDocumentPosition(rotulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(rotulo.compareDocumentPosition(screen.getByRole('button', { name: /Cenário Tributário/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: /Cenário Tributário/ }));
-        expect(within(screen.getByTestId('nota-da-reforma')).getByText('Texto de referência. As regras de 2026 estão no quadro da IA, com a fonte.')).toBeTruthy();
-        // O material continua inteiro.
-        expect(screen.getByText('Contexto: Ajuste Fiscal do Governo')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
+        const titulos = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
+        const i1 = titulos.indexOf('1. O que muda e quando');
+        const i2 = titulos.indexOf('2. Quanto pode mudar para você');
+        const i3 = titulos.indexOf('3. O que fazer');
+        expect(i1).toBeGreaterThan(-1);
+        expect(i2).toBeGreaterThan(i1);
+        expect(i3).toBeGreaterThan(i2);
+        // Conteúdo de cada parte continua lá.
+        expect(screen.getByText('De 5 Tributos para 3: O que muda')).toBeTruthy();
+        expect(screen.getByText('Comparativo: Modelo Atual vs Novo Sistema')).toBeTruthy();
+        expect(screen.getByText('Maximização de Créditos Tributários')).toBeTruthy();
+        expect(screen.getByText('Checklist de Preparação para a Reforma')).toBeTruthy();
+    });
+
+    it('saem os blocos de texto fixo: ajuste fiscal, setores que pagam mais/menos, reestruturação societária', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
+        expect(screen.queryByText('Contexto: Ajuste Fiscal do Governo')).toBeNull();
+        expect(screen.queryByText('Setores que pagarão MAIS')).toBeNull();
+        expect(screen.queryByText('Setores que pagarão MENOS')).toBeNull();
+        expect(screen.queryByText('Reestruturação Societária e Operacional')).toBeNull();
+    });
+
+    it('a fase de testes de 2026 só aparece em plano de 2026 ou antes', () => {
+        montarPlano({});
+        taxesDe({});
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
+        expect(screen.getByText('2026: Fase de Testes')).toBeTruthy();
+        cleanup();
+        montarPlanoCbs(2027);
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: /Reforma tributária/ }));
+        expect(screen.queryByText('2026: Fase de Testes')).toBeNull();
+        expect(screen.getByText('2027: A Grande Virada')).toBeTruthy();
     });
 
     it('plano com Detalhes preenchidos continua abrindo os Detalhes sozinho', () => {
