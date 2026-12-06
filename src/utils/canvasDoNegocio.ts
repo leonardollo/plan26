@@ -7,6 +7,13 @@ export const LIMITE_DO_BLOCO = 600;
 
 export type BlocoDoCanvas = keyof CanvasDoNegocio;
 
+/**
+ * Tira endereços (http://, https://, www.) de um texto do aluno antes de ir a um prompt: o caminho ou o
+ * subdomínio podem levar dado do plano para fora, e a IA não precisa deles.
+ */
+export const semLinks = (v: unknown): string =>
+    typeof v === 'string' ? v.replace(/(?:https?:\/\/|www\.)\S*/gi, ' ') : '';
+
 /** Os nove blocos, na ordem de leitura do desenho clássico, com o título e a pergunta-guia da tela. */
 export const BLOCOS_DO_CANVAS: readonly { campo: BlocoDoCanvas; titulo: string; pergunta: string }[] = [
     { campo: 'parceirosPrincipais', titulo: 'Parceiros principais', pergunta: 'Quem ajuda você a entregar: fornecedores, parceiros, terceiros?' },
@@ -85,11 +92,12 @@ export function sugestoesDoCanvas(plano: Partial<PlanData> | undefined): Partial
     sugerir('canais', nomes.join(', '), 'veio de Comercial e RH › canais de demanda');
 
     const produtos = (Array.isArray(plano?.productPortfolio) ? plano!.productPortfolio : [])
-        .map(p => ({ nome: linhaCurta(p?.name, 80), receita: typeof p?.revenue2025 === 'number' && Number.isFinite(p.revenue2025) && p.revenue2025 > 0 ? p.revenue2025 : 0 }))
-        .filter(p => p.nome !== '' && p.receita > 0);
+        .map(p => ({ nome: linhaCurta(p?.name, 80), receita: typeof p?.revenue2025 === 'number' && Number.isFinite(p.revenue2025) && p.revenue2025 > 0 ? p.revenue2025 : 0 }));
+    // O total conta também o produto sem nome (como a Curva ABC); só a lista sugerida fica sem ele.
     const receitaTotal = produtos.reduce((s, p) => s + p.receita, 0);
-    if (receitaTotal > 0) {
-        const tres = [...produtos].sort((a, b) => b.receita - a.receita).slice(0, 3);
+    const comNome = produtos.filter(p => p.nome !== '' && p.receita > 0);
+    if (receitaTotal > 0 && comNome.length) {
+        const tres = [...comNome].sort((a, b) => b.receita - a.receita).slice(0, 3);
         sugerir('fontesDeReceita', tres.map(p => `${p.nome} (${pct(p.receita, receitaTotal)} da receita)`).join(', '), 'veio do Portfólio de Produtos (receita do ano base)');
     }
 
@@ -98,10 +106,12 @@ export function sugestoesDoCanvas(plano: Partial<PlanData> | undefined): Partial
         ...LINHAS_DE_CUSTO.map(([chave, nome]) => ({ nome, valor: somaDoAno((fs?.[chave] as { values2025?: unknown } | undefined)?.values2025) })),
         ...[...(Array.isArray(fs?.customCustosFixos) ? fs!.customCustosFixos : []), ...(Array.isArray(fs?.customCustosVariaveis) ? fs!.customCustosVariaveis : [])]
             .map(l => ({ nome: linhaCurta(l?.name, 80), valor: somaDoAno(l?.values2025) })),
-    ].filter(l => l.nome !== '' && l.valor > 0);
+    ].filter(l => l.valor > 0);
+    // Linha de custo sem nome conta no total; só não aparece na sugestão.
     const custoTotal = linhas.reduce((s, l) => s + l.valor, 0);
-    if (custoTotal > 0) {
-        const tres = [...linhas].sort((a, b) => b.valor - a.valor).slice(0, 3);
+    const linhasComNome = linhas.filter(l => l.nome !== '');
+    if (custoTotal > 0 && linhasComNome.length) {
+        const tres = [...linhasComNome].sort((a, b) => b.valor - a.valor).slice(0, 3);
         sugerir('estruturaDeCustos', tres.map(l => `${l.nome} (${pct(l.valor, custoTotal)} dos custos e despesas)`).join(', '), 'veio da Coleta de Dados (ano base)');
     }
     return saida;
@@ -128,7 +138,7 @@ export function validarSugestaoDoCanvas(resposta: unknown): Partial<CanvasDoNego
 export function blocoDoCanvas(v: unknown, recuo = ''): string {
     const canvas = canvasGuardado(v);
     const linhas = BLOCOS_DO_CANVAS
-        .map(b => [b.titulo, linhaCurta(canvas[b.campo], LIMITE_DO_BLOCO)] as const)
+        .map(b => [b.titulo, linhaCurta(semLinks(canvas[b.campo]), LIMITE_DO_BLOCO)] as const)
         .filter(([, t]) => t !== '')
         .map(([titulo, t]) => `${recuo}  - ${titulo}: ${t}`);
     if (!linhas.length) return '';

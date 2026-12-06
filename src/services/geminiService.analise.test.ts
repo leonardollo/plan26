@@ -125,6 +125,27 @@ describe('sugerirCanvas', () => {
     expect(esquema.required).toBeUndefined();
   });
 
+  it('URL no meio do SWOT, do canvas, do perfil ou das quatro ações não vai aos prompts novos', async () => {
+    const comLinks = {
+      ...plano,
+      companyProfile: { ...plano.companyProfile, paraQuemVende: 'Noivas www.noivas.example/lista' },
+      marketAnalysis: {
+        ...plano.marketAnalysis,
+        swot: { strengths: 'Receita https://a.example/x?plano=1 da avó', weaknesses: '', opportunities: '', threats: '' },
+        canvas: { canais: 'Instagram http://b.example' },
+        blueOcean: { factors: [], fourActions: { eliminate: '', reduce: '', raise: 'Entrega https://c.example', create: '' } },
+      },
+    };
+    generateContent.mockResolvedValue({ text: JSON.stringify({}) });
+    await sugerirCanvas(comLinks, ANOS);
+    generateContent.mockResolvedValue({ text: JSON.stringify({ caminhos: [] }) });
+    await sugerirCaminhosDeCrescimento(comLinks, { metaReceita: null, receitaBase: null }, ANOS);
+    for (const i of [0, 1]) {
+      expect(prompt(i)).toContain('Receita da avó');
+      expect(prompt(i)).not.toMatch(/\.example|https?:\/\/|www\./);
+    }
+  });
+
   it('erro da IA vira mensagem em português', async () => {
     generateContent.mockRejectedValue(new Error('chave inválida'));
     await expect(sugerirCanvas(plano, ANOS)).rejects.toThrow(/Não foi possível sugerir o canvas/);

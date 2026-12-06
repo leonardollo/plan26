@@ -93,6 +93,27 @@ describe('ValorDaEmpresa', () => {
         expect(planoFalso.updateValuation).toHaveBeenCalledWith('dividaLiquida', '300000');
     });
 
+    it('múltiplo digitado ou colado com letra ("1e9", "5abc"): "número inválido", nada gravado e sem conta', () => {
+        for (const digitado of ['1e9', '5abc']) {
+            cleanup();
+            montar({ multiplo: 5, dividaLiquida: 0 });
+            render(<ValorDaEmpresa />);
+            const campo = screen.getByLabelText('Múltiplo (quantas vezes o resultado anual)');
+            fireEvent.focus(campo);
+            fireEvent.change(campo, { target: { value: digitado } });
+            fireEvent.blur(campo);
+            expect(planoFalso.updateValuation).not.toHaveBeenCalled();
+            expect(screen.getByText(/Número inválido/)).toBeTruthy();
+            expect(screen.queryByRole('table', { name: 'Quanto a empresa vale' })).toBeNull();
+            // Corrigir para um número válido volta a gravar e a mostrar a conta.
+            fireEvent.focus(campo);
+            fireEvent.change(campo, { target: { value: '6' } });
+            fireEvent.blur(campo);
+            expect(planoFalso.updateValuation).toHaveBeenCalledWith('multiplo', '6');
+            expect(screen.queryByText(/Número inválido/)).toBeNull();
+        }
+    });
+
     it('digitar o múltiplo grava; passar pelo campo sem digitar não regrava', () => {
         montar({ multiplo: 5 });
         render(<ValorDaEmpresa />);

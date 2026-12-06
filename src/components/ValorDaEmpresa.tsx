@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { formatCurrency } from '../utils/formatters';
 import { dividaLiquidaSugerida, ebitdasDoValuation, valuation, type ColunaDoValuation, type ResultadoDoValuation } from '../utils/calculos/valuation';
@@ -6,6 +6,12 @@ import CurrencyInput from './shared/CurrencyInput';
 
 export const FRASE_DO_MULTIPLO = 'Empresas pequenas e médias costumam ser negociadas por um múltiplo do resultado anual. O número depende do setor, do tamanho e do crescimento: pergunte a quem compra e vende empresas do seu ramo. O sistema não sugere o múltiplo.';
 export const NOTA_DO_VALUATION = 'É uma conta de referência, não uma avaliação formal.';
+
+/** Múltiplo digitado: só algarismos, com uma vírgula ou um ponto decimal (vazio apaga). "1e9" e "5abc" não passam. */
+export const multiploDigitadoValido = (texto: string): boolean => {
+    const t = texto.trim();
+    return t === '' || /^\d+(?:[.,]\d+)?$/.test(t);
+};
 
 const multiploEscrito = (m: number) => m.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const pctEscrito = (p: number) => `${p >= 0 ? '+' : ''}${p.toFixed(1).replace('.', ',')}%`;
@@ -65,6 +71,17 @@ const ValorDaEmpresa: React.FC = () => {
     const ebitdas = useMemo(() => ebitdasDoValuation(summary2025, scenarios2026?.[baseScenario]?.projection), [summary2025, scenarios2026, baseScenario]);
     const r = valuation({ ...ebitdas, multiplo, dividaLiquida });
     const sugestao = dividaLiquidaSugerida(planData?.investment?.financing);
+    // O CurrencyInput tira as letras antes de avisar ("1e9" chegaria como 19): o texto original é lido aqui, na
+    // captura do evento, e conferido antes de gravar.
+    const multiploDigitado = useRef<string | null>(null);
+    const [multiploInvalido, setMultiploInvalido] = useState(false);
+    const gravarMultiplo = (v: string) => {
+        const original = multiploDigitado.current;
+        multiploDigitado.current = null;
+        if (original !== null && !multiploDigitadoValido(original)) { setMultiploInvalido(true); return; }
+        setMultiploInvalido(false);
+        updateValuation('multiplo', v);
+    };
 
     return (
         <section aria-label="Quanto a empresa vale (conta simples)" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4 mt-6">
@@ -78,9 +95,14 @@ const ValorDaEmpresa: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label className="block text-sm font-medium text-gray-700">Múltiplo (quantas vezes o resultado anual)</label>
-                    <CurrencyInput aria-label="Múltiplo (quantas vezes o resultado anual)" value={multiplo} percentual soGravaSeEditou placeholder=""
-                        onChange={v => updateValuation('multiplo', v)}
-                        className="mt-1 block w-full rounded-xl border border-gray-300 p-2 sm:text-sm" />
+                    <div onChangeCapture={e => { multiploDigitado.current = (e.target as HTMLInputElement).value; }}>
+                        <CurrencyInput aria-label="Múltiplo (quantas vezes o resultado anual)" value={multiplo} percentual soGravaSeEditou placeholder=""
+                            onChange={gravarMultiplo}
+                            className="mt-1 block w-full rounded-xl border border-gray-300 p-2 sm:text-sm" />
+                    </div>
+                    {multiploInvalido && (
+                        <p role="alert" className="mt-1 text-xs text-red-700">Número inválido: use só algarismos, com vírgula para os decimais (por exemplo, 5 ou 5,5).</p>
+                    )}
                 </div>
                 <div>
                     <label className="block text-sm font-medium text-gray-700">Dívida líquida (R$)</label>
@@ -101,7 +123,9 @@ const ValorDaEmpresa: React.FC = () => {
                 </div>
             </div>
 
-            {r.motivoDoMultiplo ? (
+            {multiploInvalido ? (
+                <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">Corrija o múltiplo para ver a conta.</p>
+            ) : r.motivoDoMultiplo ? (
                 <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">{r.motivoDoMultiplo}</p>
             ) : (
                 <>

@@ -5,7 +5,7 @@ import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatt
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
 import { participacaoDeMercado } from '../utils/calculos/analise';
-import { BLOCOS_DO_CANVAS, blocoDoCanvas, validarSugestaoDoCanvas } from '../utils/canvasDoNegocio';
+import { BLOCOS_DO_CANVAS, blocoDoCanvas, semLinks, validarSugestaoDoCanvas } from '../utils/canvasDoNegocio';
 import { TIPOS_DE_CAMINHO, validarCaminhosDeCrescimento, type CaminhoDeCrescimento } from '../utils/caminhosDeCrescimento';
 import { aliquotaSugeridaRedonda, lerAnexoDoSimples, num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
 import { MONTHS, MONTH_LABELS, type Month } from '../types';
@@ -1546,7 +1546,7 @@ const dadosDoNegocioParaIa = (planData: Partial<PlanData>, recuo = '        '): 
     const mercado = planData.marketAnalysis;
     const swot = mercado?.swot;
     const linha = (rotulo: string, valor: unknown) => {
-        const t = linhaCurta(valor, 600);
+        const t = linhaCurta(semLinks(valor), 600);
         return t ? `\n${recuo}- ${rotulo}: ${t}` : '';
     };
     return [
@@ -1558,7 +1558,9 @@ const dadosDoNegocioParaIa = (planData: Partial<PlanData>, recuo = '        '): 
         blocoDoCanvas(mercado?.canvas, recuo),
         blocoDoPortfolio(planData.productPortfolio, recuo),
         blocoDaPesquisa(planData.analysis?.pesquisaDoNegocio, recuo),
-    ].join('');
+    ].join('')
+        // Nenhum endereço (http, https, www.) escrito pelo aluno ou guardado vai aos prompts novos.
+        .split('\n').map(l => semLinks(l).trimEnd()).join('\n');
 };
 
 /**
@@ -1604,15 +1606,15 @@ export const sugerirCaminhosDeCrescimento = async (
     const fatores = (Array.isArray(mercado?.blueOcean?.factors) ? mercado!.blueOcean.factors : [])
         .filter(f => linhaCurta(f?.name, 80))
         .slice(0, 15)
-        .map(f => `${recuo}  - ${linhaCurta(f.name, 80)}: você ${valorFinito(f.yourCompanyScore) ?? '-'}, concorrente ${valorFinito(f.competitorScore) ?? '-'}`);
+        .map(f => `${recuo}  - ${linhaCurta(semLinks(f.name), 80)}: você ${valorFinito(f.yourCompanyScore) ?? '-'}, concorrente ${valorFinito(f.competitorScore) ?? '-'}`);
     const quatro = ([['eliminate', 'Eliminar'], ['reduce', 'Reduzir'], ['raise', 'Elevar'], ['create', 'Criar']] as const)
-        .map(([c, rotulo]) => [rotulo, linhaCurta(mercado?.blueOcean?.fourActions?.[c], 600)] as const)
+        .map(([c, rotulo]) => [rotulo, linhaCurta(semLinks(mercado?.blueOcean?.fourActions?.[c]), 600)] as const)
         .filter(([, t]) => t)
         .map(([rotulo, t]) => `${recuo}  - ${rotulo}: ${t}`);
     const bowman = (Array.isArray(mercado?.bowmanClockProducts) ? mercado!.bowmanClockProducts : [])
         .filter(p => linhaCurta(p?.name, 80))
         .slice(0, 30)
-        .map(p => `${recuo}  - ${linhaCurta(p.name, 80)}: preço ${valorFinito(p.priceLevel) ?? '-'}, valor ${valorFinito(p.perceivedValue) ?? '-'}`);
+        .map(p => `${recuo}  - ${linhaCurta(semLinks(p.name), 80)}: preço ${valorFinito(p.priceLevel) ?? '-'}, valor ${valorFinito(p.perceivedValue) ?? '-'}`);
     const lista = (titulo: string, linhas: string[]) => (linhas.length ? `\n${recuo}- ${titulo}:\n${linhas.join('\n')}` : '');
 
     const crescimento = valorFinito(mercado?.marketCompetition?.taxaCrescimentoMercado);
