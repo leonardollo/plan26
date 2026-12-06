@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const mesesIguais = (valor: number) => Object.fromEntries(MESES.map(m => [m, valor]));
@@ -8,7 +8,10 @@ const mesesIguais = (valor: number) => Object.fromEntries(MESES.map(m => [m, val
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
-vi.mock('../services/geminiService', () => ({ getTaxRecommendation: vi.fn() }));
+vi.mock('../services/geminiService', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../services/geminiService')>()),
+    getTaxRecommendation: vi.fn(), sugerirImpostos: vi.fn(), iaConfigurada: vi.fn(() => true),
+}));
 
 import Taxes from './Taxes';
 
@@ -443,5 +446,113 @@ describe('Taxes — correções da revisão', () => {
         expect(screen.getByLabelText('Imposto sobre a venda (%)')).toBeTruthy();
         expect(screen.getByLabelText('ISS (%)')).toBeTruthy();
         expect(screen.getByLabelText('Total Impostos 2025 (R$)')).toBeTruthy();
+    });
+});
+
+describe('Taxes — a IA ajuda a preencher', () => {
+    beforeEach(async () => {
+        for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockReset();
+        (servico.iaConfigurada as any).mockReturnValue(true);
+    });
+    afterEach(cleanup);
+
+    const montar = () => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { ...planoFalso.taxes, aliquotaEfetiva: 6, iss: 2 };
+        planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91', industry: 'Varejo' };
+    };
+    const responder = async (resposta: unknown) => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue(resposta);
+    };
+    const pedir = () => fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+    const gravacoes = () => planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha');
+
+    it('mostra "hoje → sugerido"; "Usar" grava só aquela linha', async () => {
+        await responder({
+            sugestoes: [
+                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'Faixa 2 do Anexo III.' },
+                { campo: 'iss', valor: 5, explicacao: 'ISS da cidade.' },
+            ],
+            avisos: [],
+        });
+        montar();
+        render(<Taxes />);
+        pedir();
+        const linha = await screen.findByTestId('sugestao-aliquotaEfetiva');
+        expect(within(linha).getByText('6,0% → 8,0%')).toBeTruthy();
+        expect(within(linha).getByText('Faixa 2 do Anexo III.')).toBeTruthy();
+        expect(gravacoes()).toEqual([]);
+        fireEvent.click(within(linha).getByRole('button', { name: 'Usar' }));
+        expect(gravacoes()).toEqual([['aliquotaEfetiva', '8']]);
+        expect(within(screen.getByTestId('sugestao-iss')).getByText('2,0% → 5,0%')).toBeTruthy();
+    });
+
+    it('"Ignorar" não grava nada; "Usar todos" grava o que sobrou', async () => {
+        await responder({
+            sugestoes: [
+                { campo: 'regimeTributario', valor: 'Lucro Presumido', explicacao: 'a' },
+                { campo: 'aliquotaEfetiva', valor: 8, explicacao: 'b' },
+                { campo: 'iss', valor: 5, explicacao: 'c' },
+            ],
+            avisos: [],
+        });
+        montar();
+        render(<Taxes />);
+        pedir();
+        const linha = await screen.findByTestId('sugestao-iss');
+        fireEvent.click(within(linha).getByRole('button', { name: 'Ignorar' }));
+        expect(screen.queryByTestId('sugestao-iss')).toBeNull();
+        expect(gravacoes()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Usar todos' }));
+        expect(gravacoes()).toEqual([['regimeTributario', 'Lucro Presumido'], ['aliquotaEfetiva', '8']]);
+    });
+
+    it('campo que a IA não devolveu não aparece; o aviso do descarte aparece', async () => {
+        await responder({
+            sugestoes: [{ campo: 'iss', valor: 5, explicacao: 'c' }],
+            avisos: ['A IA devolveu um valor fora do esperado para Alíquota efetiva; não usei.'],
+        });
+        montar();
+        render(<Taxes />);
+        pedir();
+        await screen.findByTestId('sugestao-iss');
+        expect(screen.queryByTestId('sugestao-aliquotaEfetiva')).toBeNull();
+        expect(screen.getByText('A IA devolveu um valor fora do esperado para Alíquota efetiva; não usei.')).toBeTruthy();
+    });
+
+    it('sem nenhum campo válido: pede para tentar de novo ou preencher à mão', async () => {
+        await responder({ sugestoes: [], avisos: [] });
+        montar();
+        render(<Taxes />);
+        pedir();
+        expect(await screen.findByText('A IA não conseguiu sugerir os campos. Tente de novo ou preencha à mão.')).toBeTruthy();
+    });
+
+    it('sem chave de IA: explica e leva a Configurações, sem chamar a IA', async () => {
+        const servico = await import('../services/geminiService');
+        (servico.iaConfigurada as any).mockReturnValue(false);
+        montar();
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        pedir();
+        expect(screen.getByText('Para usar a IA, cole a sua chave em Configurações.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ir para Configurações' }));
+        expect(onIrPara).toHaveBeenCalledWith('settings');
+        expect(servico.sugerirImpostos).not.toHaveBeenCalled();
+    });
+
+    it('erro da IA aparece em texto, sem gravar nada', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockRejectedValue(new Error('A IA retornou uma resposta vazia ou inválida.'));
+        montar();
+        render(<Taxes />);
+        pedir();
+        expect(await screen.findByText(/resposta vazia ou inválida/)).toBeTruthy();
+        expect(gravacoes()).toEqual([]);
     });
 });

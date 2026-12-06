@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
 import { MONTHS } from '../types';
-import type { MonthlyData, TaxesData } from '../types';
+import type { MonthlyData, TaxesData, View } from '../types';
 import { formatCurrency, formatPercentage, formatNumber } from '../utils/formatters';
 import {
     aliquotaDeducao, aliquotaDoAnoDoPlano, aliquotaEfetivaDoSimples, aliquotaPelosNumerosDoAnoBase, ANO_DA_CBS,
     cbsSugerida, faixaDoSimplesDoAnexo, lerAnexoDoSimples, linhaPreenchidaPeloApp, num, numerosDoAnoBase,
 } from '../utils/calculos/impostos';
 import CurrencyInput from './shared/CurrencyInput';
-import { getTaxRecommendation } from '../services/geminiService';
+import { getTaxRecommendation, iaConfigurada, ROTULOS_DOS_IMPOSTOS, sugerirImpostos } from '../services/geminiService';
+import type { CampoDeImposto, SugestaoDeImposto } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
 
 // ===== TAB TYPES =====
@@ -40,8 +41,67 @@ const ELEMENTOS_DA_RESPOSTA = [
 
 const pct = (valor: number) => valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const Taxes: React.FC = () => {
+// Valor de hoje e valor sugerido, como a linha da sugestão mostra.
+const textoDoImposto = (campo: CampoDeImposto, valor: unknown): string => {
+    if (valor === null || valor === undefined || valor === '') return 'vazio';
+    if (campo === 'regimeTributario' || campo === 'anexoSimples') return String(valor);
+    return formatPercentage(num(valor));
+};
+
+interface LinhaDaSugestao extends SugestaoDeImposto { usada: boolean }
+
+const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, anoPlano, anoBase } = usePlan();
+    // Sugestão da IA para os campos: fica só na tela até o aluno clicar em "Usar".
+    const [sugestaoDaIa, setSugestaoDaIa] = useState<{ linhas: LinhaDaSugestao[]; avisos: string[]; vazia: boolean } | null>(null);
+    const [carregandoSugestao, setCarregandoSugestao] = useState(false);
+    const [erroDaSugestao, setErroDaSugestao] = useState('');
+    const [semChaveDeIa, setSemChaveDeIa] = useState(false);
+
+    const pedirSugestaoDaIa = async () => {
+        setErroDaSugestao('');
+        setSugestaoDaIa(null);
+        if (!iaConfigurada(planData.companyProfile)) {
+            setSemChaveDeIa(true);
+            return;
+        }
+        setSemChaveDeIa(false);
+        setCarregandoSugestao(true);
+        try {
+            const resposta = await sugerirImpostos({
+                cnpj: planData.companyProfile?.cnpj,
+                perfil: planData.companyProfile,
+                regimeAtual: taxes.regimeTributario,
+                receitaAnoBase: receitaBruta2025,
+                pagos: { anoBase: taxes.totalImpostos2025, anoAnterior: taxes.totalImpostos2024 },
+                anos: { anoPlano, anoBase },
+            });
+            setSugestaoDaIa({
+                linhas: resposta.sugestoes.map(s => ({ ...s, usada: false })),
+                avisos: resposta.avisos,
+                vazia: resposta.sugestoes.length === 0,
+            });
+        } catch (error) {
+            setErroDaSugestao(error instanceof Error ? error.message : 'Erro ao pedir a sugestão.');
+        } finally {
+            setCarregandoSugestao(false);
+        }
+    };
+
+    // Só o clique grava, pelo mesmo atualizador dos campos da tela.
+    const usarSugestoes = (campos: CampoDeImposto[]) => {
+        if (!sugestaoDaIa) return;
+        const aUsar = sugestaoDaIa.linhas.filter(l => !l.usada && campos.includes(l.campo));
+        aUsar.forEach(l => updateTaxes(l.campo, String(l.valor)));
+        setSugestaoDaIa({
+            ...sugestaoDaIa,
+            linhas: sugestaoDaIa.linhas.map(l => (aUsar.includes(l) ? { ...l, usada: true } : l)),
+        });
+    };
+    const ignorarSugestao = (campo: CampoDeImposto) => {
+        if (!sugestaoDaIa) return;
+        setSugestaoDaIa({ ...sugestaoDaIa, linhas: sugestaoDaIa.linhas.filter(l => l.campo !== campo) });
+    };
     const prevTaxesRef = useRef<string>('');
     const [activeTab, setActiveTab] = useState<TaxTab>('config');
     const [taxRecommendation, setTaxRecommendation] = useState<string>('');
@@ -392,15 +452,93 @@ const Taxes: React.FC = () => {
                     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
                         <p className="text-sm text-gray-600">A IA analisa o seu regime e a reforma tributária em português simples. Ela não calcula a alíquota: para o número, use um dos outros dois jeitos ou o contador.</p>
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('sugestao')}
-                            className="mt-auto rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
-                        >
-                            Pedir ajuda à IA
-                        </button>
+                        <p className="text-sm text-gray-600">Se quiser um ponto de partida, a IA sugere os campos: cada um aparece ao lado do valor de hoje e só muda o que você aceitar. Confira com o contador.</p>
+                        <div className="mt-auto space-y-2">
+                            <button
+                                type="button"
+                                onClick={pedirSugestaoDaIa}
+                                disabled={carregandoSugestao}
+                                className="w-full rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
+                            >
+                                {carregandoSugestao ? 'A IA está pensando...' : 'Preencher com a ajuda da IA'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('sugestao')}
+                                className="w-full rounded-xl border border-brand-orange px-4 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50"
+                            >
+                                Pedir ajuda à IA
+                            </button>
+                        </div>
                     </div>
                 </div>
+
+                {semChaveDeIa && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 space-y-2">
+                        <p>Para usar a IA, cole a sua chave em Configurações.</p>
+                        {onIrPara && (
+                            <button type="button" onClick={() => onIrPara('settings')} className="font-semibold underline">
+                                Ir para Configurações
+                            </button>
+                        )}
+                    </div>
+                )}
+                {erroDaSugestao && (
+                    <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{erroDaSugestao}</p>
+                )}
+                {sugestaoDaIa && (
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border-2 border-brand-orange space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-bold text-gray-900">Sugestão da IA</h3>
+                            {sugestaoDaIa.linhas.some(l => !l.usada) && (
+                                <button
+                                    type="button"
+                                    onClick={() => usarSugestoes(sugestaoDaIa.linhas.map(l => l.campo))}
+                                    className="rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white"
+                                >
+                                    Usar todos
+                                </button>
+                            )}
+                        </div>
+                        {sugestaoDaIa.avisos.map(aviso => (
+                            <p key={aviso} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{aviso}</p>
+                        ))}
+                        {sugestaoDaIa.vazia && (
+                            <p className="text-sm text-gray-700">A IA não conseguiu sugerir os campos. Tente de novo ou preencha à mão.</p>
+                        )}
+                        <ul className="divide-y divide-gray-100">
+                            {sugestaoDaIa.linhas.map(linha => (
+                                <li key={linha.campo} data-testid={`sugestao-${linha.campo}`} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-semibold text-gray-900">{ROTULOS_DOS_IMPOSTOS[linha.campo]}</p>
+                                        <p className="text-sm text-gray-700">{`${textoDoImposto(linha.campo, taxes[linha.campo])} → ${textoDoImposto(linha.campo, linha.valor)}`}</p>
+                                        {linha.explicacao && <p className="text-xs text-gray-500">{linha.explicacao}</p>}
+                                    </div>
+                                    {linha.usada ? (
+                                        <span className="text-sm font-semibold text-green-700">Usado</span>
+                                    ) : (
+                                        <div className="flex gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => usarSugestoes([linha.campo])}
+                                                className="rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white"
+                                            >
+                                                Usar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => ignorarSugestao(linha.campo)}
+                                                className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                                            >
+                                                Ignorar
+                                            </button>
+                                        </div>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
             </div>
 
             {/* Regime Tributário */}

@@ -4,9 +4,9 @@ import { PlanData, Summary2025, FinancialGoals, CommercialGoals, PeopleGoals, Sa
 import { formatCurrency, formatNumber, formatPercentage } from '../utils/formatters';
 import { resumoDoCenario } from '../utils/calculos/resumo';
 import { margemDasMetas } from '../utils/calculos/metas';
-import { num, regimeConhecido } from '../utils/calculos/impostos';
+import { num, regimeConhecido, REGIMES } from '../utils/calculos/impostos';
 import type { AnosDoPlano } from './planos';
-import { provedorAtual } from './ia/provedor';
+import { provedorAtual, temChaveDeIA } from './ia/provedor';
 import { esquemaDoGeminiParaJsonSchema, pedirJsonAoClaude, pedirTextoAoClaude } from './ia/claude';
 
 /** A margem das metas no texto do prompt: a mesma da tela de Metas; plano antigo cai na digitada, dita como informada. */
@@ -337,6 +337,133 @@ Escreva em portugues brasileiro.
         console.error("Error calling Gemini API for tax recommendation:", error);
         const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
         throw new Error(`Falha ao gerar recomendacao tributaria: ${errorMessage}`);
+    }
+};
+
+// --- A IA AJUDA A PREENCHER OS IMPOSTOS ---
+// A resposta é texto de terceiro: só vira sugestão o campo conhecido com valor dentro da faixa.
+// Nada aqui grava; a tela grava o que o aluno aceitar, linha a linha.
+
+/** Texto livre numa linha só e curto: quebra de linha no meio de um campo não vira instrução nova no prompt. */
+const linhaCurta = (valor: unknown, max = 300): string =>
+    // \s cobre \r, \n e os separadores de linha do Unicode.
+    typeof valor === 'string' ? valor.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+
+/** Há uma chave de IA para usar: a do plano (Gemini ou Claude) ou a do ambiente. */
+export const iaConfigurada = (perfil: Partial<CompanyProfile> | undefined): boolean =>
+    temChaveDeIA(perfil ?? {}) || Boolean(chaveDoGemini());
+
+export const ANEXOS_DO_SIMPLES = ['Anexo I', 'Anexo II', 'Anexo III', 'Anexo IV', 'Anexo V'] as const;
+
+export type CampoDeImposto =
+    | 'regimeTributario' | 'anexoSimples' | 'aliquotaEfetiva'
+    | 'iss' | 'icms' | 'pis' | 'cofins' | 'irpj' | 'csll' | 'inssPatronal' | 'fgts' | 'ratTerceiros';
+
+/** Nome de cada campo na tela, na ordem em que as linhas aparecem. */
+export const ROTULOS_DOS_IMPOSTOS: Record<CampoDeImposto, string> = {
+    regimeTributario: 'Regime tributário',
+    anexoSimples: 'Anexo do Simples',
+    aliquotaEfetiva: 'Alíquota efetiva',
+    iss: 'ISS', icms: 'ICMS', pis: 'PIS', cofins: 'COFINS', irpj: 'IRPJ', csll: 'CSLL',
+    inssPatronal: 'INSS patronal', fgts: 'FGTS', ratTerceiros: 'RAT/terceiros',
+};
+const CAMPOS_DE_IMPOSTO = Object.keys(ROTULOS_DOS_IMPOSTOS) as CampoDeImposto[];
+
+// Faixas aceitas: alíquota efetiva acima de 40% é rara a ponto de a tela avisar; percentual de detalhe vai até 100.
+const valorDeImpostoValido = (campo: CampoDeImposto, valor: unknown): boolean => {
+    if (campo === 'regimeTributario') return regimeConhecido(valor) !== null;
+    if (campo === 'anexoSimples') return (ANEXOS_DO_SIMPLES as readonly unknown[]).includes(valor);
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) return false;
+    return valor <= (campo === 'aliquotaEfetiva' ? 40 : 100);
+};
+
+export interface SugestaoDeImposto { campo: CampoDeImposto; valor: string | number; explicacao: string }
+export interface SugestaoDosImpostos { sugestoes: SugestaoDeImposto[]; avisos: string[] }
+
+export const validarSugestaoDeImpostos = (resposta: unknown): SugestaoDosImpostos => {
+    const sugestoes: SugestaoDeImposto[] = [];
+    const avisos: string[] = [];
+    if (!resposta || typeof resposta !== 'object' || Array.isArray(resposta)) return { sugestoes, avisos };
+    const objeto = resposta as Record<string, unknown>;
+    for (const campo of CAMPOS_DE_IMPOSTO) {
+        if (!(campo in objeto)) continue;
+        const item = objeto[campo] as { valor?: unknown; explicacao?: unknown } | null;
+        const valor = item && typeof item === 'object' ? item.valor : undefined;
+        if (!valorDeImpostoValido(campo, valor)) {
+            avisos.push(`A IA devolveu um valor fora do esperado para ${ROTULOS_DOS_IMPOSTOS[campo]}; não usei.`);
+            continue;
+        }
+        sugestoes.push({ campo, valor: valor as string | number, explicacao: linhaCurta(item!.explicacao) });
+    }
+    return { sugestoes, avisos };
+};
+
+export interface EntradaDosImpostos {
+    cnpj?: string;
+    perfil?: Partial<CompanyProfile>;
+    regimeAtual?: string;
+    receitaAnoBase: number;
+    pagos?: ImpostosPagos;
+    anos: AnosDoPlano;
+}
+
+export const sugerirImpostos = async (entrada: EntradaDosImpostos): Promise<SugestaoDosImpostos> => {
+    const { anos } = entrada;
+    const cnpj = (entrada.cnpj ?? '').replace(/[^\d]/g, '');
+    const regime = regimeConhecido(entrada.regimeAtual) ?? 'não informado';
+    const pago = (v: unknown) => (num(v) > 0 ? num(v) : null);
+    const linhasDosPagos = [
+        pago(entrada.pagos?.anoBase) !== null ? `- Impostos pagos em ${anos.anoBase}: ${formatCurrency(pago(entrada.pagos?.anoBase)!)}` : null,
+        pago(entrada.pagos?.anoAnterior) !== null ? `- Impostos pagos em ${anos.anoBase - 1}: ${formatCurrency(pago(entrada.pagos?.anoAnterior)!)}` : null,
+    ].filter(Boolean).join('\n');
+
+    const prompt = `
+Voce e um especialista em tributacao de pequenas e medias empresas no Brasil. Sugira os percentuais de impostos
+para o plano de ${anos.anoPlano} desta empresa. Responda so com o JSON pedido.
+
+DADOS DA EMPRESA:
+- Nome: ${linhaCurta(entrada.perfil?.name) || 'Não informado'}
+- Ramo de Atividade: ${linhaCurta(entrada.perfil?.industry) || 'Não informado'}
+- CNPJ: ${cnpj.length === 14 ? cnpj : 'não informado'}
+- Regime atual: ${regime}
+- Receita bruta de ${anos.anoBase}: ${formatCurrency(num(entrada.receitaAnoBase))}${linhasDosPagos ? `\n${linhasDosPagos}` : ''}
+
+Regras:
+- Devolva so os campos em que voce tem seguranca razoavel; omita os outros.
+- Cada campo traz "valor" e "explicacao" (uma frase curta, em portugues simples, dizendo de onde veio o numero).
+- regimeTributario: um de ${REGIMES.join(', ')}.
+- anexoSimples: um de ${ANEXOS_DO_SIMPLES.join(', ')} (so se o regime for Simples Nacional).
+- aliquotaEfetiva: percentual de 0 a 40 sobre a receita bruta (no Lucro Real, sem IRPJ e CSLL).
+- iss, icms, pis, cofins, irpj, csll, inssPatronal, fgts, ratTerceiros: percentuais de 0 a 100.
+- Numeros sem simbolo de %.
+`;
+
+    const campoNumerico = {
+        type: Type.OBJECT,
+        properties: { valor: { type: Type.NUMBER }, explicacao: { type: Type.STRING } },
+        required: ['valor', 'explicacao'],
+    };
+    const campoDeLista = (opcoes: readonly string[]) => ({
+        type: Type.OBJECT,
+        properties: { valor: { type: Type.STRING, enum: [...opcoes] }, explicacao: { type: Type.STRING } },
+        required: ['valor', 'explicacao'],
+    });
+    const esquema = {
+        type: Type.OBJECT,
+        properties: Object.fromEntries(CAMPOS_DE_IMPOSTO.map(campo => [
+            campo,
+            campo === 'regimeTributario' ? campoDeLista(REGIMES)
+                : campo === 'anexoSimples' ? campoDeLista(ANEXOS_DO_SIMPLES)
+                : campoNumerico,
+        ])),
+    };
+
+    try {
+        return validarSugestaoDeImpostos(await gerarJson<unknown>(prompt, esquema));
+    } catch (error) {
+        console.error("Error calling AI for tax suggestions:", error);
+        const errorMessage = error instanceof Error ? error.message : "Erro desconhecido";
+        throw new Error(`Falha ao pedir a sugestão de impostos: ${errorMessage}`);
     }
 };
 
