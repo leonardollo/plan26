@@ -752,6 +752,8 @@ export interface PricingItem {
 
 // --- CFO MODULE TYPES ---
 
+export type PrazoDoCiclo = 'recebimento' | 'estocagem' | 'pagamento';
+
 export interface LiquidityMetrics {
     monthlyNCG: MonthlyData; 
     cashBurnRate: number; 
@@ -763,6 +765,8 @@ export interface LiquidityMetrics {
         pmp: number;
         /** null = nenhum prazo informado ("não informado", não 0 dias). */
         financialCycle: number | null;
+        /** Prazos não informados (com pelo menos um informado): na conta valem 0. */
+        prazosFaltando: PrazoDoCiclo[];
     };
 }
 

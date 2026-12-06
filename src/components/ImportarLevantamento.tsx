@@ -28,6 +28,8 @@ const GRUPOS: { situacao: Situacao; titulo: string; texto: string; cor: string }
 interface Previa {
   bruto: Levantamento;
   resultado: ResultadoDoLevantamento;
+  /** Só os avisos da leitura do arquivo; os do resultado são somados na hora de mostrar. */
+  problemasDaLeitura: Problema[];
   problemas: Problema[];
 }
 
@@ -70,6 +72,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
     else if (saveStatus === 'saved' && viuGravarComecar.current) setGravacao('gravado');
   }, [saveStatus, gravacao]);
   const [arrastando, setArrastando] = useState(false);
+  const [previaRefeita, setPreviaRefeita] = useState(false);
   const entradaRef = useRef<HTMLInputElement>(null);
   // Sobe a cada troca de ano: leitura começada antes dela usaria o ano base do plano anterior.
   const geracao = useRef(0);
@@ -83,6 +86,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
   }, [anoBase]);
 
   const limpar = () => {
+    setPreviaRefeita(false);
     setErro('');
     setImpedimentos([]);
     setPrevia(null);
@@ -110,14 +114,8 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
         setImpedimentos(lido.problemas.filter((p) => p.gravidade === 'impede'));
         return;
       }
-      // mede o que vai ficar guardado no plano (o de antes junto com este), antes de liberar o "Confirmar"
-      const guardadoAntes = planData.levantamento?.anoBase === lido.levantamento.anoBase ? planData.levantamento.abas : undefined;
-      if (tamanhoDoGuardado(juntarAbasGuardadas(guardadoAntes, lido.levantamento.abas)) > LIMITE_DO_GUARDADO) {
-        setImpedimentos([{ gravidade: 'impede', mensagem: 'O arquivo tem conteúdo demais para um levantamento. Use a planilha original.' }]);
-        return;
-      }
-      const resultado = levantamentoParaOPlano(lido.levantamento, planData, goals2026, taxes);
-      setPrevia({ bruto: lido.levantamento, resultado, problemas: [...lido.problemas, ...resultado.problemas] });
+      const nova = montarPrevia(lido.levantamento, lido.problemas);
+      if (nova) setPrevia(nova);
     } catch (e) {
       if (minhaGeracao !== geracao.current) return;
       setErro(e instanceof ArquivoInvalido ? e.message : 'Não consegui ler este arquivo. Abra no Excel, salve de novo como .xlsx e tente outra vez.');
@@ -125,6 +123,38 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
       if (minhaGeracao === geracao.current) setLendo(false);
     }
   };
+
+  // Mede o que vai ficar guardado (o de antes junto com este) e calcula a prévia contra o plano de agora.
+  function montarPrevia(bruto: Levantamento, problemasDaLeitura: Problema[]): Previa | null {
+    const guardadoAntes = planData.levantamento?.anoBase === bruto.anoBase ? planData.levantamento.abas : undefined;
+    if (tamanhoDoGuardado(juntarAbasGuardadas(guardadoAntes, bruto.abas)) > LIMITE_DO_GUARDADO) {
+      setPrevia(null);
+      setImpedimentos([{ gravidade: 'impede', mensagem: 'O arquivo tem conteúdo demais para um levantamento. Use a planilha original.' }]);
+      return null;
+    }
+    const resultado = levantamentoParaOPlano(bruto, planData, goals2026, taxes);
+    return { bruto, resultado, problemasDaLeitura, problemas: [...problemasDaLeitura, ...resultado.problemas] };
+  }
+
+  // O plano mudou com a prévia aberta (ex.: números colados em "Trazer meus dados"): a prévia velha diria
+  // "já estava igual" de um campo que mudou e a confirmação apagaria a mudança sem mostrar. Refaz contra o plano atual.
+  const previaRef = useRef(previa);
+  previaRef.current = previa;
+  const gravacaoRef = useRef(gravacao);
+  gravacaoRef.current = gravacao;
+  const planoDaPrevia = useRef({ planData, goals2026, taxes });
+  useEffect(() => {
+    const antes = planoDaPrevia.current;
+    planoDaPrevia.current = { planData, goals2026, taxes };
+    const atual = previaRef.current;
+    if (!atual || gravacaoRef.current !== null) return;
+    if (antes.planData === planData && antes.goals2026 === goals2026 && antes.taxes === taxes) return;
+    const nova = montarPrevia(atual.bruto, atual.problemasDaLeitura);
+    if (!nova) return;
+    if (JSON.stringify(nova.resultado) === JSON.stringify(atual.resultado)) return;
+    setPrevia(nova);
+    setPreviaRefeita(true);
+  }, [planData, goals2026, taxes]);
 
   const confirmar = () => {
     if (!previa) return;
@@ -216,6 +246,11 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
       {/* ---------- 3: prévia ---------- */}
       {previa && !aplicado && (
         <>
+          {previaRefeita && (
+            <div role="status" className="p-4 bg-blue-50 border-l-4 border-blue-400 text-blue-900 text-sm rounded">
+              Os números do plano mudaram depois que você enviou a planilha: a prévia abaixo já foi refeita com eles. Confira de novo antes de confirmar.
+            </div>
+          )}
           {outrosAvisos.length > 0 && (
             <div className="p-4 bg-amber-50 border-l-4 border-amber-400 text-amber-900 text-sm rounded space-y-1">
               <ListaDeAvisos avisos={outrosAvisos} />

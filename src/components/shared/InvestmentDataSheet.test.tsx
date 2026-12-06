@@ -96,4 +96,24 @@ describe('InvestmentDataSheet — ciclo financeiro', () => {
             unmount();
         }
     });
+
+    const nota = (container: HTMLElement) => container.querySelector('[data-nota-ciclo]')?.textContent;
+
+    it('os três em 0 (o plano nasce assim): "0 dias" e a nota de à vista que pede para informar se ainda não informou', () => {
+        const { container } = render(<InvestmentDataSheet data={dados({}, {}, { prazoMedioRecebimento: 0, prazoMedioEstocagem: 0, prazoMedioPagamento: 0 })} onUpdate={vi.fn()} />);
+        expect(ciclo(container)).toBe('0 dias');
+        expect(nota(container)).toBe('Recebe e paga à vista, sem estoque. Se você ainda não informou os prazos, informe aqui.');
+    });
+
+    it('um prazo ausente: conta com 0 e diz qual falta; o campo mostra vazio, não 0', () => {
+        const { container } = render(<InvestmentDataSheet data={dados({}, {}, { prazoMedioRecebimento: 30, prazoMedioEstocagem: 'abc', prazoMedioPagamento: 28 })} onUpdate={vi.fn()} />);
+        expect(ciclo(container)).toBe('2 dias');
+        expect(nota(container)).toBe('Falta informar o prazo de estocagem.');
+        expect((screen.getByLabelText('Prazo médio de estocagem') as HTMLInputElement).value).toBe('');
+    });
+
+    it('os três informados: sem nota', () => {
+        const { container } = render(<InvestmentDataSheet data={dados()} onUpdate={vi.fn()} />);
+        expect(nota(container)).toBeUndefined();
+    });
 });

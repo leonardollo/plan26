@@ -6,7 +6,7 @@ import CurrencyInput from './CurrencyInput';
 import { usePlan } from '../../hooks/usePlanData';
 import type { IrPara } from './ComoSeConecta';
 import { num } from '../../utils/calculos/impostos';
-import { cicloFinanceiro } from '../../utils/calculos/cicloFinanceiro';
+import { notaDoCiclo, situacaoDoCiclo } from '../../utils/calculos/cicloFinanceiro';
 
 interface InvestmentDataSheetProps {
   data: InvestmentData2025;
@@ -32,7 +32,8 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
     ) => {
         // Valor estragado no JSON gravado não derruba a tela: vira número ou vazio.
         const bruto = data?.[section]?.[metric] as unknown;
-        const value = bruto === null || bruto === undefined || bruto === '' ? null : num(bruto);
+        const n = typeof bruto === 'number' ? bruto : typeof bruto === 'string' && bruto.trim() !== '' ? parseFloat(bruto) : NaN;
+        const value = Number.isFinite(n) ? n : null;
         return (
             <div>
                 <span className="block text-sm font-medium text-gray-700">{label}</span>
@@ -60,7 +61,9 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
 
     // Dívida é só dívida: aporte de sócio não é dinheiro que a empresa deve.
     const totalDividas = num(data?.financing?.financiamentoCurtoPrazo) + num(data?.financing?.financiamentoLongoPrazo);
-    const ciclo = cicloFinanceiro(data?.workingCapital);
+    const situacao = situacaoDoCiclo(data?.workingCapital);
+    const ciclo = situacao.dias;
+    const nota = notaDoCiclo(situacao, 'aqui');
 
     return (
         <div className="space-y-6">
@@ -84,6 +87,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
                     <div className="pt-2 border-t mt-4">
                         <p className="text-sm font-medium text-gray-500">Ciclo financeiro</p>
                         <p data-ciclo className="text-2xl font-black text-brand-blue">{ciclo === null ? 'Não informado' : `${formatNumber(ciclo)} dias`}</p>
+                        {nota && <p data-nota-ciclo className="text-xs text-amber-700 mt-1">{nota}</p>}
                         <p className="text-xs text-gray-500 mt-1">Cálculo: recebimento + estoque − pagamento. Quantos dias o dinheiro fica preso na operação.</p>
                     </div>
                 </section>

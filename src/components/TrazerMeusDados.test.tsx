@@ -6,6 +6,8 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import TrazerMeusDados from './TrazerMeusDados';
 import { planoVazio, metasVazias, impostosVazios } from '../utils/levantamento/planoVazio.test.apoio';
 
@@ -80,5 +82,40 @@ describe('TrazerMeusDados — uma porta de entrada', () => {
     expect(screen.getByRole('status').textContent).toMatch(/1 linha importada/);
     fireEvent.click(screen.getByRole('button', { name: 'Ir para a Coleta de Dados' }));
     expect(onIrPara).toHaveBeenCalledWith('data-collection');
+  });
+});
+
+describe('TrazerMeusDados — prévia aberta e o plano muda', () => {
+  it('prévia da planilha → colar números → a confirmação usa o plano novo, não a prévia velha', async () => {
+    // Colar grava no plano: o falso troca o planData como o de verdade faria.
+    planoFalso.importarPlanilhaFinanceira = vi.fn(() => {
+      const novo = planoVazio();
+      novo.financialSheet.receitaBruta.values2025 = Object.fromEntries(
+        ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'].map((m) => [m, 100]),
+      ) as never;
+      planoFalso.planData = novo;
+    });
+    const { container } = render(<TrazerMeusDados onIrPara={vi.fn()} />);
+    const nome = 'levantamento-preenchido.xlsx';
+    const arquivo = new File([readFileSync(join(__dirname, '..', 'utils', 'levantamento', '__fixtures__', nome))], nome);
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [arquivo] } });
+    await screen.findByRole('button', { name: 'Confirmar e gravar' }, { timeout: 3000 });
+    const quantasSubstituem = () => Number(screen.queryByText('Vai substituir')?.nextElementSibling?.textContent?.replace(/\D/g, '') ?? 0);
+    const antes = quantasSubstituem();
+    const substituiAntes = antes;
+
+    fireEvent.click(within(screen.getByRole('region', { name: CARTOES[2] })).getByRole('button'));
+    const linha = ['Faturamento Bruto', ...Array(12).fill('100')].join('\t');
+    fireEvent.change(screen.getByLabelText('Dados copiados da planilha'), { target: { value: linha } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver o que vai entrar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Importar 1 linha' }));
+
+    expect(await screen.findByText(/Os números do plano mudaram depois que você enviou a planilha/)).toBeTruthy();
+    // a receita colada agora aparece em "Vai substituir" (a prévia velha dizia que o campo estava vazio)
+    const depois = quantasSubstituem();
+    expect(depois).toBeGreaterThan(substituiAntes);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar e gravar' }));
+    const [resultado] = planoFalso.aplicarLevantamento.mock.calls[0];
+    expect(resultado.previa.filter((i: { situacao: string }) => i.situacao === 'substitui')).toHaveLength(depois);
   });
 });
