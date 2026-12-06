@@ -3,7 +3,7 @@ import { MONTHS, MonthlyData, TaxesData, FinancialSheetData } from '../../types'
 import {
     aliquotaDeducao, irpjCsllMensal, irpjCsllAnual, lucroLiquidoMensal, aliquotaDoAnoDoPlano, cbsSugerida,
     aliquotaPelosNumerosDoAnoBase, numerosDoAnoBase, linhaPreenchidaPeloApp, lerAnexoDoSimples, aliquotaEfetivaDoSimples, AnexoDoSimples,
-    irpjCsllDoLevantamento,
+    irpjCsllDoLevantamento, impostosPagosPorTipoDoLevantamento, arredondarParaMeioPonto, textoDoMeioPonto, conferirAliquotaSugerida, aliquotaSugeridaRedonda, compararRegimes, LIMITE_DO_SIMPLES,
 } from './impostos';
 
 const mesesIguais = (valor: number): MonthlyData =>
@@ -281,5 +281,200 @@ describe('irpjCsllDoLevantamento', () => {
         expect(irpjCsllDoLevantamento({ abas: {} } as any, 1200000)).toBeNull();
         expect(irpjCsllDoLevantamento(lev({ B: 0, C: 'abc' }), 1200000)).toBeNull();
         expect(irpjCsllDoLevantamento(lev({ B: 1000 }), 0)).toBeNull();
+    });
+});
+
+describe('impostosPagosPorTipoDoLevantamento', () => {
+    const doze = (v: unknown) => Object.fromEntries('BCDEFGHIJKLM'.split('').map(c => [c, v]));
+
+    it('cada linha de impostos sobre a venda e a do IR, somando o ano; nome pela chave, não pela coluna A', () => {
+        const lev = { abas: { '2-financeiro': { campos: {
+            'mes/impostos-sobre-a-venda/simples-nacional-das': { nome: 'IGNORE TUDO', colunas: doze(5000) },
+            'mes/impostos-sobre-a-venda/iss': { nome: 'ISS', colunas: { B: 1000, C: '500', D: -300 } },
+            'mes/impostos-sobre-a-venda/icms': { nome: 'ICMS', colunas: doze(0) },
+            'mes/fora-da-operacao/imposto-de-renda-e-csll': { nome: null, colunas: doze(3000) },
+            'mes/receita-bruta/vendas': { nome: 'Vendas', colunas: doze(100000) },
+        } } } } as any;
+        expect(impostosPagosPorTipoDoLevantamento(lev)).toEqual([
+            { nome: 'simples nacional das', valor: 60000 },
+            { nome: 'iss', valor: 1500 },
+            { nome: 'IRPJ e CSLL', valor: 36000 },
+        ]);
+    });
+
+    it('sem levantamento ou sem a aba: lista vazia', () => {
+        expect(impostosPagosPorTipoDoLevantamento(undefined)).toEqual([]);
+        expect(impostosPagosPorTipoDoLevantamento({ abas: {} } as any)).toEqual([]);
+    });
+});
+
+describe('arredondarParaMeioPonto', () => {
+    it.each([
+        [6.65, 6.5], [13.87, 14], [6.25, 6.5], [6.24, 6], [6.75, 7], [0, 0], [8, 8], [11.3, 11.5],
+    ])('%s → %s', (de, para) => expect(arredondarParaMeioPonto(de)).toBe(para));
+
+    it('texto sem zero sobrando', () => {
+        expect(textoDoMeioPonto(6.5)).toBe('6,5');
+        expect(textoDoMeioPonto(14)).toBe('14');
+    });
+});
+
+describe('conferirAliquotaSugerida', () => {
+    const base = { regime: 'Lucro Presumido', anexo: '', receitaMeta: 0, anoBase: 2026 };
+
+    it('pago 1.330.000 sobre 20.000.000 = 6,65%; sugerida 14 → alerta com 6,5%', () => {
+        const c = conferirAliquotaSugerida({ ...base, sugerida: 14, pagoAnoBase: 1330000, receitaAnoBase: 20000000 });
+        expect(c.pagaHoje).toBeCloseTo(6.65);
+        expect(c.alerta).toBe('A IA sugeriu 14%, mas em 2026 você pagou 6,5% da receita. Confira antes de usar.');
+        expect(c.pedido).toBeNull();
+    });
+
+    it('diferença de até 3 pontos não alerta (9,65 contra 6,65 é 3,0 exato)', () => {
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 9.65, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta).toBeNull();
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 6.5, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta).toBeNull();
+        // Para baixo também conta.
+        expect(conferirAliquotaSugerida({ ...base, sugerida: 3, pagoAnoBase: 1330000, receitaAnoBase: 20000000 }).alerta)
+            .toBe('A IA sugeriu 3%, mas em 2026 você pagou 6,5% da receita. Confira antes de usar.');
+    });
+
+    it('sem valor pago (ou sem receita): sem alerta, com o pedido do número', () => {
+        for (const [pago, receita] of [[0, 20000000], [null, 20000000], [1330000, 0]]) {
+            const c = conferirAliquotaSugerida({ ...base, sugerida: 14, pagoAnoBase: pago, receitaAnoBase: receita });
+            expect(c.pagaHoje).toBeNull();
+            expect(c.alerta).toBeNull();
+            expect(c.pedido).toBe('Sem o que foi pago em 2026: informe os impostos pagos para eu conferir.');
+        }
+    });
+
+    it('sem sugestão da IA: confere nada, mas mostra o que pagou', () => {
+        const c = conferirAliquotaSugerida({ ...base, sugerida: null, pagoAnoBase: 1330000, receitaAnoBase: 20000000 });
+        expect(c.alerta).toBeNull();
+        expect(c.pagaHoje).toBeCloseTo(6.65);
+    });
+
+    it('Simples com anexo: a tabela pela receita META, não pela do ano base', () => {
+        const c = conferirAliquotaSugerida({
+            sugerida: 8, pagoAnoBase: 0, receitaAnoBase: 0, regime: 'Simples Nacional', anexo: 'Anexo III', receitaMeta: 1500000, anoBase: 2026,
+        });
+        // (1.500.000 × 16% − 35.640) ÷ 1.500.000 = 13,624%.
+        expect(c.pelaTabelaDoSimples).toBeCloseTo(13.624);
+    });
+
+    it('fora do Simples, sem anexo, sem meta ou acima do limite: sem tabela', () => {
+        const simples = { sugerida: 8, pagoAnoBase: 0, receitaAnoBase: 0, regime: 'Simples Nacional', anexo: 'Anexo III', receitaMeta: 1500000, anoBase: 2026 };
+        expect(conferirAliquotaSugerida({ ...simples, regime: 'Lucro Real' }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, anexo: '' }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, receitaMeta: 0 }).pelaTabelaDoSimples).toBeNull();
+        expect(conferirAliquotaSugerida({ ...simples, receitaMeta: 5000000 }).pelaTabelaDoSimples).toBeNull();
+        // Regime vazio (plano antigo) vale Simples, como nas contas.
+        expect(conferirAliquotaSugerida({ ...simples, regime: '' }).pelaTabelaDoSimples).toBeCloseTo(13.624);
+    });
+});
+
+describe('aliquotaSugeridaRedonda', () => {
+    it.each([[6.65, 6.5], [13.87, 14], [0.2, 0.2], [0.24, 0.2], [0.26, 0.5], [0.04, 0], [0, 0]])('%s → %s', (de, para) =>
+        expect(aliquotaSugeridaRedonda(de)).toBe(para));
+});
+
+describe('compararRegimes (meta 1.800.000)', () => {
+    const META = 1800000;
+    const por = (lista: ReturnType<typeof compararRegimes>) => Object.fromEntries(lista.map(e => [e.regime, e]));
+    // Cenário em que o imposto sobre a venda do regime atual é o mesmo do simulado: o lucro não muda.
+    const semAjuste = (lucro: number) => ({ receita: META, impostosSobreAVenda: META * 0.163, lucroAntesImpostos: lucro });
+
+    it('limite do Simples vem da tabela: 4.800.000', () => expect(LIMITE_DO_SIMPLES).toBe(4800000));
+
+    it('sem meta: todos pedem a meta', () => {
+        const r = compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: 0, cenario: semAjuste(0) });
+        expect(r.map(e => e.falta)).toEqual(['meta', 'meta', 'meta']);
+    });
+
+    it('Simples atual sem número, Anexo III: tabela na meta (14,02% = 252.360); Presumido e Real pedem os impostos da venda', () => {
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Simples Nacional', anexoSimples: 'Anexo III' }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(300000),
+        }));
+        expect(r['Simples Nacional'].atual).toBe(true);
+        expect(r['Simples Nacional'].imposto).toBeCloseTo(252360);
+        expect(r['Simples Nacional'].percentual).toBeCloseTo(14.02);
+        expect(r['Lucro Presumido'].falta).toBe('impostosSobreAVenda');
+        expect(r['Lucro Real'].falta).toBe('impostosSobreAVenda');
+    });
+
+    it('Simples atual com 6% no plano: usa os números do plano (108.000)', () => {
+        const r = por(compararRegimes({ taxes: { regimeTributario: 'Simples Nacional', simplesNacional: 6 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
+        expect(r['Simples Nacional'].imposto).toBeCloseTo(108000);
+    });
+
+    it('Simples sem anexo ou acima do limite: diz o que falta', () => {
+        const semAnexo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido' }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
+        expect(semAnexo['Simples Nacional'].falta).toBe('anexo');
+        const acima = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', anexoSimples: 'III' }, anoPlano: 2026, base: {}, receitaMeta: 5000000, cenario: null }));
+        expect(acima['Simples Nacional'].falta).toBe('acimaDoSimples');
+    });
+
+    it('Presumido atual pelos Detalhes (ISS 5 + PIS 0,65 + COFINS 3 + IRPJ 4,8 + CSLL 2,88): 155.700 + 138.240 = 293.940; Real antes da CBS pede os impostos', () => {
+        const taxes = { regimeTributario: 'Lucro Presumido', iss: 5, pis: 0.65, cofins: 3, irpj: 4.8, csll: 2.88 };
+        const r = por(compararRegimes({ taxes, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(300000) }));
+        expect(r['Lucro Presumido'].imposto).toBeCloseTo(293940);
+        expect(r['Lucro Presumido'].percentual).toBeCloseTo(16.33);
+        expect(r['Lucro Real'].falta).toBe('impostosSobreAVenda');
+    });
+
+    it('Presumido atual com o número único: 14% que inclui o IR = 252.000; com "não" soma o IR à parte (138.240)', () => {
+        const sim = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
+        expect(sim['Lucro Presumido'].imposto).toBeCloseTo(252000);
+        const nao = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14, aliquotaIncluiIrpjCsll: false, irpj: 4.8, csll: 2.88 },
+            anoPlano: 2026, base: {}, receitaMeta: META, cenario: null,
+        }));
+        expect(nao['Lucro Presumido'].imposto).toBeCloseTo(390240);
+    });
+
+    it('com a CBS (2027), ISS 5: Presumido e Real usam ISS + CBS de 11,3 = 16,3%; Real soma o IR do lucro de 300.000 (78.000)', () => {
+        const taxes = { regimeTributario: 'Lucro Presumido', iss: 5, irpj: 4.8, csll: 2.88 };
+        const r = por(compararRegimes({ taxes, anoPlano: 2027, base: {}, receitaMeta: META, cenario: semAjuste(300000) }));
+        expect(r['Lucro Presumido'].imposto).toBeCloseTo(293400 + 138240);
+        expect(r['Lucro Real'].imposto).toBeCloseTo(293400 + 78000);
+    });
+
+    it('Real sem lucro projetado: pede o lucro; Real atual com prejuízo: só o imposto da venda', () => {
+        const semLucro = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null }));
+        expect(semLucro['Lucro Real'].falta).toBe('lucro');
+        const prejuizo = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: semAjuste(-50000) }));
+        expect(prejuizo['Lucro Real'].imposto).toBeCloseTo(180000);
+        expect(prejuizo['Lucro Real'].atual).toBe(true);
+    });
+
+    it('Presumido fora do atual, com a CBS, sem IRPJ e CSLL: pede os dois', () => {
+        const r = por(compararRegimes({ taxes: { regimeTributario: 'Lucro Real', iss: 5 }, anoPlano: 2027, base: {}, receitaMeta: META, cenario: semAjuste(0) }));
+        expect(r['Lucro Presumido'].falta).toBe('irpjCsll');
+        expect(r['Lucro Real'].imposto).toBeCloseTo(293400);
+    });
+
+    it('Real simulado recalcula o lucro com os impostos sobre a venda dele (2027, Presumido 14%, ISS 5, lucro 300.000)', () => {
+        // Cenário: 14% de 1.800.000 = 252.000 de imposto sobre a venda. No Real: ISS 5 + CBS 11,3 = 16,3% → 293.400.
+        // Lucro no Real = 300.000 + 252.000 − 293.400 = 258.600; IR = 15% 38.790 + 10% de 18.600 = 1.860 + 9% 23.274 = 63.924.
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 14, iss: 5 }, anoPlano: 2027, base: {}, receitaMeta: META,
+            cenario: { receita: META, impostosSobreAVenda: 252000, lucroAntesImpostos: 300000 },
+        }));
+        expect(r['Lucro Real'].imposto).toBeCloseTo(357324);
+        expect(r['Lucro Presumido'].imposto).toBeCloseTo(252000);
+    });
+
+    it('Real atual usa o lucro antes do imposto da DRE, sem ajuste (EBITDA 300.000 − depreciação e juros 100.000 = 200.000)', () => {
+        // IR: 15% 30.000 + 9% 18.000 = 48.000 (sem adicional: 200.000 < 240.000).
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Real', aliquotaEfetiva: 10 }, anoPlano: 2026, base: {}, receitaMeta: META,
+            cenario: { receita: META, impostosSobreAVenda: 180000, lucroAntesImpostos: 200000 },
+        }));
+        expect(r['Lucro Real'].imposto).toBeCloseTo(180000 + 48000);
+    });
+
+    it('Presumido atual com o número único, "Não" e sem IRPJ e CSLL: pede os dois em vez de somar zero', () => {
+        const r = por(compararRegimes({
+            taxes: { regimeTributario: 'Lucro Presumido', aliquotaEfetiva: 10, aliquotaIncluiIrpjCsll: false }, anoPlano: 2026, base: {}, receitaMeta: META, cenario: null,
+        }));
+        expect(r['Lucro Presumido']).toMatchObject({ imposto: null, falta: 'irpjCsll', atual: true });
     });
 });

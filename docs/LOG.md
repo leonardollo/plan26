@@ -3,6 +3,42 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Impostos: a IA lê o ano do plano, regimes comparados, número redondo
+
+- **O quê:** ramo `feat/impostos-ia-le-o-ano`, sobre `main` (`ff93a5e`). Nível Estrutural + Sensível
+  (`geminiService.ts`). Plano `docs/superpowers/plans/2026-12-06-impostos-ia-le-o-ano.md`.
+- **Por quê:** Leonardo, 06/12: "a parte de impostos acho que tá errada ainda, usei a IA mas não pegou certo, e tem
+  muita informação. Preciso que a IA leia como vai ser o próximo ano, analise e coloque o dado, ou traga uma
+  explicação certa. Vamos deixar mais inteiro o número." Depois: "qual a diferença de valores entre Simples, Real
+  e Presumido e o que é cada um, isso tem que ser claro" e "a aba Detalhes confunde".
+  - **IA:** `pesquisarRegrasDeImpostoDoAno` (busca na web, fonte como texto) e `sugerirImpostos` com meta de
+    receita, folha, anexo e impostos pagos por tipo; devolve só regime, anexo, alíquota, se inclui IRPJ/CSLL,
+    IRPJ e CSLL, cada um com a conta feita, mais "o que muda no ano" e perguntas para o contador.
+  - **Conferência:** `conferirAliquotaSugerida` compara a sugestão com o que a empresa pagou (alerta acima de 3
+    pontos) e com a tabela do Simples para a receita meta.
+  - **Número redondo:** alíquota sugerida no meio ponto (`aliquotaSugeridaRedonda`; positiva abaixo de 0,25 não
+    arredonda); reais da tela sem centavos. O que o aluno digita não muda.
+  - **Tela:** cinco blocos numerados; anexo no item 1; material da reforma sob "Para entender a reforma".
+  - **Regimes:** quadro "O que é cada regime" e "Quanto daria em cada um" (`compararRegimes`), sobre a meta. O
+    limite do Presumido não existe no código: a tela diz "confirme com o contador". Onde falta dado, mostra o que
+    falta, com atalho.
+  - **Fecha o "Em aberto" da entrada abaixo:** aceitar a alíquota da IA no Presumido grava junto a resposta do IR.
+- **Plano existente:** nada é regravado ao abrir. As sugestões da IA não trazem mais ISS, ICMS, PIS, COFINS e
+  encargos (seguem editáveis nos Detalhes).
+- **Verificação:** `tsc` limpo, 114 arquivos / 1933 testes, `vite build` ok (Node 24), em `9b1e37b`.
+  - **Não conferido:** telas no navegador; IA e busca de verdade (sempre simuladas); `test:db` (sem Docker).
+- **Revisão:** Codex, em processo separado. Segurança: nada, nas duas passadas.
+  - 1ª (plano): 1 blocker (aceitar outra linha reaplicava a resposta antiga do IR) e 1 should-fix (0,2% virava 0 e
+    caía nos Detalhes). Corrigidos em `8eabb08`.
+  - 2ª (sobre `8eabb08` e `b5a5ffc`): 1 blocker (alíquota aceita antes do regime perdia a resposta do IR) e 3
+    should-fix no comparativo (IR do Real sobre o EBITDA em vez do lucro antes dos impostos; lucro não recalculado
+    ao simular outro regime; IR desconhecido tratado como zero). Corrigidos em `9b1e37b`; releitura: nada.
+- **Em aberto:**
+  - As abas Cenário, Simulador e Engenharia continuam inteiras; o Leonardo autorizou limpar ("vê o que limpar pra
+    não confundir", 06/12): juntar numa aba só e cortar o que fala do ano que passou, numa entrega próxima.
+  - Fila das 25 melhorias pedidas em 06/12: `docs/superpowers/plans/2026-12-06-fila-das-25.md`.
+  - Commits: `54b84bd`, `899e19e`, `01bcaea`, `a7c83f7`, `8eabb08`, `b5a5ffc`, `9b1e37b`.
+
 ## 2026-12-06 — Planejamento financeiro que fecha, R$ por pessoa e contratações claras
 
 - **O quê:** ramo `fix/plano-financeiro`, sobre `main` (`0a71bcb`). Nível Estrutural + Sensível (`usePlanData.tsx`,

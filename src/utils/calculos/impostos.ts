@@ -241,6 +241,167 @@ export const irpjCsllDoLevantamento = (
     return { valor, percentual: (valor / num(receitaDoAnoBase)) * 100 };
 };
 
+/** Percentual sugerido no meio ponto mais próximo (6,65 → 6,5; 13,87 → 14); empate sobe (6,25 → 6,5). */
+export const arredondarParaMeioPonto = (valor: number): number => Math.round(valor * 2) / 2;
+
+/**
+ * Alíquota sugerida como aparece e grava: o meio ponto; positiva que o meio ponto zeraria (0,2) fica com uma casa,
+ * porque 0 é lido pelas contas como "sem alíquota". Pode dar 0 (0,04): quem chama descarta.
+ */
+export const aliquotaSugeridaRedonda = (valor: number): number => {
+    const meio = arredondarParaMeioPonto(valor);
+    return meio > 0 ? meio : Math.round(valor * 10) / 10;
+};
+
+/** O percentual de meio ponto como texto, sem zero sobrando: 6,5 e 14. */
+export const textoDoMeioPonto = (valor: number): string =>
+    valor.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+// Mais de 3 pontos de diferença entre o sugerido e o que a empresa pagou pede conferência; a folga evita o erro de
+// ponto flutuante (9,65 − 6,65 dá 3,0000000000000004).
+const DIFERENCA_QUE_PEDE_CONFERENCIA = 3;
+
+export interface ConferenciaDaAliquota {
+    /** Pago ÷ receita do ano base, em %; null sem um dos dois. */
+    pagaHoje: number | null;
+    /** A tabela do Simples para a receita meta, em %; só no Simples, com anexo e meta. */
+    pelaTabelaDoSimples: number | null;
+    alerta: string | null;
+    /** Sem o valor pago não há com o que conferir: a tela pede o número. */
+    pedido: string | null;
+}
+
+/** Confere a alíquota sugerida pela IA com o que a empresa pagou de verdade e com a tabela do Simples. */
+export const conferirAliquotaSugerida = (entrada: {
+    sugerida: number | null | undefined;
+    pagoAnoBase: unknown;
+    receitaAnoBase: unknown;
+    regime: unknown;
+    anexo: unknown;
+    receitaMeta: unknown;
+    anoBase: number;
+}): ConferenciaDaAliquota => {
+    const pago = num(entrada.pagoAnoBase);
+    const receita = num(entrada.receitaAnoBase);
+    const pagaHoje = pago > 0 && receita > 0 ? (pago / receita) * 100 : null;
+    const anexo = lerAnexoDoSimples(typeof entrada.anexo === 'string' ? entrada.anexo : null);
+    const noSimples = (regimeConhecido(entrada.regime) ?? 'Simples Nacional') === 'Simples Nacional';
+    const pelaTabelaDoSimples = noSimples && anexo && num(entrada.receitaMeta) > 0
+        ? aliquotaEfetivaDoSimples(anexo, num(entrada.receitaMeta))
+        : null;
+    const sugerida = typeof entrada.sugerida === 'number' && Number.isFinite(entrada.sugerida) ? entrada.sugerida : null;
+    const alerta = sugerida !== null && pagaHoje !== null && Math.abs(sugerida - pagaHoje) > DIFERENCA_QUE_PEDE_CONFERENCIA + 1e-9
+        ? `A IA sugeriu ${textoDoMeioPonto(sugerida)}%, mas em ${entrada.anoBase} você pagou ${textoDoMeioPonto(arredondarParaMeioPonto(pagaHoje))}% da receita. Confira antes de usar.`
+        : null;
+    return {
+        pagaHoje,
+        pelaTabelaDoSimples,
+        alerta,
+        pedido: pagaHoje === null ? `Sem o que foi pago em ${entrada.anoBase}: informe os impostos pagos para eu conferir.` : null,
+    };
+};
+
+const SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA = 'mes/impostos-sobre-a-venda/';
+
+/**
+ * O que o levantamento trouxe de imposto pago no ano base, por tipo: cada linha de "Impostos sobre a venda" e a de
+ * IRPJ e CSLL, somando janeiro a dezembro; linha zerada fica de fora. O nome vem da chave da planilha (modelo nosso),
+ * nunca do texto digitado na coluna A: este nome vai para o prompt da IA.
+ */
+export const impostosPagosPorTipoDoLevantamento = (
+    levantamento: { abas?: Record<string, { campos?: Record<string, { colunas?: Record<string, unknown> } | undefined> } | undefined> } | undefined,
+): Array<{ nome: string; valor: number }> => {
+    const campos = levantamento?.abas?.[ABA_FINANCEIRO]?.campos ?? {};
+    return Object.entries(campos)
+        .filter(([chave]) => chave.startsWith(SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA) || chave === LINHA_IRPJ_CSLL)
+        .map(([chave, campo]) => ({
+            nome: chave === LINHA_IRPJ_CSLL ? 'IRPJ e CSLL' : chave.slice(SECAO_DOS_IMPOSTOS_SOBRE_A_VENDA.length).replace(/-/g, ' ').trim(),
+            valor: COLUNAS_DOS_MESES.reduce((s, c) => s + Math.max(0, num(campo?.colunas?.[c])), 0),
+        }))
+        .filter(p => p.nome && p.valor > 0);
+};
+
+/** Teto de faturamento anual do Simples: o da última faixa da tabela (o mesmo para todos os anexos). */
+export const LIMITE_DO_SIMPLES = FAIXAS_DO_SIMPLES.I[FAIXAS_DO_SIMPLES.I.length - 1][0];
+
+export type FaltaNoComparativo = 'meta' | 'anexo' | 'acimaDoSimples' | 'impostosSobreAVenda' | 'irpjCsll' | 'lucro';
+export interface EstimativaDoRegime {
+    regime: Regime;
+    atual: boolean;
+    /** Imposto do ano sobre a meta de receita, em reais; null quando falta dado. */
+    imposto: number | null;
+    /** O imposto sobre a meta, em %. */
+    percentual: number | null;
+    falta: FaltaNoComparativo | null;
+}
+
+/**
+ * Quanto daria em cada regime, sobre a meta de receita do ano do plano, só com as contas que já existem:
+ * - o regime atual usa os números do plano (o que a DRE usa);
+ * - Simples fora do atual: a tabela pelo anexo escolhido;
+ * - Presumido e Real fora do atual: os impostos sobre a venda dos Detalhes. Antes da CBS, PIS e COFINS mudam de um
+ *   regime para o outro, então os campos de outro regime não servem e a linha pede o dado;
+ * - IR: Presumido pelos percentuais de IRPJ e CSLL; Real pelo lucro antes do imposto da DRE do cenário base. Real
+ *   simulado (fora do atual): esse lucro volta a somar os impostos sobre a venda do regime atual e desconta os do Real,
+ *   sobre a receita do cenário.
+ * Onde falta dado, a linha diz o que falta: nunca um número chutado.
+ */
+export const compararRegimes = (entrada: {
+    taxes: Partial<TaxesData>;
+    anoPlano: number;
+    base: Partial<FinancialSheetData>;
+    receitaMeta: number;
+    /** Do ano do plano, pela DRE do cenário base (com os impostos do regime atual); null sem projeção. */
+    cenario: { receita: number; impostosSobreAVenda: number; lucroAntesImpostos: number } | null;
+}): EstimativaDoRegime[] => {
+    const { taxes, anoPlano, base, cenario } = entrada;
+    const meta = num(entrada.receitaMeta);
+    const atual = regimeDe(taxes);
+    const efetiva = num(taxes.aliquotaEfetiva);
+    const pronto = (regime: Regime, imposto: number): EstimativaDoRegime =>
+        ({ regime, atual: regime === atual, imposto, percentual: (imposto / meta) * 100, falta: null });
+    const faltando = (regime: Regime, falta: FaltaNoComparativo): EstimativaDoRegime =>
+        ({ regime, atual: regime === atual, imposto: null, percentual: null, falta });
+
+    // Impostos sobre a venda (sem IR) de Presumido ou Real, pelos campos dos Detalhes.
+    const consumoPelosDetalhes = (regime: Regime): number | null => {
+        const camposServem = regime === atual || anoPlano >= ANO_DA_CBS;
+        const t = { ...taxes, regimeTributario: regime, aliquotaEfetiva: 0 };
+        const temImposto = anoPlano >= ANO_DA_CBS
+            ? num(taxes.iss) + num(taxes.icms) > 0
+            : num(taxes.iss) + num(taxes.icms) + num(taxes.pis) + num(taxes.cofins) > 0;
+        return camposServem && temImposto ? aliquotaDoAnoDoPlano(t, anoPlano, base) : null;
+    };
+
+    return REGIMES.map((regime): EstimativaDoRegime => {
+        if (!(meta > 0)) return faltando(regime, 'meta');
+        if (regime === 'Simples Nacional') {
+            const doPlano = regime === atual ? aliquotaDoAnoDoPlano(taxes, anoPlano, base) : 0;
+            if (doPlano > 0) return pronto(regime, (meta * doPlano) / 100);
+            const anexo = lerAnexoDoSimples(taxes.anexoSimples);
+            if (!anexo) return faltando(regime, 'anexo');
+            const pelaTabela = aliquotaEfetivaDoSimples(anexo, meta);
+            return pelaTabela === null ? faltando(regime, 'acimaDoSimples') : pronto(regime, (meta * pelaTabela) / 100);
+        }
+        const consumo = regime === atual && efetiva > 0 ? aliquotaDoAnoDoPlano(taxes, anoPlano, base) : consumoPelosDetalhes(regime);
+        if (consumo === null) return faltando(regime, 'impostosSobreAVenda');
+        const sobreAVenda = (meta * consumo) / 100;
+        if (regime === 'Lucro Presumido') {
+            const ir = num(taxes.irpj) + num(taxes.csll);
+            // Número único que inclui o IR: nada à parte. Com "Não", o IR à parte precisa dos percentuais: sem eles,
+            // pede o dado em vez de somar zero.
+            if (regime === atual && efetiva > 0 && taxes.aliquotaIncluiIrpjCsll !== false) return pronto(regime, sobreAVenda);
+            if (!(ir > 0)) return faltando(regime, 'irpjCsll');
+            return pronto(regime, sobreAVenda + (meta * ir) / 100);
+        }
+        if (cenario === null) return faltando(regime, 'lucro');
+        const lucro = regime === atual
+            ? cenario.lucroAntesImpostos
+            : cenario.lucroAntesImpostos + cenario.impostosSobreAVenda - (num(cenario.receita) * consumo) / 100;
+        return pronto(regime, sobreAVenda + irpjCsllAnual({ regimeTributario: 'Lucro Real' }, meta, lucro));
+    });
+};
+
 /** Lucro líquido de cada mês: LAIR menos IRPJ/CSLL do regime. */
 export const lucroLiquidoMensal = (
     taxes: Partial<TaxesData>,
