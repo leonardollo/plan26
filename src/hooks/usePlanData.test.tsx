@@ -703,6 +703,37 @@ describe('usePlanData — investimentos, empréstimos e contratações de 2026',
     expect(gravarMock).toHaveBeenCalled();
   });
 
+  it('retirada de lucros por mês tira do caixa, não mexe no resultado e grava', async () => {
+    lerMock.mockResolvedValue(documentoDePlanoAntigo());
+    const { result } = await montar();
+    const antes = result.current.planData.financialPlan2026;
+    act(() => result.current.updateRetiradaMensal('40000'));
+    await act(async () => {});
+    const depois = result.current.planData.financialPlan2026;
+    expect(result.current.planData.investment2026.retiradaMensal).toBe(40000);
+    expect(antes.bp.caixa.dez! - depois.bp.caixa.dez!).toBeCloseTo(480000, 2);
+    expect(depois.dre).toEqual(antes.dre);
+    await avancar(3500);
+    expect(gravarMock).toHaveBeenCalled();
+  });
+
+  it('mudar o dezembro do ano base na Coleta atualiza o capital de giro inicial do plano', async () => {
+    const dados = documentoDePlanoAntigo();
+    dados.planData.investment = {
+      capex: { maquinasEquipamentos: null, software: null, pesquisaDesenvolvimento: null, totalCapex: null },
+      workingCapital: { prazoMedioRecebimento: 30, prazoMedioEstocagem: 0, prazoMedioPagamento: 0, cicloFinanceiro: 30 },
+      financing: { financiamentoCurtoPrazo: null, financiamentoLongoPrazo: null, aporteCapital: null, saldoCaixaFinal2025: null },
+    };
+    lerMock.mockResolvedValue(documentoCom(dados));
+    const { result } = await montar();
+    const antes = result.current.planData.financialPlan2026.dfc.variacaoContasAReceber.jan!;
+    act(() => result.current.updateSheetValue('receitaBruta', 'dez', '50000'));
+    await act(async () => {});
+    // Contas a receber iniciais caem 50.000 (receita de dezembro do ano base com prazo de 30 dias):
+    // em janeiro o aumento de contas a receber tira 50.000 a mais do caixa.
+    expect(result.current.planData.financialPlan2026.dfc.variacaoContasAReceber.jan! - antes).toBeCloseTo(-50000, 2);
+  });
+
   it('mudar contratações recalcula cenários percentuais e não o manual', async () => {
     lerMock.mockResolvedValue(documentoComOtimistaManual());
     const { result } = await montar();

@@ -129,6 +129,46 @@ describe('InvestimentosFinanciamentos2026', () => {
     });
 });
 
+describe('InvestimentosFinanciamentos2026 — retirada e prazos do capital de giro', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const comExtras = (bloco: Record<string, any> = {}, workingCapital: Record<string, any> = {}) => {
+        montarPlano(bloco);
+        planoFalso.planData.investment.workingCapital = workingCapital;
+        planoFalso.updateRetiradaMensal = vi.fn();
+        planoFalso.updateInvestmentData = vi.fn();
+    };
+
+    it('retirada de lucros: mostra o valor, explica e grava pelo atualizador', () => {
+        comExtras({ retiradaMensal: null });
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(container.textContent).toMatch(/Sai do caixa todo mês e não entra no resultado\./);
+        const campo = screen.getByLabelText('Retirada de lucros dos sócios por mês (R$)');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '40000' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateRetiradaMensal).toHaveBeenCalledWith('40000');
+    });
+
+    it('os três prazos aparecem com o valor da Coleta e gravam pelo mesmo atualizador', () => {
+        comExtras({}, { prazoMedioRecebimento: 30, prazoMedioEstocagem: 0, prazoMedioPagamento: null });
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(container.textContent).toMatch(/0 = à vista \/ sem estoque/);
+        expect((screen.getByLabelText('Prazo médio de recebimento (dias)') as HTMLInputElement).value).toBe('30');
+        expect((screen.getByLabelText('Prazo médio de estoque (dias)') as HTMLInputElement).value).toBe('0');
+        expect((screen.getByLabelText('Prazo médio de pagamento (dias)') as HTMLInputElement).value).toBe('');
+        fireEvent.change(screen.getByLabelText('Prazo médio de recebimento (dias)'), { target: { value: '45' } });
+        fireEvent.change(screen.getByLabelText('Prazo médio de estoque (dias)'), { target: { value: '10' } });
+        fireEvent.change(screen.getByLabelText('Prazo médio de pagamento (dias)'), { target: { value: '28' } });
+        expect(planoFalso.updateInvestmentData.mock.calls).toEqual([
+            ['workingCapital', 'prazoMedioRecebimento', '45'],
+            ['workingCapital', 'prazoMedioEstocagem', '10'],
+            ['workingCapital', 'prazoMedioPagamento', '28'],
+        ]);
+    });
+});
+
 describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () => {
     beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
     afterEach(cleanup);

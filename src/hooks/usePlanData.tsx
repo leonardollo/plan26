@@ -969,7 +969,9 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         JSON.stringify(scenarios2026[baseScenario]?.projection),
         JSON.stringify(taxes),
         JSON.stringify(planData.investment),
-        JSON.stringify(planData.investment2026)
+        JSON.stringify(planData.investment2026),
+        // O dezembro do ano base dá o capital de giro inicial, mesmo com o cenário base manual.
+        JSON.stringify(planData.financialSheet)
     ]);
 
     // Declarado depois dos efeitos que olham acabouDeCarregar: só é limpo quando todos já viram o commit da carga.
@@ -1994,6 +1996,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addHiringProjectionItem: () => setPlanData(p => ({...p, hiringProjection: [...p.hiringProjection, { id: uuidv4(), department: '', currentHeadcount: 0, newHires: 0, avgAnnualCost: 0, mesEntrada: 'jan' }]})),
         removeHiringProjectionItem: (id) => setPlanData(p => ({...p, hiringProjection: p.hiringProjection.filter(i => i.id !== id)})),
         updateJurosDividaAtual: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, jurosDividaAtualPct: numeroOuNulo(value)}})),
+        updateRetiradaMensal: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, retiradaMensal: numeroOuNulo(value)}})),
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
         removeItemInvestimento2026: (lista, id) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).filter(i => i.id !== id)}})),

@@ -6,10 +6,11 @@ import { usePlan } from '../../hooks/usePlanData';
 import { formatCurrency, formatPercentage, formatNumber } from '../../utils/formatters';
 import { markdownSeguro } from '../../utils/markdownSeguro';
 import { custosVariaveisDaDre, despesasFixasDaDre } from '../../utils/calculos/planoFinanceiro';
+import { LINHAS_DFC, totalDoAno } from '../../utils/linhasDoPlanoFinanceiro';
 import { lucroLiquidoMensal } from '../../utils/calculos/impostos';
 import { margemDasMetas, margemDigitada } from '../../utils/calculos/metas';
 import clsx from 'clsx';
-import type { ActionPlanCategory, ActionPlanPriority, DRE2026, DFC2026, BP2026, MonthlyData } from '../../types';
+import type { ActionPlanCategory, ActionPlanPriority, DRE2026, BP2026, MonthlyData } from '../../types';
 
 interface ReportPreviewProps {
   reportType: 'diagnosis' | 'plan';
@@ -116,7 +117,8 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
             // A DRE não grava um total de despesas fixas; ele é a soma das linhas.
             despesasFixas: sumMonths(despesasFixasDaDre(dre) as Record<string, number>),
             fco: sumMonths(dfc.fco || {}),
-            saldoFinalCaixa: sumMonths(dfc.saldoFinalCaixa || {}),
+            // Saldo não se soma: o do ano é o de dezembro.
+            saldoFinalCaixa: totalDoAno(dfc?.saldoFinalCaixa, 'dezembro'),
         };
     }, [planData.financialPlan2026]);
 
@@ -754,14 +756,8 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                 {(() => {
                                     const { dfc } = planData.financialPlan2026;
                                     const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-                                    const sumMonths = (data: Record<string, number>) => Object.values(data || {}).reduce((s, v) => s + (v || 0), 0);
-                                    const dfcRows: { key: keyof DFC2026; label: string; bold?: boolean }[] = [
-                                        { key: 'entradas', label: 'Entradas' },
-                                        { key: 'saidasOperacionais', label: '(-) Saídas Operacionais' },
-                                        { key: 'fco', label: '(=) Fluxo de Caixa Operacional', bold: true },
-                                        { key: 'investimentos', label: '(-) Investimentos' },
-                                        { key: 'saldoFinalCaixa', label: '(=) Saldo Final de Caixa', bold: true },
-                                    ];
+                                    // As mesmas linhas da tela; os saldos de caixa não se somam (ver linhasDoPlanoFinanceiro).
+                                    const dfcRows = LINHAS_DFC.map(l => ({ key: l.key, label: l.label, bold: l.isBold, total: l.total }));
                                     return (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-xs border-collapse">
@@ -773,7 +769,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {dfcRows.map(({ key, label, bold }, ri) => (
+                                                    {dfcRows.map(({ key, label, bold, total }, ri) => (
                                                         <tr key={key} className={clsx("border-b border-gray-200", bold ? "bg-gray-100 font-bold" : ri % 2 === 0 ? "bg-white" : "bg-gray-50")}>
                                                             <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{label}</td>
                                                             {months.map(m => (
@@ -782,7 +778,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                                                 </td>
                                                             ))}
                                                             <td className="py-1.5 px-2 text-right font-bold text-gray-900 bg-gray-100">
-                                                                {formatCurrency(sumMonths(dfc[key] as Record<string, number> || {}))}
+                                                                {formatCurrency(totalDoAno(dfc?.[key], total))}
                                                             </td>
                                                         </tr>
                                                     ))}

@@ -206,9 +206,9 @@ const secoesDoGuia = ({ anoPlano, anoBase }: AnosDoPlano): GuideSection[] => [
     howTo: [
       'Acesse a aba "Planejamento Financeiro" no menu lateral.',
       'Selecione o cenário que deseja visualizar (Otimista, Conservador ou Disruptivo).',
-      'Na aba DRE: Veja a projeção de Receita, Custos, Despesas e Lucro mês a mês.',
-      'Na aba DFC: Veja a projeção de entradas e saídas de caixa.',
-      'Na aba BP: Veja a projeção do Balanço Patrimonial.',
+      'Na aba "Resultado (DRE)": veja a projeção de receita, custos, despesas e lucro mês a mês.',
+      'Na aba "Fluxo de caixa": veja quando o dinheiro entra e sai, inclusive o que fica preso em contas a receber e estoque.',
+      'Na aba "Balanço": veja o que a empresa tem e deve no fim de cada mês; a linha "Conferência" tem de dar zero.',
       'Ajuste manualmente qualquer linha se necessário.',
     ],
     connection: `Recebe a projeção de receita dos Cenários e os custos/despesas de ${anoBase} (Coleta de Dados). Alimenta: Resumo do Plano, Caixa e Liquidez, KPIs Financeiros e Matriz de Sensibilidade.`,

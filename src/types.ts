@@ -913,6 +913,8 @@ export interface PlanContextType {
     addHiringProjectionItem: () => void;
     removeHiringProjectionItem: (id: string) => void;
     updateJurosDividaAtual: (value: string) => void;
+    /** Retirada de lucros dos sócios por mês; vazio grava null (vale 0 na conta). */
+    updateRetiradaMensal: (value: string) => void;
     addItemInvestimento2026: (lista: ListaInvestimento2026) => void;
     updateItemInvestimento2026: (lista: ListaInvestimento2026, id: string, campo: string, value: string) => void;
     removeItemInvestimento2026: (lista: ListaInvestimento2026, id: string) => void;
