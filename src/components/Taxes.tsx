@@ -16,9 +16,9 @@ import type {
 import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
 import CurrencyInput from './shared/CurrencyInput';
 import {
-    getTaxRecommendation, iaConfigurada, pesquisarRegrasDeImpostoDoAno, ROTULOS_DOS_IMPOSTOS, sugerirImpostos,
+    getTaxRecommendation, iaConfigurada, motivoDoErroDaIa, pesquisarRegrasDeImpostoDoAno, ROTULOS_DOS_IMPOSTOS, sugerirImpostos,
 } from '../services/geminiService';
-import type { CampoDeImposto, RegraDoAno, RespostaDoIrDaIa, SugestaoDeImposto } from '../services/geminiService';
+import type { CampoDeImposto, IssDoMunicipioDaIa, RegraDoAno, RespostaDoIrDaIa, SugestaoDeImposto } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
 
 // ===== TAB TYPES =====
@@ -89,8 +89,11 @@ interface SugestaoNaTela {
     naoSabe: CampoDeImposto[];
     regrasDoAno: RegraDoAno[];
     pesquisaFalhou: boolean;
-    /** A IA devolveu a alíquota válida (antes de qualquer "Ignorar"). Sem ela, a tela mostra a conta do sistema. */
-    aliquotaDaIa: boolean;
+    /** O que a IA não fechou na resposta (antes de qualquer "Ignorar"): a alíquota, ou o IRPJ e a CSLL do Presumido
+     *  que ficam à parte. A tela completa com a conta do sistema; null quando ela fechou tudo. */
+    faltaNaIa: 'aliquota' | 'ir' | null;
+    oQueFaltou: string;
+    issDaIa: IssDoMunicipioDaIa | null;
     /** A alíquota da IA aceita e a resposta do IR que ficou no plano naquele clique: para saber, ao aceitar o regime
      *  depois, se o aluno mexeu à mão desde então. */
     aliquotaAceita?: { valor: number; respostaNaHora: boolean | undefined };
@@ -119,6 +122,34 @@ const SOBRE_OS_REGIMES = (limiteDoSimples: string): Record<Regime, { oQueE: stri
     },
 });
 
+// Espera da IA: o pedido de produção levou de 1 a 2,5 minutos (06/12). Passou de 4, a tela desiste e diz isso; a
+// resposta que chegar depois é ignorada (o pedido em si não é cancelado).
+const LIMITE_DA_ESPERA_MS = 4 * 60 * 1000;
+const DEMOROU_DEMAIS = 'A IA demorou demais. Tente de novo.';
+const TEXTO_DA_ESPERA = 'Costuma levar de 1 a 3 minutos; pode continuar usando a tela.';
+class EsperaEsgotada extends Error {}
+const comLimiteDeTempo = <T,>(promessa: Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const relogio = setTimeout(() => reject(new EsperaEsgotada(DEMOROU_DEMAIS)), LIMITE_DA_ESPERA_MS);
+    promessa.then(
+        valor => { clearTimeout(relogio); resolve(valor); },
+        erro => { clearTimeout(relogio); reject(erro); },
+    );
+});
+const mensagemDoErro = (erro: unknown) => (erro instanceof EsperaEsgotada ? DEMOROU_DEMAIS : motivoDoErroDaIa(erro));
+// Segundos desde que `ativo` virou true; volta a 0 quando para.
+const useSegundosDesde = (ativo: boolean): number => {
+    const [segundos, setSegundos] = useState(0);
+    useEffect(() => {
+        setSegundos(0);
+        if (!ativo) return;
+        const inicio = Date.now();
+        const id = setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 1000);
+        return () => clearInterval(id);
+    }, [ativo]);
+    return segundos;
+};
+const tempoDecorrido = (segundos: number) => `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;
+
 // Lucro Presumido: alíquota da IA sem a resposta do IR deixaria a DRE descontar o IR duas vezes (ou nenhuma).
 const SEM_RESPOSTA_DO_IR = 'A IA não disse se o imposto de renda está dentro desse percentual; não usei.';
 
@@ -128,6 +159,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const [sugestaoDaIa, setSugestaoDaIa] = useState<SugestaoNaTela | null>(null);
     const [carregandoSugestao, setCarregandoSugestao] = useState(false);
     const [erroDaSugestao, setErroDaSugestao] = useState('');
+    // A demora não é problema de chave: sem o atalho para Configurações.
+    const [erroDaSugestaoFoiDemora, setErroDaSugestaoFoiDemora] = useState(false);
     const [semChaveDeIa, setSemChaveDeIa] = useState(false);
     // A conta do IRPJ e da CSLL pela regra do governo: só na tela até o aluno clicar em "Usar".
     const [regraDoGovernoAberta, setRegraDoGovernoAberta] = useState(false);
@@ -142,8 +175,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         }
         setSemChaveDeIa(false);
         setCarregandoSugestao(true);
-        try {
-            const anos = { anoPlano, anoBase };
+        const anos = { anoPlano, anoBase };
+        const pedido = async () => {
             // A pesquisa das regras do ano é um extra: falhou ou veio vazia, a sugestão segue só com os números.
             let regrasDoAno: RegraDoAno[] = [];
             try {
@@ -164,24 +197,40 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 pagosPorTipo: impostosPagosPorTipoDoLevantamento(planData.levantamento),
                 regrasDoAno,
             });
+            return { resposta, regrasDoAno };
+        };
+        try {
+            const { resposta, regrasDoAno } = await comLimiteDeTempo(pedido());
+            const sugestoes = resposta?.sugestoes ?? [];
+            const tem = (campo: CampoDeImposto) => sugestoes.some(s => s.campo === campo);
+            const irDaIa = resposta?.aliquotaIncluiIrpjCsll ?? null;
+            const regimeDaResposta = sugestoes.find(s => s.campo === 'regimeTributario')?.valor ?? taxes.regimeTributario;
+            // Sem alíquota, ou no Presumido sem o IR à parte (a IA não disse que ele está dentro): a tela completa.
+            const faltaNaIa: SugestaoNaTela['faltaNaIa'] = !tem('aliquotaEfetiva') ? 'aliquota'
+                : regimeDaResposta === 'Lucro Presumido' && irDaIa?.valor !== true && !(tem('irpj') && tem('csll')) ? 'ir'
+                : null;
             setSugestaoDaIa({
-                linhas: resposta.sugestoes.map(s => ({ ...s, usada: false })),
-                avisos: resposta.avisos,
-                vazia: resposta.sugestoes.length === 0,
-                irDaIa: resposta.aliquotaIncluiIrpjCsll,
-                oQueMudaNoAno: resposta.oQueMudaNoAno,
-                perguntasParaOContador: resposta.perguntasParaOContador,
-                naoSabe: resposta.naoSabe,
+                linhas: sugestoes.map(s => ({ ...s, usada: false })),
+                avisos: resposta?.avisos ?? [],
+                vazia: sugestoes.length === 0,
+                irDaIa,
+                oQueMudaNoAno: resposta?.oQueMudaNoAno ?? [],
+                perguntasParaOContador: resposta?.perguntasParaOContador ?? [],
+                naoSabe: resposta?.naoSabe ?? [],
                 regrasDoAno,
                 pesquisaFalhou: regrasDoAno.length === 0,
-                aliquotaDaIa: resposta.sugestoes.some(s => s.campo === 'aliquotaEfetiva'),
+                faltaNaIa,
+                oQueFaltou: resposta?.oQueFaltou ?? '',
+                issDaIa: resposta?.issDoMunicipio ?? null,
             });
         } catch (error) {
-            setErroDaSugestao(error instanceof Error ? error.message : 'Erro ao pedir a sugestão.');
+            setErroDaSugestao(mensagemDoErro(error));
+            setErroDaSugestaoFoiDemora(error instanceof EsperaEsgotada);
         } finally {
             setCarregandoSugestao(false);
         }
     };
+    const segundosDaSugestao = useSegundosDesde(carregandoSugestao);
 
     // Só o clique grava, pelo mesmo atualizador dos campos da tela.
     const usarSugestoes = (campos: CampoDeImposto[]) => {
@@ -229,6 +278,8 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const [taxRecommendation, setTaxRecommendation] = useState<string>('');
     const [isLoadingRecommendation, setIsLoadingRecommendation] = useState(false);
     const [recommendationError, setRecommendationError] = useState<string>('');
+    const [recomendacaoFoiDemora, setRecomendacaoFoiDemora] = useState(false);
+    const segundosDaRecomendacao = useSegundosDesde(isLoadingRecommendation);
     // Faturamento digitado só para a conta da tabela do Simples; não é gravado no plano.
     // Começa vazio (undefined) e mostra a receita da Coleta; ao editar passa a valer o que o aluno digitou.
     const [faturamentoDigitado, setFaturamentoDigitado] = useState<number | null | undefined>(undefined);
@@ -243,7 +294,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         setRecommendationError('');
         setTaxRecommendation('');
         try {
-            const result = await getTaxRecommendation(
+            const result = await comLimiteDeTempo(getTaxRecommendation(
                 cnpj,
                 taxes.regimeTributario || 'Não informado',
                 calculatedRate,
@@ -251,10 +302,11 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 { anoPlano, anoBase },
                 // Os "valores pagos" dos Detalhes: a tela diz que servem para a análise da IA.
                 { anoBase: taxes.totalImpostos2025, anoAnterior: taxes.totalImpostos2024 },
-            );
+            ));
             setTaxRecommendation(result);
         } catch (error) {
-            setRecommendationError(error instanceof Error ? error.message : 'Erro ao gerar recomendação.');
+            setRecommendationError(mensagemDoErro(error));
+            setRecomendacaoFoiDemora(error instanceof EsperaEsgotada);
         } finally {
             setIsLoadingRecommendation(false);
         }
@@ -632,6 +684,15 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {p.falta && p.campoQueFalta && (
                 <div className="max-w-xs">{renderPercentInput(p.campoQueFalta, ROTULO_DO_CAMPO_QUE_FALTA[p.campoQueFalta])}</div>
             )}
+            {/* O ISS que a IA achou é texto de terceiro: aparece com o município e a fonte, e só grava no clique. */}
+            {p.campoQueFalta === 'iss' && sugestaoDaIa?.issDaIa && (
+                <div data-testid="iss-da-ia" className="space-y-1">
+                    <p className="text-xs text-gray-600">{`A IA achou ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}% em ${sugestaoDaIa.issDaIa.explicacao} (fonte: ${sugestaoDaIa.issDaIa.fonte}). Confira antes de usar.`}</p>
+                    <button type="button" onClick={() => sugestaoDaIa.issDaIa && updateTaxes('iss', String(sugestaoDaIa.issDaIa.valor))} className={BOTAO_SECUNDARIO}>
+                        {`Usar ISS de ${pct4(sugestaoDaIa.issDaIa.valor)}%`}
+                    </button>
+                </div>
+            )}
             {p.percentual !== null && !p.gravavel && <p className="text-xs text-gray-500">O plano já faz esta conta sozinho; não há o que gravar.</p>}
             {p.percentual !== null && p.gravavel && (
                 <button type="button" onClick={() => usarParcela(p)} className={BOTAO_SECUNDARIO}>
@@ -935,8 +996,9 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 disabled={carregandoSugestao}
                                 className="w-full rounded-xl bg-brand-orange px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-300"
                             >
-                                {carregandoSugestao ? 'A IA está pensando...' : 'Preencher com a ajuda da IA'}
+                                {carregandoSugestao ? `A IA está pensando... ${tempoDecorrido(segundosDaSugestao)}` : 'Preencher com a ajuda da IA'}
                             </button>
+                            {carregandoSugestao && <p className="text-xs text-gray-500">{TEXTO_DA_ESPERA}</p>}
                             <button
                                 type="button"
                                 onClick={() => setActiveTab('sugestao')}
@@ -1073,7 +1135,19 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     </div>
                 )}
                 {erroDaSugestao && (
-                    <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{erroDaSugestao}</p>
+                    <div data-testid="erro-da-ia" className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                        <p className="text-sm text-red-700">{erroDaSugestao}</p>
+                        {!erroDaSugestaoFoiDemora && onIrPara && (
+                            <button type="button" onClick={() => onIrPara('settings')} className="text-sm font-semibold text-red-700 underline">
+                                Ir para Configurações
+                            </button>
+                        )}
+                        {/* Sem a IA, a conta do sistema continua à mão. */}
+                        <div className="rounded-xl bg-white p-3">
+                            <p className="text-sm font-semibold text-gray-900">{`Enquanto isso, a conta do sistema pelas regras de ${anoPlano}:`}</p>
+                            {renderEstimativaDoSistema('estimativa-erro')}
+                        </div>
+                    </div>
                 )}
                 {sugestaoDaIa && (
                     <div className="bg-white p-5 rounded-2xl shadow-sm border-2 border-brand-orange space-y-3">
@@ -1153,9 +1227,14 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                             ))}
                         </ul>
                         {/* Sem a alíquota, a IA não deu o número: no lugar do "não soube", a conta do sistema. */}
-                        {!sugestaoDaIa.aliquotaDaIa && (
+                        {sugestaoDaIa.faltaNaIa && (
                             <div data-testid="ia-sem-numero" className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-4">
-                                <p className="text-sm font-semibold text-gray-900">{`A IA não fechou o número. Conta do sistema pelas regras de ${anoPlano}:`}</p>
+                                <p className="text-sm font-semibold text-gray-900">{sugestaoDaIa.faltaNaIa === 'aliquota'
+                                    ? `A IA não fechou o número. Conta do sistema pelas regras de ${anoPlano}:`
+                                    : `A IA não fechou o IRPJ e a CSLL. Conta do sistema pelas regras de ${anoPlano}:`}</p>
+                                {sugestaoDaIa.faltaNaIa === 'aliquota' && sugestaoDaIa.oQueFaltou && (
+                                    <p className="text-xs text-gray-600">{`Segundo a IA, faltou: ${sugestaoDaIa.oQueFaltou}`}</p>
+                                )}
                                 {renderEstimativaDoSistema('estimativa-ia')}
                             </div>
                         )}
@@ -1912,21 +1991,31 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl hover:bg-orange-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                     {isLoadingRecommendation ? (
-                        <><span className="animate-spin inline-block w-5 h-5 border-2 border-white border-t-transparent rounded-full"></span> Analisando com IA (pode levar até 30s)...</>
+                        <><span className="animate-spin inline-block w-5 h-5 border-2 border-white border-t-transparent rounded-full"></span> {`Analisando com IA... ${tempoDecorrido(segundosDaRecomendacao)}`}</>
                     ) : (
                         <><span dangerouslySetInnerHTML={{ __html: '&#129302;' }} /> Gerar Sugestão Tributária Personalizada</>
                     )}
                 </button>
 
+                {isLoadingRecommendation && <p className="text-xs text-gray-500 mt-2 text-center">{TEXTO_DA_ESPERA}</p>}
                 {!planData.companyProfile?.cnpj && (
                     <p className="text-xs text-red-500 mt-2 text-center">Configure o CNPJ da empresa em Configurações antes de gerar a sugestão.</p>
                 )}
             </div>
 
-            {/* Erro */}
+            {/* Erro: o motivo, o atalho e a conta do sistema, que não depende da IA. */}
             {recommendationError && (
-                <div className="bg-red-50 p-4 rounded-xl border border-red-200">
+                <div data-testid="erro-da-recomendacao" className="bg-red-50 p-4 rounded-xl border border-red-200 space-y-3">
                     <p className="text-sm text-red-700 font-medium">{recommendationError}</p>
+                    {!recomendacaoFoiDemora && onIrPara && (
+                        <button type="button" onClick={() => onIrPara('settings')} className="text-sm font-semibold text-red-700 underline">
+                            Ir para Configurações
+                        </button>
+                    )}
+                    <div className="rounded-xl bg-white p-3">
+                        <p className="text-sm font-semibold text-gray-900">{`Enquanto isso, a conta do sistema pelas regras de ${anoPlano}:`}</p>
+                        {renderEstimativaDoSistema('estimativa-recomendacao')}
+                    </div>
                 </div>
             )}
 

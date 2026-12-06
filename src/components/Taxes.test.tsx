@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const mesesIguais = (valor: number) => Object.fromEntries(MESES.map(m => [m, valor]));
@@ -1512,5 +1512,143 @@ describe('Taxes — a conta do sistema pelas regras do governo (pedido de 06/12:
         fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
         await screen.findByTestId('sugestao-aliquotaEfetiva');
         expect(screen.queryByTestId('ia-sem-numero')).toBeNull();
+    });
+});
+
+describe('Taxes — a IA devolve o que sabe, e o tempo é dito certo', () => {
+    beforeEach(async () => {
+        for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockReset();
+        (servico.getTaxRecommendation as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockResolvedValue([]);
+        (servico.iaConfigurada as any).mockReturnValue(true);
+    });
+    afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+    const plano = (taxes: Record<string, any> = {}) => {
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = { regimeTributario: 'Lucro Presumido', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0, iss: 3, ...taxes };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { jan: 113000 } }, cmv: { values2025: { jan: 22000 } } };
+        planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91' };
+        planoFalso.goals2026 = { financeiras: { metaReceita: { jan: 26000000 } } };
+    };
+    const resposta = (extra: Record<string, unknown>) => ({
+        sugestoes: [], avisos: [], aliquotaIncluiIrpjCsll: null, issDoMunicipio: null, oQueFaltou: '',
+        oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [], ...extra,
+    });
+    const pedir = () => fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+    const gravacoes = () => planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha');
+
+    it('espera: o botão mostra o tempo, o texto diz 1 a 3 minutos; passou de 4 minutos, desiste e a conta do sistema fica à vista', async () => {
+        vi.useFakeTimers();
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockReturnValue(new Promise(() => {}));
+        plano();
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        pedir();
+        await act(async () => { await vi.advanceTimersByTimeAsync(65000); });
+        expect(screen.getByRole('button', { name: 'A IA está pensando... 1:05' })).toBeTruthy();
+        expect(screen.getByText('Costuma levar de 1 a 3 minutos; pode continuar usando a tela.')).toBeTruthy();
+        expect(screen.queryByText(/30s/)).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60 * 1000); });
+        const erro = screen.getByTestId('erro-da-ia');
+        expect(within(erro).getByText('A IA demorou demais. Tente de novo.')).toBeTruthy();
+        expect(within(erro).queryByRole('button', { name: 'Ir para Configurações' })).toBeNull();
+        expect(within(erro).getByTestId('estimativa-erro-total').textContent).toMatch(/^Total: 23,77% da receita/);
+        expect(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' })).toBeTruthy();
+        expect(gravacoes()).toEqual([]);
+    });
+
+    it('erro de verdade (sem internet): o motivo em português, o atalho para Configurações e a conta do sistema', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockRejectedValue(new Error('Falha ao pedir a sugestão de impostos: Failed to fetch'));
+        plano();
+        const onIrPara = vi.fn();
+        render(<Taxes onIrPara={onIrPara} />);
+        pedir();
+        const erro = await screen.findByTestId('erro-da-ia');
+        expect(within(erro).getByText('Não foi possível falar com a IA. Confira sua internet e tente de novo.')).toBeTruthy();
+        fireEvent.click(within(erro).getByRole('button', { name: 'Ir para Configurações' }));
+        expect(onIrPara).toHaveBeenCalledWith('settings');
+        expect(within(erro).getByTestId('estimativa-erro')).toBeTruthy();
+    });
+
+    it('Presumido: a IA dá a alíquota sem o IR e sem IRPJ e CSLL → a tela completa o IR com a conta do sistema', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue(resposta({
+            sugestoes: [{ campo: 'aliquotaEfetiva', valor: 12, explicacao: 'a', contaFeita: 'c' }],
+            aliquotaIncluiIrpjCsll: { valor: false, explicacao: 'Não inclui.', contaFeita: '' },
+        }));
+        plano();
+        render(<Taxes />);
+        pedir();
+        const quadro = await screen.findByTestId('ia-sem-numero');
+        expect(within(quadro).getByText('A IA não fechou o IRPJ e a CSLL. Conta do sistema pelas regras de 2027:')).toBeTruthy();
+        fireEvent.click(within(within(quadro).getByTestId('parcela-ir')).getByRole('button', { name: 'Usar IRPJ 8,5538% e CSLL 3,1126%' }));
+        expect(gravacoes()).toEqual([['irpj', '8.5538'], ['csll', '3.1126']]);
+    });
+
+    it('Presumido: a IA diz que a alíquota já inclui o IR → nada a completar', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue(resposta({
+            sugestoes: [{ campo: 'aliquotaEfetiva', valor: 20, explicacao: 'a', contaFeita: 'c' }],
+            aliquotaIncluiIrpjCsll: { valor: true, explicacao: 'Inclui.', contaFeita: '' },
+        }));
+        plano();
+        render(<Taxes />);
+        pedir();
+        await screen.findByTestId('sugestao-aliquotaEfetiva');
+        expect(screen.queryByTestId('ia-sem-numero')).toBeNull();
+    });
+
+    it('sem alíquota: diz o que faltou, e o ISS que a IA achou (com município e fonte) só grava no clique', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue(resposta({
+            oQueFaltou: 'o percentual de ISS do município',
+            issDoMunicipio: { valor: 3, explicacao: 'Canela/RS', fonte: 'Lei municipal 1.234' },
+        }));
+        plano({ iss: undefined });
+        render(<Taxes />);
+        pedir();
+        const quadro = await screen.findByTestId('ia-sem-numero');
+        expect(within(quadro).getByText('Segundo a IA, faltou: o percentual de ISS do município')).toBeTruthy();
+        const iss = within(quadro).getByTestId('iss-da-ia');
+        expect(iss.textContent).toMatch(/A IA achou ISS de 3% em Canela\/RS \(fonte: Lei municipal 1\.234\)/);
+        expect(gravacoes()).toEqual([]);
+        fireEvent.click(within(iss).getByRole('button', { name: 'Usar ISS de 3%' }));
+        expect(gravacoes()).toEqual([['iss', '3']]);
+    });
+
+    it('resposta malformada (sem listas): a tela mostra a conta do sistema, sem quebrar', async () => {
+        const { sugerirImpostos } = await import('../services/geminiService');
+        (sugerirImpostos as any).mockResolvedValue({});
+        plano();
+        render(<Taxes />);
+        pedir();
+        const quadro = await screen.findByTestId('ia-sem-numero');
+        expect(within(quadro).getByTestId('estimativa-ia-total').textContent).toMatch(/^Total: 23,77%/);
+    });
+
+    it('aba Sugestão: tempo no botão, texto de 1 a 3 minutos; passou de 4 minutos, a frase certa e a conta do sistema', async () => {
+        vi.useFakeTimers();
+        const { getTaxRecommendation } = await import('../services/geminiService');
+        (getTaxRecommendation as any).mockReturnValue(new Promise(() => {}));
+        plano();
+        render(<Taxes />);
+        fireEvent.click(screen.getByRole('button', { name: 'Pedir ajuda à IA' }));
+        fireEvent.click(screen.getByRole('button', { name: /Gerar Sugestão Tributária Personalizada/ }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(90000); });
+        expect(screen.getByRole('button', { name: /Analisando com IA\.\.\. 1:30/ })).toBeTruthy();
+        expect(screen.getByText('Costuma levar de 1 a 3 minutos; pode continuar usando a tela.')).toBeTruthy();
+        expect(screen.queryByText(/30s/)).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60 * 1000); });
+        const erro = screen.getByTestId('erro-da-recomendacao');
+        expect(within(erro).getByText('A IA demorou demais. Tente de novo.')).toBeTruthy();
+        expect(within(erro).getByTestId('estimativa-recomendacao')).toBeTruthy();
     });
 });
