@@ -208,9 +208,13 @@ describe('receitaDosClientesDeHojeProposta — a ponte da meta sem os clientes n
         expect(porMes.dez! / porMes.jan!).toBeCloseTo(2, 4);
     });
 
-    it('sem ano base, ou com a conta dando zero ou menos: não propõe nada', () => {
-        expect(receitaDosClientesDeHojeProposta(ponteDaMeta({ ...{ receitaBase: 0, meta: 100, crescimentoMercadoPct: null, reajusteMedioPct: null, receitaDeClientesNovos: 50, clientesPerdidosNoAno: null, mediaDeClientesAtivos: null, ganhoDeProdutividadePct: null } }), todoMes(0))).toBeNull();
+    it('sem ano base: não propõe nada', () => {
+        const semBase = ponteDaMeta({ receitaBase: 0, meta: 100, crescimentoMercadoPct: null, reajusteMedioPct: null, receitaDeClientesNovos: 50, clientesPerdidosNoAno: null, mediaDeClientesAtivos: null, ganhoDeProdutividadePct: null });
+        expect(receitaDosClientesDeHojeProposta(semBase, todoMes(0))).toBeNull();
+    });
+
+    it('com ano base e a conta dando zero (perdeu todos os clientes): propõe R$ 0 nos 12 meses, para a reimportação não deixar receita velha', () => {
         const tudoPerdido = ponteDaMeta({ receitaBase: 100, meta: 100, crescimentoMercadoPct: null, reajusteMedioPct: null, receitaDeClientesNovos: 50, clientesPerdidosNoAno: 10, mediaDeClientesAtivos: 10, ganhoDeProdutividadePct: null });
-        expect(receitaDosClientesDeHojeProposta(tudoPerdido, todoMes(100 / 12))).toBeNull();
+        expect(receitaDosClientesDeHojeProposta(tudoPerdido, todoMes(100 / 12))).toEqual(todoMes(0));
     });
 });

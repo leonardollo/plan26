@@ -973,6 +973,9 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
             if (conversao !== null) updateDriverBasedPlanning('taxaConversao', m, paraGravar(conversao, 2));
             if (ticket !== null) updateDriverBasedPlanning('ticketMedio', m, paraGravar(ticket, 2));
             if (clientesFim !== null) updateDriverBasedPlanning('clientesRecorrentes', m, paraGravar(clientesFim, 0));
+            // O ano base é contado por clientes recorrentes × ticket: a receita dos clientes de hoje importada antes
+            // sairia na frente e misturaria a projeção nova com os números do ano base. Limpa o mês que a tiver.
+            if (informado(driverBasedPlanning?.receitaDaBase?.[m]) !== null) updateDriverBasedPlanning('receitaDaBase', m, '');
         });
     };
 

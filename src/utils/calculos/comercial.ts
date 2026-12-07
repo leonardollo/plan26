@@ -225,13 +225,16 @@ export function receitaDoMesAMes(drivers: Partial<DriverBasedPlanningData> | nul
 /**
  * Receita dos clientes de hoje no ano do plano, mês a mês: o que a ponte da meta entrega sem os clientes novos
  * (ano base + mercado + preço − clientes perdidos + produtividade), repartido no desenho do ano base e em centavos.
- * Sem ano base não há o que propor: null.
+ * Sem ano base não há o que propor: null. Com ano base e conta zerada: R$ 0 em todos os meses.
  */
 export function receitaDosClientesDeHojeProposta(ponte: Ponte, receitaDoAnoBase: MonthlyData | undefined): MonthlyData | null {
     if (ponte.semHistorico) return null;
     const novos = ponte.linhas.find(l => l.id === 'clientesNovos')?.valor ?? 0;
     const anual = ponte.entregue - novos;
-    if (!(anual > 0) || !Number.isFinite(anual)) return null;
+    if (!Number.isFinite(anual)) return null;
+    // Conta que dá zero ou menos (perdeu todos os clientes) é proposta de R$ 0, não "sem proposta":
+    // senão a reimportação deixaria a receita antiga gravada.
+    if (!(anual > 0)) return MONTHS.reduce((acc, m) => ({ ...acc, [m]: 0 }), {} as MonthlyData);
     const porMes = distribuirMeta(anual, receitaDoAnoBase);
     return MONTHS.reduce((acc, m) => ({ ...acc, [m]: Number(num(porMes[m]).toFixed(2)) }), {} as MonthlyData);
 }

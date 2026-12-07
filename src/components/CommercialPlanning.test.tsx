@@ -1000,6 +1000,29 @@ describe('CommercialPlanning — Mês a mês: receita dos clientes de hoje + cli
         expect(planoFalso.updateDriverBasedPlanning).toHaveBeenCalledWith('receitaDaBase', 'jan', '120000');
     });
 
+    it('"Carregar o que foi" limpa a receita dos clientes de hoje: a tabela volta à conta do ano base, sem misturar', () => {
+        comAnoBase();
+        const todo = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
+        planoFalso.planData.commercialPlanning.driverBasedPlanning = {
+            leadsQualificados: todo(100), taxaConversao: todo(10), clientesRecorrentes: todo(50), ticketMedio: todo(2000), receitaDaBase: todo(110000),
+        };
+        planoFalso.summary2025 = { custoColaboradorAno: 0, monthlySummary: [], ticketMedio: 500, receitaTotal: 1200000 };
+        planoFalso.anoBase = 2026;
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        fireEvent.click(screen.getByRole('button', { name: /Carregar o que foi/ }));
+        const limpezas = planoFalso.updateDriverBasedPlanning.mock.calls.filter((c: string[]) => c[0] === 'receitaDaBase');
+        expect(limpezas).toHaveLength(12);
+        expect(limpezas.every((c: string[]) => c[2] === '')).toBe(true);
+    });
+
+    it('"Carregar o que foi" em plano sem a linha nova não grava nada nela', () => {
+        montarPlano();
+        planoFalso.summary2025 = { custoColaboradorAno: 0, monthlySummary: [], ticketMedio: 500, receitaTotal: 1200000 };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        fireEvent.click(screen.getByRole('button', { name: /Carregar o que foi/ }));
+        expect(planoFalso.updateDriverBasedPlanning.mock.calls.map((c: string[]) => c[0])).not.toContain('receitaDaBase');
+    });
+
     it('plano antigo (sem a linha nova): a receita projetada é a de sempre', () => {
         montarPlano();
         const todo = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
