@@ -222,3 +222,74 @@ describe('FinancialPlanning2026 — faixa "Fechar a meta"', () => {
         delete planoFalso.goals2026;
     });
 });
+
+describe('FinancialPlanning2026 — o que pode deixar o caixa diferente do real', () => {
+    afterEach(() => {
+        planoFalso.planData = { financialPlan2026: { dre: {}, dfc: {}, bp: {} } };
+    });
+    const avisos = () => screen.queryByRole('region', { name: 'O que pode deixar o caixa diferente do real' });
+
+    it('plano sem nada informado: avisa dos saldos estimados, dos impostos no mesmo mês e da retirada em R$ 0', () => {
+        render(<FinancialPlanning2026 />);
+        const texto = avisos()!.textContent!;
+        expect(texto).toMatch(/parte de uma estimativa do que havia a receber \(R\$\s0,00\) e a pagar \(R\$\s0,00\) em 31\/12\/2026/);
+        expect(texto).toMatch(/Os impostos saem do caixa no mesmo mês da venda/);
+        expect(texto).toMatch(/A retirada de lucros dos sócios está em R\$ 0/);
+        expect(texto).not.toMatch(/dívida de longo prazo/);
+        expect(texto).not.toMatch(/verba dos canais/);
+        // O atalho abre a aba de digitar.
+        fireEvent.click(screen.getAllByRole('button', { name: 'Informar na aba 1' })[0]);
+        expect(screen.queryByText(/Resultado \(DRE\): o que sobra/)).toBeNull();
+    });
+
+    it('tudo informado: a faixa some', () => {
+        planoFalso.planData = {
+            financialPlan2026: { dre: {}, dfc: {}, bp: {} },
+            investment2026: { contasAReceberInicial: 0, contasAPagarInicial: 10, impostosNoMesSeguinte: true, retiradaMensal: 1000 },
+        };
+        render(<FinancialPlanning2026 />);
+        expect(avisos()).toBeNull();
+    });
+
+    it('dívida de longo prazo parada e marketing diferente da verba dos canais', () => {
+        const irPara = vi.fn();
+        planoFalso.planData = {
+            financialPlan2026: { dre: { despesasMarketing: mesesIguais(102410) }, dfc: {}, bp: {} },
+            investment: { financing: { financiamentoLongoPrazo: 425400 } },
+            commercialPlanning: { demandPlanning: { channels: [{ budget: 600000 }, { budget: 400000 }] } },
+        };
+        render(<FinancialPlanning2026 onIrPara={irPara} />);
+        const texto = avisos()!.textContent!;
+        expect(texto).toMatch(/A dívida de longo prazo \(R\$\s425\.400,00\) fica parada o ano todo/);
+        expect(texto).toMatch(/O marketing do resultado \(R\$\s1\.228\.920,00\) é diferente da verba dos canais \(R\$\s1\.000\.000,00\)/);
+        fireEvent.click(screen.getByRole('button', { name: 'Corrigir na Coleta' }));
+        expect(irPara).toHaveBeenCalledWith('data-collection', 'investment');
+    });
+
+    it('marketing igual à verba dos canais (diferença de centavos): sem aviso', () => {
+        planoFalso.planData = {
+            financialPlan2026: { dre: { despesasMarketing: mesesIguais(1000000 / 12) }, dfc: {}, bp: {} },
+            commercialPlanning: { demandPlanning: { channels: [{ budget: 1000000 }] } },
+        };
+        render(<FinancialPlanning2026 />);
+        expect(avisos()!.textContent).not.toMatch(/verba dos canais/);
+    });
+
+    it('fluxo de caixa: lista os meses em que o caixa diminui e o que mais pesa; a linha de impostos a pagar só aparece se existir', () => {
+        planoFalso.planData = { financialPlan2026: { dre: {}, bp: {}, dfc: {
+            variacaoCaixa: { ...mesesIguais(10), fev: -290788 },
+            fci: { ...mesesIguais(0), fev: -300000 },
+        } } };
+        const { unmount } = render(<FinancialPlanning2026 />);
+        fireEvent.click(screen.getByRole('button', { name: '3. Fluxo de caixa' }));
+        const lista = screen.getByTestId('meses-de-caixa-menor').textContent!;
+        expect(lista).toMatch(/Fevereiro: -R\$\s290\.788,00\. O que mais pesa: investimentos \(-R\$\s300\.000,00\)\./);
+        expect(screen.queryByText('(±) Impostos a pagar')).toBeNull();
+        unmount();
+        planoFalso.planData = { financialPlan2026: { dre: {}, bp: {}, dfc: { variacaoImpostosAPagar: mesesIguais(5) } } };
+        render(<FinancialPlanning2026 />);
+        fireEvent.click(screen.getByRole('button', { name: '3. Fluxo de caixa' }));
+        expect(screen.getByText('(±) Impostos a pagar')).toBeTruthy();
+        expect(screen.queryByTestId('meses-de-caixa-menor')).toBeNull();
+    });
+});

@@ -792,7 +792,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ reportType, onClose }) =>
                                     const { dfc } = planData.financialPlan2026;
                                     const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
                                     // As mesmas linhas da tela; os saldos de caixa não se somam (ver linhasDoPlanoFinanceiro).
-                                    const dfcRows = LINHAS_DFC.map(l => ({ key: l.key, label: l.label, bold: l.isBold, total: l.total }));
+                                    const dfcRows = LINHAS_DFC.filter(l => !l.opcional || !!dfc?.[l.key]).map(l => ({ key: l.key, label: l.label, bold: l.isBold, total: l.total }));
                                     return (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-xs border-collapse">

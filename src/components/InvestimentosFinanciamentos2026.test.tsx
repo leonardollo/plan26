@@ -258,3 +258,48 @@ describe('InvestimentosFinanciamentos2026 — de onde vem e para onde vai', () =
         expect(container.textContent).toMatch(/É o mesmo número da Coleta: mudar aqui muda lá\./);
     });
 });
+
+describe('InvestimentosFinanciamentos2026 — saldos de 31/12 e quando os impostos saem do caixa', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    const montar = (bloco: Record<string, any> = {}) => {
+        montarPlano(bloco);
+        // Dezembro do ano base: receita 100 mil, CMV 40 mil; prazos 30 e 15 dias → a receber 100 mil, a pagar 20 mil.
+        planoFalso.planData.investment.workingCapital = { prazoMedioRecebimento: 30, prazoMedioEstocagem: 0, prazoMedioPagamento: 15 };
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: { dez: 100000 } }, cmv: { values2025: { dez: 40000 } } };
+        planoFalso.updateSaldoInicialDoGiro = vi.fn();
+        planoFalso.updateImpostosNoMesSeguinte = vi.fn();
+    };
+
+    it('vazio: mostra a estimativa que a conta usa e grava o saldo digitado', () => {
+        montar();
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.getByRole('heading', { name: 'A receber e a pagar em 31/12/2025' })).toBeTruthy();
+        expect(container.textContent).toMatch(/Sem preencher, o sistema usa a estimativa pelos prazos: R\$\s100\.000,00\./);
+        expect(container.textContent).toMatch(/Sem preencher, o sistema usa a estimativa pelos prazos: R\$\s20\.000,00\./);
+        const campo = screen.getByLabelText('A receber de clientes (R$)');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '300000' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateSaldoInicialDoGiro).toHaveBeenCalledWith('contasAReceberInicial', '300000');
+    });
+
+    it('saldo informado (até R$ 0): diz que é o saldo real e mostra a estimativa ao lado', () => {
+        montar({ contasAReceberInicial: 300000, contasAPagarInicial: 0 });
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        expect(container.textContent).toMatch(/Você informou o saldo real\. A estimativa pelos prazos seria R\$\s100\.000,00\./);
+        expect(container.textContent).toMatch(/Você informou o saldo real\. A estimativa pelos prazos seria R\$\s20\.000,00\./);
+        expect(container.textContent).not.toMatch(/Sem preencher/);
+    });
+
+    it('impostos no mês seguinte: desmarcado por padrão, e o clique grava', () => {
+        montar();
+        const { container } = render(<InvestimentosFinanciamentos2026 />);
+        const caixa = screen.getByRole('checkbox', { name: /Pago os impostos da venda no mês seguinte/ }) as HTMLInputElement;
+        expect(caixa.checked).toBe(false);
+        expect(container.textContent).toMatch(/Marcar não muda o lucro: muda só o mês em que o dinheiro sai\./);
+        fireEvent.click(caixa);
+        expect(planoFalso.updateImpostosNoMesSeguinte).toHaveBeenCalledWith(true);
+    });
+});

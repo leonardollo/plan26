@@ -23,8 +23,15 @@ export const investimento2026Vazio = (): InvestmentData2026 => ({
 /** Completa um bloco lido do Firestore (ausente ou parcial) sem perder o que já existe. */
 export const normalizarInvestimento2026 = (lido: unknown): InvestmentData2026 => {
     const b = (lido && typeof lido === 'object' ? lido : {}) as Partial<Record<keyof InvestmentData2026, unknown>>;
+    // Campos opcionais do caixa: valor estragado no banco é apagado (vale "não informado"), nunca derruba a conta.
+    const limpo = { ...(b as Record<string, unknown>) };
+    for (const campo of ['contasAReceberInicial', 'contasAPagarInicial']) {
+        const v = limpo[campo];
+        if (campo in limpo && v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete limpo[campo];
+    }
+    if ('impostosNoMesSeguinte' in limpo && typeof limpo.impostosNoMesSeguinte !== 'boolean') delete limpo.impostosNoMesSeguinte;
     return {
-        ...(b as object),
+        ...limpo,
         investimentos: Array.isArray(b.investimentos) ? b.investimentos : [],
         emprestimos: Array.isArray(b.emprestimos) ? b.emprestimos : [],
         aportes: Array.isArray(b.aportes) ? b.aportes : [],

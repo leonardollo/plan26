@@ -7,11 +7,12 @@ import { formatCurrency } from '../utils/formatters';
 import clsx from 'clsx';
 import InvestimentosFinanciamentos2026 from './InvestimentosFinanciamentos2026';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
-import { calcularPlanoFinanceiro2026 } from '../utils/calculos/planoFinanceiro';
+import { calcularPlanoFinanceiro2026, giroInicialEstimado } from '../utils/calculos/planoFinanceiro';
 import {
     LINHAS_BP, LINHAS_DFC, LINHAS_DRE, LinhaDoPlano, VisaoDaTabela, colunasDaVisao, diferencaDoBalanco, resumoDoAno,
-    totalDoAno, totalDoPeriodo,
+    mesesEmQueOCaixaDiminui, totalDoAno, totalDoPeriodo,
 } from '../utils/linhasDoPlanoFinanceiro';
+import { verbaDeMarketingDosCanais } from '../utils/calculos/orcamentoPelaMeta';
 import { num } from '../utils/calculos/impostos';
 import FaixaFecharAMeta from './orcamento/FaixaFecharAMeta';
 
@@ -59,7 +60,7 @@ const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                    {rows.map((row) => {
+                    {rows.filter(row => !row.opcional || !!data?.[row.key]).map((row) => {
                         const { key, label, isHeader, isBold, deOndeVem } = row;
                         if (isHeader) {
                             return <tr key={key} className="bg-orange-50"><td colSpan={2 + colunas.length} className="p-2 font-bold text-orange-800">{label}</td></tr>
@@ -108,7 +109,7 @@ const Cartao: React.FC<{ titulo: string; valor: number | null; detalhe?: string 
 );
 
 const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ abaInicial, onIrPara }) => {
-    const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano, scenarios2026, taxes } = usePlan();
+    const { planData, calculateFinancialPlan2026, baseScenario, setBaseScenario, anoPlano, anoBase, scenarios2026, taxes } = usePlan();
     // Atalho de outra tela pode pedir a aba dos investimentos; qualquer outro valor abre na DRE.
     const [activeTab, setActiveTab] = useState<FinancialStatement>(abaInicial === 'investimentos' ? 'investimentos' : 'dre');
     const [visao, setVisao] = useState<VisaoDaTabela>('mes');
@@ -132,6 +133,44 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
     const diferencaNoBalanco = diferencaDoBalanco(planData.financialPlan2026?.bp);
     // Os cartões leem o plano gravado, o mesmo que as tabelas mostram.
     const resumo = resumoDoAno(planData.financialPlan2026);
+
+    // Pontos em que o caixa mostrado pode estar diferente do real. Só avisam: nada é mudado sem a pessoa.
+    const bloco = planData.investment2026;
+    const naoInformado = (v: unknown) => !(typeof v === 'number' && Number.isFinite(v));
+    const estimado = giroInicialEstimado(scenarios2026?.[baseScenario]?.projection, planData.investment, planData.financialSheet);
+    const longoPrazo = Math.max(0, num(planData.investment?.financing?.financiamentoLongoPrazo));
+    const marketingDoResultado = totalDoAno(planData.financialPlan2026?.dre?.despesasMarketing);
+    const verbaDosCanais = verbaDeMarketingDosCanais(planData);
+    const caixaDiminui = mesesEmQueOCaixaDiminui(planData.financialPlan2026?.dfc);
+    const avisos: { chave: string; texto: string; atalho?: { rotulo: string; ir: () => void } }[] = [];
+    const irParaAba1 = { rotulo: 'Informar na aba 1', ir: () => setActiveTab('investimentos') };
+    if (naoInformado(bloco?.contasAReceberInicial) || naoInformado(bloco?.contasAPagarInicial)) {
+        avisos.push({
+            chave: 'saldos',
+            texto: `O caixa de janeiro parte de uma estimativa do que havia a receber (${formatCurrency(estimado.contasAReceber)}) e a pagar (${formatCurrency(estimado.fornecedores)}) em 31/12/${anoBase}, feita pelos prazos. Se você tem o saldo real, informe.`,
+            atalho: irParaAba1,
+        });
+    }
+    if (bloco?.impostosNoMesSeguinte !== true) {
+        avisos.push({ chave: 'impostos', texto: 'Os impostos saem do caixa no mesmo mês da venda. Se você paga no mês seguinte, marque a opção.', atalho: irParaAba1 });
+    }
+    if (!(num(bloco?.retiradaMensal) > 0)) {
+        avisos.push({ chave: 'retirada', texto: 'A retirada de lucros dos sócios está em R$ 0. Se você tira lucro, informe: o caixa real fica menor que o mostrado.', atalho: irParaAba1 });
+    }
+    if (longoPrazo > 0) {
+        avisos.push({
+            chave: 'divida',
+            texto: `A dívida de longo prazo (${formatCurrency(longoPrazo)}) fica parada o ano todo: o plano só conta os juros dela. Se você paga parcelas em ${anoPlano}, passe para o curto prazo o valor que vence no ano.`,
+            atalho: onIrPara ? { rotulo: 'Corrigir na Coleta', ir: () => onIrPara('data-collection', 'investment') } : undefined,
+        });
+    }
+    if (verbaDosCanais > 0 && Math.abs(marketingDoResultado - verbaDosCanais) > 1) {
+        avisos.push({
+            chave: 'marketing',
+            texto: `O marketing do resultado (${formatCurrency(marketingDoResultado)}) é diferente da verba dos canais (${formatCurrency(verbaDosCanais)}). O resultado usa o marketing do cenário escolhido.`,
+            atalho: onIrPara ? { rotulo: 'Ver Cenários', ir: () => onIrPara('scenario-planning') } : undefined,
+        });
+    }
 
     return (
         <div className="space-y-8">
@@ -192,6 +231,22 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 </div>
             )}
 
+            {avisos.length > 0 && (
+                <section aria-label="O que pode deixar o caixa diferente do real" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <h2 className="font-bold">O que pode deixar o caixa diferente do real</h2>
+                    <ul className="mt-2 list-disc space-y-2 pl-5">
+                        {avisos.map(a => (
+                            <li key={a.chave}>
+                                {a.texto}{' '}
+                                {a.atalho && (
+                                    <button type="button" onClick={a.atalho.ir} className="font-semibold text-brand-orange hover:underline">{a.atalho.rotulo}</button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+
             <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-gray-700">
                 <h2 className="font-bold text-brand-blue">Como ler</h2>
                 <p className="mt-1">O resultado mostra se sobra dinheiro depois de todos os custos e despesas.</p>
@@ -249,6 +304,20 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     {activeTab === 'dfc' && (
                         <>
                             <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} visao={visao} />
+                            {caixaDiminui.length > 0 && (
+                                <div data-testid="meses-de-caixa-menor" className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
+                                    <h4 className="font-bold text-brand-blue">Meses em que o caixa diminui</h4>
+                                    <p className="mt-1">Caixa que diminui no mês não é prejuízo: pode ser compra, cliente que ainda não pagou ou dívida paga.</p>
+                                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                                        {caixaDiminui.map(c => (
+                                            <li key={c.mes}>
+                                                {MONTH_LABELS[c.mes]}: {formatCurrency(c.variacao)}
+                                                {c.maiorPeso && `. O que mais pesa: ${c.maiorPeso.rotulo} (${formatCurrency(c.maiorPeso.valor)}).`}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
                              <ExplanationBox title="O que é o DFC?">
                                 <p>O DFC (Demonstrativo de Fluxo de Caixa) mostra as entradas e saídas de dinheiro do caixa da empresa, classificadas em atividades operacionais, de investimento e de financiamento.</p>
                                 <p><strong>Principal Indicador:</strong> Saldo Final de Caixa, que indica a saúde financeira e a liquidez da empresa.</p>

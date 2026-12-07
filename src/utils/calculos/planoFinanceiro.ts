@@ -82,29 +82,35 @@ export const calcularPlanoFinanceiro2026 = (
         dre.lucroLiquido[m] = dre.lucroAntesImpostos[m]! - num(dre.irpjCsll[m]);
     });
 
-    // Capital de giro: prazo vazio, 0, texto ou negativo vale 0 dias (o sistema não chuta 30).
-    const capitalDeGiro = investment?.workingCapital;
-    const prazoReceb = prazoEmDias(capitalDeGiro?.prazoMedioRecebimento);
-    const prazoEstoque = prazoEmDias(capitalDeGiro?.prazoMedioEstocagem);
-    const prazoPagto = prazoEmDias(capitalDeGiro?.prazoMedioPagamento);
-    const giroDoMes = (receita: number, cmv: number, comprasEOperacao: number) => ({
-        contasAReceber: receita * prazoReceb / 30,
-        // Estoque é só do que foi vendido (CMV): comissão e frete não ficam na prateleira.
-        estoques: cmv * prazoEstoque / 30,
-        fornecedores: comprasEOperacao * prazoPagto / 30,
+    const { giro, giroDoMes } = giroDoPlano(p, investment);
+    const estimado = giroDoAnoBase(anoBase, giroDoMes) ?? giro[0];
+    // Saldo real de 31/12 informado pela pessoa vale mais que a estimativa pelos prazos. Vazio não é zero: usa a estimativa.
+    const giroInicial: Giro = {
+        ...estimado,
+        contasAReceber: saldoInformado(bloco.contasAReceberInicial) ?? estimado.contasAReceber,
+        fornecedores: saldoInformado(bloco.contasAPagarInicial) ?? estimado.fornecedores,
+    };
+
+    // Só com a opção ligada: imposto da venda pago no mês seguinte; IRPJ/CSLL no mês seguinte ao fim do trimestre.
+    // Desligada (ou ausente, plano antigo), nenhuma linha nova é criada e os números são os de sempre.
+    const impostosDepois = bloco.impostosNoMesSeguinte === true;
+    const impostosAPagar = MONTHS.map((m, i) => {
+        let irDoTrimestre = 0;
+        for (let k = i - (i % 3); k <= i; k++) irDoTrimestre += num(dre.irpjCsll[MONTHS[k]]);
+        return num(dre.impostosVendas[m]) + irDoTrimestre;
     });
-    const giro = MONTHS.map(m => giroDoMes(
-        num(dre.receitaBruta[m]), num(p.cmv?.[m]),
-        num(dre.custosVariaveis[m]) + num(dre.despesasOperacionais[m]),
-    ));
-    const giroInicial = giroDoAnoBase(anoBase, giroDoMes) ?? giro[0];
+    // O imposto de dezembro do ano base é pago em janeiro; sem ele, vale o de janeiro (não inventa um salto).
+    // O imposto de renda do último trimestre do ano base não é conhecido e não entra.
+    const impostosAPagarInicial = impostosDepois
+        ? (saldoInformado(anoBase?.impostosSobreFaturamento?.values2025?.dez) ?? num(dre.impostosVendas.jan))
+        : 0;
 
     // Posição inicial (fim do ano base). O ativo não circulante do ano base não é acompanhado: só o do ano do plano.
     const caixaInicial = num(investment?.financing?.saldoCaixaFinal2025);
     const dividaInicial = valorPositivo(investment?.financing?.financiamentoCurtoPrazo)
         + valorPositivo(investment?.financing?.financiamentoLongoPrazo);
     const patrimonioInicial = caixaInicial + giroInicial.contasAReceber + giroInicial.estoques
-        - giroInicial.fornecedores - dividaInicial;
+        - giroInicial.fornecedores - impostosAPagarInicial - dividaInicial;
     const retirada = valorPositivo(bloco.retiradaMensal);
 
     const dfc = {} as DFC2026;
@@ -124,6 +130,11 @@ export const calcularPlanoFinanceiro2026 = (
         dfc.variacaoFornecedores[m] = agora.fornecedores - antes.fornecedores;
         dfc.fco[m] = dfc.lucroLiquido[m]! + dfc.depreciacao[m]! + dfc.variacaoContasAReceber[m]!
             + dfc.variacaoEstoques[m]! + dfc.variacaoFornecedores[m]!;
+        if (impostosDepois) {
+            const variacao = impostosAPagar[i] - (i === 0 ? impostosAPagarInicial : impostosAPagar[i - 1]);
+            (dfc.variacaoImpostosAPagar ??= {})[m] = variacao;
+            dfc.fco[m] = dfc.fco[m]! + variacao;
+        }
         // O CAPEX do ano base não entra mais: já foi gasto. Só os investimentos do ano do plano saem do caixa.
         dfc.fci[m] = num(inv.fci[m]);
         // Só o principal sai aqui: os juros já saíram no lucro líquido.
@@ -158,6 +169,10 @@ export const calcularPlanoFinanceiro2026 = (
         bp.emprestimosCurtoPrazo[m] = num(divida.curtoPrazo[m]) + num(emp.curtoPrazo[m]);
         bp.emprestimosLongoPrazo[m] = num(divida.longoPrazo[m]) + num(emp.longoPrazo[m]);
         bp.passivoCirculante[m] = bp.fornecedores[m]! + bp.emprestimosCurtoPrazo[m]!;
+        if (impostosDepois) {
+            (bp.impostosAPagar ??= {})[m] = impostosAPagar[i];
+            bp.passivoCirculante[m] = bp.passivoCirculante[m]! + impostosAPagar[i];
+        }
         bp.passivoNaoCirculante[m] = bp.emprestimosLongoPrazo[m];
 
         // O patrimônio é construído, não é a sobra do balanço: assim a conferência mostra se algo não fecha.
@@ -177,7 +192,42 @@ export const calcularPlanoFinanceiro2026 = (
 const valorPositivo = (valor: unknown): number => Math.max(0, num(valor));
 const prazoEmDias = valorPositivo;
 
-type Giro = { contasAReceber: number; estoques: number; fornecedores: number };
+export type Giro = { contasAReceber: number; estoques: number; fornecedores: number };
+
+/** Saldo digitado: número finito e não negativo. Vazio, texto ou negativo = não informado (não é zero). */
+const saldoInformado = (valor: unknown): number | undefined =>
+    typeof valor === 'number' && Number.isFinite(valor) && valor >= 0 ? valor : undefined;
+
+/** Capital de giro de cada mês do plano, pelos prazos médios. Prazo vazio, 0, texto ou negativo vale 0 dias (o sistema não chuta 30). */
+const giroDoPlano = (p: Partial<ScenarioProjectionData>, investment: PlanData['investment'] | undefined) => {
+    const capitalDeGiro = investment?.workingCapital;
+    const prazoReceb = prazoEmDias(capitalDeGiro?.prazoMedioRecebimento);
+    const prazoEstoque = prazoEmDias(capitalDeGiro?.prazoMedioEstocagem);
+    const prazoPagto = prazoEmDias(capitalDeGiro?.prazoMedioPagamento);
+    const giroDoMes = (receita: number, cmv: number, comprasEOperacao: number): Giro => ({
+        contasAReceber: receita * prazoReceb / 30,
+        // Estoque é só do que foi vendido (CMV): comissão e frete não ficam na prateleira.
+        estoques: cmv * prazoEstoque / 30,
+        fornecedores: comprasEOperacao * prazoPagto / 30,
+    });
+    const giro = MONTHS.map(m => giroDoMes(
+        num(p.receitaBruta?.[m]), num(p.cmv?.[m]),
+        // Mesma ordem de soma da DRE (custos variáveis + operacionais): o resultado tem de sair idêntico ao gravado.
+        (num(p.cmv?.[m]) + num(p.comissoes?.[m]) + num(p.fretes?.[m])) + (num(p.despesasOperacionais?.[m]) + num(p.aluguel?.[m])),
+    ));
+    return { giro, giroDoMes };
+};
+
+/**
+ * O que o sistema estima de a receber, estoque e a pagar em 31/12 do ano base, quando a pessoa não informa o saldo real:
+ * as fórmulas dos prazos sobre dezembro do ano base (ou sobre janeiro do plano, sem dezembro).
+ */
+export const giroInicialEstimado = (
+    proj: ScenarioProjectionData | undefined, investment: PlanData['investment'] | undefined, anoBase?: FinancialSheetData,
+): Giro => {
+    const { giro, giroDoMes } = giroDoPlano((proj || {}) as Partial<ScenarioProjectionData>, investment);
+    return giroDoAnoBase(anoBase, giroDoMes) ?? giro[0];
+};
 
 /**
  * Capital de giro do fim do ano base, pelas mesmas fórmulas aplicadas a dezembro do ano base.

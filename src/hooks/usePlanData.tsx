@@ -2126,6 +2126,12 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         removeHiringProjectionItem: (id) => setPlanData(p => ({...p, hiringProjection: p.hiringProjection.filter(i => i.id !== id)})),
         updateJurosDividaAtual: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, jurosDividaAtualPct: numeroOuNulo(value)}})),
         updateRetiradaMensal: (value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, retiradaMensal: numeroOuNulo(value)}})),
+        // Saldo negativo não existe: vira vazio, e vazio volta à estimativa pelos prazos.
+        updateSaldoInicialDoGiro: (campo, value) => setPlanData(p => {
+            const n = numeroOuNulo(value);
+            return {...p, investment2026: {...p.investment2026, [campo]: n !== null && n >= 0 ? n : null}};
+        }),
+        updateImpostosNoMesSeguinte: (ligado) => setPlanData(p => ({...p, investment2026: {...p.investment2026, impostosNoMesSeguinte: ligado === true}})),
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
         removeItemInvestimento2026: (lista, id) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).filter(i => i.id !== id)}})),

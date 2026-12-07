@@ -352,6 +352,12 @@ export interface InvestmentData2026 {
     jurosDividaAtualPct: number | null; // juros médios a.m. da dívida que já existe em 31/12/25
     /** Retirada de lucros dos sócios, o mesmo valor todo mês. Ausente (plano antigo) vale 0. */
     retiradaMensal?: number | null;
+    /** Saldo real a receber de clientes em 31/12 do ano base. Ausente ou vazio: vale a estimativa pelos prazos. */
+    contasAReceberInicial?: number | null;
+    /** Saldo real a pagar a fornecedores em 31/12 do ano base. Ausente ou vazio: vale a estimativa pelos prazos. */
+    contasAPagarInicial?: number | null;
+    /** Imposto da venda pago no mês seguinte e IRPJ/CSLL no mês depois do trimestre. Ausente: tudo no mesmo mês. */
+    impostosNoMesSeguinte?: boolean;
 }
 
 export type ListaInvestimento2026 = 'investimentos' | 'emprestimos' | 'aportes';
@@ -1006,6 +1012,8 @@ export interface PlanContextType {
     updateJurosDividaAtual: (value: string) => void;
     /** Retirada de lucros dos sócios por mês; vazio grava null (vale 0 na conta). */
     updateRetiradaMensal: (value: string) => void;
+    updateSaldoInicialDoGiro: (campo: 'contasAReceberInicial' | 'contasAPagarInicial', value: string) => void;
+    updateImpostosNoMesSeguinte: (ligado: boolean) => void;
     addItemInvestimento2026: (lista: ListaInvestimento2026) => void;
     updateItemInvestimento2026: (lista: ListaInvestimento2026, id: string, campo: string, value: string) => void;
     removeItemInvestimento2026: (lista: ListaInvestimento2026, id: string) => void;

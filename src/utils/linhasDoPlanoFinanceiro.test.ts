@@ -41,10 +41,16 @@ describe('rótulos', () => {
 
     it('o fluxo de caixa mostra as linhas do método indireto, nesta ordem', () => {
         expect(LINHAS_DFC.map(l => l.key)).toEqual([
-            'lucroLiquido', 'depreciacao', 'variacaoContasAReceber', 'variacaoEstoques', 'variacaoFornecedores', 'fco',
+            'lucroLiquido', 'depreciacao', 'variacaoContasAReceber', 'variacaoEstoques', 'variacaoFornecedores',
+            'variacaoImpostosAPagar', 'fco',
             'fci', 'entradasDeEmprestimos', 'aportes', 'amortizacaoDeDividas', 'retiradaDeLucros', 'fcf',
             'variacaoCaixa', 'saldoInicialCaixa', 'saldoFinalCaixa',
         ]);
+    });
+
+    it('a linha de impostos a pagar é opcional no fluxo de caixa e no balanço (só aparece com a opção ligada)', () => {
+        expect(LINHAS_DFC.filter(l => l.opcional).map(l => l.key)).toEqual(['variacaoImpostosAPagar']);
+        expect(LINHAS_BP.filter(l => l.opcional).map(l => l.key)).toEqual(['impostosAPagar']);
     });
 
     it('o balanço termina na conferência e nomeia o patrimônio em português simples', () => {
