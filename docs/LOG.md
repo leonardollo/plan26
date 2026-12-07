@@ -3,6 +3,22 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Plano de Ação: "Adicionar todas" as ações sugeridas pela IA
+
+- **O quê:** ramo `feat/adicionar-todas`, sobre `feat/mes-a-mes-comercial`. Nível Normal (`ActionPlan.tsx`).
+- **Por quê:** Leonardo, 06/12: "como fica o plano de ação... não tá se preenchendo". O plano dele tem 21
+  resultados-chave sem ação e a IA propõe até 15 por pedido, aceitas uma a uma.
+  - Botão "Adicionar todas (N)" no quadro "Ações sugeridas pela IA" (com 2 ou mais propostas): grava as
+    propostas que estão na tela pela mesma gravação da aceitação uma a uma; a que o plano recusar não conta.
+    Continua sendo um clique da pessoa sobre uma lista que ela vê. "Adicionar" e "Ignorar" por ação continuam.
+  - **Saiu de tela:** nada. Nenhum número muda.
+- **Verificação:** `tsc` limpo, 143 arquivos / 2606 testes, `vite build` ok (Node 24), em `d035c3f`.
+  - **Não conferido:** telas no navegador e no celular; IA de verdade; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado, sobre o delta: sem achado.
+- **Em aberto:**
+  1. (dono) com mais de 15 resultados sem ação, é preciso pedir de novo à IA depois de adicionar.
+  Commits: `d035c3f`.
+
 ## 2026-12-06 — Mês a mês (Comercial e RH): receita dos clientes de hoje + clientes novos
 
 - **O quê:** ramo `feat/mes-a-mes-comercial`, sobre `feat/saldos-por-mes`. Nível Normal (sem caminho sensível
