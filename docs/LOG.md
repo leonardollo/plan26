@@ -3,6 +3,36 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Mês a mês (Comercial e RH): receita dos clientes de hoje + clientes novos
+
+- **O quê:** ramo `feat/mes-a-mes-comercial`, sobre `feat/saldos-por-mes`. Nível Normal (sem caminho sensível
+  neste delta: `CommercialPlanning.tsx`, `utils/calculos/comercial.ts`, `types.ts`).
+- **Por quê:** Leonardo, 06/12: "no comercial e rh, a aba mês a mês tá errado" e "o mês a mês da aba lá tu
+  corrigiu?". A conta era (clientes recorrentes + clientes novos) × ticket, com o ticket vindo da Demanda (receita
+  por cliente novo): quem já é cliente era multiplicado pelo ticket do cliente novo.
+  - **Conta nova** (`receitaDoMesAMes`, uma função só para a aba e para a Rotina do time): no mês com "Receita
+    dos clientes de hoje" informada, receita = essa receita + leads × conversão × ticket; os clientes
+    recorrentes não entram. Mês sem ela usa a conta antiga.
+  - **Linha nova** `driverBasedPlanning.receitaDaBase` (opcional), editável mês a mês.
+  - **"Importar do Funil e da Demanda"** propõe a receita dos clientes de hoje = ponte da meta sem os clientes
+    novos (ano base + mercado + preço − clientes perdidos + produtividade), no desenho do ano base. No plano do
+    dono: 17.929.098,20, que com os 15 milhões dos canais dá os 32,9 milhões de "Fechar a meta". A tela mostra
+    o que vai gravar e a receita projetada **antes** do clique.
+  - **"Carregar o que foi {ano base}"** limpa a linha nova (o ano base é contado por clientes × ticket).
+  - **Plano existente:** sem a linha nova, mesma conta e mesmos números (os testes antigos passam sem mudança).
+    **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 143 arquivos / 2605 testes, `vite build` ok (Node 24), em `80efbfc` (clone fora do iCloud).
+  - **Não conferido:** telas no navegador e no celular; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado, sobre o delta. 2 achados (P2), corrigidos em `80efbfc` com testes vistos
+  falhando: conta zerada não propunha R$ 0 (a reimportação deixava a receita antiga); "Carregar o que foi"
+  mantinha a linha nova importada.
+- **Em aberto:**
+  1. (dono) no plano dele: abrir Comercial e RH › 4. Mês a mês, conferir a proposta e clicar em "Importar".
+  2. (dono) clientes novos não se acumulam mês a mês (o cliente de janeiro não compra de novo em fevereiro): a
+     receita deles no ano é a esperada dos canais.
+  3. (dono) ainda sem entrega: "Adicionar todas" no Plano de Ação; mercado vazio tirando 1,5 ponto da nota.
+  Commits: `0fdc76c`, `80efbfc`.
+
 ## 2026-12-06 — Saldo de 31/12 distribuído pelos meses (a receber e a pagar)
 
 - **O quê:** ramo `feat/saldos-por-mes`, sobre `main` (`91e9330`). Nível Normal + Sensível (`usePlanData.tsx`).
