@@ -15,6 +15,8 @@ export interface LinhaDoPlano<K extends string> {
     deOndeVem?: string;
     isBold?: boolean;
     total?: TotalDoAno;
+    /** Linha que só existe quando a pessoa liga a opção: sem o dado, a tabela não mostra a linha. */
+    opcional?: boolean;
 }
 
 export const LINHAS_DRE: LinhaDoPlano<keyof DRE2026 & string>[] = [
@@ -43,6 +45,7 @@ export const LINHAS_DFC: LinhaDoPlano<keyof DFC2026 & string>[] = [
     { key: 'variacaoContasAReceber', label: '(±) Contas a receber', deOndeVem: 'se sobem, tiram do caixa: receita do mês × prazo de recebimento ÷ 30' },
     { key: 'variacaoEstoques', label: '(±) Estoque', deOndeVem: 'se sobe, tira do caixa: CMV do mês × prazo de estoque ÷ 30' },
     { key: 'variacaoFornecedores', label: '(±) Fornecedores', deOndeVem: 'se sobem, deixam no caixa: (custos variáveis + operacionais) × prazo de pagamento ÷ 30' },
+    { key: 'variacaoImpostosAPagar', label: '(±) Impostos a pagar', deOndeVem: 'o imposto do mês sai do caixa no mês seguinte; o imposto de renda, no mês depois do trimestre', opcional: true },
     { key: 'fco', label: '(=) Caixa da operação (FCO, fluxo de caixa operacional)', deOndeVem: 'soma das linhas acima', isBold: true },
     { key: 'fci', label: '(-) Investimentos (FCI, fluxo de caixa de investimentos)', deOndeVem: 'compras de bens do ano, no mês da compra', isBold: true },
     { key: 'entradasDeEmprestimos', label: '(+) Empréstimos recebidos', deOndeVem: 'valor dos empréstimos novos, no mês de entrada' },
@@ -63,8 +66,9 @@ export const LINHAS_BP: LinhaDoPlano<keyof BP2026 & string>[] = [
     { key: 'ativoNaoCirculante', label: '(+) Ativo não circulante', deOndeVem: 'investimentos do ano menos a depreciação' },
     { key: 'totalAtivos', label: '(=) Total de ativos', deOndeVem: 'o que a empresa tem', isBold: true },
     { key: 'fornecedores', label: 'Fornecedores', deOndeVem: '(custos variáveis + operacionais) × prazo de pagamento ÷ 30' },
+    { key: 'impostosAPagar', label: 'Impostos a pagar', deOndeVem: 'imposto do mês, pago no mês seguinte, e imposto de renda do trimestre', opcional: true },
     { key: 'emprestimosCurtoPrazo', label: 'Empréstimos de curto prazo', deOndeVem: 'o que vence nos próximos 12 meses' },
-    { key: 'passivoCirculante', label: '(=) Passivo circulante', deOndeVem: 'fornecedores + empréstimos de curto prazo', isBold: true },
+    { key: 'passivoCirculante', label: '(=) Passivo circulante', deOndeVem: 'fornecedores + impostos a pagar (se houver) + empréstimos de curto prazo', isBold: true },
     { key: 'emprestimosLongoPrazo', label: '(+) Empréstimos de longo prazo', deOndeVem: 'o que vence depois de 12 meses' },
     { key: 'passivoNaoCirculante', label: '(=) Passivo não circulante', deOndeVem: 'empréstimos de longo prazo', isBold: true },
     { key: 'capitalSocial', label: 'Patrimônio no início do ano e aportes', deOndeVem: 'o que a empresa tinha menos o que devia no fim do ano base + aportes do ano' },
@@ -158,3 +162,31 @@ export const resumoDoAno = (plano: Partial<FinancialPlan2026> | undefined): Resu
 /** Maior diferença do balanço nos 12 meses (em valor absoluto). Plano sem a linha nova vale 0. */
 export const diferencaDoBalanco = (bp: Partial<BP2026> | undefined): number =>
     MONTHS.reduce((maior, m) => Math.max(maior, Math.abs(num(bp?.conferencia?.[m]))), 0);
+
+export interface MesDeCaixaMenor { mes: Month; variacao: number; maiorPeso: { rotulo: string; valor: number } | null }
+
+// O que pode tirar dinheiro do caixa no mês, com o nome que a pessoa lê.
+const SAIDAS_DO_CAIXA: { key: string; rotulo: string }[] = [
+    { key: 'lucroLiquido', rotulo: 'prejuízo do mês' },
+    { key: 'variacaoContasAReceber', rotulo: 'aumento do que os clientes ainda não pagaram' },
+    { key: 'variacaoEstoques', rotulo: 'aumento do estoque' },
+    { key: 'variacaoFornecedores', rotulo: 'pagamento a fornecedores' },
+    { key: 'variacaoImpostosAPagar', rotulo: 'pagamento de impostos' },
+    { key: 'fci', rotulo: 'investimentos' },
+    { key: 'amortizacaoDeDividas', rotulo: 'pagamento de dívidas' },
+    { key: 'retiradaDeLucros', rotulo: 'retirada dos sócios' },
+];
+
+/** Meses em que o caixa diminui e a linha do fluxo de caixa que mais pesa em cada um. Plano não calculado: lista vazia. */
+export const mesesEmQueOCaixaDiminui = (dfc: Partial<DFC2026> | undefined): MesDeCaixaMenor[] => {
+    const variacao = linhaDe(dfc, 'variacaoCaixa');
+    if (!variacao) return [];
+    return MONTHS.filter(m => num(variacao[m]) < 0).map(m => {
+        let maiorPeso: MesDeCaixaMenor['maiorPeso'] = null;
+        SAIDAS_DO_CAIXA.forEach(({ key, rotulo }) => {
+            const valor = num(linhaDe(dfc, key)?.[m]);
+            if (valor < 0 && (!maiorPeso || valor < maiorPeso.valor)) maiorPeso = { rotulo, valor };
+        });
+        return { mes: m, variacao: num(variacao[m]), maiorPeso };
+    });
+};

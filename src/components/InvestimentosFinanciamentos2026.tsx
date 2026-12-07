@@ -3,6 +3,7 @@ import { usePlan } from '../hooks/usePlanData';
 import type { ListaInvestimento2026, Month } from '../types';
 import { MONTHS, MONTH_LABELS } from '../types';
 import { parcelaPrice } from '../utils/calculos/investimentos';
+import { giroInicialEstimado } from '../utils/calculos/planoFinanceiro';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
@@ -54,8 +55,10 @@ const BotaoAdicionar: React.FC<{ rotulo: string; onClick: () => void }> = ({ rot
 export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara?: IrPara } = {}): React.JSX.Element {
     const {
         planData, updateJurosDividaAtual, addItemInvestimento2026, updateItemInvestimento2026, removeItemInvestimento2026, anoPlano, anoBase,
-        updateRetiradaMensal, updateInvestmentData,
+        updateRetiradaMensal, updateInvestmentData, updateSaldoInicialDoGiro, updateImpostosNoMesSeguinte, scenarios2026, baseScenario,
     } = usePlan();
+    // O que o sistema usa quando o saldo real não é informado: a mesma conta do fluxo de caixa.
+    const estimado = giroInicialEstimado(scenarios2026?.[baseScenario]?.projection, planData.investment, planData.financialSheet);
     const bloco = planData.investment2026;
     const fraseDaSelic = fraseDaSelicPrevista(fotoDaEconomiaSegura(planData.economia), anoPlano);
     const financing = planData.investment?.financing;
@@ -191,6 +194,50 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 </div>
             </Secao>
 
+            <Secao titulo={`A receber e a pagar em 31/12/${anoBase}`}>
+                <p className="px-4 text-xs text-gray-500">
+                    Opcional. É o saldo real do fim de {anoBase}: o que os clientes ainda deviam e o que você ainda devia a fornecedores.
+                    Muda o caixa dos primeiros meses; não muda o lucro. Deixe vazio para o sistema estimar pelos prazos.
+                </p>
+                <div className="grid gap-4 p-4 sm:grid-cols-2">
+                    {SALDOS_INICIAIS.map(({ campo, rotulo, estimativa }) => (
+                        <div key={campo}>
+                            <p className="text-sm font-medium text-gray-700" aria-hidden="true">{rotulo}</p>
+                            <CurrencyInput
+                                aria-label={rotulo}
+                                value={bloco[campo] ?? null}
+                                onChange={(v: string) => updateSaldoInicialDoGiro(campo, v)}
+                                soGravaSeEditou
+                                className={`mt-1 ${CAMPO}`}
+                            />
+                            <p className="mt-1 text-xs text-gray-500">
+                                {typeof bloco[campo] === 'number'
+                                    ? `Você informou o saldo real. A estimativa pelos prazos seria ${formatCurrency(estimado[estimativa])}.`
+                                    : `Sem preencher, o sistema usa a estimativa pelos prazos: ${formatCurrency(estimado[estimativa])}.`}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            </Secao>
+
+            <Secao titulo="Quando os impostos saem do caixa">
+                <div className="p-4 pt-0">
+                    <label className="flex items-start gap-3 text-sm text-gray-800">
+                        <input
+                            type="checkbox"
+                            className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-orange focus:ring-brand-orange"
+                            checked={bloco.impostosNoMesSeguinte === true}
+                            onChange={e => updateImpostosNoMesSeguinte(e.target.checked)}
+                        />
+                        <span>Pago os impostos da venda no mês seguinte, e o imposto de renda no mês depois de cada trimestre</span>
+                    </label>
+                    <p className="mt-2 text-xs text-gray-500">
+                        Sem marcar, o imposto sai do caixa no mesmo mês da venda. Marcar não muda o lucro: muda só o mês em que o dinheiro sai.
+                        Em janeiro sai o imposto de dezembro de {anoBase}.
+                    </p>
+                </div>
+            </Secao>
+
             <Secao titulo="Prazos do capital de giro">
                 {/* Mesmo dado e mesmo atualizador da Coleta de Dados › Caixa e dívidas: editável nos dois lugares. */}
                 <p className="px-4 text-xs text-gray-500">Em dias. 0 = à vista / sem estoque. É o mesmo número da Coleta: mudar aqui muda lá.</p>
@@ -213,6 +260,11 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
         </div>
     );
 }
+
+const SALDOS_INICIAIS = [
+    { campo: 'contasAReceberInicial', rotulo: 'A receber de clientes (R$)', estimativa: 'contasAReceber' },
+    { campo: 'contasAPagarInicial', rotulo: 'A pagar a fornecedores (R$)', estimativa: 'fornecedores' },
+] as const;
 
 const PRAZOS = [
     { campo: 'prazoMedioRecebimento', rotulo: 'Prazo médio de recebimento (dias)' },

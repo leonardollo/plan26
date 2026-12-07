@@ -6,7 +6,9 @@ import { projetarCenario } from './cenario';
 
 // Ano do plano dos testes antigos: 2026, ainda com PIS e COFINS.
 const ANO = 2026;
-import { calcularPlanoFinanceiro2026, despesasFixasDaDre } from './planoFinanceiro';
+import { calcularPlanoFinanceiro2026, despesasFixasDaDre, giroInicialEstimado } from './planoFinanceiro';
+import { normalizarInvestimento2026 } from './investimentos';
+import { mesesEmQueOCaixaDiminui } from '../linhasDoPlanoFinanceiro';
 
 const mesesIguais = (valor: number): MonthlyData =>
     MONTHS.reduce((acc, m) => ({ ...acc, [m]: valor }), {} as MonthlyData);
@@ -362,5 +364,104 @@ describe('despesasFixasDaDre', () => {
     it('soma folha, marketing, operacionais (com aluguel) e outras despesas fixas', () => {
         const { dre } = calcularPlanoFinanceiro2026(otimista(), simples, investimento);
         expect(despesasFixasDaDre(dre).jan).toBeCloseTo(41800);
+    });
+});
+
+// Base: dezembro do ano base com receita 100 mil, imposto 6 mil, CMV 40 mil e aluguel 10 mil; prazos de 30 dias.
+// Estimativa em 31/12: a receber 100 mil, a pagar 50 mil. No plano: a receber 120 mil, a pagar 58.450, imposto 7.200.
+describe('caixa mais perto do real: saldos de 31/12 e impostos no mês seguinte', () => {
+    const calc = (o: Partial<InvestmentData2026> = {}, taxes = simples, base: FinancialSheetData | null = baseDeExemplo()) =>
+        calcularPlanoFinanceiro2026(otimista(), taxes, investimento, bloco(o), base ?? undefined);
+    const fecha = (bp: Record<string, MonthlyData>) => MONTHS.forEach(m => expect(bp.conferencia[m]).toBeCloseTo(0, 6));
+
+    it('sem os campos novos (ou vazios), o plano sai idêntico e sem linha nova', () => {
+        const antes = JSON.stringify(calcularPlanoFinanceiro2026(otimista(), simples, investimento, bloco(), baseDeExemplo()));
+        expect(JSON.stringify(calc({ contasAReceberInicial: null, contasAPagarInicial: null, impostosNoMesSeguinte: false }))).toBe(antes);
+        const { dfc, bp } = calc();
+        expect('variacaoImpostosAPagar' in dfc).toBe(false);
+        expect('impostosAPagar' in bp).toBe(false);
+        expect(dfc.variacaoContasAReceber.jan).toBeCloseTo(100000 - 120000);
+    });
+
+    it('a receber real de 300 mil: janeiro recebe a diferença, o lucro não muda e o balanço fecha', () => {
+        const sem = calc();
+        const { dre, dfc, bp } = calc({ contasAReceberInicial: 300000 });
+        expect(dfc.variacaoContasAReceber.jan).toBeCloseTo(300000 - 120000);
+        expect(dfc.saldoFinalCaixa.dez! - sem.dfc.saldoFinalCaixa.dez!).toBeCloseTo(200000);
+        expect(dre.lucroLiquido).toEqual(sem.dre.lucroLiquido);
+        fecha(bp);
+    });
+
+    it('a pagar real de 0 é saldo válido (não é "vazio")', () => {
+        const { dfc, bp } = calc({ contasAPagarInicial: 0 });
+        expect(dfc.variacaoFornecedores.jan).toBeCloseTo(58450);
+        fecha(bp);
+    });
+
+    it('saldo negativo, NaN ou texto vale "não informado": usa a estimativa', () => {
+        const antes = JSON.stringify(calc());
+        for (const ruim of [-5, NaN, Infinity, '300000']) {
+            expect(JSON.stringify(calc({ contasAReceberInicial: ruim as any, contasAPagarInicial: ruim as any }))).toBe(antes);
+        }
+    });
+
+    it('impostos no mês seguinte (Simples): janeiro paga os 6 mil de dezembro, o lucro não muda e o balanço fecha', () => {
+        const sem = calc();
+        const { dre, dfc, bp } = calc({ impostosNoMesSeguinte: true });
+        expect(dfc.variacaoImpostosAPagar.jan).toBeCloseTo(7200 - 6000);
+        expect(dfc.variacaoImpostosAPagar.fev).toBeCloseTo(0);
+        expect(dfc.fco.jan! - sem.dfc.fco.jan!).toBeCloseTo(1200);
+        expect(bp.impostosAPagar.dez).toBeCloseTo(7200);
+        expect(bp.passivoCirculante.dez! - sem.bp.passivoCirculante.dez!).toBeCloseTo(7200);
+        expect(dfc.saldoFinalCaixa.dez! - sem.dfc.saldoFinalCaixa.dez!).toBeCloseTo(1200);
+        expect(dre.lucroLiquido).toEqual(sem.dre.lucroLiquido);
+        fecha(bp);
+    });
+
+    it('sem dezembro do ano base, janeiro não inventa salto de imposto', () => {
+        const { dfc, bp } = calc({ impostosNoMesSeguinte: true }, simples, null);
+        expect(dfc.variacaoImpostosAPagar.jan).toBeCloseTo(0);
+        fecha(bp);
+    });
+
+    it('Lucro Real: o imposto de renda do 1º trimestre sai em abril', () => {
+        const { dre, dfc, bp } = calc({ impostosNoMesSeguinte: true }, real);
+        const ir = (m: 'jan' | 'fev' | 'mar' | 'abr') => dre.irpjCsll[m]!;
+        expect(ir('jan')).toBeGreaterThan(0);
+        expect(bp.impostosAPagar.mar! - dre.impostosVendas.mar!).toBeCloseTo(ir('jan') + ir('fev') + ir('mar'));
+        expect(dfc.variacaoImpostosAPagar.abr! - (dre.impostosVendas.abr! - dre.impostosVendas.mar!))
+            .toBeCloseTo(ir('abr') - (ir('jan') + ir('fev') + ir('mar')));
+        fecha(bp);
+    });
+
+    it('a estimativa mostrada na tela é a que a conta usa', () => {
+        expect(giroInicialEstimado(otimista(), investimento, baseDeExemplo())).toEqual({ contasAReceber: 100000, estoques: 40000, fornecedores: 50000 });
+        // Sem dezembro do ano base: a posição de janeiro do plano.
+        expect(giroInicialEstimado(otimista(), investimento).contasAReceber).toBeCloseTo(120000);
+        expect(giroInicialEstimado(undefined, undefined)).toEqual({ contasAReceber: 0, estoques: 0, fornecedores: 0 });
+    });
+
+    it('campos estragados no banco são apagados na carga', () => {
+        const lido = normalizarInvestimento2026({ contasAReceberInicial: 'x', contasAPagarInicial: -1, impostosNoMesSeguinte: 'sim', retiradaMensal: 5 });
+        expect('contasAReceberInicial' in lido).toBe(false);
+        expect('contasAPagarInicial' in lido).toBe(false);
+        expect('impostosNoMesSeguinte' in lido).toBe(false);
+        expect(lido.retiradaMensal).toBe(5);
+        const bom = normalizarInvestimento2026({ contasAReceberInicial: 10, contasAPagarInicial: 0, impostosNoMesSeguinte: true });
+        expect(bom).toMatchObject({ contasAReceberInicial: 10, contasAPagarInicial: 0, impostosNoMesSeguinte: true });
+    });
+
+    it('meses em que o caixa diminui, com o que mais pesa', () => {
+        const dfc = {
+            variacaoCaixa: { ...mesesIguais(10), fev: -300, mar: -50 },
+            fci: { ...mesesIguais(0), fev: -250 },
+            variacaoContasAReceber: { ...mesesIguais(0), fev: -100, mar: 20 },
+            lucroLiquido: { ...mesesIguais(5), mar: -70 },
+        };
+        expect(mesesEmQueOCaixaDiminui(dfc as any)).toEqual([
+            { mes: 'fev', variacao: -300, maiorPeso: { rotulo: 'investimentos', valor: -250 } },
+            { mes: 'mar', variacao: -50, maiorPeso: { rotulo: 'prejuízo do mês', valor: -70 } },
+        ]);
+        expect(mesesEmQueOCaixaDiminui(undefined)).toEqual([]);
     });
 });
