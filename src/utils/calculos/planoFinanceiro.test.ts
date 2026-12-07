@@ -6,7 +6,7 @@ import { projetarCenario } from './cenario';
 
 // Ano do plano dos testes antigos: 2026, ainda com PIS e COFINS.
 const ANO = 2026;
-import { calcularPlanoFinanceiro2026, despesasFixasDaDre, giroInicialEstimado } from './planoFinanceiro';
+import { calcularPlanoFinanceiro2026, despesasFixasDaDre, distribuicaoDoSaldo, giroInicialEstimado } from './planoFinanceiro';
 import { normalizarInvestimento2026 } from './investimentos';
 import { mesesEmQueOCaixaDiminui } from '../linhasDoPlanoFinanceiro';
 
@@ -463,5 +463,67 @@ describe('caixa mais perto do real: saldos de 31/12 e impostos no mês seguinte'
             { mes: 'mar', variacao: -50, maiorPeso: { rotulo: 'prejuízo do mês', valor: -70 } },
         ]);
         expect(mesesEmQueOCaixaDiminui(undefined)).toEqual([]);
+    });
+});
+
+// Saldo real a receber de 300 mil em 31/12; no plano, a receber dos meses = 120 mil; a pagar dos meses = 58.450.
+describe('saldo de 31/12 distribuído pelos meses', () => {
+    const calc = (o: Partial<InvestmentData2026> = {}) =>
+        calcularPlanoFinanceiro2026(otimista(), simples, investimento, bloco(o), baseDeExemplo());
+    const fecha = (bp: Record<string, MonthlyData>) => MONTHS.forEach(m => expect(bp.conferencia[m]).toBeCloseTo(0, 6));
+
+    it('sem meses preenchidos (ausente, vazio ou só zeros), o plano sai idêntico: tudo em janeiro', () => {
+        const antes = JSON.stringify(calc({ contasAReceberInicial: 300000, contasAPagarInicial: 80000 }));
+        for (const porMes of [undefined, {}, { jan: 0, fev: 0 }, 'x', { jan: -5, fev: 'a' }]) {
+            expect(JSON.stringify(calc({
+                contasAReceberInicial: 300000, contasAPagarInicial: 80000,
+                contasAReceberInicialPorMes: porMes as any, contasAPagarInicialPorMes: porMes as any,
+            }))).toBe(antes);
+        }
+    });
+
+    it('a receber: 100 mil em janeiro, 150 mil em fevereiro, 50 mil em março; o caixa do fim do ano é o mesmo', () => {
+        const tudoEmJaneiro = calc({ contasAReceberInicial: 300000 });
+        const { dre, dfc, bp } = calc({ contasAReceberInicial: 300000, contasAReceberInicialPorMes: { jan: 100000, fev: 150000, mar: 50000 } });
+        // Janeiro: saldo de 300 mil vira 120 mil dos meses + 200 mil ainda em aberto.
+        expect(dfc.variacaoContasAReceber.jan).toBeCloseTo(300000 - 320000);
+        expect(dfc.variacaoContasAReceber.fev).toBeCloseTo(150000);
+        expect(dfc.variacaoContasAReceber.mar).toBeCloseTo(50000);
+        expect(dfc.variacaoContasAReceber.abr).toBeCloseTo(0);
+        expect(bp.contasAReceber.jan).toBeCloseTo(320000);
+        expect(bp.contasAReceber.mar).toBeCloseTo(120000);
+        expect(dfc.saldoFinalCaixa.jan! - tudoEmJaneiro.dfc.saldoFinalCaixa.jan!).toBeCloseTo(-200000);
+        expect(dfc.saldoFinalCaixa.dez).toBeCloseTo(tudoEmJaneiro.dfc.saldoFinalCaixa.dez!);
+        expect(dre.lucroLiquido).toEqual(tudoEmJaneiro.dre.lucroLiquido);
+        fecha(bp);
+    });
+
+    it('a pagar: 80 mil, com 30 mil em março e o resto (50 mil) em janeiro', () => {
+        const tudoEmJaneiro = calc({ contasAPagarInicial: 80000 });
+        const { dfc, bp } = calc({ contasAPagarInicial: 80000, contasAPagarInicialPorMes: { mar: 30000 } });
+        expect(bp.fornecedores.jan).toBeCloseTo(58450 + 30000);
+        expect(dfc.variacaoFornecedores.mar).toBeCloseTo(-30000);
+        expect(dfc.saldoFinalCaixa.jan! - tudoEmJaneiro.dfc.saldoFinalCaixa.jan!).toBeCloseTo(30000);
+        expect(dfc.saldoFinalCaixa.dez).toBeCloseTo(tudoEmJaneiro.dfc.saldoFinalCaixa.dez!);
+        fecha(bp);
+    });
+
+    it('meses somando mais que o saldo: o que passa é ignorado, na ordem dos meses', () => {
+        const d = distribuicaoDoSaldo(100, { jan: 60, fev: 60, mar: 60 });
+        expect(d).toEqual({ emAberto: [40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], semDistribuir: 0, aMais: 80, distribuido: true });
+        fecha(calc({ contasAReceberInicial: 100, contasAReceberInicialPorMes: { jan: 60, fev: 60, mar: 60 } }).bp);
+    });
+
+    it('distribuição sem saldo informado não vale nada; dezembro deixa o resto em aberto até dezembro', () => {
+        expect(distribuicaoDoSaldo(null, { fev: 10 }).distribuido).toBe(false);
+        expect(distribuicaoDoSaldo(100, { dez: 100 }).emAberto).toEqual([100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 0]);
+        expect(distribuicaoDoSaldo(100, { fev: 30 })).toMatchObject({ semDistribuir: 70, aMais: 0, emAberto: [30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+    });
+
+    it('distribuição estragada no banco é limpa na carga', () => {
+        expect('contasAReceberInicialPorMes' in normalizarInvestimento2026({ contasAReceberInicialPorMes: 'x' })).toBe(false);
+        expect('contasAPagarInicialPorMes' in normalizarInvestimento2026({ contasAPagarInicialPorMes: [1, 2] })).toBe(false);
+        expect(normalizarInvestimento2026({ contasAReceberInicialPorMes: { jan: 10, fev: -1, mar: 'a', xyz: 5, abr: Infinity } }).contasAReceberInicialPorMes)
+            .toEqual({ jan: 10 });
     });
 });

@@ -29,6 +29,18 @@ export const normalizarInvestimento2026 = (lido: unknown): InvestmentData2026 =>
         const v = limpo[campo];
         if (campo in limpo && v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) delete limpo[campo];
     }
+    // Distribuição do saldo pelos meses: só mês conhecido com número finito e não negativo sobrevive.
+    for (const campo of ['contasAReceberInicialPorMes', 'contasAPagarInicialPorMes']) {
+        if (!(campo in limpo)) continue;
+        const v = limpo[campo];
+        if (!v || typeof v !== 'object' || Array.isArray(v)) { delete limpo[campo]; continue; }
+        const porMes: MonthlyData = {};
+        MONTHS.forEach(m => {
+            const n = (v as Record<string, unknown>)[m];
+            if (typeof n === 'number' && Number.isFinite(n) && n >= 0) porMes[m] = n;
+        });
+        limpo[campo] = porMes;
+    }
     if ('impostosNoMesSeguinte' in limpo && typeof limpo.impostosNoMesSeguinte !== 'boolean') delete limpo.impostosNoMesSeguinte;
     return {
         ...limpo,

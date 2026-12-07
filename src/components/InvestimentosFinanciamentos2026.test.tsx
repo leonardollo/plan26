@@ -290,7 +290,7 @@ describe('InvestimentosFinanciamentos2026 — saldos de 31/12 e quando os impost
         const { container } = render(<InvestimentosFinanciamentos2026 />);
         expect(container.textContent).toMatch(/Você informou o saldo real\. A estimativa pelos prazos seria R\$\s100\.000,00\./);
         expect(container.textContent).toMatch(/Você informou o saldo real\. A estimativa pelos prazos seria R\$\s20\.000,00\./);
-        expect(container.textContent).not.toMatch(/Sem preencher/);
+        expect(container.textContent).not.toMatch(/Sem preencher, o sistema/);
     });
 
     it('saldo de R$ 0 informado: passar pelo campo sem digitar não apaga o saldo', () => {
@@ -302,6 +302,37 @@ describe('InvestimentosFinanciamentos2026 — saldos de 31/12 e quando os impost
             fireEvent.blur(campo);
         }
         expect(planoFalso.updateSaldoInicialDoGiro).not.toHaveBeenCalled();
+    });
+
+    it('sem saldo informado (ou R$ 0), não há o que distribuir pelos meses', () => {
+        montar({ contasAReceberInicial: 0 });
+        render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.queryByRole('group', { name: 'Em que mês os clientes pagam esse saldo' })).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Em que mês você paga esse saldo' })).toBeNull();
+    });
+
+    it('com saldo: 12 meses para distribuir, o que falta vai para janeiro e a digitação grava o mês', () => {
+        montar({ contasAReceberInicial: 300000, contasAReceberInicialPorMes: { fev: 150000 } });
+        planoFalso.updateSaldoInicialPorMes = vi.fn();
+        render(<InvestimentosFinanciamentos2026 />);
+        const grupo = screen.getByRole('group', { name: 'Em que mês os clientes pagam esse saldo' });
+        expect(grupo.querySelectorAll('input')).toHaveLength(12);
+        expect(grupo.textContent).toMatch(/Falta distribuir R\$\s150\.000,00: entra em janeiro/);
+        const marco = screen.getByLabelText('Em que mês os clientes pagam esse saldo: Março');
+        fireEvent.focus(marco);
+        fireEvent.change(marco, { target: { value: '50000' } });
+        fireEvent.blur(marco);
+        expect(planoFalso.updateSaldoInicialPorMes).toHaveBeenCalledWith('contasAReceberInicialPorMes', 'mar', '50000');
+    });
+
+    it('meses somando mais que o saldo: avisa quanto passa; tudo distribuído: diz que está completo', () => {
+        montar({
+            contasAReceberInicial: 100, contasAReceberInicialPorMes: { jan: 60, fev: 60 },
+            contasAPagarInicial: 100, contasAPagarInicialPorMes: { jan: 40, mar: 60 },
+        });
+        render(<InvestimentosFinanciamentos2026 />);
+        expect(screen.getByRole('alert').textContent).toMatch(/Os meses somam R\$\s20,00 a mais que o saldo/);
+        expect(screen.getByRole('group', { name: 'Em que mês você paga esse saldo' }).textContent).toMatch(/O saldo todo está distribuído pelos meses\./);
     });
 
     it('impostos no mês seguinte: desmarcado por padrão, e o clique grava', () => {

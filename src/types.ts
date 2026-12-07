@@ -356,6 +356,10 @@ export interface InvestmentData2026 {
     contasAReceberInicial?: number | null;
     /** Saldo real a pagar a fornecedores em 31/12 do ano base. Ausente ou vazio: vale a estimativa pelos prazos. */
     contasAPagarInicial?: number | null;
+    /** Quanto do saldo a receber de 31/12 entra em cada mês. Ausente ou vazio: tudo em janeiro. */
+    contasAReceberInicialPorMes?: MonthlyData;
+    /** Quanto do saldo a pagar de 31/12 sai em cada mês. Ausente ou vazio: tudo em janeiro. */
+    contasAPagarInicialPorMes?: MonthlyData;
     /** Imposto da venda pago no mês seguinte e IRPJ/CSLL no mês depois do trimestre. Ausente: tudo no mesmo mês. */
     impostosNoMesSeguinte?: boolean;
 }
@@ -1014,6 +1018,7 @@ export interface PlanContextType {
     updateRetiradaMensal: (value: string) => void;
     updateSaldoInicialDoGiro: (campo: 'contasAReceberInicial' | 'contasAPagarInicial', value: string) => void;
     updateImpostosNoMesSeguinte: (ligado: boolean) => void;
+    updateSaldoInicialPorMes: (campo: 'contasAReceberInicialPorMes' | 'contasAPagarInicialPorMes', mes: Month, value: string) => void;
     addItemInvestimento2026: (lista: ListaInvestimento2026) => void;
     updateItemInvestimento2026: (lista: ListaInvestimento2026, id: string, campo: string, value: string) => void;
     removeItemInvestimento2026: (lista: ListaInvestimento2026, id: string) => void;

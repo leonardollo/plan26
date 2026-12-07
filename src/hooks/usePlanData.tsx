@@ -2131,6 +2131,15 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const n = numeroOuNulo(value);
             return {...p, investment2026: {...p.investment2026, [campo]: n !== null && n >= 0 ? n : null}};
         }),
+        // Mês fora da lista é ignorado; valor vazio ou negativo apaga o mês (volta a "não distribuído").
+        updateSaldoInicialPorMes: (campo, mes, value) => setPlanData(p => {
+            if (!MONTHS.includes(mes)) return p;
+            const n = numeroOuNulo(value);
+            const antes = p.investment2026?.[campo];
+            const porMes: MonthlyData = { ...(antes && typeof antes === 'object' ? antes : {}) };
+            if (n !== null && n >= 0) porMes[mes] = n; else delete porMes[mes];
+            return {...p, investment2026: {...p.investment2026, [campo]: porMes}};
+        }),
         updateImpostosNoMesSeguinte: (ligado) => setPlanData(p => ({...p, investment2026: {...p.investment2026, impostosNoMesSeguinte: ligado === true}})),
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
