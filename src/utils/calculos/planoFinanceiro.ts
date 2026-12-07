@@ -229,13 +229,15 @@ export const distribuicaoDoSaldo = (saldo: unknown, porMes: unknown): Distribuic
     const valores = MONTHS.map(m => saldoInformado(meses[m]) ?? 0);
     const soma = valores.reduce((a, b) => a + b, 0);
     if (total === undefined || soma === 0) return { emAberto: MONTHS.map(() => 0), semDistribuir: 0, aMais: 0, distribuido: false };
-    const semDistribuir = Math.max(0, total - soma);
+    // Diferença em centavos inteiros: 100,10 + 200,20 não pode virar "falta R$ 0,00" por resto de ponto flutuante.
+    const diferenca = Math.round((total - soma) * 100) / 100;
+    const semDistribuir = Math.max(0, diferenca);
     let resta = total;
     const emAberto = valores.map((v, i) => {
         resta -= Math.min(resta, v + (i === 0 ? semDistribuir : 0));
         return resta;
     });
-    return { emAberto, semDistribuir, aMais: Math.max(0, soma - total), distribuido: true };
+    return { emAberto, semDistribuir, aMais: Math.max(0, -diferenca), distribuido: true };
 };
 
 /** Capital de giro de cada mês do plano, pelos prazos médios. Prazo vazio, 0, texto ou negativo vale 0 dias (o sistema não chuta 30). */

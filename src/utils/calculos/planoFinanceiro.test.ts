@@ -520,6 +520,13 @@ describe('saldo de 31/12 distribuído pelos meses', () => {
         expect(distribuicaoDoSaldo(100, { fev: 30 })).toMatchObject({ semDistribuir: 70, aMais: 0, emAberto: [30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
     });
 
+    it('centavos: soma que bate com o saldo não vira "falta" nem "a mais" por resto de ponto flutuante', () => {
+        expect(distribuicaoDoSaldo(300.3, { jan: 100.1, fev: 200.2 })).toMatchObject({ semDistribuir: 0, aMais: 0 });
+        expect(distribuicaoDoSaldo(0.3, { jan: 0.1, fev: 0.2 })).toMatchObject({ semDistribuir: 0, aMais: 0 });
+        expect(distribuicaoDoSaldo(100, { jan: 99.99 })).toMatchObject({ semDistribuir: 0.01, aMais: 0 });
+        expect(distribuicaoDoSaldo(100, { jan: 100.01 })).toMatchObject({ semDistribuir: 0, aMais: 0.01 });
+    });
+
     it('distribuição estragada no banco é limpa na carga', () => {
         expect('contasAReceberInicialPorMes' in normalizarInvestimento2026({ contasAReceberInicialPorMes: 'x' })).toBe(false);
         expect('contasAPagarInicialPorMes' in normalizarInvestimento2026({ contasAPagarInicialPorMes: [1, 2] })).toBe(false);
