@@ -293,6 +293,17 @@ describe('InvestimentosFinanciamentos2026 — saldos de 31/12 e quando os impost
         expect(container.textContent).not.toMatch(/Sem preencher/);
     });
 
+    it('saldo de R$ 0 informado: passar pelo campo sem digitar não apaga o saldo', () => {
+        montar({ contasAReceberInicial: 0, contasAPagarInicial: 0 });
+        render(<InvestimentosFinanciamentos2026 />);
+        for (const rotulo of ['A receber de clientes (R$)', 'A pagar a fornecedores (R$)']) {
+            const campo = screen.getByLabelText(rotulo);
+            fireEvent.focus(campo);
+            fireEvent.blur(campo);
+        }
+        expect(planoFalso.updateSaldoInicialDoGiro).not.toHaveBeenCalled();
+    });
+
     it('impostos no mês seguinte: desmarcado por padrão, e o clique grava', () => {
         montar();
         const { container } = render(<InvestimentosFinanciamentos2026 />);

@@ -207,6 +207,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                                 aria-label={rotulo}
                                 value={bloco[campo] ?? null}
                                 onChange={(v: string) => updateSaldoInicialDoGiro(campo, v)}
+                                soGravaSeEditou
                                 className={`mt-1 ${CAMPO}`}
                             />
                             <p className="mt-1 text-xs text-gray-500">
