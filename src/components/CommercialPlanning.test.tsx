@@ -946,3 +946,91 @@ describe('CommercialPlanning — achados da revisão', () => {
         expect(screen.getByRole('region', { name: 'Custo do turnover' }).textContent).toMatch(/Falta informar os desligamentos de hoje/);
     });
 });
+
+describe('CommercialPlanning — Mês a mês: receita dos clientes de hoje + clientes novos', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    // Ano base de 1.200.000 (100 mil por mês); mercado 10% → clientes de hoje 1.320.000 no ano (110 mil por mês).
+    // Canais: 1.200 leads × 50% × 40% × 50% = 120 vendas; 240.000 ÷ 120 = R$ 2.000 por venda → 240.000 de clientes novos.
+    const comAnoBase = () => {
+        montarPlano();
+        planoFalso.planData.financialSheet = { receitaBruta: { values2025: Object.fromEntries(MESES.map(m => [m, 100000])) } };
+        planoFalso.planData.marketAnalysis = { marketCompetition: { taxaCrescimentoMercado: 10 } };
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 0, leads: 1200, expectedRevenue: 240000 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 50, conversionRateMqlToSql: 40, conversionRateSqlToSale: 50 };
+    };
+
+    it('antes do clique, mostra o que vai gravar e a receita projetada; nada é gravado', () => {
+        comAnoBase();
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        const proposta = screen.getByTestId('proposta-do-mes-a-mes').textContent!;
+        expect(proposta).toMatch(/Receita dos clientes de hoje: R\$\s1\.320\.000,00 no ano/);
+        expect(proposta).toMatch(/100 leads por mês, conversão de 10,00%, ticket de R\$\s2\.000,00/);
+        expect(proposta).toMatch(/Receita projetada depois de importar: R\$\s1\.560\.000,00/);
+        expect(planoFalso.updateDriverBasedPlanning).not.toHaveBeenCalled();
+    });
+
+    it('o clique grava a receita dos clientes de hoje nos 12 meses e não grava clientes recorrentes', () => {
+        comAnoBase();
+        planoFalso.summary2025 = { custoColaboradorAno: 0, monthlySummary: [], ticketMedio: 500, receitaTotal: 1200000 };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        fireEvent.click(screen.getByRole('button', { name: /Importar do Funil/ }));
+        const chamadas = planoFalso.updateDriverBasedPlanning.mock.calls;
+        expect(chamadas.filter((c: string[]) => c[0] === 'receitaDaBase')).toHaveLength(12);
+        expect(chamadas).toContainEqual(['receitaDaBase', 'jan', '110000']);
+        expect(chamadas).toContainEqual(['ticketMedio', 'jan', '2000']);
+        expect(chamadas.map((c: string[]) => c[0])).not.toContain('clientesRecorrentes');
+    });
+
+    it('depois de gravado, a tabela soma o que foi anunciado e a linha nova é editável', () => {
+        comAnoBase();
+        const todo = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
+        planoFalso.planData.commercialPlanning.driverBasedPlanning = {
+            leadsQualificados: todo(100), taxaConversao: todo(10), clientesRecorrentes: todo(999), ticketMedio: todo(2000), receitaDaBase: todo(110000),
+        };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        const linha = screen.getByText('(=) Receita projetada (R$)').closest('tr')!;
+        expect(linha.textContent).toMatch(/1\.560\.000,00/);
+        expect(document.body.textContent).toMatch(/os clientes recorrentes não entram na conta/);
+        const campo = screen.getByLabelText('Receita dos clientes de hoje (R$): Janeiro');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '120000' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateDriverBasedPlanning).toHaveBeenCalledWith('receitaDaBase', 'jan', '120000');
+    });
+
+    it('"Carregar o que foi" limpa a receita dos clientes de hoje: a tabela volta à conta do ano base, sem misturar', () => {
+        comAnoBase();
+        const todo = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
+        planoFalso.planData.commercialPlanning.driverBasedPlanning = {
+            leadsQualificados: todo(100), taxaConversao: todo(10), clientesRecorrentes: todo(50), ticketMedio: todo(2000), receitaDaBase: todo(110000),
+        };
+        planoFalso.summary2025 = { custoColaboradorAno: 0, monthlySummary: [], ticketMedio: 500, receitaTotal: 1200000 };
+        planoFalso.anoBase = 2026;
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        fireEvent.click(screen.getByRole('button', { name: /Carregar o que foi/ }));
+        const limpezas = planoFalso.updateDriverBasedPlanning.mock.calls.filter((c: string[]) => c[0] === 'receitaDaBase');
+        expect(limpezas).toHaveLength(12);
+        expect(limpezas.every((c: string[]) => c[2] === '')).toBe(true);
+    });
+
+    it('"Carregar o que foi" em plano sem a linha nova não grava nada nela', () => {
+        montarPlano();
+        planoFalso.summary2025 = { custoColaboradorAno: 0, monthlySummary: [], ticketMedio: 500, receitaTotal: 1200000 };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        fireEvent.click(screen.getByRole('button', { name: /Carregar o que foi/ }));
+        expect(planoFalso.updateDriverBasedPlanning.mock.calls.map((c: string[]) => c[0])).not.toContain('receitaDaBase');
+    });
+
+    it('plano antigo (sem a linha nova): a receita projetada é a de sempre', () => {
+        montarPlano();
+        const todo = (v: number) => Object.fromEntries(MESES.map(m => [m, v]));
+        planoFalso.planData.commercialPlanning.driverBasedPlanning = {
+            leadsQualificados: todo(100), taxaConversao: todo(10), clientesRecorrentes: todo(50), ticketMedio: todo(1000),
+        };
+        render(<CommercialPlanning abaInicial="driver-based" />);
+        expect(screen.getByText('(=) Receita projetada (R$)').closest('tr')!.textContent).toMatch(/720\.000,00/);
+        expect(screen.getByTestId('proposta-do-mes-a-mes').textContent).toMatch(/Receita dos clientes de hoje: nada \(falta a receita do ano base\)/);
+    });
+});

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { divergeMaisDe5Pct, driversDoFunilEDemanda, faltaDosVendedores, paraGravar, vendedoresPelaConta } from './comercial';
+import { divergeMaisDe5Pct, driversDoFunilEDemanda, faltaDosVendedores, paraGravar, receitaDoMesAMes, receitaDosClientesDeHojeProposta, vendedoresPelaConta } from './comercial';
+import { ponteDaMeta } from './orcamentoPelaMeta';
+import { MONTHS, MonthlyData } from '../../types';
 
 describe('paraGravar: o número vai com ponto decimal, que o parseFloat da gravação entende', () => {
     it.each([
@@ -134,5 +136,85 @@ describe('vendedoresPelaConta: cada lead é uma prospecção e cada SQL é um at
 
     it('vendedores de hoje em branco contam como zero', () => {
         expect(vendedoresPelaConta({ ...base, vendedoresHoje: null })!.contratar).toBe(3);
+    });
+});
+
+const todoMes = (v: number): MonthlyData => MONTHS.reduce((acc, m) => ({ ...acc, [m]: v }), {} as MonthlyData);
+
+describe('receitaDoMesAMes — a receita da aba Mês a mês', () => {
+    it('plano antigo (sem receita dos clientes de hoje): a conta de sempre, (recorrentes + novos) × ticket', () => {
+        const { meses, totais } = receitaDoMesAMes({
+            leadsQualificados: todoMes(100), taxaConversao: todoMes(10), clientesRecorrentes: todoMes(50), ticketMedio: todoMes(1000),
+        });
+        expect(meses[0]).toMatchObject({ novosClientes: 10, totalClientes: 60, receitaTotal: 60000, pelaReceita: false });
+        expect(totais.receitaTotal).toBe(720000);
+        expect(totais.ticketMedio).toBe(1000);
+        expect(totais.pelaReceita).toBe(false);
+    });
+
+    it('conta nova: receita dos clientes de hoje + clientes novos × ticket; os recorrentes não entram', () => {
+        const { meses, totais } = receitaDoMesAMes({
+            leadsQualificados: todoMes(100), taxaConversao: todoMes(10), clientesRecorrentes: todoMes(50), ticketMedio: todoMes(1000),
+            receitaDaBase: todoMes(200000),
+        });
+        expect(meses[0]).toMatchObject({ receitaDosClientesDeHoje: 200000, receitaDeNovos: 10000, receitaTotal: 210000, pelaReceita: true });
+        expect(totais.receitaTotal).toBe(2520000);
+        expect(totais.receitaDaBase).toBe(2400000);
+        // O ticket médio é o do cliente novo, não receita ÷ clientes.
+        expect(totais.ticketMedio).toBe(1000);
+    });
+
+    it('mês a mês: só o mês com a receita informada usa a conta nova; R$ 0 informado vale; vazio, texto e negativo não', () => {
+        const { meses } = receitaDoMesAMes({
+            leadsQualificados: todoMes(100), taxaConversao: todoMes(10), clientesRecorrentes: todoMes(50), ticketMedio: todoMes(1000),
+            receitaDaBase: { jan: 0, fev: null, mar: -5, abr: 'x' as any, mai: 300 },
+        });
+        expect(meses[0]).toMatchObject({ receitaTotal: 10000, pelaReceita: true });
+        expect(meses[1]).toMatchObject({ receitaTotal: 60000, pelaReceita: false });
+        expect(meses[2].pelaReceita).toBe(false);
+        expect(meses[3].pelaReceita).toBe(false);
+        expect(meses[4]).toMatchObject({ receitaTotal: 10300, pelaReceita: true });
+    });
+
+    it('plano vazio ou estragado: tudo zero, sem NaN', () => {
+        for (const d of [undefined, null, {}, { leadsQualificados: 'x' } as any]) {
+            const { meses, totais } = receitaDoMesAMes(d);
+            expect(meses).toHaveLength(12);
+            expect(totais.receitaTotal).toBe(0);
+            expect(Number.isNaN(totais.ticketMedio)).toBe(false);
+        }
+    });
+});
+
+describe('receitaDosClientesDeHojeProposta — a ponte da meta sem os clientes novos', () => {
+    // O plano do dono: base 20 milhões, mercado 8%, preço 7%, canais 15 milhões, retenção 72,7%, produtividade 1,9%.
+    const ponte = ponteDaMeta({
+        receitaBase: 20000000, meta: 26000000, crescimentoMercadoPct: 8, reajusteMedioPct: 7,
+        receitaDeClientesNovos: 15000000, origemClientesNovos: 'canais',
+        clientesPerdidosNoAno: 136, mediaDeClientesAtivos: 499, ganhoDeProdutividadePct: 1.9,
+    });
+
+    it('soma 17.929.098,20: os 32.929.098,20 da ponte menos os 15 milhões de clientes novos', () => {
+        expect(ponte.entregue).toBeCloseTo(32929098.2, 1);
+        const porMes = receitaDosClientesDeHojeProposta(ponte, todoMes(20000000 / 12))!;
+        const total = MONTHS.reduce((s, m) => s + porMes[m]!, 0);
+        expect(total).toBeCloseTo(17929098.2, 1);
+        // Em centavos inteiros, como é gravado.
+        MONTHS.forEach(m => expect(Number(porMes[m]!.toFixed(2))).toBe(porMes[m]));
+    });
+
+    it('segue o desenho do ano base: mês com o dobro de receita recebe o dobro', () => {
+        const porMes = receitaDosClientesDeHojeProposta(ponte, { ...todoMes(1000000), dez: 2000000 })!;
+        expect(porMes.dez! / porMes.jan!).toBeCloseTo(2, 4);
+    });
+
+    it('sem ano base: não propõe nada', () => {
+        const semBase = ponteDaMeta({ receitaBase: 0, meta: 100, crescimentoMercadoPct: null, reajusteMedioPct: null, receitaDeClientesNovos: 50, clientesPerdidosNoAno: null, mediaDeClientesAtivos: null, ganhoDeProdutividadePct: null });
+        expect(receitaDosClientesDeHojeProposta(semBase, todoMes(0))).toBeNull();
+    });
+
+    it('com ano base e a conta dando zero (perdeu todos os clientes): propõe R$ 0 nos 12 meses, para a reimportação não deixar receita velha', () => {
+        const tudoPerdido = ponteDaMeta({ receitaBase: 100, meta: 100, crescimentoMercadoPct: null, reajusteMedioPct: null, receitaDeClientesNovos: 50, clientesPerdidosNoAno: 10, mediaDeClientesAtivos: 10, ganhoDeProdutividadePct: null });
+        expect(receitaDosClientesDeHojeProposta(tudoPerdido, todoMes(100 / 12))).toEqual(todoMes(0));
     });
 });

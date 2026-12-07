@@ -371,6 +371,8 @@ export interface DriverBasedPlanningData {
     taxaConversao: MonthlyData;
     clientesRecorrentes: MonthlyData;
     ticketMedio: MonthlyData;
+    /** Receita de quem já é cliente, por mês. Ausente (plano antigo): vale clientes recorrentes × ticket. */
+    receitaDaBase?: MonthlyData;
 }
 
 export interface CommercialPlanning2026 {
