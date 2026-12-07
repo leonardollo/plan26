@@ -91,6 +91,16 @@ export const calcularPlanoFinanceiro2026 = (
         fornecedores: saldoInformado(bloco.contasAPagarInicial) ?? estimado.fornecedores,
     };
 
+    // O saldo de 31/12 que a pessoa distribuiu pelos meses fica em aberto até o mês em que ela disse que entra (ou sai).
+    // Sem distribuição, tudo se resolve em janeiro, como sempre: a parcela em aberto é 0 e nada muda.
+    const receberAntigo = distribuicaoDoSaldo(bloco.contasAReceberInicial, bloco.contasAReceberInicialPorMes).emAberto;
+    const pagarAntigo = distribuicaoDoSaldo(bloco.contasAPagarInicial, bloco.contasAPagarInicialPorMes).emAberto;
+    const giroDoCaixa: Giro[] = giro.map((g, i) => ({
+        ...g,
+        contasAReceber: g.contasAReceber + receberAntigo[i],
+        fornecedores: g.fornecedores + pagarAntigo[i],
+    }));
+
     // Só com a opção ligada: imposto da venda pago no mês seguinte; IRPJ/CSLL no mês seguinte ao fim do trimestre.
     // Desligada (ou ausente, plano antigo), nenhuma linha nova é criada e os números são os de sempre.
     const impostosDepois = bloco.impostosNoMesSeguinte === true;
@@ -120,8 +130,8 @@ export const calcularPlanoFinanceiro2026 = (
     let caixa = caixaInicial;
 
     MONTHS.forEach((m, i) => {
-        const antes = i === 0 ? giroInicial : giro[i - 1];
-        const agora = giro[i];
+        const antes = i === 0 ? giroInicial : giroDoCaixa[i - 1];
+        const agora = giroDoCaixa[i];
         // Cada linha guarda o efeito no caixa: aumento de contas a receber e de estoque consome caixa.
         dfc.lucroLiquido[m] = dre.lucroLiquido[m]!;
         dfc.depreciacao[m] = dre.depreciacao[m]!;
@@ -159,13 +169,13 @@ export const calcularPlanoFinanceiro2026 = (
 
     MONTHS.forEach((m, i) => {
         bp.caixa[m] = dfc.saldoFinalCaixa[m];
-        bp.contasAReceber[m] = giro[i].contasAReceber;
-        bp.estoques[m] = giro[i].estoques;
+        bp.contasAReceber[m] = giroDoCaixa[i].contasAReceber;
+        bp.estoques[m] = giroDoCaixa[i].estoques;
         bp.ativoCirculante[m] = bp.caixa[m]! + bp.contasAReceber[m]! + bp.estoques[m]!;
         bp.ativoNaoCirculante[m] = num(inv.ativoNaoCirculante[m]);
         bp.totalAtivos[m] = bp.ativoCirculante[m]! + bp.ativoNaoCirculante[m]!;
 
-        bp.fornecedores[m] = giro[i].fornecedores;
+        bp.fornecedores[m] = giroDoCaixa[i].fornecedores;
         bp.emprestimosCurtoPrazo[m] = num(divida.curtoPrazo[m]) + num(emp.curtoPrazo[m]);
         bp.emprestimosLongoPrazo[m] = num(divida.longoPrazo[m]) + num(emp.longoPrazo[m]);
         bp.passivoCirculante[m] = bp.fornecedores[m]! + bp.emprestimosCurtoPrazo[m]!;
@@ -197,6 +207,38 @@ export type Giro = { contasAReceber: number; estoques: number; fornecedores: num
 /** Saldo digitado: número finito e não negativo. Vazio, texto ou negativo = não informado (não é zero). */
 const saldoInformado = (valor: unknown): number | undefined =>
     typeof valor === 'number' && Number.isFinite(valor) && valor >= 0 ? valor : undefined;
+
+export interface DistribuicaoDoSaldo {
+    /** Quanto do saldo de 31/12 ainda está em aberto no fim de cada mês (jan a dez). */
+    emAberto: number[];
+    /** Parte do saldo que a pessoa não pôs em mês nenhum: entra (ou sai) em janeiro. */
+    semDistribuir: number;
+    /** Quanto a soma dos meses passa do saldo: o que passa é ignorado, na ordem dos meses. */
+    aMais: number;
+    /** Há ao menos um mês preenchido. */
+    distribuido: boolean;
+}
+
+/**
+ * Em que mês o saldo de 31/12 do ano base entra (a receber) ou sai (a pagar). Sem saldo informado ou sem
+ * nenhum mês preenchido, tudo acontece em janeiro (nada fica em aberto). Valor de mês vazio, texto ou negativo vale 0.
+ */
+export const distribuicaoDoSaldo = (saldo: unknown, porMes: unknown): DistribuicaoDoSaldo => {
+    const total = saldoInformado(saldo);
+    const meses = porMes && typeof porMes === 'object' ? porMes as Record<string, unknown> : {};
+    const valores = MONTHS.map(m => saldoInformado(meses[m]) ?? 0);
+    const soma = valores.reduce((a, b) => a + b, 0);
+    if (total === undefined || soma === 0) return { emAberto: MONTHS.map(() => 0), semDistribuir: 0, aMais: 0, distribuido: false };
+    // Diferença em centavos inteiros: 100,10 + 200,20 não pode virar "falta R$ 0,00" por resto de ponto flutuante.
+    const diferenca = Math.round((total - soma) * 100) / 100;
+    const semDistribuir = Math.max(0, diferenca);
+    let resta = total;
+    const emAberto = valores.map((v, i) => {
+        resta -= Math.min(resta, v + (i === 0 ? semDistribuir : 0));
+        return resta;
+    });
+    return { emAberto, semDistribuir, aMais: Math.max(0, -diferenca), distribuido: true };
+};
 
 /** Capital de giro de cada mês do plano, pelos prazos médios. Prazo vazio, 0, texto ou negativo vale 0 dias (o sistema não chuta 30). */
 const giroDoPlano = (p: Partial<ScenarioProjectionData>, investment: PlanData['investment'] | undefined) => {

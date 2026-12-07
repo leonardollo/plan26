@@ -3,6 +3,26 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Saldo de 31/12 distribuído pelos meses (a receber e a pagar)
+
+- **O quê:** ramo `feat/saldos-por-mes`, sobre `main` (`91e9330`). Nível Normal + Sensível (`usePlanData.tsx`).
+- **Por quê:** Leonardo, 06/12, sobre o saldo a receber e a pagar de 2026 no fluxo de caixa: "eu preciso ter isso
+  aberto do jeito certo". Antes, o saldo real informado entrava (ou saía) inteiro em janeiro.
+  - Campos opcionais `investment2026.contasAReceberInicialPorMes` e `contasAPagarInicialPorMes` (12 meses), em
+    Planejamento Financeiro › aba 1, só quando o saldo de 31/12 está informado e é maior que zero.
+  - A parte ainda não recebida (ou paga) fica em "Contas a receber" (ou "Fornecedores") do balanço até o mês
+    informado. O que não for posto em mês nenhum fica em janeiro; o que passar do saldo é ignorado, com aviso.
+  - **Plano existente:** sem meses preenchidos o resultado é idêntico (teste). O caixa do fim do ano não muda com
+    a distribuição; muda o caixa de cada mês. **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 143 arquivos / 2591 testes, `vite build` ok (Node 24), em `6a3bb09` (clone fora do iCloud).
+  - **Não conferido:** telas no navegador e no celular; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado: ramo + segurança (`docs/SECURITY.md`). 1 achado (P2), corrigido em `6a3bb09`
+  com teste visto falhando: soma com centavos virava "falta distribuir R$ 0,00". Segurança: sem achado.
+- **Em aberto:**
+  1. (dono) no plano dele: informar os saldos, distribuir pelos meses e clicar em "Atualizar o planejamento financeiro".
+  2. (dono) saldo que só entra depois de dezembro não tem campo: fica em aberto até dezembro se posto em dezembro.
+  Commits: `fbe8714`, `6a3bb09`.
+
 ## 2026-12-06 — Caixa mais perto do real: saldos de 31/12, impostos no mês seguinte e avisos
 
 - **O quê:** ramo `feat/caixa-mais-real`, sobre `main` (`5d25fc9`). Nível Normal + Sensível (`usePlanData.tsx`).

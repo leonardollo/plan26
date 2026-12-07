@@ -3,7 +3,7 @@ import { usePlan } from '../hooks/usePlanData';
 import type { ListaInvestimento2026, Month } from '../types';
 import { MONTHS, MONTH_LABELS } from '../types';
 import { parcelaPrice } from '../utils/calculos/investimentos';
-import { giroInicialEstimado } from '../utils/calculos/planoFinanceiro';
+import { distribuicaoDoSaldo, giroInicialEstimado } from '../utils/calculos/planoFinanceiro';
 import { formatCurrency } from '../utils/formatters';
 import CurrencyInput from './shared/CurrencyInput';
 import ComoSeConecta, { IrPara } from './shared/ComoSeConecta';
@@ -55,7 +55,7 @@ const BotaoAdicionar: React.FC<{ rotulo: string; onClick: () => void }> = ({ rot
 export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara?: IrPara } = {}): React.JSX.Element {
     const {
         planData, updateJurosDividaAtual, addItemInvestimento2026, updateItemInvestimento2026, removeItemInvestimento2026, anoPlano, anoBase,
-        updateRetiradaMensal, updateInvestmentData, updateSaldoInicialDoGiro, updateImpostosNoMesSeguinte, scenarios2026, baseScenario,
+        updateRetiradaMensal, updateInvestmentData, updateSaldoInicialDoGiro, updateImpostosNoMesSeguinte, updateSaldoInicialPorMes, scenarios2026, baseScenario,
     } = usePlan();
     // O que o sistema usa quando o saldo real não é informado: a mesma conta do fluxo de caixa.
     const estimado = giroInicialEstimado(scenarios2026?.[baseScenario]?.projection, planData.investment, planData.financialSheet);
@@ -218,6 +218,48 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                         </div>
                     ))}
                 </div>
+                {SALDOS_INICIAIS.map(({ campo, porMes, tituloPorMes, verbo }) => {
+                    const saldo = bloco[campo];
+                    // Só há o que distribuir com saldo informado e maior que zero.
+                    if (!(typeof saldo === 'number' && saldo > 0)) return null;
+                    const d = distribuicaoDoSaldo(saldo, bloco[porMes]);
+                    return (
+                        <div key={porMes} role="group" aria-label={tituloPorMes} className="border-t border-gray-100 p-4">
+                            <p className="text-sm font-medium text-gray-700">{tituloPorMes}</p>
+                            <p className="text-xs text-gray-500">
+                                Opcional. Sem preencher, os {formatCurrency(saldo)} {verbo} todos em janeiro. O que você não puser em mês nenhum também {verbo === 'entram' ? 'entra' : 'sai'} em janeiro.
+                            </p>
+                            <div className="mt-2 overflow-x-auto">
+                                <div className="flex gap-2">
+                                    {MONTHS.map(m => (
+                                        <label key={m} className="block min-w-[7rem] text-xs text-gray-500">
+                                            {MONTH_LABELS[m].slice(0, 3)}
+                                            <CurrencyInput
+                                                aria-label={`${tituloPorMes}: ${MONTH_LABELS[m]}`}
+                                                value={bloco[porMes]?.[m] ?? null}
+                                                onChange={(v: string) => updateSaldoInicialPorMes(porMes, m, v)}
+                                                soGravaSeEditou
+                                                className={CAMPO}
+                                            />
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                            {d.distribuido && d.aMais > 0 && (
+                                <p role="alert" className="mt-2 text-sm font-medium text-red-700">
+                                    Os meses somam {formatCurrency(d.aMais)} a mais que o saldo. O que passa do saldo não entra na conta.
+                                </p>
+                            )}
+                            {d.distribuido && d.aMais === 0 && (
+                                <p className="mt-2 text-sm text-gray-700">
+                                    {d.semDistribuir > 0
+                                        ? `Falta distribuir ${formatCurrency(d.semDistribuir)}: ${verbo === 'entram' ? 'entra' : 'sai'} em janeiro, junto com o que você pôs em janeiro.`
+                                        : 'O saldo todo está distribuído pelos meses.'}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
             </Secao>
 
             <Secao titulo="Quando os impostos saem do caixa">
@@ -262,8 +304,8 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
 }
 
 const SALDOS_INICIAIS = [
-    { campo: 'contasAReceberInicial', rotulo: 'A receber de clientes (R$)', estimativa: 'contasAReceber' },
-    { campo: 'contasAPagarInicial', rotulo: 'A pagar a fornecedores (R$)', estimativa: 'fornecedores' },
+    { campo: 'contasAReceberInicial', rotulo: 'A receber de clientes (R$)', estimativa: 'contasAReceber', porMes: 'contasAReceberInicialPorMes', tituloPorMes: 'Em que mês os clientes pagam esse saldo', verbo: 'entram' },
+    { campo: 'contasAPagarInicial', rotulo: 'A pagar a fornecedores (R$)', estimativa: 'fornecedores', porMes: 'contasAPagarInicialPorMes', tituloPorMes: 'Em que mês você paga esse saldo', verbo: 'saem' },
 ] as const;
 
 const PRAZOS = [
