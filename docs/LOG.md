@@ -3,6 +3,43 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-06 — Caixa mais perto do real: saldos de 31/12, impostos no mês seguinte e avisos
+
+- **O quê:** ramo `feat/caixa-mais-real`, sobre `main` (`5d25fc9`). Nível Normal + Sensível (`usePlanData.tsx`).
+- **Por quê:** Leonardo, 06/12: "o fluxo de caixa negativo, você considerou o caixa a receber e a pagar? isso tem
+  que existir" e "preciso saber do DRE, isso tem que tá certo, e fluxo de caixa". A conferência do plano dele
+  (DRE, fluxo de caixa e balanço refeitos à mão, cenário Otimista) fechou; o que afasta o caixa do real são
+  simplificações da conta e dados não informados.
+  - **Saldos reais de 31/12** (opcionais, em Planejamento Financeiro › aba 1): `investment2026.contasAReceberInicial`
+    e `contasAPagarInicial`. Informados, substituem a estimativa pelos prazos na posição inicial; R$ 0 é saldo
+    válido, vazio volta à estimativa. A tela mostra a estimativa ao lado. Muda o caixa dos primeiros meses, não o lucro.
+  - **Impostos no mês seguinte** (opção, desligada por padrão): `investment2026.impostosNoMesSeguinte`. Ligada, o
+    imposto da venda sai no mês seguinte (em janeiro, o de dezembro do ano base; sem ele, o de janeiro) e o
+    IRPJ/CSLL no mês depois do trimestre. Cria as linhas "(±) Impostos a pagar" no fluxo de caixa e "Impostos a
+    pagar" no balanço, que só existem com a opção ligada.
+  - **Faixa "O que pode deixar o caixa diferente do real"** no Planejamento Financeiro: saldos estimados, impostos
+    no mesmo mês, retirada em R$ 0, dívida de longo prazo parada (só juros), marketing do resultado diferente da
+    verba dos canais. Só avisa, com atalho.
+  - **"Meses em que o caixa diminui"** sob o fluxo de caixa, com a linha que mais pesa em cada mês.
+  - **Plano existente:** sem os campos novos o resultado é idêntico byte a byte (teste), então nenhum plano
+    aparece como desatualizado. Campo estragado no banco é apagado na carga.
+  - **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 143 arquivos / 2581 testes, `vite build` ok (Node 24), em `784ca2b`. Rodado num
+  clone fora do iCloud (o checkout em `Documents` estava com ~15 mil arquivos fora do disco e o `tsc` travava).
+  - **Não conferido:** telas no navegador e no celular; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado: ramo + segurança (`docs/SECURITY.md`). 1 achado (P2), corrigido em
+  `784ca2b` com teste visto falhando: passar pelo campo com saldo R$ 0 sem digitar apagava o saldo
+  (`soGravaSeEditou`). Segurança: sem achado.
+- **Em aberto:**
+  1. (dono) no plano dele: informar os saldos de 31/12, marcar ou não os impostos no mês seguinte, retirada dos
+     sócios, e clicar em "Atualizar o planejamento financeiro".
+  2. (dono) o imposto de renda do último trimestre do ano base não entra em janeiro (não há o dado); a dívida de
+     longo prazo continua parada o ano todo (só aviso).
+  3. (dono) não conferido se `investment2026` segue na virada de ano: os saldos de 31/12 não deveriam seguir.
+  4. (dono) pedidos de 06/12 ainda sem entrega: plano de ação que se preenche ("Adicionar todas"), aba "Mês a
+     mês" de Comercial e RH, mercado vazio tirando 1,5 ponto da nota.
+  Commits: `d561939`, `784ca2b`.
+
 ## 2026-12-06 — Tela "Fechar a meta": decidir como a meta fecha, e o que cada linha faz no orçamento
 
 - **O quê:** ramo `feat/fechar-a-meta`, sobre `main` (`2581995`). Nível Estrutural + Sensível
@@ -33,7 +70,7 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
 - **Em aberto:**
   1. (humano) limite de tamanho de `fechamentoDaMeta.motivo` no banco (`supabase/`), hoje só o 1 MiB do documento.
   2. (dono) mercado vazio ou 0 tira 1,5 ponto da nota estratégica embora a tela diga "falta informar": corrigir?
-  3. (dono) pedidos de 06/12 ainda sem entrega: saldo real de a receber e a pagar no caixa, plano de ação que se
+  3. (dono) pedidos de 06/12 ainda sem entrega: saldo real de a receber e a pagar no caixa (feito em 2026-12-06), plano de ação que se
      preenche, aba "Mês a mês" de Comercial e RH (conta mistura ticket anual com clientes recorrentes).
   Commits: `ab1d429`, `0def842`, `18f2cf9`, `513f369`, `4a75a93`, `b43a60e`.
 
