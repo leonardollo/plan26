@@ -1,4 +1,6 @@
+import { MONTHS, DriverBasedPlanningData, MonthlyData } from '../../types';
 import { num } from './impostos';
+import { Ponte, distribuirMeta } from './orcamentoPelaMeta';
 
 /** Só número de verdade e maior que zero; vazio, texto, NaN, zero e negativo são "sem dado". */
 const positivo = (v: unknown): number | null => {
@@ -146,4 +148,90 @@ export function vendedoresPelaConta(e: EntradaDosVendedores): ContaDosVendedores
     else if (porNovo > 0) vendedores = hoje + paraCima(falta / porNovo);
     else return null; // rampa de 24 meses ou mais: o novo não rende no ano, não há conta
     return { atividadesNoAno, vendedores, contratar: Math.max(0, vendedores - hoje) };
+}
+
+export interface MesDoMesAMes {
+    novosClientes: number;
+    /** Clientes recorrentes + novos. No mês com a receita dos clientes de hoje informada, os recorrentes não entram na conta. */
+    totalClientes: number;
+    /** Parte da receita que vem de quem já é cliente. */
+    receitaDosClientesDeHoje: number;
+    receitaDeNovos: number;
+    receitaTotal: number;
+    /** O mês usa a receita dos clientes de hoje (conta nova) ou clientes recorrentes × ticket (conta antiga)? */
+    pelaReceita: boolean;
+}
+
+export interface TotaisDoMesAMes {
+    leadsQualificados: number; clientesRecorrentes: number; receitaDaBase: number; novosClientes: number; totalClientes: number;
+    receitaDosClientesDeHoje: number; receitaDeNovos: number; receitaTotal: number; taxaConversao: number; ticketMedio: number;
+    /** Algum mês usa a conta nova. */
+    pelaReceita: boolean;
+}
+
+/** Receita dos clientes de hoje digitada no mês: número finito e não negativo. Vazio, texto ou negativo = não informada. */
+const receitaInformada = (v: unknown): number | null => {
+    const n = informado(v);
+    return n !== null && n >= 0 ? n : null;
+};
+
+/**
+ * A receita da aba "Mês a mês". Em cada mês:
+ * - com "Receita dos clientes de hoje" informada: essa receita + clientes novos (leads × conversão) × ticket;
+ * - sem ela (planos antigos): (clientes recorrentes + clientes novos) × ticket, a conta de sempre.
+ * A conta antiga multiplicava quem já é cliente pelo ticket do cliente novo; a nova separa as duas receitas.
+ */
+export function receitaDoMesAMes(drivers: Partial<DriverBasedPlanningData> | null | undefined): { meses: MesDoMesAMes[]; totais: TotaisDoMesAMes } {
+    const meses = MONTHS.map((m): MesDoMesAMes => {
+        const leads = num(drivers?.leadsQualificados?.[m]);
+        const conversao = num(drivers?.taxaConversao?.[m]) / 100;
+        const recorrentes = num(drivers?.clientesRecorrentes?.[m]);
+        const ticket = num(drivers?.ticketMedio?.[m]);
+        const daBase = receitaInformada(drivers?.receitaDaBase?.[m]);
+        const novosClientes = leads * conversao;
+        const receitaDeNovos = novosClientes * ticket;
+        if (daBase !== null) {
+            return { novosClientes, totalClientes: recorrentes + novosClientes, receitaDosClientesDeHoje: daBase, receitaDeNovos, receitaTotal: daBase + receitaDeNovos, pelaReceita: true };
+        }
+        // Mesma ordem de conta de antes, para o plano antigo mostrar exatamente o mesmo número.
+        const totalClientes = recorrentes + novosClientes;
+        const receitaTotal = totalClientes * ticket;
+        return { novosClientes, totalClientes, receitaDosClientesDeHoje: recorrentes * ticket, receitaDeNovos, receitaTotal, pelaReceita: false };
+    });
+    const soma = (f: (r: MesDoMesAMes) => number) => meses.reduce((s, r) => s + f(r), 0);
+    const somaDaLinha = (linha: MonthlyData | undefined) => MONTHS.reduce((s, m) => s + num(linha?.[m]), 0);
+    const pelaReceita = meses.some(r => r.pelaReceita);
+    const totais: TotaisDoMesAMes = {
+        leadsQualificados: somaDaLinha(drivers?.leadsQualificados),
+        clientesRecorrentes: somaDaLinha(drivers?.clientesRecorrentes),
+        receitaDaBase: MONTHS.reduce((s, m) => s + (receitaInformada(drivers?.receitaDaBase?.[m]) ?? 0), 0),
+        novosClientes: soma(r => r.novosClientes),
+        totalClientes: soma(r => r.totalClientes),
+        receitaDosClientesDeHoje: soma(r => r.receitaDosClientesDeHoje),
+        receitaDeNovos: soma(r => r.receitaDeNovos),
+        receitaTotal: soma(r => r.receitaTotal),
+        taxaConversao: 0,
+        ticketMedio: 0,
+        pelaReceita,
+    };
+    totais.taxaConversao = totais.leadsQualificados > 0 ? (totais.novosClientes / totais.leadsQualificados) * 100 : 0;
+    // Na conta nova o ticket é o do cliente novo; na antiga, receita ÷ clientes, como sempre.
+    totais.ticketMedio = pelaReceita
+        ? (totais.novosClientes > 0 ? totais.receitaDeNovos / totais.novosClientes : 0)
+        : (totais.totalClientes > 0 ? totais.receitaTotal / totais.totalClientes : 0);
+    return { meses, totais };
+}
+
+/**
+ * Receita dos clientes de hoje no ano do plano, mês a mês: o que a ponte da meta entrega sem os clientes novos
+ * (ano base + mercado + preço − clientes perdidos + produtividade), repartido no desenho do ano base e em centavos.
+ * Sem ano base não há o que propor: null.
+ */
+export function receitaDosClientesDeHojeProposta(ponte: Ponte, receitaDoAnoBase: MonthlyData | undefined): MonthlyData | null {
+    if (ponte.semHistorico) return null;
+    const novos = ponte.linhas.find(l => l.id === 'clientesNovos')?.valor ?? 0;
+    const anual = ponte.entregue - novos;
+    if (!(anual > 0) || !Number.isFinite(anual)) return null;
+    const porMes = distribuirMeta(anual, receitaDoAnoBase);
+    return MONTHS.reduce((acc, m) => ({ ...acc, [m]: Number(num(porMes[m]).toFixed(2)) }), {} as MonthlyData);
 }

@@ -14,7 +14,7 @@ import { detalheDoBonus } from '../utils/calculos/analise';
 import { calendarioSeguro, diasUteisPorMes } from '../utils/calculos/calendario';
 import { anualDoMensal, custoContratacoesMensal, custoDasNovasNoAno, custoMensalPorPessoa } from '../utils/calculos/contratacoes';
 import { porPessoa } from '../utils/calculos/indicadores';
-import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, vendedoresPelaConta } from '../utils/calculos/comercial';
+import { driversDoFunilEDemanda, faltaDosVendedores, informado, paraGravar, receitaDoMesAMes, receitaDosClientesDeHojeProposta, vendedoresPelaConta } from '../utils/calculos/comercial';
 import { num } from '../utils/calculos/impostos';
 import { entradaDaPonte, metaEstaExplicada, ponteDaMeta } from '../utils/calculos/orcamentoPelaMeta';
 import ResultadoDaMeta from './orcamento/ResultadoDaMeta';
@@ -128,13 +128,9 @@ const ExecutionPlanTab: React.FC = () => {
         // Scorecard metrics
         const metaReceita = goals2026.financeiras?.metaReceita || {};
         const totalMetaReceita = sumMonthlyData(metaReceita);
-        const driverRevenue = driverBasedPlanning ? MONTHS.reduce((sum, month) => {
-            const leads = driverBasedPlanning.leadsQualificados[month] || 0;
-            const txConv = (driverBasedPlanning.taxaConversao[month] || 0) / 100;
-            const recorrentes = driverBasedPlanning.clientesRecorrentes[month] || 0;
-            const ticket = driverBasedPlanning.ticketMedio[month] || 0;
-            return sum + ((recorrentes + (leads * txConv)) * ticket);
-        }, 0) : 0;
+        // A mesma conta da aba Mês a mês (uma função só).
+        const mesAMes = receitaDoMesAMes(driverBasedPlanning);
+        const driverRevenue = driverBasedPlanning ? mesAMes.totais.receitaTotal : 0;
 
         const gap = totalMetaReceita - driverRevenue;
         const gapPercent = totalMetaReceita > 0 ? (gap / totalMetaReceita) * 100 : 0;
@@ -142,13 +138,7 @@ const ExecutionPlanTab: React.FC = () => {
         // Monthly targets for chart
         const monthlyTargets = MONTHS.map((m, i) => {
             const metaRec = metaReceita[m] || 0;
-            const driverRec = driverBasedPlanning ? (() => {
-                const leads = driverBasedPlanning.leadsQualificados[m] || 0;
-                const txConv = (driverBasedPlanning.taxaConversao[m] || 0) / 100;
-                const recorrentes = driverBasedPlanning.clientesRecorrentes[m] || 0;
-                const ticket = driverBasedPlanning.ticketMedio[m] || 0;
-                return (recorrentes + (leads * txConv)) * ticket;
-            })() : 0;
+            const driverRec = driverBasedPlanning ? mesAMes.meses[i].receitaTotal : 0;
             return {
                 name: MONTH_LABELS[m].substring(0, 3),
                 meta: metaRec,
@@ -942,34 +932,8 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
 
     // --- Driver-Based Planning Calculations ---
     const driverCalculations = useMemo(() => {
-        if (!driverBasedPlanning) return { monthlyResults: [], totals: { leadsQualificados: 0, clientesRecorrentes: 0, novosClientes: 0, totalClientes: 0, receitaTotal: 0, taxaConversao: 0, ticketMedio: 0 }};
-
-        const monthlyResults = MONTHS.map(month => {
-            const leads = driverBasedPlanning.leadsQualificados[month] || 0;
-            const txConversao = (driverBasedPlanning.taxaConversao[month] || 0) / 100;
-            const recorrentes = driverBasedPlanning.clientesRecorrentes[month] || 0;
-            const ticket = driverBasedPlanning.ticketMedio[month] || 0;
-
-            const novosClientes = leads * txConversao;
-            const totalClientes = recorrentes + novosClientes;
-            const receitaTotal = totalClientes * ticket;
-            return { novosClientes, totalClientes, receitaTotal };
-        });
-
-        const totals = {
-            leadsQualificados: sumMonthlyData(driverBasedPlanning.leadsQualificados),
-            clientesRecorrentes: sumMonthlyData(driverBasedPlanning.clientesRecorrentes),
-            novosClientes: monthlyResults.reduce((s, r) => s + r.novosClientes, 0),
-            totalClientes: monthlyResults.reduce((s, r) => s + r.totalClientes, 0),
-            receitaTotal: monthlyResults.reduce((s, r) => s + r.receitaTotal, 0),
-            taxaConversao: 0,
-            ticketMedio: 0
-        };
-        
-        totals.taxaConversao = totals.leadsQualificados > 0 ? (totals.novosClientes / totals.leadsQualificados) * 100 : 0;
-        totals.ticketMedio = totals.totalClientes > 0 ? totals.receitaTotal / totals.totalClientes : 0;
-        
-        return { monthlyResults, totals };
+        const { meses, totais } = receitaDoMesAMes(driverBasedPlanning);
+        return { monthlyResults: driverBasedPlanning ? meses : [], totals: totais };
     }, [driverBasedPlanning]);
 
 
@@ -1022,16 +986,36 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         receitaDoAnoBase: summary2025.receitaTotal,
     });
 
+    // Receita de quem já é cliente: o que a ponte da meta (Fechar a meta) entrega sem os clientes novos.
+    const receitaDeHojeProposta = receitaDosClientesDeHojeProposta(
+        ponteDaMeta(entradaDaPonte({ planData, goals2026 })), planData.financialSheet?.receitaBruta?.values2025,
+    );
+    // O que o clique em "Importar" vai gravar, já arredondado como será gravado: o total anunciado é o que a tabela mostra depois.
+    const propostaDaImportacao = (() => {
+        const iguais = (v: number | null, casas: number) => v === null ? undefined
+            : MONTHS.reduce((acc, m) => ({ ...acc, [m]: Number(paraGravar(v, casas)) }), {} as MonthlyData);
+        const drivers = {
+            leadsQualificados: iguais(driversPropostos.leadsQualificados, 0) ?? driverBasedPlanning?.leadsQualificados,
+            taxaConversao: iguais(driversPropostos.taxaConversao, 2) ?? driverBasedPlanning?.taxaConversao,
+            ticketMedio: iguais(driversPropostos.ticketMedio, 2) ?? driverBasedPlanning?.ticketMedio,
+            clientesRecorrentes: driverBasedPlanning?.clientesRecorrentes,
+            receitaDaBase: receitaDeHojeProposta ?? driverBasedPlanning?.receitaDaBase,
+        };
+        return receitaDoMesAMes(drivers).totais;
+    })();
+
     const handleImportFromFunnel = () => {
         const proposta = driversPropostos;
 
         MONTHS.forEach(m => {
+            if (receitaDeHojeProposta) updateDriverBasedPlanning('receitaDaBase', m, paraGravar(num(receitaDeHojeProposta[m]), 2));
             if (proposta.leadsQualificados !== null) updateDriverBasedPlanning('leadsQualificados', m, paraGravar(proposta.leadsQualificados, 0));
             if (proposta.taxaConversao !== null) updateDriverBasedPlanning('taxaConversao', m, paraGravar(proposta.taxaConversao, 2));
             if (proposta.ticketMedio !== null) updateDriverBasedPlanning('ticketMedio', m, paraGravar(proposta.ticketMedio, 2));
 
             const currentRecurrent = driverBasedPlanning?.clientesRecorrentes[m];
-            if (proposta.clientesRecorrentes !== null && (currentRecurrent === undefined || currentRecurrent === null || Number(currentRecurrent) === 0)) {
+            // Com a receita dos clientes de hoje gravada, os clientes recorrentes não entram na conta: não há o que propor.
+            if (!receitaDeHojeProposta && proposta.clientesRecorrentes !== null && (currentRecurrent === undefined || currentRecurrent === null || Number(currentRecurrent) === 0)) {
                  updateDriverBasedPlanning('clientesRecorrentes', m, paraGravar(proposta.clientesRecorrentes, 0));
             }
         });
@@ -1366,7 +1350,10 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
         const currentConversion = driverCalculations.totals.taxaConversao / 100;
         const currentRecurrentClients = driverCalculations.totals.clientesRecorrentes;
         
-        const recurrentRevenue = currentRecurrentClients * currentTicket;
+        // Plano antigo (sem a receita dos clientes de hoje): a conta de sempre. Conta nova: a receita informada.
+        const recurrentRevenue = driverCalculations.totals.pelaReceita
+            ? driverCalculations.totals.receitaDosClientesDeHoje
+            : currentRecurrentClients * currentTicket;
         const requiredTotalNewRevenue = totalMetaReceita - recurrentRevenue;
         
         let requiredLeads = 0;
@@ -1407,6 +1394,21 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                     {'. Clique em "Importar do Funil" para preencher os meses; ajustar mês a mês é opcional.'}
                 </p>
 
+                <div data-testid="proposta-do-mes-a-mes" className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+                    <p className="font-semibold text-gray-900">O que "Importar do Funil e da Demanda" vai gravar nos 12 meses</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {receitaDeHojeProposta
+                            ? <li>Receita dos clientes de hoje: {formatCurrency(sumMonthlyData(receitaDeHojeProposta))} no ano (ano base + mercado + preço − clientes perdidos + produtividade, a mesma conta de Fechar a meta), repartida como no ano base.</li>
+                            : <li>Receita dos clientes de hoje: nada (falta a receita do ano base). Vale a conta antiga, por clientes recorrentes.</li>}
+                        <li>
+                            Clientes novos: {driversPropostos.leadsQualificados === null ? 'leads sem número' : `${formatNumber(Number(paraGravar(driversPropostos.leadsQualificados, 0)))} leads por mês`}
+                            {driversPropostos.taxaConversao !== null && `, conversão de ${formatPercentage(driversPropostos.taxaConversao, 2)}`}
+                            {driversPropostos.ticketMedio !== null && `, ticket de ${formatCurrency(driversPropostos.ticketMedio)}`}.
+                        </li>
+                        <li>Receita projetada depois de importar: <strong>{formatCurrency(propostaDaImportacao.receitaTotal)}</strong>. Nada muda até você clicar.</li>
+                    </ul>
+                </div>
+
                 {faltasDaImportacao.length > 0 && (
                     <p className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-sm">{`Falta informar: ${faltasDaImportacao.join('; ')}. Esses campos não foram preenchidos.`}</p>
                 )}
@@ -1428,12 +1430,13 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
-                            {(['leadsQualificados', 'taxaConversao', 'clientesRecorrentes', 'ticketMedio'] as const).map(key => {
+                            {(['receitaDaBase', 'leadsQualificados', 'taxaConversao', 'clientesRecorrentes', 'ticketMedio'] as const).map(key => {
                                 const isPercent = key === 'taxaConversao';
-                                const isCurrency = key === 'ticketMedio';
+                                const isCurrency = key === 'ticketMedio' || key === 'receitaDaBase';
                                 const totalVal = driverCalculations.totals[key];
                                 const formatFn = isCurrency ? formatCurrency : (isPercent ? formatPercentage : formatNumber);
                                 const labelMap = {
+                                    receitaDaBase: 'Receita dos clientes de hoje (R$)',
                                     leadsQualificados: 'Leads qualificados',
                                     taxaConversao: 'Taxa de conversão (%)',
                                     clientesRecorrentes: 'Clientes recorrentes',
@@ -1445,6 +1448,7 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                                         {MONTHS.map(m => (
                                             <td key={m} className="p-0 text-right">
                                                 <CurrencyInput
+                                                    aria-label={`${labelMap[key]}: ${MONTH_LABELS[m]}`}
                                                     value={driverBasedPlanning?.[key]?.[m] ?? null}
                                                     onChange={(v) => updateDriverBasedPlanning(key, m, v)}
                                                     className="w-24 p-2 text-right border-none bg-transparent focus:ring-2 focus:ring-brand-orange focus:ring-inset"
@@ -1469,6 +1473,12 @@ const CommercialPlanning: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> =
                         </tbody>
                      </table>
                 </div>
+
+                <p className="text-sm text-gray-700">
+                    <strong>Como a receita do mês é calculada:</strong> receita dos clientes de hoje + clientes novos (leads × conversão) × ticket.
+                    {' '}Nos meses em que a receita dos clientes de hoje está vazia, vale a conta antiga: (clientes recorrentes + clientes novos) × ticket.
+                    {driverCalculations.totals.pelaReceita && ' Nos meses com a receita dos clientes de hoje preenchida, os clientes recorrentes não entram na conta.'}
+                </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <InfoBox label="Meta de receita" value={formatCurrency(totalMetaReceita)} hint="Definida em Metas." />
