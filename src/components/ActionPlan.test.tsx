@@ -284,6 +284,28 @@ describe('ActionPlan — as metas estão cobertas?', () => {
         expect(screen.getByText('Indicação')).toBeTruthy();
     });
 
+    it('"Adicionar todas" grava cada proposta visível num clique só, conta as que entraram e fecha a lista', async () => {
+        comOkrs([]);
+        const acao = (what: string) => ({ what, why: '', who: '', when: '', where: '', how: '', howMuch: null, category: 'Comercial', priority: 'Média', expectedResult: '' });
+        iaFalsa.sugerir = vi.fn().mockResolvedValue([
+            { acao: acao('Campanha'), okrId: 'o1', keyResultId: 'k2' },
+            { acao: acao('Indicação'), okrId: 'o1', keyResultId: 'k1' },
+            // Resultado que não existe: não aparece e não é gravado.
+            { acao: acao('Fantasma'), okrId: 'o1', keyResultId: 'nao-existe' },
+        ]);
+        // A segunda é recusada pelo plano (resultado sumiu): não conta como adicionada.
+        planoFalso.adicionarAcaoSugeridaAoResultado = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+        render(<ActionPlan />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sugerir ações para o que está sem ação' }));
+        await screen.findByRole('region', { name: 'Ações sugeridas pela IA' });
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar todas (2)' }));
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado).toHaveBeenCalledTimes(2);
+        expect(planoFalso.adicionarAcaoSugeridaAoResultado.mock.calls.map((c: any[]) => c[0].what)).toEqual(['Campanha', 'Indicação']);
+        expect(screen.queryByRole('region', { name: 'Ações sugeridas pela IA' })).toBeNull();
+        expect(document.body.textContent).toMatch(/1 ação adicionada ao plano de ação/);
+    });
+
     it('resultado apagado depois do pedido: a proposta dele some', async () => {
         comOkrs([]);
         iaFalsa.sugerir = vi.fn().mockResolvedValue([
@@ -331,7 +353,7 @@ describe('ActionPlan — as metas estão cobertas?', () => {
         comOkrs([acao({ id: 'a', what: 'Campanha', okrId: 'o1', keyResultId: 'k1' })]);
         render(<ActionPlan />);
         const t = quadro().textContent ?? '';
-        expect(t).toMatch(/A IA propõe as ações; você aceita uma a uma\./);
+        expect(t).toMatch(/A IA propõe as ações; você aceita uma a uma ou todas de uma vez\./);
         expect(t.indexOf('Sugerir ações para o que está sem ação')).toBeGreaterThanOrEqual(0);
         expect(t.indexOf('Sugerir ações para o que está sem ação')).toBeLessThan(t.indexOf('Faturamento'));
     });

@@ -71,6 +71,13 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         setPropostas(l => l.filter(x => x.chave !== chave));
     };
     const ignorar = (chave: string) => setPropostas(l => l.filter(x => x.chave !== chave));
+    // Um clique para todas as propostas que estão na tela (as mesmas que a pessoa leu). Cada uma passa pela mesma
+    // gravação da aceitação uma a uma; a que o plano recusar (resultado apagado) não conta.
+    const adicionarTodas = () => {
+        const aceitas = visiveis.filter(p => adicionarAcaoSugeridaAoResultado(p.acao, p.okrId, p.keyResultId)).length;
+        if (aceitas > 0) setAdicionadas(n => n + aceitas);
+        setPropostas([]);
+    };
 
     const semOkr = !(Array.isArray(planData.okrsAndKpis?.okrs) && planData.okrsAndKpis.okrs.length > 0);
 
@@ -80,7 +87,7 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             {/* O botão da IA vem antes da lista: com 21 resultados embaixo, ninguém o via. */}
             {cobertura.semAcao.length > 0 && (
                 <div className="space-y-2">
-                    <p className="text-sm text-gray-700">A IA propõe as ações; você aceita uma a uma.</p>
+                    <p className="text-sm text-gray-700">A IA propõe as ações; você aceita uma a uma ou todas de uma vez.</p>
                     <button type="button" onClick={pedir} disabled={pedindo}
                         className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 disabled:bg-gray-400">
                         {pedindo ? 'Pedindo à IA...' : 'Sugerir ações para o que está sem ação'}
@@ -101,6 +108,13 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 <div aria-label="Ações sugeridas pela IA" role="region" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
                     <h3 className="text-base font-bold text-gray-900">Ações sugeridas pela IA</h3>
                     <p className="text-sm text-gray-600">Nada entra no plano de ação sem o seu clique. Cada ação já vai ligada ao resultado-chave que ela atende.</p>
+                    {visiveis.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" onClick={adicionarTodas}
+                                className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700">{`Adicionar todas (${visiveis.length})`}</button>
+                            <span className="text-xs text-gray-600">Leia a lista abaixo antes: as {visiveis.length} ações entram como estão. Depois você edita ou apaga cada uma no plano de ação.</span>
+                        </div>
+                    )}
                     <ul className="space-y-3">
                         {visiveis.map(({ chave, acao, okrId, keyResultId }) => {
                             const r = resultadoDe(okrId, keyResultId)!;
