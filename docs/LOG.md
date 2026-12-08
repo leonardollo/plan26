@@ -3,6 +3,40 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-08 — Várias empresas no mesmo login (fase 1: trocar e criar empresa)
+
+- **O quê:** ramo `feat/varias-empresas`, sobre `main`. Nível Estrutural + Sensível (`supabase/**`, `src/services/**`,
+  `src/hooks/usePlanData.tsx`). Desenho em `docs/superpowers/specs/2026-12-08-varias-empresas-design.md`, plano em
+  `docs/superpowers/plans/2026-12-08-varias-empresas.md`; aprovado pelo Leonardo em 08/12 ("ok. faz").
+- **Por quê:** aluno com mais de uma empresa; Leonardo: "a pessoa tem acesso por login... e pode ter mais de uma
+  empresa... isso não muda".
+  - **Banco:** tabela nova `planos_das_empresas` (empresas 2 a 5 de cada login), com as regras de `planos`: só o dono
+    liberado lê e grava, ano de 2026 ao ano UTC + 1, 1 MiB, sem delete. `planos` não muda: é a empresa 1.
+  - **Serviço** (`services/empresas.ts`): lista de empresas (só o nome sai do JSON), planos por empresa, criar
+    empresa (insert puro com nova tentativa), chaves do modo local. `repositorioProprio(cliente, uid, empresa)`.
+  - **Provider:** `empresas`, `empresaAberta`, `trocarEmpresa`, `criarEmpresa`, `criandoEmpresa`, `podeCriarEmpresa`.
+    A gravação vai para a empresa cujos dados estão na tela. A empresa aberta fica lembrada no navegador e só reabre
+    se existir. No plano de um cliente (admin) só existe a empresa 1.
+  - **Menu:** seletor "Empresa" (com 2 ou mais) e "Adicionar empresa", que explica antes e cria no segundo clique;
+    a empresa nova abre em branco nas Configurações, só com a chave e a escolha de IA copiadas.
+  - **App novo com banco velho:** sem a tabela, a lista é só a empresa 1 e o botão não aparece.
+  - **Plano existente:** nada muda; os testes que já existiam passam sem edição. **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 146 arquivos / 2696 testes, `vite build` ok (Node 24), em `6d9b35e`. O projeto não
+  tem comando de lint.
+  - **Não conferido:** `test:db` (sem Docker): a migração e `tests/db/empresas.test.ts` **nunca rodaram** contra um
+    Postgres; telas no navegador e no celular; duas abas de verdade.
+- **Revisão:** Codex, processo separado, plano + segurança sobre `2f70102`. Achados corrigidos em `6d9b35e`, com
+  testes vistos falhando: (P1) duas abas criando ao mesmo tempo saíam com a mesma empresa; (P1) resposta da IA pedida
+  num plano entrava no plano aberto depois (outra empresa ou outro ano; no caso do ano o defeito já existia);
+  (P2) falha ao atualizar a lista de empresas escondia o seletor. Nova revisão de `6d9b35e`, base e segurança: sem
+  achado. Segurança declarou não ter verificado REST real, concorrência no Postgres nem privilégios efetivos.
+- **Em aberto:**
+  1. (humano) aplicar a migração no PLAN26: `supabase db push` (`20261208000000_varias_empresas.sql`). Só cria uma
+     tabela; pode ser antes ou depois de publicar o app. Sem ela, "Adicionar empresa" não aparece.
+  2. Fase 2: quadro do grupo (soma das empresas). Fase 3: admin abrir as empresas do cliente e contá-las no painel.
+  3. O modo local (sem servidor) regrava o plano ao abrir; já era assim antes desta entrega.
+  Commits: `5ed835d`, `cda2f2d`, `94ea1d6`, `2f70102`, `6d9b35e`.
+
 ## 2026-12-08 — Orçamento e Cenários: escolher o cenário base nos 3 cartões
 
 - **O quê:** ramo `feat/escolher-cenario-base`, sobre `main`. Nível Normal (`ScenarioPlanning.tsx`).
