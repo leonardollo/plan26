@@ -6,7 +6,7 @@ const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 vi.mock('../hooks/usePlanData', () => ({ usePlan: () => planoFalso }));
 
 import ScenarioPlanning from './ScenarioPlanning';
-import { folhaDeTeste, planoDeTeste } from './orcamento/planoDeTeste.test.apoio';
+import { doze, folhaDeTeste, planoDeTeste } from './orcamento/planoDeTeste.test.apoio';
 
 function usar(modos: Record<string, string>, extra: Record<string, any> = {}) {
     Object.keys(planoFalso).forEach(k => delete planoFalso[k]);
@@ -167,5 +167,81 @@ describe('ScenarioPlanning — levar as ações do cenário para o Plano de Aç�
         expect(screen.getAllByRole('button', { name: 'Explicar o efeito da nota estratégica com IA' })).toHaveLength(3);
         expect(screen.getAllByText('Isto não cria ações; para ações, use o botão acima.')).toHaveLength(3);
         expect(screen.queryByText(/orcamento|cenarios|acoes/)).toBeNull();
+    });
+});
+
+describe('ScenarioPlanning — escolher o cenário base entre os 3', () => {
+    const quadro = () => screen.getByRole('region', { name: 'Comparativo de Cenários' });
+
+    it('diz para que serve a escolha e marca o cenário base de hoje', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        render(<ScenarioPlanning />);
+        expect(within(quadro()).getByText(/Escolha qual dos 3 vira o orçamento de 2027\./)).toBeTruthy();
+        // Uma marca no quadro e outra no título do cenário, mais abaixo.
+        expect(screen.getAllByText('Cenário base')).toHaveLength(2);
+        expect(within(quadro()).getByText('É este que o resto do plano usa.')).toBeTruthy();
+        expect(within(quadro()).queryByRole('button', { name: 'Usar o Conservador como base' })).toBeNull();
+        expect(within(quadro()).getByRole('button', { name: 'Usar o Otimista como base' })).toBeTruthy();
+        expect(within(quadro()).getByRole('button', { name: 'Usar o Disruptivo como base' })).toBeTruthy();
+    });
+
+    it('o clique troca o cenário base e avisa de atualizar o planejamento financeiro', () => {
+        const setBaseScenario = vi.fn();
+        const irPara = vi.fn();
+        usar(todosEmPercentual, { baseScenario: 'Conservador', setBaseScenario });
+        render(<ScenarioPlanning onIrPara={irPara} />);
+        expect(screen.queryByText(/O cenário base agora é o/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Usar o Otimista como base' }));
+        expect(setBaseScenario).toHaveBeenCalledTimes(1);
+        expect(setBaseScenario).toHaveBeenCalledWith('Otimista');
+        expect(screen.getByText(/O cenário base agora é o Otimista\./)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir o Planejamento Financeiro' }));
+        expect(irPara).toHaveBeenCalledWith('financial-planning');
+    });
+
+    it('sem clique nada é trocado', () => {
+        const setBaseScenario = vi.fn();
+        usar(todosEmPercentual, { baseScenario: 'Disruptivo', setBaseScenario });
+        render(<ScenarioPlanning />);
+        expect(setBaseScenario).not.toHaveBeenCalled();
+    });
+
+    it('cada cartão explica o cenário em uma frase e leva até ele', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        render(<ScenarioPlanning />);
+        expect(within(quadro()).getByText('O ano com o pé no chão. Bom para decidir o caixa.')).toBeTruthy();
+        expect(within(quadro()).getByText('O ano em que as coisas dão certo.')).toBeTruthy();
+        expect(within(quadro()).getByText('O ano de uma aposta grande, como produto ou mercado novo.')).toBeTruthy();
+        for (const nome of ['Otimista', 'Conservador', 'Disruptivo']) {
+            expect(within(quadro()).getByRole('button', { name: `Ver e editar o ${nome}` })).toBeTruthy();
+            expect(document.getElementById(`cenario-${nome}`)).toBeTruthy();
+        }
+    });
+
+    it('a sobra é dita em reais a cada R$ 100, e cenário sem receita não tem a frase', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        render(<ScenarioPlanning />);
+        // Só o Conservador do plano de teste tem receita: margem de 26%.
+        const frases = within(quadro()).getAllByText(/De cada R\$ 100 que entram/);
+        expect(frases).toHaveLength(1);
+        expect(frases[0].textContent).toBe('De cada R$ 100 que entram, sobram R$ 26 na operação.');
+    });
+
+    it('operação no prejuízo: a frase diz quanto falta', () => {
+        const base = planoDeTeste();
+        const cenarios = { ...base.scenarios2026, Otimista: { growthPercentage: 20, projection: { ...base.scenarios2026.Conservador.projection, folhaPagamento: doze(75000) } } };
+        usar(todosEmPercentual, { baseScenario: 'Conservador', scenarios2026: cenarios });
+        render(<ScenarioPlanning />);
+        // 125.000 − 62.500 − 75.000 = −12.500 por mês: −10%.
+        expect(within(quadro()).getByText('De cada R$ 100 que entram, faltam R$ 10 na operação.')).toBeTruthy();
+    });
+
+    it('o que já estava no quadro continua: receita, EBITDA e margem dos 3', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        render(<ScenarioPlanning />);
+        expect(within(quadro()).getAllByText('Receita Líquida Projetada')).toHaveLength(3);
+        expect(within(quadro()).getAllByText('EBITDA')).toHaveLength(3);
+        expect(within(quadro()).getAllByText('Margem EBITDA')).toHaveLength(3);
+        expect(within(quadro()).getByText('Visão rápida dos 3 cenários lado a lado')).toBeTruthy();
     });
 });
