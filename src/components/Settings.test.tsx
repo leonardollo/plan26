@@ -196,3 +196,41 @@ describe('Settings — sobre a empresa', () => {
     expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('sazonalidade', 'Dezembro forte');
   });
 });
+
+describe('Settings — pesquisa de mercado e o ramo que o dono escreveu', () => {
+  const dadosDaReceita = { cnpjData: { nomeFantasia: 'Oficina X', cnaeCodigo: '4520004', cnaeDescricao: 'Alinhamento e balanceamento' }, marketAnalysis: 'análise' };
+  const pesquisar = async () => {
+    const { getMarketResearchFromCnpj } = await import('../services/geminiService');
+    (getMarketResearchFromCnpj as ReturnType<typeof vi.fn>).mockResolvedValue(dadosDaReceita);
+    // Sem chave de IA o botão fica desligado.
+    localStorage.setItem('google_gemini_api_key', 'kG');
+    perfil({ geminiApiKey: 'kG' });
+    render(<Settings />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pesquisar Mercado/ })); });
+    expect(getMarketResearchFromCnpj).toHaveBeenCalledTimes(1);
+    return getMarketResearchFromCnpj as ReturnType<typeof vi.fn>;
+  };
+
+  it('manda o perfil da empresa para a pesquisa', async () => {
+    perfil({ cnpj: '00000000000191', industry: 'Oficina mecânica em geral' });
+    const chamada = await pesquisar();
+    expect(chamada.mock.calls[0][2]).toMatchObject({ industry: 'Oficina mecânica em geral' });
+  });
+
+  it('não troca pelo CNAE o ramo que o dono escreveu', async () => {
+    perfil({ cnpj: '00000000000191', industry: 'Oficina mecânica em geral' });
+    await pesquisar();
+    expect(planoFalso.updateCompanyProfile).not.toHaveBeenCalledWith('industry', expect.anything());
+  });
+
+  it('ramo vazio (ou só espaços) continua sendo preenchido pelo CNAE', async () => {
+    perfil({ cnpj: '00000000000191', industry: '   ' });
+    await pesquisar();
+    expect(planoFalso.updateCompanyProfile).toHaveBeenCalledWith('industry', 'Alinhamento e balanceamento');
+  });
+
+  it('o campo do ramo explica que vale o que estiver escrito, e não só o CNAE', () => {
+    render(<Settings />);
+    expect(screen.getByText(/A pesquisa de mercado usa o que estiver escrito aqui, e não só o CNAE\./)).toBeTruthy();
+  });
+});

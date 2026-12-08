@@ -222,10 +222,24 @@ export const getIndustryFromCnpj = async (cnpj: string): Promise<string> => {
     }
 };
 
-export const getMarketResearchFromCnpj = async (cnpj: string, anos: AnosDoPlano): Promise<MarketResearchResult> => {
+export const getMarketResearchFromCnpj = async (cnpj: string, anos: AnosDoPlano, perfil?: Partial<CompanyProfile>): Promise<MarketResearchResult> => {
     // Step 1: Buscar dados oficiais do CNPJ
     const cnpjData = await fetchCnpjFromBrasilAPI(cnpj);
-    
+
+    // O CNAE é o registro na Receita e pode estar velho (empresa que abriu numa atividade e hoje faz outra).
+    // O ramo que o dono escreveu em Configurações, quando é diferente do CNAE, vira o setor da análise.
+    // Sem perfil, ou com o ramo igual ao CNAE (o botão "Buscar CNAE" preenche assim), o prompt sai como antes.
+    const igual = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
+    const ramoEscrito = linhaCurta(perfil?.industry, 120);
+    const ramoDoDono = ramoEscrito && !igual(ramoEscrito, linhaCurta(cnpjData.cnaeDescricao, 120)) ? ramoEscrito : '';
+    const sobre = blocoDoContexto(perfil);
+    const setor = ramoDoDono || cnpjData.cnaeDescricao;
+    const linhaDoRamo = ramoDoDono ? `\n- Ramo de atividade informado pelo dono: ${ramoDoDono}` : '';
+    const avisoDoCnae = ramoDoDono || sobre
+        ? `\n\nATENCAO: O CNAE e so o registro na Receita e pode estar desatualizado. Analise o mercado do negocio como o dono descreveu (ramo informado e "Sobre a empresa"), considerando todas as frentes dele; onde houver diferenca, vale o que o dono contou.`
+        : '';
+    const noEstado = linhaCurta(cnpjData.uf, 30) ? ` e no estado de ${linhaCurta(cnpjData.uf, 30)}` : '';
+
     // Step 2: Usar Gemini com Google Search para análise de mercado regional
     const prompt = `
 Voce e um consultor estrategico de nivel CEO/CFO. Com base nos dados oficiais abaixo de uma empresa brasileira, faca uma ANALISE DE MERCADO REGIONAL completa.
@@ -233,15 +247,15 @@ Voce e um consultor estrategico de nivel CEO/CFO. Com base nos dados oficiais ab
 DADOS DA EMPRESA:
 - Razao Social: ${cnpjData.razaoSocial}
 - Nome Fantasia: ${cnpjData.nomeFantasia}
-- CNAE: ${cnpjData.cnaeCodigo} - ${cnpjData.cnaeDescricao}
+- CNAE: ${cnpjData.cnaeCodigo} - ${cnpjData.cnaeDescricao}${linhaDoRamo}
 - Porte: ${cnpjData.porte}
 - Municipio/UF: ${cnpjData.municipio}/${cnpjData.uf}
 - Capital Social: R$ ${cnpjData.capitalSocial?.toLocaleString('pt-BR')}
-- Data de Abertura: ${cnpjData.dataAbertura}
+- Data de Abertura: ${cnpjData.dataAbertura}${sobre}${avisoDoCnae}
 
 PESQUISE NA INTERNET e faca uma analise completa cobrindo:
 
-1. **TAMANHO DO MERCADO**: Estime o tamanho do mercado (TAM, SAM, SOM) para o setor ${cnpjData.cnaeDescricao} na regiao de ${cnpjData.municipio}/${cnpjData.uf} e no Rio Grande do Sul. Use dados reais de pesquisas, IBGE, SEBRAE, associacoes setoriais.
+1. **TAMANHO DO MERCADO**: Estime o tamanho do mercado (TAM, SAM, SOM) para o setor ${setor} na regiao de ${cnpjData.municipio}/${cnpjData.uf}${noEstado}. Use dados reais de pesquisas, IBGE, SEBRAE, associacoes setoriais.
 
 2. **CRESCIMENTO DO SETOR**: Taxa de crescimento anual do setor nos ultimos 3 anos e projecao para ${anos.anoPlano}. Cite fontes.
 

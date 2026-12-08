@@ -124,7 +124,7 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         setMarketAnalysis('');
         setCnpjData(null);
         try {
-            const result = await getMarketResearchFromCnpj(planData.companyProfile.cnpj, { anoPlano, anoBase });
+            const result = await getMarketResearchFromCnpj(planData.companyProfile.cnpj, { anoPlano, anoBase }, planData.companyProfile);
             setCnpjData(result.cnpjData);
             setMarketAnalysis(result.marketAnalysis);
             
@@ -132,7 +132,8 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             if (result.cnpjData.nomeFantasia && !planData.companyProfile.name) {
                 updateCompanyProfile('name', result.cnpjData.nomeFantasia);
             }
-            if (result.cnpjData.cnaeDescricao) {
+            // Só preenche o ramo vazio: o que o dono escreveu não é trocado pelo CNAE.
+            if (result.cnpjData.cnaeDescricao && !planData.companyProfile.industry?.trim()) {
                 updateCompanyProfile('industry', result.cnpjData.cnaeDescricao);
             }
         } catch (error) {
@@ -357,6 +358,9 @@ const Settings: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     />
                      <p className="mt-2 text-xs text-gray-500">
                         Seja específico. Isso ajuda a IA a trazer análises mais certeiras sobre o seu setor.
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">
+                        Se o CNAE não mostra o que a empresa faz hoje, escreva aqui com as suas palavras. A pesquisa de mercado usa o que estiver escrito aqui, e não só o CNAE.
                     </p>
                 </div>
             </div>
