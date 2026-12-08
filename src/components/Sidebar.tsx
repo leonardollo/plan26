@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { View } from '../types';
 import { User } from '../types';
 import { usePlan } from '../hooks/usePlanData';
+import { nomeDaEmpresa } from '../services/empresas';
 import clsx from 'clsx';
 import { progressoDoPlano } from '../utils/trilha';
 import type { EstadoDaEtapa } from '../utils/trilha';
@@ -69,7 +70,9 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
     saveStatus, saveDataNow, souAdmin, motivoDoErroAoSalvar,
     anoPlano, anosDisponiveis, trocarAno, proximoAnoDisponivel, comecarProximoAno, criandoAno,
     planData, goals2026, scenarios2026, taxes,
+    empresas, empresaAberta, trocarEmpresa, criarEmpresa, criandoEmpresa, podeCriarEmpresa,
   } = usePlan();
+  const empresasDoLogin = empresas ?? [];
   const anoBase = anoPlano - 1;
   const trilha = progressoDoPlano({ planData, goals2026, scenarios2026, taxes }, anoBase);
   const marca = (view: View) => trilha.etapas.find(e => e.view === view)?.estado;
@@ -80,6 +83,17 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
   const comecar = async () => {
       setFalhouAoComecar(false);
       setFalhouAoComecar(!(await comecarProximoAno()));
+  };
+  // "Adicionar empresa" explica o que vai acontecer antes de criar; a falha mostra o motivo junto do botão.
+  const [confirmandoEmpresa, setConfirmandoEmpresa] = useState(false);
+  const [falhouAoCriarEmpresa, setFalhouAoCriarEmpresa] = useState(false);
+  const criarAEmpresa = async () => {
+      setFalhouAoCriarEmpresa(false);
+      const criou = await criarEmpresa();
+      setConfirmandoEmpresa(false);
+      setFalhouAoCriarEmpresa(!criou);
+      // Empresa nova abre em branco: o primeiro passo é dizer o nome e o CNPJ dela.
+      if (criou) irPara('settings');
   };
   const [isCollapsed, setIsCollapsed] = useState(false);
   // No celular a barra lateral é uma gaveta: abre pelo botão do topo e fecha ao escolher uma tela.
@@ -215,7 +229,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
                         value={anoPlano}
                         onChange={e => { void trocarAno(Number(e.target.value)); }}
                         // Trocar no meio da criação faria a criação reabrir o ano novo por cima da escolha.
-                        disabled={criandoAno}
+                        disabled={criandoAno || !!criandoEmpresa}
                         className="flex-1 min-w-0 bg-white/10 text-white text-sm rounded-md px-2 py-2 border border-white/10 focus:outline-none focus:ring-2 focus:ring-brand-orange disabled:opacity-60 disabled:cursor-wait"
                     >
                         {anosDisponiveis.map(ano => (
@@ -233,6 +247,51 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
                     )}
                 </div>
                 {falhouAoComecar && motivoDoErroAoSalvar && (
+                    <p className="text-[11px] leading-snug text-red-300 mt-1.5 text-center">{motivoDoErroAoSalvar}</p>
+                )}
+                {/* Empresas do login: o seletor só aparece com 2 ou mais; o botão, quando dá para criar outra. */}
+                {empresasDoLogin.length > 1 && (
+                    <select
+                        aria-label="Empresa"
+                        // Controlado pela empresa aberta: se a troca não acontece, o seletor volta sozinho.
+                        value={empresaAberta}
+                        onChange={e => { void trocarEmpresa(Number(e.target.value)); }}
+                        disabled={criandoAno || !!criandoEmpresa}
+                        className="w-full mt-2 bg-white/10 text-white text-sm rounded-md px-2 py-2 border border-white/10 focus:outline-none focus:ring-2 focus:ring-brand-orange disabled:opacity-60 disabled:cursor-wait"
+                    >
+                        {empresasDoLogin.map(e => (
+                            <option key={e.numero} value={e.numero} className="text-gray-900">{nomeDaEmpresa(e)}</option>
+                        ))}
+                    </select>
+                )}
+                {podeCriarEmpresa && !confirmandoEmpresa && (
+                    <button
+                        type="button"
+                        onClick={() => { setFalhouAoCriarEmpresa(false); setConfirmandoEmpresa(true); }}
+                        disabled={criandoAno || !!criandoEmpresa}
+                        className="w-full mt-2 px-3 py-2 text-xs font-semibold rounded-md border border-white/20 text-gray-200 hover:bg-white/10 disabled:opacity-60 disabled:cursor-wait"
+                    >
+                        {criandoEmpresa ? 'Criando...' : 'Adicionar empresa'}
+                    </button>
+                )}
+                {podeCriarEmpresa && confirmandoEmpresa && (
+                    <div role="group" aria-label="Adicionar empresa" className="w-full mt-2 p-3 rounded-md bg-white/10 border border-white/10 text-left">
+                        <p className="text-[11px] leading-snug text-gray-200">
+                            Abre uma empresa nova, em branco, neste mesmo login. A empresa de agora fica guardada e você volta a ela por aqui. Só a chave e a escolha de IA são copiadas.
+                        </p>
+                        <div className="flex gap-2 mt-2">
+                            <button type="button" onClick={criarAEmpresa} disabled={!!criandoEmpresa}
+                                className="flex-1 px-3 py-2 text-xs font-semibold rounded-md bg-brand-orange text-white hover:bg-orange-600 disabled:opacity-60 disabled:cursor-wait">
+                                {criandoEmpresa ? 'Criando...' : 'Criar empresa'}
+                            </button>
+                            <button type="button" onClick={() => setConfirmandoEmpresa(false)} disabled={!!criandoEmpresa}
+                                className="px-3 py-2 text-xs font-semibold rounded-md border border-white/20 text-gray-200 hover:bg-white/10 disabled:opacity-60">
+                                Cancelar
+                            </button>
+                        </div>
+                    </div>
+                )}
+                {falhouAoCriarEmpresa && motivoDoErroAoSalvar && (
                     <p className="text-[11px] leading-snug text-red-300 mt-1.5 text-center">{motivoDoErroAoSalvar}</p>
                 )}
             </div>

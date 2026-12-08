@@ -275,3 +275,91 @@ describe('Sidebar — trilha', () => {
     expect(setCurrentView).toHaveBeenCalledWith('importar-levantamento');
   });
 });
+
+describe('Sidebar — empresas do login', () => {
+  const DUAS = [{ numero: 1, nome: 'Matriz' }, { numero: 2, nome: '' }];
+  const seletorDeEmpresa = () => screen.getByLabelText('Empresa') as HTMLSelectElement;
+
+  it('plano sem os campos de empresa (ou com uma só e sem poder criar): o menu fica como era', () => {
+    montar();
+    expect(screen.queryByLabelText('Empresa')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adicionar empresa' })).toBeNull();
+    cleanup();
+    plano({ empresas: [DUAS[0]], empresaAberta: 1, podeCriarEmpresa: false });
+    montar();
+    expect(screen.queryByLabelText('Empresa')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adicionar empresa' })).toBeNull();
+  });
+
+  it('com duas empresas mostra o seletor, com "Empresa N" para a que ainda não tem nome', () => {
+    plano({ empresas: DUAS, empresaAberta: 2, podeCriarEmpresa: true, trocarEmpresa: vi.fn(async () => true) });
+    montar();
+    expect(seletorDeEmpresa().value).toBe('2');
+    expect([...seletorDeEmpresa().options].map(o => o.textContent)).toEqual(['Matriz', 'Empresa 2']);
+  });
+
+  it('escolher outra empresa chama trocarEmpresa com o número dela', () => {
+    const trocarEmpresa = vi.fn(async () => true);
+    plano({ empresas: DUAS, empresaAberta: 1, podeCriarEmpresa: true, trocarEmpresa });
+    montar();
+    fireEvent.change(seletorDeEmpresa(), { target: { value: '2' } });
+    expect(trocarEmpresa).toHaveBeenCalledTimes(1);
+    expect(trocarEmpresa).toHaveBeenCalledWith(2);
+  });
+
+  it('"Adicionar empresa" explica antes e só cria no segundo clique', async () => {
+    const criarEmpresa = vi.fn(async () => true);
+    const setCurrentView = vi.fn();
+    plano({ empresas: [DUAS[0]], empresaAberta: 1, podeCriarEmpresa: true, criarEmpresa });
+    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar empresa' }));
+    expect(criarEmpresa).not.toHaveBeenCalled();
+    expect(screen.getByText(/Abre uma empresa nova, em branco, neste mesmo login\./)).toBeTruthy();
+    expect(screen.getByText(/Só a chave e a escolha de IA são copiadas\./)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Criar empresa' })); });
+    expect(criarEmpresa).toHaveBeenCalledTimes(1);
+    // Empresa nova abre nas Configurações, para dar o nome e o CNPJ.
+    expect(setCurrentView).toHaveBeenCalledWith('settings');
+    expect(screen.queryByRole('button', { name: 'Criar empresa' })).toBeNull();
+  });
+
+  it('"Cancelar" fecha a explicação sem criar', () => {
+    const criarEmpresa = vi.fn(async () => true);
+    plano({ empresas: [DUAS[0]], empresaAberta: 1, podeCriarEmpresa: true, criarEmpresa });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar empresa' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(criarEmpresa).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Criar empresa' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Adicionar empresa' })).toBeTruthy();
+  });
+
+  it('se não criou, mostra o motivo e não muda de tela', async () => {
+    const setCurrentView = vi.fn();
+    plano({ empresas: [DUAS[0]], empresaAberta: 1, podeCriarEmpresa: true, criarEmpresa: vi.fn(async () => false), motivoDoErroAoSalvar: 'Este login já tem 5 empresas, que é o máximo.' });
+    render(<Sidebar currentView="dashboard" setCurrentView={setCurrentView} user={USUARIO} onLogout={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar empresa' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Criar empresa' })); });
+    expect(screen.getByText('Este login já tem 5 empresas, que é o máximo.')).toBeTruthy();
+    expect(setCurrentView).not.toHaveBeenCalled();
+  });
+
+  it('no teto (não pode criar) o seletor continua e o botão some', () => {
+    plano({ empresas: DUAS, empresaAberta: 1, podeCriarEmpresa: false, trocarEmpresa: vi.fn(async () => true) });
+    montar();
+    expect(seletorDeEmpresa()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Adicionar empresa' })).toBeNull();
+  });
+
+  it('criando empresa ou ano: seletor e botões ficam desligados', () => {
+    plano({ empresas: DUAS, empresaAberta: 1, podeCriarEmpresa: true, criandoEmpresa: true, trocarEmpresa: vi.fn(async () => true) });
+    montar();
+    expect(seletorDeEmpresa().disabled).toBe(true);
+    expect(seletor().disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Adicionar empresa|Criando/ }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    plano({ empresas: DUAS, empresaAberta: 1, podeCriarEmpresa: true, criandoAno: true, trocarEmpresa: vi.fn(async () => true) });
+    montar();
+    expect(seletorDeEmpresa().disabled).toBe(true);
+  });
+});

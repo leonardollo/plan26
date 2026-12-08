@@ -907,6 +907,18 @@ export interface PlanContextType {
     comecarProximoAno: () => Promise<boolean>;
     /** Verdadeiro enquanto o ano seguinte está sendo criado. */
     criandoAno: boolean;
+    /** As empresas deste login, em ordem; a 1 sempre vem. A aberta traz o nome que está na tela. */
+    empresas: { numero: number; nome: string }[];
+    /** Número da empresa cujo plano está na tela. */
+    empresaAberta: number;
+    /** Grava a empresa aberta e abre `numero`; `false` quando a gravação falha ou a empresa não existe. */
+    trocarEmpresa: (numero: number) => Promise<boolean>;
+    /** Cria a próxima empresa do login, em branco (só as escolhas de IA são copiadas), e a abre. */
+    criarEmpresa: () => Promise<boolean>;
+    /** Verdadeiro enquanto a empresa nova está sendo criada. */
+    criandoEmpresa: boolean;
+    /** Falso no plano de um cliente, no teto de empresas, ou se o banco ainda não guarda empresas. */
+    podeCriarEmpresa: boolean;
     /** Por que a última gravação falhou, em português. Vazio quando deu certo. */
     motivoDoErroAoSalvar: string;
     /** Se o plano já foi lido do banco. Fora de 'carregado', nada é gravado. */

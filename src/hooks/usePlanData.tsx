@@ -40,11 +40,16 @@ import { bonusDeProdutividade, scoreEstrategico } from '../utils/calculos/analis
 import { mesclarAcoesDoDiagnostico } from '../utils/calculos/acoesDoDiagnostico';
 import { acoesSeguras, atualizarResultadosDaMeta, categoriaDoSetor, ehSetorDoOkr, jaEhOkr, mesclarOkrs, okrsDasMetasDoPlano, okrsSeguros } from '../utils/calculos/okrsDasMetas';
 import {
-    aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, chaveLocalDoPlano, criarPlanoSeNaoExistir,
-    listarPlanosLocais, montarPlanoDoAnoSeguinte, proximoAnoDoPlano, taxesLidos, type DadosDoPlano,
+    aberturaDoPlano, anoDoPlanoAtual, anosDoPlano, criarPlanoSeNaoExistir,
+    montarPlanoDoAnoSeguinte, proximoAnoDoPlano, taxesLidos, type DadosDoPlano,
 } from '../services/planos';
 import { semServidor, supabase, usuarioDoSupabase, type UsuarioDoApp } from '../services/supabase';
-import { repositorioDoCliente, repositorioProprio } from '../services/repositorioDoPlano';
+import { repositorioDoCliente, repositorioProprio, type RepositorioDoPlano } from '../services/repositorioDoPlano';
+import {
+    chaveLocalDaEmpresa, criarEmpresa as criarEmpresaNoBanco, criarPlanoDaEmpresaSeNaoExistir, EMPRESA_PRINCIPAL,
+    EMPRESA_CRIADA_EM_OUTRA_ABA, empresaValida, LIMITE_DE_EMPRESAS_ATINGIDO, listarEmpresas, listarEmpresasLocais, listarPlanosLocaisDaEmpresa,
+    MAXIMO_DE_EMPRESAS, proximoNumeroDeEmpresa, type Empresa,
+} from '../services/empresas';
 import { situacaoDoAcesso } from '../utils/telaDoApp';
 import { esquecerIaDoNavegador, espelharIaDoPlano } from '../services/ia/provedor';
 import { guardarItem, removerItem } from '../utils/pesquisaDoNegocio';
@@ -469,10 +474,25 @@ export const usePlan = () => {
 export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, planoDeCliente?: PlanoDeCliente }> = ({ children, user, planoDeCliente }) => {
     const modoCliente = !!planoDeCliente;
     // Escolhido uma vez por pessoa/cliente: o resto do provider não sabe de quem é o plano que lê e grava.
-    const repositorio = useMemo(
-        () => planoDeCliente ? repositorioDoCliente(supabase, planoDeCliente.uid) : repositorioProprio(supabase, user.uid),
+    // No plano próprio há um repositório por empresa do login; o plano de um cliente (admin) é sempre o da empresa 1.
+    const repositorioDa = useCallback(
+        (empresa: number): RepositorioDoPlano => planoDeCliente
+            ? repositorioDoCliente(supabase, planoDeCliente.uid)
+            : repositorioProprio(supabase, user.uid, empresa),
         [user.uid, planoDeCliente?.uid],
     );
+    // Empresa cujos dados estão na tela: entra no estado no mesmo commit dos dados, e é para ela que a gravação vai.
+    const [empresaCarregada, setEmpresaCarregada] = useState<number>(EMPRESA_PRINCIPAL);
+    // Empresa da última carga pedida: é dela que as leituras partem.
+    const empresaPedidaRef = useRef<number>(EMPRESA_PRINCIPAL);
+    const [empresas, setEmpresasState] = useState<Empresa[]>([{ numero: EMPRESA_PRINCIPAL, nome: '' }]);
+    const empresasRef = useRef<Empresa[]>([{ numero: EMPRESA_PRINCIPAL, nome: '' }]);
+    // Falso enquanto não se sabe se o banco tem a tabela das empresas: aí não se oferece criar outra.
+    const [empresasDisponiveis, setEmpresasDisponiveis] = useState(false);
+    const empresasDisponiveisRef = useRef(false);
+    const [criandoEmpresa, setCriandoEmpresa] = useState(false);
+    const criandoEmpresaRef = useRef(false);
+    const repositorio = useMemo(() => repositorioDa(empresaCarregada), [repositorioDa, empresaCarregada]);
     // Sem servidor só existe o plano próprio no navegador; o plano de um cliente sempre vem do banco.
     const usarBanco = modoCliente || !isOfflineMode;
     const [planData, setPlanData] = useState<PlanData>(initialPlanData);
@@ -551,7 +571,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
                 const gravadoEm = await escrita;
                 if (gravadoEm) setAtualizadoEmNoBanco(gravadoEm);
             } else {
-                localStorage.setItem(chaveLocalDoPlano(user.uid, anoCarregado), JSON.stringify({ planData, goals2026, scenarios2026, tracking2026, taxes, pricingItems }));
+                localStorage.setItem(chaveLocalDaEmpresa(user.uid, empresaCarregada, anoCarregado), JSON.stringify({ planData, goals2026, scenarios2026, tracking2026, taxes, pricingItems }));
             }
             if (!anosSalvos.current.includes(anoCarregado)) definirAnosSalvos([...anosSalvos.current, anoCarregado]);
             setSaveStatus('saved');
@@ -567,7 +587,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             setSaveStatus('error');
             return Promise.reject(error);
         }
-    }, [planData, goals2026, scenarios2026, tracking2026, taxes, pricingItems, user.uid, anoCarregado, repositorio, usarBanco]);
+    }, [planData, goals2026, scenarios2026, tracking2026, taxes, pricingItems, user.uid, anoCarregado, empresaCarregada, repositorio, usarBanco]);
     // A gravação antes de sair usa os dados da última renderização, não os da closure de quem chamou.
     const gravarRef = useRef(saveToFirebase);
     gravarRef.current = saveToFirebase;
@@ -575,6 +595,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     const carregarPlano = async (ano: number): Promise<void> => {
         if (!user.uid) return;
         const carga = ++cargaAtual.current;
+        // A empresa é a pedida agora; se outra for pedida no meio, esta carga é descartada mais abaixo.
+        const empresa = empresaPedidaRef.current;
         anoPedidoRef.current = ano;
         setAnoPedido(ano);
         setEstadoDaCarga('carregando');
@@ -584,11 +606,11 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             let data: any = null;
             let atualizadoEm: Date | null = null;
             if (usarBanco) {
-                const lidoDoBanco = await repositorio.carregar(ano);
+                const lidoDoBanco = await repositorioDa(empresa).carregar(ano);
                 data = lidoDoBanco?.dados ?? null;
                 atualizadoEm = lidoDoBanco?.atualizadoEm ?? null;
             } else {
-                const stored = localStorage.getItem(chaveLocalDoPlano(user.uid, ano));
+                const stored = localStorage.getItem(chaveLocalDaEmpresa(user.uid, empresa, ano));
                 if (stored) data = JSON.parse(stored);
             }
             // Uma carga mais nova (troca de ano) já foi pedida: este resultado é de outro ano.
@@ -642,6 +664,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             setTaxes({ ...initialTaxes, ...taxesLidos(lido.taxes) });
             setPricingItems(lido.pricingItems ?? []);
             setAnoCarregado(ano);
+            setEmpresaCarregada(empresa);
             // No mesmo tique dos setters acima: o commit que traz o plano lido é o mesmo que entra em 'carregado'.
             acabouDeCarregar.current = true;
             setEstadoDaCarga('carregado');
@@ -657,12 +680,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             planData: initialPlanData, goals2026: initialGoals, scenarios2026: initialScenarios,
             tracking2026: {}, taxes: initialTaxes, pricingItems: [],
         };
+        const empresa = empresaPedidaRef.current;
         if (!isOfflineMode) {
-            await criarPlanoSeNaoExistir(supabase, user.uid, ano, anoOrigem, iniciais);
-        } else if (!listarPlanosLocais(localStorage, user.uid).includes(ano)) {
-            const origem = localStorage.getItem(chaveLocalDoPlano(user.uid, anoOrigem));
+            if (empresa === EMPRESA_PRINCIPAL) await criarPlanoSeNaoExistir(supabase, user.uid, ano, anoOrigem, iniciais);
+            else await criarPlanoDaEmpresaSeNaoExistir(supabase, user.uid, empresa, ano, anoOrigem, iniciais);
+        } else if (!listarPlanosLocaisDaEmpresa(localStorage, user.uid, empresa).includes(ano)) {
+            const origem = localStorage.getItem(chaveLocalDaEmpresa(user.uid, empresa, anoOrigem));
             const novo = montarPlanoDoAnoSeguinte(origem ? JSON.parse(origem) : {}, iniciais, ano - anoOrigem);
-            localStorage.setItem(chaveLocalDoPlano(user.uid, ano), JSON.stringify(novo));
+            localStorage.setItem(chaveLocalDaEmpresa(user.uid, empresa, ano), JSON.stringify(novo));
         }
     };
 
@@ -677,8 +702,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         if (!modoCliente) esquecerIaDoNavegador();
         try {
             const lista = usarBanco
-                ? await repositorio.anos()
-                : listarPlanosLocais(localStorage, user.uid);
+                ? await repositorioDa(empresaPedidaRef.current).anos()
+                : listarPlanosLocaisDaEmpresa(localStorage, user.uid, empresaPedidaRef.current);
             if (carga !== cargaAtual.current) return;
             definirAnosSalvos(lista);
             if (modoCliente) {
@@ -752,14 +777,138 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }
     };
 
+    // ---------- várias empresas no mesmo login ----------
+
+    const definirEmpresas = (lista: Empresa[], disponivel: boolean) => {
+        empresasRef.current = lista;
+        setEmpresasState(lista);
+        empresasDisponiveisRef.current = disponivel;
+        setEmpresasDisponiveis(disponivel);
+    };
+
+    // Lê a lista de empresas do login. No plano de um cliente (admin) só existe a empresa 1.
+    // Falha de leitura não derruba o plano: fica só a empresa 1 e não se oferece criar outra.
+    const lerEmpresas = async (): Promise<Empresa[]> => {
+        const soAPrincipal: Empresa[] = [{ numero: EMPRESA_PRINCIPAL, nome: '' }];
+        if (modoCliente) { definirEmpresas(soAPrincipal, false); return soAPrincipal; }
+        try {
+            if (isOfflineMode) {
+                const locais = listarEmpresasLocais(localStorage, user.uid);
+                definirEmpresas(locais, true);
+                return locais;
+            }
+            const { empresas: lidas, disponivel } = await listarEmpresas(supabase, user.uid);
+            definirEmpresas(lidas, disponivel);
+            return lidas;
+        } catch (error) {
+            console.error('Error listing companies:', error);
+            // Uma lista já lida continua valendo: sem ela, quem está na empresa 2 perderia o seletor e o caminho de volta.
+            if (empresasRef.current.length > 1) return empresasRef.current;
+            definirEmpresas(soAPrincipal, false);
+            return soAPrincipal;
+        }
+    };
+
+    // A empresa aberta por último fica lembrada neste navegador, por login.
+    const chaveDaEmpresaAberta = `plan:empresa:${user.uid}`;
+    const lembrarEmpresa = (numero: number) => {
+        try { localStorage.setItem(chaveDaEmpresaAberta, String(numero)); } catch { /* navegador sem armazenamento: só não lembra */ }
+    };
+    const empresaLembrada = (): number => {
+        try { return empresaValida(localStorage.getItem(chaveDaEmpresaAberta)) ?? EMPRESA_PRINCIPAL; } catch { return EMPRESA_PRINCIPAL; }
+    };
+
+    // Antes de trocar de empresa, o que foi editado vai para a empresa aberta; se não gravar, a troca não acontece.
+    const trocarEmpresa = async (numero: number): Promise<boolean> => {
+        if (!user.uid || modoCliente || criandoEmpresaRef.current || criandoAnoRef.current) return false;
+        if (empresaValida(numero) === null || !empresasRef.current.some(e => e.numero === numero)) return false;
+        if (numero === empresaPedidaRef.current) return true;
+        if (!(await gravarAntesDeSair())) return false;
+        empresaPedidaRef.current = numero;
+        lembrarEmpresa(numero);
+        await abrirPlano();
+        // O nome da empresa de onde se saiu pode ter mudado.
+        void lerEmpresas();
+        return true;
+    };
+
+    // Cria a próxima empresa do login, em branco, e a abre. Só as escolhas de IA do perfil aberto são copiadas.
+    const criarEmpresa = async (): Promise<boolean> => {
+        if (!user.uid || modoCliente || criandoEmpresaRef.current || criandoAnoRef.current) return false;
+        if (estadoDaCargaRef.current !== 'carregado') return false;
+        // Sem lugar no banco para a empresa nova, ou já no teto: nada a criar.
+        if (!empresasDisponiveisRef.current || empresasRef.current.length >= MAXIMO_DE_EMPRESAS) return false;
+        // Lidas agora, antes de qualquer espera: são as do plano que está na tela.
+        const { geminiApiKey, claudeApiKey, provedorDeIA } = planData.companyProfile;
+        criandoEmpresaRef.current = true;
+        setCriandoEmpresa(true);
+        try {
+            if (!(await gravarAntesDeSair())) return false;
+            const ano = anoDoPlanoAtual(new Date());
+            const dados: DadosDoPlano = {
+                planData: {
+                    ...initialPlanData,
+                    companyProfile: {
+                        ...initialPlanData.companyProfile,
+                        geminiApiKey: typeof geminiApiKey === 'string' ? geminiApiKey : '',
+                        ...(typeof claudeApiKey === 'string' && claudeApiKey ? { claudeApiKey } : {}),
+                        ...(provedorDeIA === 'claude' || provedorDeIA === 'gemini' ? { provedorDeIA } : {}),
+                    },
+                },
+                goals2026: initialGoals, scenarios2026: initialScenarios, tracking2026: {}, taxes: initialTaxes, pricingItems: [],
+            };
+            let numero: number;
+            try {
+                if (!isOfflineMode) {
+                    numero = await criarEmpresaNoBanco(supabase, user.uid, ano, dados);
+                } else {
+                    const proximo = proximoNumeroDeEmpresa(listarEmpresasLocais(localStorage, user.uid).map(e => e.numero));
+                    if (proximo === null) throw new Error(LIMITE_DE_EMPRESAS_ATINGIDO);
+                    localStorage.setItem(chaveLocalDaEmpresa(user.uid, proximo, ano), JSON.stringify(dados));
+                    numero = proximo;
+                }
+            } catch (error) {
+                console.error('Error creating company:', error);
+                setMotivoDoErroAoSalvar(
+                    error instanceof Error && [LIMITE_DE_EMPRESAS_ATINGIDO, EMPRESA_CRIADA_EM_OUTRA_ABA].includes(error.message) ? error.message : traduzirErroDeGravacao(error),
+                );
+                return false;
+            }
+            await lerEmpresas();
+            empresaPedidaRef.current = numero;
+            lembrarEmpresa(numero);
+            await abrirPlano();
+            return true;
+        } finally {
+            criandoEmpresaRef.current = false;
+            setCriandoEmpresa(false);
+        }
+    };
+
     // Sem ano escolhido (a listagem falhou), refaz a listagem; senão recarrega o mesmo ano.
     const tentarCarregarDeNovo = (): Promise<void> =>
         anoPedidoRef.current === null ? abrirPlano() : carregarPlano(anoPedidoRef.current);
 
     useEffect(() => {
         if (!user.uid) return;
-        abrirPlano();
+        let cancelado = false;
+        empresaPedidaRef.current = EMPRESA_PRINCIPAL;
+        const lembrada = modoCliente ? EMPRESA_PRINCIPAL : empresaLembrada();
+        if (lembrada === EMPRESA_PRINCIPAL) {
+            // O caminho de sempre: o plano abre já, e a lista de empresas chega por fora.
+            abrirPlano();
+            void lerEmpresas();
+        } else {
+            // Só abre a empresa lembrada se ela existe mesmo: senão abre a 1, sem criar nada.
+            setEstadoDaCarga('carregando');
+            void lerEmpresas().then(lista => {
+                if (cancelado) return;
+                empresaPedidaRef.current = lista.some(e => e.numero === lembrada) ? lembrada : EMPRESA_PRINCIPAL;
+                return abrirPlano();
+            });
+        }
         checkSubscription();
+        return () => { cancelado = true; };
     }, [user.uid, planoDeCliente?.uid]);
 
     // Fechar o plano de um cliente (voltar à Administração) desmonta o provider: o que estava pendente vai junto.
@@ -1843,17 +1992,17 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const generateDecisionTriggers = async (scenario: ScenarioName) => {
-        const result = await api.getDecisionTriggers(planData, summary2025, scenario, anosAbertos);
+        const carga = cargaAtual.current; const result = await api.getDecisionTriggers(planData, summary2025, scenario, anosAbertos); if (carga !== cargaAtual.current) return;
         updateDecisionTrigger(scenario, result);
     };
 
     const getStrategicScoreAnalysis = async (scenarioName: ScenarioName) => {
-        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
+        const carga = cargaAtual.current; const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
             nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName],
             // A mesma condição da projeção: modo meta com meta vazia projeta pelo %, e aí a nota muda a receita.
             metaAtiva: metaAtiva(planData.scenariosInputMode?.[scenarioName], goals2026?.financeiras?.metaReceita),
             crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
-        });
+        }); if (carga !== cargaAtual.current) return;
         setPlanData(prev => ({
             ...prev,
             scenarioRelatedData: {
@@ -2020,8 +2169,14 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     // ... (value object definition) ...
     const anosDisponiveis = [...new Set([...anosSalvosState, anoPlano])].sort((a, b) => a - b);
 
+    // Na lista, a empresa aberta mostra o nome que está na tela agora (o da lista é o gravado).
+    const empresasNaTela = empresas.map(e => e.numero === empresaCarregada ? { ...e, nome: planData.companyProfile?.name ?? e.nome } : e);
+
     const value: PlanContextType = {
         anoPlano, anoBase, anosDisponiveis,
+        empresas: empresasNaTela, empresaAberta: empresaCarregada, trocarEmpresa, criarEmpresa, criandoEmpresa,
+        // O admin não cria empresa no plano de um cliente; sem a tabela no banco não há onde guardar.
+        podeCriarEmpresa: !modoCliente && empresasDisponiveis && empresas.length < MAXIMO_DE_EMPRESAS,
         trocarAno, comecarProximoAno, criandoAno,
         // O admin não começa ano novo no plano de um cliente.
         proximoAnoDisponivel: modoCliente ? null : proximoAnoDoPlano(anosSalvosState, new Date()),
@@ -2039,7 +2194,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // A IA acrescenta (nunca substitui): OKRs e KPIs sugeridos vão para o fim, sempre com ids novos, para não
         // colidir com os das metas nem desligar as ações que apontam para os OKRs que já existem.
         generateOkrKpiSuggestions: async () => {
-            const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos);
+            const carga = cargaAtual.current; const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos); if (carga !== cargaAtual.current) return;
             const sugeridos = okrsSeguros(s?.okrs, uuidv4).map(o => ({...o, id: uuidv4(), keyResults: o.keyResults.map(k => ({...k, id: uuidv4()}))}));
             const kpisSugeridos = (dept: keyof OkrsAndKpis['kpis']) => (Array.isArray(s?.kpis?.[dept]) ? s.kpis[dept] : [])
                 .filter(k => typeof k === 'object' && k !== null).map(k => ({...k, id: uuidv4()}));
@@ -2118,7 +2273,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addDemandChannel: () => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: [...p.commercialPlanning.demandPlanning.channels, { id: uuidv4(), name: '', budget: 0, leads: 0, expectedRevenue: 0 }]}}})),
         removeDemandChannel: (id) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: p.commercialPlanning.demandPlanning.channels.filter(c => c.id !== id)}}})),
         updateDemandChannel: (id, field, val) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: p.commercialPlanning.demandPlanning.channels.map(c => c.id === id ? {...c, [field]: field === 'name' ? val : parseFloat(val)} : c)}}})),
-        generateChannelAnalysis: async () => { const result = await api.getChannelMixAnalysis(planData.companyProfile, planData.commercialPlanning.demandPlanning.channels); setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, analysis: result}}})); },
+        generateChannelAnalysis: async () => { const carga = cargaAtual.current; const result = await api.getChannelMixAnalysis(planData.companyProfile, planData.commercialPlanning.demandPlanning.channels); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, analysis: result}}})); },
         updateDriverBasedPlanning: (metric, month, value) => { setPlanData(p => ({ ...p, commercialPlanning: { ...p.commercialPlanning, driverBasedPlanning: { ...p.commercialPlanning.driverBasedPlanning, [metric]: { ...p.commercialPlanning.driverBasedPlanning[metric], [month]: value === '' ? null : parseFloat(value) } } } })); },
         // mesEntrada é um mês (texto); parseFloat o transformaria em NaN.
         updateHiringProjectionItem: (id, field, value) => setPlanData(p => ({...p, hiringProjection: p.hiringProjection.map(i => i.id === id ? {...i, [field]: field === 'department' ? value : field === 'mesEntrada' ? (value === '' ? null : value) : (value === '' ? null : parseFloat(value))} : i)})),
@@ -2144,8 +2299,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
         removeItemInvestimento2026: (lista, id) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).filter(i => i.id !== id)}})),
-        generateFunnelSuggestions: async () => { const result = await api.getFunnelSuggestions(planData.commercialPlanning.salesFunnel, undefined, anosAbertos); setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, funnelSuggestions: result}})); },
-        generateMarketingFunnelAnalysis: async (f25, f26) => { const result = await api.generateMarketingFunnelAnalysis(f25, f26, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, marketingFunnelAnalysis: result}})); },
+        generateFunnelSuggestions: async () => { const carga = cargaAtual.current; const result = await api.getFunnelSuggestions(planData.commercialPlanning.salesFunnel, undefined, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, funnelSuggestions: result}})); },
+        generateMarketingFunnelAnalysis: async (f25, f26) => { const carga = cargaAtual.current; const result = await api.generateMarketingFunnelAnalysis(f25, f26, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, marketingFunnelAnalysis: result}})); },
         addActionPlanItem: () => setPlanData(p => ({...p, actionPlan: [...p.actionPlan, { id: uuidv4(), what: '', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico' as const, priority: 'Média' as const, expectedResult: '' }]})),
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
@@ -2197,7 +2352,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
-        generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
+        generateBenchmarkAnalysis: async () => { const carga = cargaAtual.current; const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).
         generateStrategicSummaryAndActions: async () => {
             const pedido = ++analiseEstrategicaAtual.current;
@@ -2230,11 +2385,11 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const pPE = pMC > 0 ? (projected.despesas||0) / (pMC / (projected.receita||1)) : 0;
             const aMC = real.receita - real.custos;
             const aPE = aMC > 0 ? real.despesas / (aMC / (real.receita||1)) : 0;
-            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE});
+            const carga = cargaAtual.current; const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE}); if (carga !== cargaAtual.current) return;
             updateTracking2026(m, 'analysisText', result);
         },
-        generateDiagnosisReport: async () => { const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },
-        generatePlanReport: async () => { const result = await api.generatePlanReportAnalysis(planData, goals2026, scenarios2026, baseScenario, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, planReportAnalysis: result}})); },
+        generateDiagnosisReport: async () => { const carga = cargaAtual.current; const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },
+        generatePlanReport: async () => { const carga = cargaAtual.current; const result = await api.generatePlanReportAnalysis(planData, goals2026, scenarios2026, baseScenario, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, planReportAnalysis: result}})); },
         resetAllData: async () => {
             setPlanData(initialPlanData);
             setGoals2026(initialGoals);

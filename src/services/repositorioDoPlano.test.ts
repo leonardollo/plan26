@@ -63,3 +63,41 @@ describe('repositorioDoCliente: o plano de um cliente, pelas funções do admin'
     expect(salvarPlano).not.toHaveBeenCalled();
   });
 });
+
+describe('repositorioProprio com empresa: as empresas a mais vão para a tabela das empresas', () => {
+  it('empresa 2: anos, carregar e salvar não tocam no plano da empresa 1', async () => {
+    const upserts: any[] = [];
+    const filtros: [string, unknown][][] = [];
+    const cliente = {
+      from: vi.fn(() => {
+        const f: [string, unknown][] = [];
+        filtros.push(f);
+        const consulta: any = {
+          select: () => consulta,
+          eq: (c: string, v: unknown) => { f.push([c, v]); return consulta; },
+          maybeSingle: async () => ({ data: { dados: DADOS }, error: null }),
+          upsert: async (linha: any) => { upserts.push(linha); return { error: null }; },
+          then: (ok: any) => Promise.resolve({ data: [{ ano: 2027 }], error: null }).then(ok),
+        };
+        return consulta;
+      }),
+    } as any;
+    const r = repositorioProprio(cliente, 'u1', 2);
+
+    expect(await r.anos()).toEqual([2027]);
+    expect(await r.carregar(2027)).toEqual({ dados: DADOS, atualizadoEm: null });
+    expect(await r.salvar(2027, DADOS)).toBeNull();
+    expect(cliente.from.mock.calls.map((c: any[]) => c[0])).toEqual(['planos_das_empresas', 'planos_das_empresas', 'planos_das_empresas']);
+    expect(filtros[0]).toEqual([['user_id', 'u1'], ['empresa', 2]]);
+    expect(upserts).toEqual([{ user_id: 'u1', empresa: 2, ano: 2027, dados: DADOS }]);
+    expect(listarPlanos).not.toHaveBeenCalled();
+    expect(carregarPlano).not.toHaveBeenCalled();
+    expect(salvarPlano).not.toHaveBeenCalled();
+  });
+
+  it('empresa 1 dita às claras é o plano de sempre', async () => {
+    vi.mocked(listarPlanos).mockResolvedValue([2027]);
+    expect(await repositorioProprio(CLIENTE, 'u1', 1).anos()).toEqual([2027]);
+    expect(listarPlanos).toHaveBeenCalledWith(CLIENTE, 'u1');
+  });
+});
