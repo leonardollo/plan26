@@ -47,7 +47,7 @@ import { semServidor, supabase, usuarioDoSupabase, type UsuarioDoApp } from '../
 import { repositorioDoCliente, repositorioProprio, type RepositorioDoPlano } from '../services/repositorioDoPlano';
 import {
     chaveLocalDaEmpresa, criarEmpresa as criarEmpresaNoBanco, criarPlanoDaEmpresaSeNaoExistir, EMPRESA_PRINCIPAL,
-    empresaValida, LIMITE_DE_EMPRESAS_ATINGIDO, listarEmpresas, listarEmpresasLocais, listarPlanosLocaisDaEmpresa,
+    EMPRESA_CRIADA_EM_OUTRA_ABA, empresaValida, LIMITE_DE_EMPRESAS_ATINGIDO, listarEmpresas, listarEmpresasLocais, listarPlanosLocaisDaEmpresa,
     MAXIMO_DE_EMPRESAS, proximoNumeroDeEmpresa, type Empresa,
 } from '../services/empresas';
 import { situacaoDoAcesso } from '../utils/telaDoApp';
@@ -802,6 +802,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             return lidas;
         } catch (error) {
             console.error('Error listing companies:', error);
+            // Uma lista já lida continua valendo: sem ela, quem está na empresa 2 perderia o seletor e o caminho de volta.
+            if (empresasRef.current.length > 1) return empresasRef.current;
             definirEmpresas(soAPrincipal, false);
             return soAPrincipal;
         }
@@ -868,7 +870,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             } catch (error) {
                 console.error('Error creating company:', error);
                 setMotivoDoErroAoSalvar(
-                    error instanceof Error && error.message === LIMITE_DE_EMPRESAS_ATINGIDO ? error.message : traduzirErroDeGravacao(error),
+                    error instanceof Error && [LIMITE_DE_EMPRESAS_ATINGIDO, EMPRESA_CRIADA_EM_OUTRA_ABA].includes(error.message) ? error.message : traduzirErroDeGravacao(error),
                 );
                 return false;
             }
@@ -1990,17 +1992,17 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
     };
 
     const generateDecisionTriggers = async (scenario: ScenarioName) => {
-        const result = await api.getDecisionTriggers(planData, summary2025, scenario, anosAbertos);
+        const carga = cargaAtual.current; const result = await api.getDecisionTriggers(planData, summary2025, scenario, anosAbertos); if (carga !== cargaAtual.current) return;
         updateDecisionTrigger(scenario, result);
     };
 
     const getStrategicScoreAnalysis = async (scenarioName: ScenarioName) => {
-        const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
+        const carga = cargaAtual.current; const result = await api.getStrategicScoreImpactAnalysis(planData.analysis.strategicScore, anosAbertos, {
             nome: scenarioName, modo: planData.scenariosInputMode?.[scenarioName],
             // A mesma condição da projeção: modo meta com meta vazia projeta pelo %, e aí a nota muda a receita.
             metaAtiva: metaAtiva(planData.scenariosInputMode?.[scenarioName], goals2026?.financeiras?.metaReceita),
             crescimentoBasePct: scenarios2026[scenarioName]?.growthPercentage ?? null,
-        });
+        }); if (carga !== cargaAtual.current) return;
         setPlanData(prev => ({
             ...prev,
             scenarioRelatedData: {
@@ -2192,7 +2194,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         // A IA acrescenta (nunca substitui): OKRs e KPIs sugeridos vão para o fim, sempre com ids novos, para não
         // colidir com os das metas nem desligar as ações que apontam para os OKRs que já existem.
         generateOkrKpiSuggestions: async () => {
-            const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos);
+            const carga = cargaAtual.current; const s = await api.getOkrKpiSuggestions(planData, goals2026, summary2025, anosAbertos); if (carga !== cargaAtual.current) return;
             const sugeridos = okrsSeguros(s?.okrs, uuidv4).map(o => ({...o, id: uuidv4(), keyResults: o.keyResults.map(k => ({...k, id: uuidv4()}))}));
             const kpisSugeridos = (dept: keyof OkrsAndKpis['kpis']) => (Array.isArray(s?.kpis?.[dept]) ? s.kpis[dept] : [])
                 .filter(k => typeof k === 'object' && k !== null).map(k => ({...k, id: uuidv4()}));
@@ -2271,7 +2273,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addDemandChannel: () => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: [...p.commercialPlanning.demandPlanning.channels, { id: uuidv4(), name: '', budget: 0, leads: 0, expectedRevenue: 0 }]}}})),
         removeDemandChannel: (id) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: p.commercialPlanning.demandPlanning.channels.filter(c => c.id !== id)}}})),
         updateDemandChannel: (id, field, val) => setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, channels: p.commercialPlanning.demandPlanning.channels.map(c => c.id === id ? {...c, [field]: field === 'name' ? val : parseFloat(val)} : c)}}})),
-        generateChannelAnalysis: async () => { const result = await api.getChannelMixAnalysis(planData.companyProfile, planData.commercialPlanning.demandPlanning.channels); setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, analysis: result}}})); },
+        generateChannelAnalysis: async () => { const carga = cargaAtual.current; const result = await api.getChannelMixAnalysis(planData.companyProfile, planData.commercialPlanning.demandPlanning.channels); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, demandPlanning: {...p.commercialPlanning.demandPlanning, analysis: result}}})); },
         updateDriverBasedPlanning: (metric, month, value) => { setPlanData(p => ({ ...p, commercialPlanning: { ...p.commercialPlanning, driverBasedPlanning: { ...p.commercialPlanning.driverBasedPlanning, [metric]: { ...p.commercialPlanning.driverBasedPlanning[metric], [month]: value === '' ? null : parseFloat(value) } } } })); },
         // mesEntrada é um mês (texto); parseFloat o transformaria em NaN.
         updateHiringProjectionItem: (id, field, value) => setPlanData(p => ({...p, hiringProjection: p.hiringProjection.map(i => i.id === id ? {...i, [field]: field === 'department' ? value : field === 'mesEntrada' ? (value === '' ? null : value) : (value === '' ? null : parseFloat(value))} : i)})),
@@ -2297,8 +2299,8 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         addItemInvestimento2026: (lista) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: [...p.investment2026[lista], novoItemInvestimento2026(lista)]}})),
         updateItemInvestimento2026: (lista, id, campo, value) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).map(i => i.id === id ? {...i, [campo]: campo === 'descricao' ? value : campo === 'mes' ? (value === '' ? null : value) : numeroOuNulo(value)} : i)}})),
         removeItemInvestimento2026: (lista, id) => setPlanData(p => ({...p, investment2026: {...p.investment2026, [lista]: (p.investment2026[lista] as { id: string }[]).filter(i => i.id !== id)}})),
-        generateFunnelSuggestions: async () => { const result = await api.getFunnelSuggestions(planData.commercialPlanning.salesFunnel, undefined, anosAbertos); setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, funnelSuggestions: result}})); },
-        generateMarketingFunnelAnalysis: async (f25, f26) => { const result = await api.generateMarketingFunnelAnalysis(f25, f26, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, marketingFunnelAnalysis: result}})); },
+        generateFunnelSuggestions: async () => { const carga = cargaAtual.current; const result = await api.getFunnelSuggestions(planData.commercialPlanning.salesFunnel, undefined, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, commercialPlanning: {...p.commercialPlanning, funnelSuggestions: result}})); },
+        generateMarketingFunnelAnalysis: async (f25, f26) => { const carga = cargaAtual.current; const result = await api.generateMarketingFunnelAnalysis(f25, f26, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, marketingFunnelAnalysis: result}})); },
         addActionPlanItem: () => setPlanData(p => ({...p, actionPlan: [...p.actionPlan, { id: uuidv4(), what: '', why: '', who: '', when: '', where: '', how: '', howMuch: 0, status: 'Não Iniciado', category: 'Estratégico' as const, priority: 'Média' as const, expectedResult: '' }]})),
         removeActionPlanItem: (id) => setPlanData(p => ({...p, actionPlan: p.actionPlan.filter(i => i.id !== id)})),
         updateActionPlanItem: (id, field, val) => setPlanData(p => ({...p, actionPlan: p.actionPlan.map(i => i.id === id ? {...i, [field]: field === 'howMuch' ? parseFloat(val) : val} : i)})),
@@ -2350,7 +2352,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
         calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
-        generateBenchmarkAnalysis: async () => { const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
+        generateBenchmarkAnalysis: async () => { const carga = cargaAtual.current; const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).
         generateStrategicSummaryAndActions: async () => {
             const pedido = ++analiseEstrategicaAtual.current;
@@ -2383,11 +2385,11 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
             const pPE = pMC > 0 ? (projected.despesas||0) / (pMC / (projected.receita||1)) : 0;
             const aMC = real.receita - real.custos;
             const aPE = aMC > 0 ? real.despesas / (aMC / (real.receita||1)) : 0;
-            const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE});
+            const carga = cargaAtual.current; const result = await api.getMonthlyVarianceAnalysis(m, {receita: projected.receita, custosVariaveis: projected.custos, despesasFixas: projected.despesas, margemContribuicao: pMC, pontoEquilibrio: pPE}, {receita: real.receita, custosVariaveis: real.custos, despesasFixas: real.despesas, margemContribuicao: aMC, pontoEquilibrio: aPE}); if (carga !== cargaAtual.current) return;
             updateTracking2026(m, 'analysisText', result);
         },
-        generateDiagnosisReport: async () => { const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },
-        generatePlanReport: async () => { const result = await api.generatePlanReportAnalysis(planData, goals2026, scenarios2026, baseScenario, anosAbertos); setPlanData(p => ({...p, analysis: {...p.analysis, planReportAnalysis: result}})); },
+        generateDiagnosisReport: async () => { const carga = cargaAtual.current; const result = await api.generateDiagnosisReportAnalysis(planData, summary2025, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, diagnosisReportAnalysis: result}})); },
+        generatePlanReport: async () => { const carga = cargaAtual.current; const result = await api.generatePlanReportAnalysis(planData, goals2026, scenarios2026, baseScenario, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, planReportAnalysis: result}})); },
         resetAllData: async () => {
             setPlanData(initialPlanData);
             setGoals2026(initialGoals);

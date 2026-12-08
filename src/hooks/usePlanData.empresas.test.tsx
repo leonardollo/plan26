@@ -27,6 +27,7 @@ vi.mock('../services/geminiService');
 
 import { ehAdministrador, obterAcesso } from '../services/acesso';
 import { anosDoCliente, planoDoCliente } from '../services/planoDoCliente';
+import * as api from '../services/geminiService';
 import { PlanProvider, usePlan } from './usePlanData';
 
 const USUARIO = { uid: 'u1', email: 'c@x.com', name: 'C', emailVerified: true } as any;
@@ -251,6 +252,59 @@ describe('usePlanData — várias empresas: trocar', () => {
     expect(outras.criarPlanoDaEmpresaSeNaoExistir).toHaveBeenCalledWith(expect.anything(), 'u1', 2, 2027, 2026, expect.anything());
     expect(banco.criarPlanoSeNaoExistir).not.toHaveBeenCalled();
     expect(result.current.anoPlano).toBe(2027);
+  });
+});
+
+describe('usePlanData — resposta da IA que chega depois de abrir outro plano', () => {
+  const sugestao = { okrs: [{ objective: 'Objetivo da Matriz', keyResults: [{ name: 'KR da Matriz' }] }], kpis: {} };
+
+  it('pedida na empresa 1 e respondida com a 2 aberta: não entra na 2 nem é gravada', async () => {
+    const { result } = await montar();
+    let responder!: (v: any) => void;
+    vi.mocked(api.getOkrKpiSuggestions).mockReturnValue(new Promise(r => { responder = r; }) as any);
+    let pedido!: Promise<void>;
+    act(() => { pedido = result.current.generateOkrKpiSuggestions(); });
+    await act(async () => { await result.current.trocarEmpresa(2); });
+    await act(async () => { responder(sugestao); await pedido; });
+    expect(result.current.empresaAberta).toBe(2);
+    expect(result.current.planData.okrsAndKpis.okrs).toEqual([]);
+    await avancar(3500);
+    expect(outras.salvarPlanoDaEmpresa).not.toHaveBeenCalled();
+    expect(banco.salvarPlano).not.toHaveBeenCalled();
+  });
+
+  it('respondida com a mesma empresa aberta: entra, como sempre', async () => {
+    const { result } = await montar();
+    vi.mocked(api.getOkrKpiSuggestions).mockResolvedValue(sugestao as any);
+    await act(async () => { await result.current.generateOkrKpiSuggestions(); });
+    expect(result.current.planData.okrsAndKpis.okrs.map(o => o.objective)).toEqual(['Objetivo da Matriz']);
+  });
+
+  it('o mesmo vale para a troca de ano', async () => {
+    banco.listarPlanos.mockResolvedValue([2026, 2027]);
+    const { result } = await montar();
+    let responder!: (v: any) => void;
+    vi.mocked(api.getBenchmarkAnalysis).mockReturnValue(new Promise(r => { responder = r; }) as any);
+    let pedido!: Promise<void>;
+    act(() => { pedido = result.current.generateBenchmarkAnalysis(); });
+    await act(async () => { await result.current.trocarAno(2026); });
+    await act(async () => { responder('análise do plano de 2027'); await pedido; });
+    expect(result.current.anoPlano).toBe(2026);
+    expect(result.current.planData.analysis.benchmarkAnalysis ?? '').not.toContain('2027');
+  });
+});
+
+describe('usePlanData — várias empresas: a lista falhou depois de já ter sido lida', () => {
+  it('quem está na empresa 2 continua com o seletor e o caminho de volta', async () => {
+    const { result } = await montar();
+    outras.listarEmpresas.mockRejectedValue(negado());
+    await act(async () => { await result.current.trocarEmpresa(2); });
+    expect(result.current.empresaAberta).toBe(2);
+    expect(result.current.empresas.map(e => e.numero)).toEqual([1, 2]);
+    let voltou = false;
+    await act(async () => { voltou = await result.current.trocarEmpresa(1); });
+    expect(voltou).toBe(true);
+    expect(result.current.empresaAberta).toBe(1);
   });
 });
 

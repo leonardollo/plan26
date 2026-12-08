@@ -108,20 +108,27 @@ export function proximoNumeroDeEmpresa(numeros: number[]): number | null {
     return proximo <= MAXIMO_DE_EMPRESAS ? proximo : null;
 }
 
+export const EMPRESA_CRIADA_EM_OUTRA_ABA = 'Outra aba criou uma empresa ao mesmo tempo. Tente de novo.';
+
+/** O banco recusou a linha porque ela já existe (chave repetida). */
+const jaExiste = (erro: unknown): boolean => (erro as { code?: unknown } | null)?.code === '23505';
+
 /**
  * Cria a próxima empresa da pessoa gravando o plano de `ano` com `dados` (em branco, montado por quem chama).
- * Só insere: se outra aba criou o mesmo número no meio do caminho, o plano dela não é sobrescrito.
+ * É um insert puro: se outra aba criou o mesmo número no meio do caminho, o banco recusa e a lista é lida de novo
+ * para tentar o número seguinte. Assim duas abas nunca saem daqui com a mesma empresa "nova".
  */
 export async function criarEmpresa(cliente: SupabaseClient, uid: string, ano: number, dados: DadosDoPlano): Promise<number> {
-    const { empresas, disponivel } = await listarEmpresas(cliente, uid);
-    if (!disponivel) throw new Error('Este sistema ainda não está pronto para mais de uma empresa.');
-    const numero = proximoNumeroDeEmpresa(empresas.map(e => e.numero));
-    if (numero === null) throw new Error(LIMITE_DE_EMPRESAS_ATINGIDO);
-    const { error } = await cliente
-        .from(TABELA)
-        .upsert({ user_id: uid, empresa: numero, ano, dados }, { onConflict: 'user_id,empresa,ano', ignoreDuplicates: true });
-    if (error) throw error;
-    return numero;
+    for (let tentativa = 0; tentativa < MAXIMO_DE_EMPRESAS; tentativa++) {
+        const { empresas, disponivel } = await listarEmpresas(cliente, uid);
+        if (!disponivel) throw new Error('Este sistema ainda não está pronto para mais de uma empresa.');
+        const numero = proximoNumeroDeEmpresa(empresas.map(e => e.numero));
+        if (numero === null) throw new Error(LIMITE_DE_EMPRESAS_ATINGIDO);
+        const { error } = await cliente.from(TABELA).insert({ user_id: uid, empresa: numero, ano, dados });
+        if (!error) return numero;
+        if (!jaExiste(error)) throw error;
+    }
+    throw new Error(EMPRESA_CRIADA_EM_OUTRA_ABA);
 }
 
 // ---------- navegador (modo local, sem servidor) ----------

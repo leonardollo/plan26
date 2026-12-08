@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  chaveLocalDaEmpresa, criarEmpresa, criarPlanoDaEmpresaSeNaoExistir, empresaValida, LIMITE_DE_EMPRESAS_ATINGIDO,
+  chaveLocalDaEmpresa, criarEmpresa, criarPlanoDaEmpresaSeNaoExistir, EMPRESA_CRIADA_EM_OUTRA_ABA, empresaValida, LIMITE_DE_EMPRESAS_ATINGIDO,
   listarEmpresas, listarEmpresasLocais, listarPlanosDaEmpresa, listarPlanosLocaisDaEmpresa, carregarPlanoDaEmpresa,
   nomeDaEmpresa, proximoNumeroDeEmpresa, salvarPlanoDaEmpresa,
 } from './empresas';
 import { chaveLocalDoPlano, listarPlanosLocais, type DadosDoPlano } from './planos';
 
 /** Supabase de mentira: cada tabela devolve as linhas (ou o erro) combinados; filtros e gravações ficam registrados. */
-function bancoFalso(tabelas: Record<string, { data?: any[]; error?: any; unica?: any }>) {
-  const chamadas: { tabela: string; select?: string; filtros: [string, unknown][]; upsert?: [any, any] }[] = [];
+function bancoFalso(tabelas: Record<string, { data?: any[]; error?: any; unica?: any; aoInserir?: (linha: any) => any }>) {
+  const chamadas: { tabela: string; select?: string; filtros: [string, unknown][]; upsert?: [any, any]; insert?: any }[] = [];
   const from = vi.fn((tabela: string) => {
     const chamada: (typeof chamadas)[number] = { tabela, filtros: [] };
     chamadas.push(chamada);
@@ -18,6 +18,7 @@ function bancoFalso(tabelas: Record<string, { data?: any[]; error?: any; unica?:
       eq: (c: string, v: unknown) => { chamada.filtros.push([c, v]); return consulta; },
       maybeSingle: async () => ({ data: tabelas[tabela]?.unica ?? null, error: tabelas[tabela]?.error ?? null }),
       upsert: async (linha: any, opcoes: any) => { chamada.upsert = [linha, opcoes]; return { error: tabelas[tabela]?.error ?? null }; },
+      insert: async (linha: any) => { chamada.insert = linha; return { error: tabelas[tabela]?.aoInserir?.(linha) ?? tabelas[tabela]?.error ?? null }; },
       then: (ok: any, falha: any) => Promise.resolve(resposta()).then(ok, falha),
     };
     return consulta;
@@ -126,24 +127,65 @@ describe('criarEmpresa', () => {
     expect(proximoNumeroDeEmpresa([1, 2, 3, 4, 5])).toBeNull();
   });
 
-  it('grava a empresa seguinte só inserindo, e devolve o número', async () => {
+  it('grava a empresa seguinte com insert puro (nunca upsert), e devolve o número', async () => {
     const { cliente, chamadas } = bancoFalso({ planos_das_empresas: { data: [{ empresa: 2, ano: 2027, nome: 'Filial' }] } });
     expect(await criarEmpresa(cliente, 'u1', 2027, DADOS)).toBe(3);
-    expect(chamadas[chamadas.length - 1].upsert).toEqual([
-      { user_id: 'u1', empresa: 3, ano: 2027, dados: DADOS }, { onConflict: 'user_id,empresa,ano', ignoreDuplicates: true },
-    ]);
+    expect(chamadas[chamadas.length - 1].insert).toEqual({ user_id: 'u1', empresa: 3, ano: 2027, dados: DADOS });
+    expect(chamadas.some(c => c.upsert)).toBe(false);
   });
 
   it('com 5 empresas não grava e explica', async () => {
     const { cliente, chamadas } = bancoFalso({ planos_das_empresas: { data: [2, 3, 4, 5].map(empresa => ({ empresa, ano: 2027, nome: '' })) } });
     await expect(criarEmpresa(cliente, 'u1', 2027, DADOS)).rejects.toThrow(LIMITE_DE_EMPRESAS_ATINGIDO);
-    expect(chamadas.some(c => c.upsert)).toBe(false);
+    expect(chamadas.some(c => c.insert)).toBe(false);
   });
 
   it('banco sem a tabela: não grava e explica', async () => {
     const { cliente, chamadas } = bancoFalso({ planos_das_empresas: { error: { code: '42P01' } } });
     await expect(criarEmpresa(cliente, 'u1', 2027, DADOS)).rejects.toThrow(/ainda não está pronto/);
-    expect(chamadas.some(c => c.upsert)).toBe(false);
+    expect(chamadas.some(c => c.insert)).toBe(false);
+  });
+
+  // Banco de mentira com chave única de verdade: a segunda linha com o mesmo número é recusada com 23505.
+  function bancoComChaveUnica() {
+    const linhas: { empresa: number; ano: number; nome: string }[] = [];
+    const tabela = {
+      get data() { return [...linhas]; },
+      aoInserir: (linha: any) => {
+        if (linhas.some(l => l.empresa === linha.empresa && l.ano === linha.ano)) return { code: '23505', message: 'duplicate key' };
+        linhas.push({ empresa: linha.empresa, ano: linha.ano, nome: '' });
+        return null;
+      },
+    };
+    return { ...bancoFalso({ planos_das_empresas: tabela }), linhas };
+  }
+
+  it('duas abas criando ao mesmo tempo saem com empresas diferentes, e nenhuma sobrescreve a outra', async () => {
+    const { cliente, linhas } = bancoComChaveUnica();
+    const numeros = await Promise.all([criarEmpresa(cliente, 'u1', 2027, DADOS), criarEmpresa(cliente, 'u1', 2027, DADOS)]);
+    expect([...numeros].sort()).toEqual([2, 3]);
+    expect(linhas.map(l => l.empresa).sort()).toEqual([2, 3]);
+  });
+
+  it('cinco abas ao mesmo tempo com 4 vagas: quatro criam, uma ouve que não deu, e o teto não é passado', async () => {
+    const { cliente, linhas } = bancoComChaveUnica();
+    const resultados = await Promise.allSettled([1, 2, 3, 4, 5].map(() => criarEmpresa(cliente, 'u1', 2027, DADOS)));
+    const criadas = resultados.filter(r => r.status === 'fulfilled').map(r => (r as PromiseFulfilledResult<number>).value);
+    expect([...criadas].sort()).toEqual([2, 3, 4, 5]);
+    expect(resultados.filter(r => r.status === 'rejected')).toHaveLength(1);
+    expect(linhas.map(l => l.empresa).sort()).toEqual([2, 3, 4, 5]);
+  });
+
+  it('outro erro do banco no insert é lançado, sem tentar de novo', async () => {
+    const negado = { code: '42501' };
+    const { cliente, chamadas } = bancoFalso({ planos_das_empresas: { aoInserir: () => negado } });
+    await expect(criarEmpresa(cliente, 'u1', 2027, DADOS)).rejects.toBe(negado);
+    expect(chamadas.filter(c => c.insert)).toHaveLength(1);
+  });
+
+  it('se o número seguinte continua ocupado a cada tentativa, desiste e explica', async () => {
+    const { cliente } = bancoFalso({ planos_das_empresas: { aoInserir: () => ({ code: '23505' }) } });
+    await expect(criarEmpresa(cliente, 'u1', 2027, DADOS)).rejects.toThrow(EMPRESA_CRIADA_EM_OUTRA_ABA);
   });
 });
 
