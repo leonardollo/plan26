@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { carregarPlano, listarPlanos, salvarPlano, type DadosDoPlano } from './planos';
+import { carregarPlanoDaEmpresa, EMPRESA_PRINCIPAL, listarPlanosDaEmpresa, salvarPlanoDaEmpresa } from './empresas';
 import { anosDoCliente, planoDoCliente, salvarPlanoDoCliente } from './planoDoCliente';
 
 export interface RepositorioDoPlano {
@@ -15,7 +16,21 @@ export interface RepositorioDoPlano {
   salvar(ano: number, dados: DadosDoPlano): Promise<Date | null>;
 }
 
-export function repositorioProprio(cliente: SupabaseClient, uid: string): RepositorioDoPlano {
+/** A empresa 1 (o padrão) é o plano de sempre, pelas mesmas chamadas; as outras moram na tabela das empresas. */
+export function repositorioProprio(cliente: SupabaseClient, uid: string, empresa: number = EMPRESA_PRINCIPAL): RepositorioDoPlano {
+  if (empresa !== EMPRESA_PRINCIPAL) {
+    return {
+      anos: () => listarPlanosDaEmpresa(cliente, uid, empresa),
+      async carregar(ano) {
+        const dados = await carregarPlanoDaEmpresa(cliente, uid, empresa, ano);
+        return dados ? { dados, atualizadoEm: null } : null;
+      },
+      async salvar(ano, dados) {
+        await salvarPlanoDaEmpresa(cliente, uid, empresa, ano, dados);
+        return null;
+      },
+    };
+  }
   return {
     anos: () => listarPlanos(cliente, uid),
     async carregar(ano) {
