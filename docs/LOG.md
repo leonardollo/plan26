@@ -3,6 +3,33 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-08 — Pesquisa de mercado: vale o ramo que o dono escreveu, não só o CNAE
+
+- **O quê:** ramo `fix/mercado-pelo-ramo-do-dono`, sobre `main`. Nível Normal + Sensível (`src/services/geminiService.ts`).
+- **Por quê:** Leonardo, 08/12, repassando a dúvida de um aluno: o CNAE da empresa é "geometria e balanceamento",
+  mas hoje o negócio é oficina mecânica em geral (o CNAE é uns 30% do faturamento) e a análise de mercado só
+  falava dessa parte. A "Pesquisa de Mercado por CNPJ" montava o pedido à IA só com o cadastro da Receita.
+  - **Prompt** (`getMarketResearchFromCnpj`, novo parâmetro opcional `perfil`): o "Ramo de Atividade" escrito em
+    Configurações, quando é diferente do CNAE, vira o setor da análise e entra como "informado pelo dono"; o bloco
+    "Sobre a empresa" entra junto; com um dos dois, o pedido avisa que o CNAE pode estar desatualizado e que vale
+    o que o dono contou. Texto do dono numa linha só e cortado (`linhaCurta`, 120). Sem perfil, ou com o ramo igual
+    ao CNAE, o pedido sai como antes.
+  - **Estado da análise:** era "Rio Grande do Sul" fixo para qualquer empresa; agora é o estado do CNPJ (sem
+    estado na Receita, a frase não cita estado).
+  - **Configurações:** "Pesquisar Mercado" não troca mais pelo CNAE o ramo que o dono escreveu (só preenche o ramo
+    vazio). "Buscar CNAE" continua trocando, porque é o que o botão diz. Frase nova embaixo do campo explicando.
+  - **Saiu de tela:** nada. Nenhum número muda. A análise de impostos continua pelo CNAE (é ele que define imposto).
+- **Verificação:** `tsc` limpo, 144 arquivos / 2617 testes, `vite build` ok (Node 24), em `a7ba8f5`. Testes novos
+  vistos falhando antes da mudança.
+  - **Não conferido:** tela no navegador e no celular; IA de verdade (a resposta com o ramo novo); `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado, base e segurança sobre `a7ba8f5`: sem achado nas duas. A de segurança
+  declarou não ter verificado políticas implantadas, provedores reais de IA nem prompt injection contra os modelos.
+- **Em aberto:**
+  1. (aluno) em Configurações, escrever o ramo de hoje em "Ramo de Atividade", preencher "Sobre a empresa" e
+     clicar de novo em "Pesquisar Mercado".
+  2. (dono) mais de uma empresa no mesmo plano: não existe; hoje é um plano por login e por ano. Decidir o desenho.
+  Commits: `a7ba8f5`.
+
 ## 2026-12-06 — Plano de Ação: "Adicionar todas" as ações sugeridas pela IA
 
 - **O quê:** ramo `feat/adicionar-todas`, sobre `feat/mes-a-mes-comercial`. Nível Normal (`ActionPlan.tsx`).
