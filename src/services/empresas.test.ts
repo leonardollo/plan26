@@ -129,7 +129,7 @@ describe('criarEmpresa', () => {
   it('grava a empresa seguinte só inserindo, e devolve o número', async () => {
     const { cliente, chamadas } = bancoFalso({ planos_das_empresas: { data: [{ empresa: 2, ano: 2027, nome: 'Filial' }] } });
     expect(await criarEmpresa(cliente, 'u1', 2027, DADOS)).toBe(3);
-    expect(chamadas.at(-1)!.upsert).toEqual([
+    expect(chamadas[chamadas.length - 1].upsert).toEqual([
       { user_id: 'u1', empresa: 3, ano: 2027, dados: DADOS }, { onConflict: 'user_id,empresa,ano', ignoreDuplicates: true },
     ]);
   });
