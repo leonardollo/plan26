@@ -3,6 +3,28 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-08 — Orçamento e Cenários: escolher o cenário base nos 3 cartões
+
+- **O quê:** ramo `feat/escolher-cenario-base`, sobre `main`. Nível Normal (`ScenarioPlanning.tsx`).
+- **Por quê:** Leonardo, 08/12: "a tela de orçamento está confusa e ruim de ler... deixa mais simples... pra escolher
+  entre os 3". O cenário base só era escolhido em outra tela (Planejamento Financeiro), numa lista.
+  - No "Comparativo de Cenários", cada cartão ganhou: uma frase dizendo o que é o cenário; "De cada R$ 100 que
+    entram, sobram (ou faltam) R$ X na operação" (a margem, só com receita); a marca "Cenário base" no escolhido; o
+    botão "Usar o {cenário} como base" nos outros (a mesma gravação da lista do Planejamento Financeiro); e o atalho
+    "Ver e editar o {cenário}", que desce até ele.
+  - Depois do clique, aviso para abrir o Planejamento Financeiro e clicar em "Atualizar o planejamento financeiro".
+  - A marca "Cenário base" também aparece no título do cenário, mais abaixo.
+  - **Saiu de tela:** nada. Os 3 cenários continuam abertos, um embaixo do outro. Nenhum número muda; a escolha do
+    cenário base no Planejamento Financeiro continua lá.
+- **Verificação:** `tsc` limpo, 144 arquivos / 2624 testes, `vite build` ok (Node 24), em `05b946c`. Testes novos
+  vistos falhando antes.
+  - **Não conferido:** tela no navegador e no celular; impressão; `test:db` (sem Docker).
+- **Revisão:** Codex, processo separado, sobre o delta: sem achado.
+- **Em aberto:**
+  1. (dono) decidir se os 3 cenários passam a aparecer um por vez (abas). Deixa a tela bem mais curta, mas esconde
+     dois deles atrás de um clique, o que a regra "acrescentar, nunca remover" proíbe sem o sim dele.
+  Commits: `05b946c`.
+
 ## 2026-12-08 — Pesquisa de mercado: vale o ramo que o dono escreveu, não só o CNAE
 
 - **O quê:** ramo `fix/mercado-pelo-ramo-do-dono`, sobre `main`. Nível Normal + Sensível (`src/services/geminiService.ts`).

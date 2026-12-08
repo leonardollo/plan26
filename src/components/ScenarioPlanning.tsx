@@ -73,6 +73,13 @@ const LevarParaOPlano: React.FC<{ cenario: ScenarioName; onIrPara?: IrPara }> = 
 
 const sumMonthlyData = (data: MonthlyData): number => data ? Object.values(data).reduce((s, v) => s + (v || 0), 0) : 0;
 
+/** O que é cada cenário, em uma frase, para quem vai escolher o cenário base. */
+const FRASE_DO_CENARIO: Record<ScenarioName, string> = {
+    Otimista: 'O ano em que as coisas dão certo.',
+    Conservador: 'O ano com o pé no chão. Bom para decidir o caixa.',
+    Disruptivo: 'O ano de uma aposta grande, como produto ou mercado novo.',
+};
+
 const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const raizRef = useRef<HTMLDivElement>(null);
     const pedirFocoNaLinhaNova = useFocoNaLinhaNova(raizRef);
@@ -96,10 +103,21 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         anoPlano,
         anoBase,
         planoDeCliente,
-        goals2026
+        goals2026,
+        baseScenario,
+        setBaseScenario,
     } = usePlan();
 
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
+    // O aviso só aparece depois do clique que trocou o cenário base, nesta visita à tela.
+    const [baseTrocadaPara, setBaseTrocadaPara] = useState<ScenarioName | null>(null);
+    const usarComoBase = (cenario: ScenarioName) => {
+        setBaseScenario(cenario);
+        setBaseTrocadaPara(cenario);
+    };
+    const irAteOCenario = (cenario: ScenarioName) => {
+        document.getElementById(`cenario-${cenario}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    };
     const { productivityGainFactor } = planData.analysis.peopleAnalytics;
 
 
@@ -309,20 +327,40 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </ComoSeConecta>
 
             {/* COMPARACAO LADO A LADO DOS 3 CENARIOS */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
-                <h2 className="text-lg font-bold text-gray-900 mb-1">Comparativo de Cenários</h2>
-                <p className="text-xs text-gray-400 mb-5">Visão rápida dos 3 cenários lado a lado</p>
+            <section aria-labelledby="comparativo-de-cenarios" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
+                <h2 id="comparativo-de-cenarios" className="text-lg font-bold text-gray-900 mb-1">Comparativo de Cenários</h2>
+                <p className="text-xs text-gray-400 mb-2">Visão rápida dos 3 cenários lado a lado</p>
+                <p className="text-sm text-gray-700 mb-5">
+                    Escolha qual dos 3 vira o orçamento de {anoPlano}. O escolhido é o cenário base: é ele que o Planejamento Financeiro, o lançamento de cada mês e a previsão usam.
+                </p>
+                {baseTrocadaPara && (
+                    <div role="status" className="mb-5 p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900 flex flex-wrap items-center gap-3 no-print">
+                        <span>O cenário base agora é o {baseTrocadaPara}. Abra o Planejamento Financeiro e clique em "Atualizar o planejamento financeiro" para refazer as contas com ele.</span>
+                        {onIrPara && (
+                            <button type="button" onClick={() => onIrPara('financial-planning')} className="font-semibold text-brand-orange hover:underline">
+                                Abrir o Planejamento Financeiro
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {scenarioSummary.map(s => {
                         const colors = scenarioColors[s.name] || scenarioColors['Conservador'];
+                        const ehBase = baseScenario === s.name;
+                        // Margem em reais: "de cada R$ 100". Sem receita não há o que dizer.
+                        const sobra = Math.round(Math.abs(s.margem) * 10) / 10;
                         return (
-                            <div key={s.name} className={clsx("p-5 rounded-2xl border", colors.bg, colors.border)}>
-                                <div className="flex items-center justify-between mb-4">
+                            <div key={s.name} className={clsx("p-5 rounded-2xl border flex flex-col", colors.bg, ehBase ? 'border-brand-orange ring-2 ring-brand-orange' : colors.border)}>
+                                {ehBase && (
+                                    <p className="mb-2"><span className="px-2.5 py-1 rounded-full text-xs font-bold bg-brand-orange text-white">Cenário base</span></p>
+                                )}
+                                <div className="flex items-center justify-between mb-1">
                                     <span className={clsx("text-lg font-extrabold", colors.text)}>{s.name}</span>
                                     <span className={clsx("px-2.5 py-1 rounded-full text-xs font-bold", colors.badge, colors.text)}>
                                         {s.crescimento === null ? 'pela meta' : `${formatPercentage(s.crescimento, 1)} crescimento`}
                                     </span>
                                 </div>
+                                <p className="text-sm text-gray-600 mb-4">{FRASE_DO_CENARIO[s.name]}</p>
                                 <div className="space-y-3">
                                     <div>
                                         <p className="text-xs text-gray-500">Receita Líquida Projetada</p>
@@ -344,19 +382,40 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                             <div className={clsx("h-full rounded-full transition-all", s.margem >= 15 ? 'bg-emerald-500' : s.margem >= 5 ? 'bg-amber-500' : 'bg-red-400')} style={{ width: `${Math.min(Math.max(s.margem, 0), 50) * 2}%` }} />
                                         </div>
                                     </div>
+                                    {s.receita > 0 && (
+                                        <p className="text-sm text-gray-700">
+                                            De cada R$ 100 que entram, {s.margem >= 0 ? 'sobram' : 'faltam'} R$ {sobra.toLocaleString('pt-BR')} na operação.
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="mt-4 pt-4 border-t border-black/5 flex flex-col gap-2 no-print">
+                                    {ehBase ? (
+                                        <p className="text-sm font-semibold text-gray-800">É este que o resto do plano usa.</p>
+                                    ) : (
+                                        <button type="button" onClick={() => usarComoBase(s.name)}
+                                            className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm">
+                                            Usar o {s.name} como base
+                                        </button>
+                                    )}
+                                    <button type="button" onClick={() => irAteOCenario(s.name)} className="text-sm font-semibold text-brand-blue hover:underline text-left">
+                                        Ver e editar o {s.name}
+                                    </button>
                                 </div>
                             </div>
                         );
                     })}
                 </div>
-            </div>
+            </section>
 
             {/* O quadro "De onde vem a receita" mora em Fechar a meta; aqui fica o resultado, em qualquer modo. */}
             <ResultadoDaMeta onIrPara={onIrPara} comFaixa />
 
             {(['Otimista', 'Conservador', 'Disruptivo'] as ScenarioName[]).map(scenarioName => (
-                <div key={scenarioName} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-                    <h2 className={clsx("text-2xl font-extrabold", scenarioColors[scenarioName]?.text || 'text-blue-700')}>{`Cenário ${scenarioName}`}</h2>
+                <div key={scenarioName} id={`cenario-${scenarioName}`} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4 scroll-mt-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h2 className={clsx("text-2xl font-extrabold", scenarioColors[scenarioName]?.text || 'text-blue-700')}>{`Cenário ${scenarioName}`}</h2>
+                        {baseScenario === scenarioName && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-brand-orange text-white">Cenário base</span>}
+                    </div>
                     
                     <div className="flex items-center gap-4 no-print">
                         <label className="text-sm font-medium">Modo de projeção:</label>
