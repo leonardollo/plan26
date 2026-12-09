@@ -1,6 +1,6 @@
 import { MONTHS, MonthlyData, ScenarioInputMode, ScenarioName, ScenarioProjectionData } from '../../types';
 import { num } from './impostos';
-import { metaAtiva, totalDoAno } from './orcamentoPelaMeta';
+import { distribuirMeta, LIMITE_MENSAL, metaAtiva, totalDoAno } from './orcamentoPelaMeta';
 import { resumoDoCenario } from './resumo';
 
 /** Faturamento (receita bruta), EBITDA e margem EBITDA (sobre a receita líquida, como no Orçamento e na Coleta). */
@@ -61,4 +61,23 @@ export function referenciaDasMetas(e: Entrada): ReferenciaDasMetas {
         : null;
 
     return { anoBase, orcamento, meta };
+}
+
+/**
+ * A meta do ano repartida pelos 12 meses, em centavos inteiros, no desenho do ano base.
+ * A soma bate com o digitado até o centavo e nenhum mês sai negativo: cada mês é arredondado para baixo
+ * e os centavos que sobram vão, um a um, para os meses que mais perderam no arredondamento.
+ */
+export function metaDoAnoPorMes(metaAnual: unknown, receitaBase: MonthlyData | undefined): MonthlyData {
+    // Mesmo teto de distribuirMeta: acima dele a sobra seria o excesso inteiro, não centavos.
+    const totalEmCentavos = Math.round(Math.min(LIMITE_MENSAL * 12, Math.max(0, finito(metaAnual))) * 100);
+    const exatos = distribuirMeta(totalEmCentavos / 100, receitaBase);
+    const partes = MONTHS.map(m => {
+        const centavos = Math.max(0, finito(exatos[m]) * 100);
+        return { m, inteiro: Math.floor(centavos), resto: centavos - Math.floor(centavos) };
+    });
+    let sobra = totalEmCentavos - partes.reduce((s, p) => s + p.inteiro, 0);
+    const porResto = [...partes].sort((a, b) => b.resto - a.resto);
+    for (let i = 0; sobra > 0 && porResto.length > 0; i = (i + 1) % porResto.length, sobra -= 1) porResto[i].inteiro += 1;
+    return partes.reduce((acc, p) => ({ ...acc, [p.m]: p.inteiro / 100 }), {} as MonthlyData);
 }

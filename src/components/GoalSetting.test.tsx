@@ -701,6 +701,19 @@ describe('GoalSetting — números para se basear, atalho do ano e por que tudo 
         gravados.forEach((v: number) => expect(Math.round(v * 100) / 100).toBe(v));
     });
 
+    it('atalho do ano: mês quase sem peso no ano base não recebe meta negativa (660,07 com dezembro em R$ 0,01)', () => {
+        montar({ planData: { scenariosInputMode: { Conservador: 'percentage' }, financialSheet: { receitaBruta: { values2025: { ...todoMes(10000), dez: 0.01 } } } } });
+        const campo = screen.getByLabelText('Meta de receita do ano inteiro');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '660,07' } });
+        fireEvent.blur(campo);
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos 12 meses' }));
+        const gravados = planoFalso.updateGoal.mock.calls.map((c: unknown[]) => Number(c[2]));
+        expect(gravados).toHaveLength(12);
+        gravados.forEach((v: number) => expect(v).toBeGreaterThanOrEqual(0));
+        expect(Math.round(gravados.reduce((x: number, y: number) => x + y, 0) * 100)).toBe(66007);
+    });
+
     it('avisa que o atalho troca os meses só quando já há meta digitada', () => {
         montar();
         expect(document.body.textContent).not.toContain('troca os valores que já estão nos meses');

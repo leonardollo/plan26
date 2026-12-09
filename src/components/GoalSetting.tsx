@@ -14,8 +14,8 @@ import { iaConfigurada, sugerirResultadosChave } from '../services/geminiService
 import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
-import { distribuirMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
-import { referenciaDasMetas } from '../utils/calculos/referenciaDasMetas';
+import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { metaDoAnoPorMes, referenciaDasMetas } from '../utils/calculos/referenciaDasMetas';
 import ReferenciaParaAsMetas from './shared/ReferenciaParaAsMetas';
 import { fotoDaEconomiaSegura, fraseDaMetaComEconomia } from '../utils/economiaDoPlano';
 import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas, ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
@@ -374,12 +374,8 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const metaDoAnoValida = num(metaDoAno) > 0;
     const distribuirMetaDoAno = () => {
         if (!metaDoAnoValida) return;
-        const meses = distribuirMeta(num(metaDoAno), planData?.financialSheet?.receitaBruta?.values2025);
-        // Centavos: o último mês leva a sobra do arredondamento, para a soma bater com o digitado.
-        const arredondados = MONTHS.map(m => Math.round(num(meses[m]) * 100) / 100);
-        const sobra = Math.round((num(metaDoAno) - arredondados.reduce((a, b) => a + b, 0)) * 100) / 100;
-        arredondados[arredondados.length - 1] = Math.round((arredondados[arredondados.length - 1] + sobra) * 100) / 100;
-        MONTHS.forEach((m, i) => updateGoal('financeiras', 'metaReceita', String(arredondados[i]), m));
+        const meses = metaDoAnoPorMes(metaDoAno, planData?.financialSheet?.receitaBruta?.values2025);
+        MONTHS.forEach(m => updateGoal('financeiras', 'metaReceita', String(meses[m]), m));
         setMetaDoAno('');
     };
     const temMetaDigitada = totalDoAno(goals2026?.financeiras?.metaReceita) > 0;

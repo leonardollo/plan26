@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, MonthlyData } from '../../types';
-import { referenciaDasMetas } from './referenciaDasMetas';
+import { metaDoAnoPorMes, referenciaDasMetas } from './referenciaDasMetas';
 
 const todoMes = (v: number): MonthlyData => MONTHS.reduce((a, m) => ({ ...a, [m]: v }), {} as MonthlyData);
 const projecao = {
@@ -68,5 +68,37 @@ describe('referenciaDasMetas', () => {
         expect(r.orcamento!.faturamento).toBe(100);
         expect(Number.isFinite(r.orcamento!.ebitda)).toBe(true);
         expect(r.meta).toBeNull();
+    });
+});
+
+describe('metaDoAnoPorMes', () => {
+    const emCentavos = (r: MonthlyData) => MONTHS.map(m => Math.round(Number(r[m]) * 100));
+    const soma = (r: MonthlyData) => emCentavos(r).reduce((a, b) => a + b, 0);
+
+    it('sem ano base: partes iguais; 1.200 dá 100 por mês', () => {
+        expect(metaDoAnoPorMes(1200, {})).toEqual(todoMes(100));
+    });
+
+    it('mês de peso mínimo no ano base nunca sai negativo, e a soma bate (660,07 com dezembro em R$ 0,01)', () => {
+        const r = metaDoAnoPorMes(660.07, { ...todoMes(10000), dez: 0.01 });
+        emCentavos(r).forEach(c => expect(c).toBeGreaterThanOrEqual(0));
+        expect(soma(r)).toBe(66007);
+    });
+
+    it('a soma bate até o centavo em valores que não dividem por 12, e todo mês tem no máximo 2 casas', () => {
+        [1000, 0.01, 0.05, 100.01, 999999.99, 1234567.89].forEach(meta => {
+            const r = metaDoAnoPorMes(meta, { ...todoMes(1), jan: 2, fev: 3 });
+            expect(soma(r)).toBe(Math.round(meta * 100));
+            MONTHS.forEach(m => expect(Math.round(Number(r[m]) * 100) / 100).toBe(r[m]));
+        });
+    });
+
+    it('valor acima do teto do sistema é cortado no teto, sem travar', () => {
+        const r = metaDoAnoPorMes(1e30, todoMes(1));
+        MONTHS.forEach(m => expect(r[m]).toBe(1e12));
+    });
+
+    it('zero, negativo, texto ou infinito: 12 zeros', () => {
+        [0, -5, 'abc', Infinity, NaN, null].forEach(v => expect(metaDoAnoPorMes(v, todoMes(1))).toEqual(todoMes(0)));
     });
 });
