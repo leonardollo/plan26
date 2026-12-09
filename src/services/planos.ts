@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Goals2026, PlanData, PricingItem, Scenarios2026, TaxesData, Tracking2026 } from '../types';
+import { impostoPorProdutoLido } from '../utils/calculos/impostoPorProduto';
 
 // No modo local (sem servidor), o plano 2026 mora na chave antiga, sem o ano: as chaves salvas no navegador não mudam.
 export const ANO_DO_PLANO_LEGADO = 2026;
@@ -109,10 +110,13 @@ const CAMPOS_DE_IMPOSTO_COPIADOS = [
 /**
  * Os impostos como vieram do plano gravado, com as respostas sim/não conferidas: `semIssNemIcms` só vale `true`;
  * objeto, texto, número ou false gravados saem do objeto (valem ausente) e não são copiados nem regravados.
+ * A lista do imposto por produto passa pela mesma conferência: só fica o que tem o formato certo.
  */
 export function taxesLidos<T extends Partial<TaxesData>>(lidos: T | null | undefined): Partial<TaxesData> {
-    const { semIssNemIcms, ...resto } = (lidos ?? {}) as Partial<TaxesData>;
-    return semIssNemIcms === true ? { ...resto, semIssNemIcms } : resto;
+    const { semIssNemIcms, porProduto, ...resto } = (lidos ?? {}) as Partial<TaxesData>;
+    const lista = impostoPorProdutoLido(porProduto);
+    const comLista = lista ? { ...resto, porProduto: lista } : resto;
+    return semIssNemIcms === true ? { ...comLista, semIssNemIcms } : comLista;
 }
 
 // Ano novo: copia o cadastro (perfil, produtos sem números, mercado e regime tributário) e deixa o resto no valor inicial.

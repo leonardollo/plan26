@@ -1994,3 +1994,37 @@ describe('Taxes — a resposta "já inclui IRPJ e CSLL?" manda na etiqueta e na 
         expect(screen.getByTestId('conta-do-sistema-no-campo').className).toMatch(/green/);
     });
 });
+
+describe('Taxes — imposto por produto ou serviço', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('a caixa aparece na tela, usa o faturamento da Coleta para a faixa e grava a média só no clique', () => {
+        montarPlano({});
+        planoFalso.updateImpostoPorProduto = vi.fn();
+        planoFalso.taxes = {
+            ...planoFalso.taxes,
+            porProduto: [
+                { id: 'a', nome: 'Loja', receita: 200000, parteTributada: null, anexo: 'I', aliquota: null },
+                { id: 'b', nome: 'Manutenção', receita: 100000, parteTributada: null, anexo: 'III', aliquota: null },
+            ],
+        };
+        render(<Taxes />);
+        const caixa = screen.getByTestId('imposto-por-produto');
+        // Faixa pelos 1.200.000 da Coleta (faixa 4), e não pelos 300.000 das linhas (faixa 2).
+        expect(within(caixa).getByTestId('resultado-por-produto-1').textContent).toContain('8,83% (tabela do anexo)');
+        expect(within(caixa).getByTestId('resultado-por-produto-2').textContent).toContain('13,03% (tabela do anexo)');
+        expect(planoFalso.updateTaxes).not.toHaveBeenCalledWith('aliquotaEfetiva', expect.anything());
+        fireEvent.click(within(caixa).getByRole('button', { name: 'Usar 10%' }));
+        expect(planoFalso.updateTaxes).toHaveBeenCalledWith('aliquotaEfetiva', '10');
+        fireEvent.click(within(caixa).getByRole('button', { name: 'Acrescentar produto ou serviço' }));
+        expect(planoFalso.updateImpostoPorProduto).toHaveBeenCalledTimes(1);
+        expect(planoFalso.updateImpostoPorProduto.mock.calls[0][0]).toHaveLength(3);
+    });
+
+    it('plano antigo, sem a lista: a caixa aparece vazia', () => {
+        montarPlano({});
+        render(<Taxes />);
+        expect(within(screen.getByTestId('imposto-por-produto')).getByText(/Nenhuma linha ainda/)).toBeTruthy();
+    });
+});
