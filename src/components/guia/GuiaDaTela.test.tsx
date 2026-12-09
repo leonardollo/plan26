@@ -170,4 +170,18 @@ describe('GuiaDaTela', () => {
         fireEvent.keyDown(fechar, { key: 'Tab', shiftKey: true });
         expect(document.activeElement).toBe(proximo);
     });
+
+    it('ao fechar, o foco volta para o botão que abriu o guia', () => {
+        const Pagina = () => {
+            const [aberto, setAberto] = React.useState(false);
+            return <><button onClick={() => setAberto(true)}>Abrir o guia</button>{aberto && <GuiaDaTela roteiro={ROTEIRO} onFechar={() => setAberto(false)} />}</>;
+        };
+        render(<Pagina />);
+        const abrir = screen.getByRole('button', { name: 'Abrir o guia' });
+        abrir.focus();
+        fireEvent.click(abrir);
+        expect(document.activeElement).toBe(screen.getByRole('dialog'));
+        fireEvent.click(screen.getByRole('button', { name: 'Fechar o guia' }));
+        expect(document.activeElement).toBe(abrir);
+    });
 });

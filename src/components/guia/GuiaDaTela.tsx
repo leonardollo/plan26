@@ -50,17 +50,19 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
         return () => { window.removeEventListener('resize', remedir); window.removeEventListener('scroll', remedir, true); };
     }, [remedir]);
 
+    // Quem tinha o foco antes de o guia abrir (o botão que o abriu): lido na primeira montagem, antes de o balão
+    // pegar o foco, para devolver ao fechar.
+    const [focoDeAntes] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
     useEffect(() => { balaoRef.current?.focus(); }, [indice]);
 
     // Enquanto o guia está aberto, o resto da página fica inerte: nem o mouse nem o teclado (Tab, Enter) chegam nos
     // campos e botões por baixo. Ao fechar, tudo volta como estava, e o foco volta para onde estava.
     const raizRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const inertes = Array.from(document.body.children).filter(el => el !== raizRef.current && !el.hasAttribute('inert'));
         inertes.forEach(el => el.setAttribute('inert', ''));
-        return () => { inertes.forEach(el => el.removeAttribute('inert')); antes?.focus?.(); };
-    }, []);
+        return () => { inertes.forEach(el => el.removeAttribute('inert')); focoDeAntes?.focus?.(); };
+    }, [focoDeAntes]);
 
     const avancar = () => (ultimo ? onFechar() : setIndice(i => i + 1));
     const voltar = () => setIndice(i => Math.max(0, i - 1));
