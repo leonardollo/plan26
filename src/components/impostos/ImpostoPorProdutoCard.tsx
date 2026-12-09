@@ -90,6 +90,7 @@ const ImpostoPorProdutoCard: React.FC<Props> = ({ linhas, ehSimples, faturamento
                                     <div>
                                         <span className="block text-xs font-medium text-gray-700">Receita do ano (R$)</span>
                                         <CurrencyInput
+                                            soGravaSeEditou
                                             aria-label={`Receita do ano (R$), linha ${n}`} value={linha.receita}
                                             onChange={v => mudar(linha.id, { receita: numero(v) })}
                                             className={`mt-1 ${campo}`} placeholder="0"
@@ -98,6 +99,7 @@ const ImpostoPorProdutoCard: React.FC<Props> = ({ linhas, ehSimples, faturamento
                                     <div>
                                         <span className="block text-xs font-medium text-gray-700">Quanto dessa receita paga imposto (%)</span>
                                         <CurrencyInput
+                                            soGravaSeEditou
                                             aria-label={`Quanto dessa receita paga imposto (%), linha ${n}`} percentual value={linha.parteTributada}
                                             onChange={v => { const x = numero(v); mudar(linha.id, { parteTributada: x === null ? null : Math.min(100, x) }); }}
                                             className={`mt-1 ${campo}`} placeholder="100"
@@ -125,6 +127,7 @@ const ImpostoPorProdutoCard: React.FC<Props> = ({ linhas, ehSimples, faturamento
                                             {ehSimples ? 'Imposto (%), se souber' : 'Imposto (%)'}
                                         </span>
                                         <CurrencyInput
+                                            soGravaSeEditou
                                             aria-label={`Imposto (%), linha ${n}`} percentual value={linha.aliquota}
                                             onChange={v => { const x = numero(v); mudar(linha.id, { aliquota: x === null ? null : Math.min(100, x) }); }}
                                             className={`mt-1 ${campo}`} placeholder={ehSimples ? 'Pela tabela' : '0'}

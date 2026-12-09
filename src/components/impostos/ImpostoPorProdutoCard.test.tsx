@@ -79,6 +79,16 @@ describe('ImpostoPorProdutoCard', () => {
         expect(screen.queryByRole('button', { name: /Trazer \d/ })).toBeNull();
     });
 
+    it('passar pelo campo com Tab, sem digitar, não apaga o zero (linha isenta continua isenta)', () => {
+        render(<Caixa ehSimples={false} inicio={[linha({ receita: 100, parteTributada: 0, aliquota: 0 })]} />);
+        for (const rotulo of ['Quanto dessa receita paga imposto (%), linha 1', 'Imposto (%), linha 1', 'Receita do ano (R$), linha 1']) {
+            const campo = screen.getByLabelText(rotulo);
+            fireEvent.focus(campo);
+            fireEvent.blur(campo);
+        }
+        expect(screen.getByTestId('resultado-por-produto-1').textContent).toBe('Não paga imposto: entra na média como 0%.');
+    });
+
     it('média igual à do plano: avisa em vez de oferecer gravar de novo; média 0 não pode ser usada', () => {
         const { unmount } = render(<Caixa aliquotaAtual={6} ehSimples={false} inicio={[linha({ receita: 100, aliquota: 6 })]} />);
         expect((screen.getByRole('button', { name: 'O plano já usa 6%' }) as HTMLButtonElement).disabled).toBe(true);
