@@ -63,7 +63,7 @@ const ProductPortfolio: React.FC = () => {
             </div>
             
             {/* Tabela de entrada com Custo */}
-            <div className="overflow-x-auto mt-4">
+            <div data-guia="ana-portfolio-tabela" className="overflow-x-auto mt-4">
                 <table className="min-w-full divide-y divide-gray-200 text-sm">
                     <thead className="bg-gray-50">
                         <tr>
@@ -127,7 +127,7 @@ const ProductPortfolio: React.FC = () => {
 
             {/* Visualizacao da Curva ABC com Margem */}
             {abcAnalysis.items.length > 0 && (
-                <div className="mt-8 space-y-5">
+                <div data-guia="ana-portfolio-resultado" className="mt-8 space-y-5">
                     <h3 className="text-base font-bold text-gray-900">Resultado da Curva ABC + Margem de Contribuição</h3>
                     
                     {/* Legenda */}

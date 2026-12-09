@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within, act } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -1032,5 +1032,42 @@ describe('CommercialPlanning — Mês a mês: receita dos clientes de hoje + cli
         render(<CommercialPlanning abaInicial="driver-based" />);
         expect(screen.getByText('(=) Receita projetada (R$)').closest('tr')!.textContent).toMatch(/720\.000,00/);
         expect(screen.getByTestId('proposta-do-mes-a-mes').textContent).toMatch(/Receita dos clientes de hoje: nada \(falta a receita do ano base\)/);
+    });
+});
+
+describe('CommercialPlanning — guia de preenchimento', () => {
+    beforeEach(() => { for (const k of Object.keys(planoFalso)) delete planoFalso[k]; });
+    afterEach(cleanup);
+
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoComercial } = await import('../guia/roteiros/commercial-planning');
+        const { alvosQueFaltam, abrirOQueOPassoPede } = await import('../guia/alvos');
+        montarPlano({ ...contratacao, department: 'Comercial' });
+        Object.assign(planoFalso, {
+            baseScenario: 'Conservador', anoPlano: 2027, anoBase: 2026,
+            goals2026: { financeiras: { metaReceita: { jan: 1500000 } }, pessoas: { metaTurnover: 15, metaRoiTreinamento: 2, metaHeadcount: 0 } },
+        });
+        Object.assign(planoFalso.planData, {
+            financialSheet: { receitaBruta: { values2025: { jan: 1200000 } } },
+            scenariosInputMode: { Otimista: 'percentage', Conservador: 'percentage', Disruptivo: 'percentage' },
+            analysis: { strategicScore: { total: 0 }, peopleAnalytics: { productivityGainFactor: 5, projectedRevenue: 0 } },
+            people: {
+                headcount: { totalColaboradores: { jan: 100 }, desligamentosVoluntarios: { jan: 14 }, desligamentosInvoluntarios: { jan: 10 } },
+                custos: { folhaTotalAnual: { jan: 1000000 } },
+                treinamento: { investimentoTD: { jan: 20000 }, ganhoTreinamento: { jan: 20000 } },
+            },
+        });
+        planoFalso.planData.commercialPlanning.demandPlanning.channels = [{ id: 'c1', name: 'Site', budget: 1000, leads: 1000, expectedRevenue: 50000 }];
+        planoFalso.planData.commercialPlanning.salesFunnel = { conversionRateLeadToMql: 10, conversionRateMqlToSql: 50, conversionRateSqlToSale: 20, activitiesPerRep: 10.5, workingDays: 20, rampUpTime: 0 };
+        const { container } = render(<CommercialPlanning />);
+        expect(roteiroDoComercial.passos.length).toBeGreaterThanOrEqual(15);
+        // A troca de aba só aparece depois que o React redesenha: cada passo é conferido com a aba dele já aberta.
+        const faltam = roteiroDoComercial.passos.flatMap(passo => {
+            act(() => { abrirOQueOPassoPede(passo, container); });
+            return alvosQueFaltam({ ...roteiroDoComercial, passos: [passo] }, container);
+        });
+        expect(faltam).toEqual([]);
+        // O guia só abre abas: nenhum passo fez a tela gravar, apagar, importar ou chamar a IA.
+        for (const [nome, fn] of Object.entries(planoFalso)) if (vi.isMockFunction(fn)) expect(fn, nome).not.toHaveBeenCalled();
     });
 });

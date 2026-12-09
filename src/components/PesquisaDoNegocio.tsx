@@ -62,7 +62,7 @@ const PesquisaDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPar
                 Cada item mostra de onde veio. Nada entra no plano até você clicar em "Guardar no plano". Ficam guardados no
                 plano e entram na análise estratégica como informação. As ações que a IA sugerir você aprova uma a uma.
             </p>
-            <button type="button" onClick={pesquisar} disabled={pesquisando}
+            <button type="button" data-guia="ana-pesquisa-botao" onClick={pesquisar} disabled={pesquisando}
                 className="px-4 py-2 bg-brand-orange text-white text-sm font-semibold rounded-xl hover:opacity-90 disabled:opacity-50">
                 {pesquisando ? 'Pesquisando (pode levar até 1 minuto)...' : 'Pesquisar'}
             </button>

@@ -64,7 +64,7 @@ const MetasXFunil: React.FC<Props> = ({ onde, onIrPara }) => {
     const irADescida = () => onIrPara?.('scenario-planning');
 
     return (
-        <section className="bg-white border border-gray-200 rounded-xl p-4 space-y-3" aria-label="Suas metas comerciais × o funil que o plano usa">
+        <section data-guia={onde === 'metas' ? 'met-funil' : undefined} className="bg-white border border-gray-200 rounded-xl p-4 space-y-3" aria-label="Suas metas comerciais × o funil que o plano usa">
             <h4 className="font-semibold text-gray-900">Suas metas comerciais × o funil que o plano usa</h4>
             <p className="text-xs text-gray-600">
                 O orçamento, a descida da meta e o ritmo diário usam os números do funil. As metas comerciais servem para conferir se o funil chega aonde você quer.

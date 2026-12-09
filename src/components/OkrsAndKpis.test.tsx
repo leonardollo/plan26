@@ -449,3 +449,13 @@ describe('OkrsAndKpis — KPIs com valor real', () => {
         expect(container.textContent).toMatch(/Realizado: ainda não medido em 2027/);
     });
 });
+
+describe('OkrsAndKpis — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDosOkrs } = await import('../guia/roteiros/okrs-kpis');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // O plano falso tem um resultado com o alvo diferente da meta de hoje: é o que faz "Atualizar todos" aparecer.
+        const { container } = render(<OkrsAndKpis />);
+        expect(alvosQueFaltam(roteiroDosOkrs, container)).toEqual([]);
+    });
+});

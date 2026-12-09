@@ -94,7 +94,7 @@ const CanvasDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
                 Quando o plano já tem a informação, o bloco mostra uma sugestão e de onde ela veio. Nada é gravado até você clicar em "Usar".
             </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-10 gap-3">
+            <div data-guia="ana-canvas-blocos" className="grid grid-cols-1 md:grid-cols-10 gap-3">
                 {BLOCOS_DO_CANVAS.map(({ campo, titulo, pergunta }) => {
                     const sugestao = sugestoes[campo];
                     const id = `canvas-${campo}`;
@@ -119,7 +119,7 @@ const CanvasDoNegocio: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara 
             </div>
 
             <div className="space-y-2">
-                <button type="button" onClick={pedirAIa} disabled={pedindo}
+                <button type="button" data-guia="ana-canvas-ia" onClick={pedirAIa} disabled={pedindo}
                     className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:opacity-90 disabled:bg-gray-400">
                     {pedindo ? 'Pedindo à IA...' : 'Pedir ajuda à IA para completar'}
                 </button>

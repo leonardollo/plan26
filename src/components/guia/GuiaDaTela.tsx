@@ -32,14 +32,15 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
     useLayoutEffect(() => {
         if (!passo) return;
         const localizar = (rolar: boolean) => {
+            // Caixa dentro de aba: a de dentro só dá para abrir depois que a de fora desenhou.
+            if (!acharAlvo(passo)) abrirOQueOPassoPede(passo);
             alvoRef.current = acharAlvo(passo);
             if (rolar) alvoRef.current?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
             remedir();
         };
-        if (!acharAlvo(passo)) abrirOQueOPassoPede(passo);
         localizar(true);
         // A aba pode levar um instante para desenhar, e a rolagem para assentar.
-        const depois = [window.setTimeout(() => localizar(!alvoRef.current), 80), window.setTimeout(() => localizar(false), 400)];
+        const depois = [80, 200, 400].map(ms => window.setTimeout(() => localizar(!alvoRef.current), ms));
         return () => depois.forEach(window.clearTimeout);
     }, [passo, remedir]);
 
@@ -113,7 +114,7 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
                         </div>
                     )}
                     {passo.exemplo && <p className="p-2 rounded-lg bg-orange-50 border border-orange-100 text-gray-800"><strong>Exemplo:</strong> {passo.exemplo}</p>}
-                    {!caixa && <p className="text-xs text-gray-500">Este ponto não está aparecendo na tela agora. Ele aparece depois que a etapa anterior for preenchida.</p>}
+                    {!caixa && <p className="text-xs text-gray-500">Este ponto não está aparecendo na tela agora. Ele só aparece em certas situações, como depois de preencher a etapa anterior.</p>}
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-4">
                     <button type="button" onClick={voltar} disabled={indice === 0}

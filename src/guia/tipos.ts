@@ -7,8 +7,9 @@ export interface PassoDoGuia {
     /**
      * Seletor de uma aba ou caixa que precisa estar aberta para o ponto aparecer. O guia só clica nela se for
      * mesmo uma aba ou caixa (ver `podeAbrir`): nunca num botão que grava, apaga ou chama a IA.
+     * Caixa dentro de aba: uma lista, de fora para dentro (primeiro a aba, depois a caixa).
      */
-    abrir?: string;
+    abrir?: string | string[];
     titulo: string;
     paraQueServe: string;
     comoPreencher?: string;

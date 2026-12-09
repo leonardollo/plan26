@@ -9,8 +9,8 @@ import {
 import DeOndeVemAReceita from './orcamento/DeOndeVemAReceita';
 import type { IrPara } from './shared/ComoSeConecta';
 
-const Opcao: React.FC<{ numero: number; titulo: string; children: React.ReactNode }> = ({ numero, titulo, children }) => (
-    <li className="rounded-xl border border-gray-200 p-4 space-y-3" aria-label={titulo}>
+const Opcao: React.FC<{ numero: number; titulo: string; guia: string; children: React.ReactNode }> = ({ numero, titulo, guia, children }) => (
+    <li data-guia={guia} className="rounded-xl border border-gray-200 p-4 space-y-3" aria-label={titulo}>
         <p className="font-semibold text-gray-900"><span className="text-brand-orange">{numero}.</span> {titulo}</p>
         {children}
     </li>
@@ -104,11 +104,11 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     let numero = 0;
 
     const opcaoDaMeta = daMeta && (
-        <Opcao numero={++numero} titulo={`${caso === 'passa' ? 'Subir' : 'Baixar'} a meta para ${formatCurrency(daMeta.total)}`}>
+        <Opcao guia="fec-opcao-meta" numero={++numero} titulo={`${caso === 'passa' ? 'Subir' : 'Baixar'} a meta para ${formatCurrency(daMeta.total)}`}>
             <p className="text-sm text-gray-700">
                 {`Meta de hoje: ${formatCurrency(daMeta.totalAtual)}. Meta nova: ${formatCurrency(daMeta.total)}, repartida pelos meses como a receita de ${anoBase}.`}
             </p>
-            <details className="text-sm">
+            <details data-guia="fec-mes-a-mes" className="text-sm">
                 <summary className="cursor-pointer text-gray-600">Ver mês a mês</summary>
                 <table className="mt-2 text-sm">
                     <thead><tr className="text-gray-500"><th className="pr-4 text-left font-medium">Mês</th><th className="pr-4 text-right font-medium">Hoje</th><th className="text-right font-medium">Nova</th></tr></thead>
@@ -130,7 +130,7 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     );
 
     const opcaoDosCanais = dosCanais && (
-        <Opcao numero={++numero} titulo={`Baixar a receita esperada dos canais para ${formatCurrency(dosCanais.total)}`}>
+        <Opcao guia="fec-opcao-canais" numero={++numero} titulo={`Baixar a receita esperada dos canais para ${formatCurrency(dosCanais.total)}`}>
             <p className="text-sm text-gray-700">
                 {`Cada canal cai na mesma proporção: de ${formatCurrency(dosCanais.totalAntes)} para ${formatCurrency(dosCanais.total)} no total. Use se a receita dos canais inclui clientes que já são seus.`}
             </p>
@@ -156,9 +156,9 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const efeitoDoReajuste = (pct: number) => ponteDaMeta({ ...entrada, reajusteMedioPct: pct }).linhas.find(l => l.id === 'preco')?.valor ?? 0;
     const semDado = ponte.linhas.filter(l => !l.temDado && l.id !== 'preco');
     const opcaoDeOndeVem = caso === 'falta' && (
-        <Opcao numero={++numero} titulo="Dizer de onde vem o que falta">
+        <Opcao guia="fec-opcao-de-onde-vem" numero={++numero} titulo="Dizer de onde vem o que falta">
             <ul className="text-sm text-gray-700 space-y-2">
-                <li className="flex flex-wrap items-center gap-2">
+                <li data-guia="fec-reajuste" className="flex flex-wrap items-center gap-2">
                     <span>Reajuste médio de preço:</span>
                     <CampoDoReajuste valor={typeof reajuste === 'number' ? reajuste : null} efeitoDe={efeitoDoReajuste} onGravar={updateReajusteMedio} />
                 </li>
@@ -181,7 +181,7 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     );
 
     const opcaoManter = (caso === 'passa' || caso === 'falta') && (
-        <Opcao numero={++numero} titulo="Deixar como está">
+        <Opcao guia="fec-opcao-manter" numero={++numero} titulo="Deixar como está">
             <p className="text-sm text-gray-700">A meta e os números ficam como estão. Escreva por quê: fica gravado no plano.</p>
             <label className="block text-sm">
                 <span className="text-gray-600">{`Motivo (até ${LIMITE_DO_MOTIVO} caracteres)`}</span>
@@ -220,18 +220,18 @@ const FecharAMeta: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <DeOndeVemAReceita onIrPara={onIrPara} />
 
             {decisao && (valida ? (
-                <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3" aria-label="Decisão gravada">
+                <p data-guia="fec-decisao" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3" aria-label="Decisão gravada">
                     {`Decisão gravada em ${textoDaDecisao}`}
                 </p>
             ) : (
-                <div className="text-sm bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1" aria-label="Decisão anterior">
+                <div data-guia="fec-decisao" className="text-sm bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1" aria-label="Decisão anterior">
                     {(caso === 'passa' || caso === 'falta') && <p className="font-semibold text-amber-800">Os números mudaram desde a sua última decisão. Decida de novo.</p>}
                     <p className="text-gray-600">{`Decisão anterior, em ${textoDaDecisao}`}</p>
                 </div>
             ))}
 
             {(caso === 'passa' || caso === 'falta') && (
-                <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label="Como você quer fechar?">
+                <section data-guia="fec-opcoes" className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label="Como você quer fechar?">
                     <h2 className="text-lg font-bold text-gray-900">Como você quer fechar?</h2>
                     <p className="text-sm text-gray-600">Cada opção mostra o que muda antes de gravar. Nada muda sem o seu clique.</p>
                     <ol className="space-y-3">

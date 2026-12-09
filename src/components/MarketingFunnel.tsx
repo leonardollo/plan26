@@ -7,8 +7,8 @@ import { crescimentoEfetivoPct, totalDoAno } from '../utils/calculos/orcamentoPe
 
 const sumMonthlyData = (data: MonthlyData): number => Object.values(data).reduce((sum, val) => sum + (val || 0), 0);
 
-const FunnelStage: React.FC<{ title: string, color: string, children: React.ReactNode }> = ({ title, color, children }) => (
-    <div className={`border-l-4 ${color} pl-4 py-3 bg-gray-50 rounded-r-lg`}>
+const FunnelStage: React.FC<{ title: string, color: string, guia?: string, children: React.ReactNode }> = ({ title, color, guia, children }) => (
+    <div data-guia={guia} className={`border-l-4 ${color} pl-4 py-3 bg-gray-50 rounded-r-lg`}>
         <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500">{title}</h3>
         <div className="mt-2 space-y-2">{children}</div>
     </div>
@@ -99,12 +99,12 @@ const MarketingFunnel: React.FC = () => {
     };
 
     const renderFunnelColumn = (year: number, realizado: boolean, data: typeof funnelData.data2025) => (
-        <div className="space-y-2">
+        <div data-guia={realizado ? 'fun-ano-base' : 'fun-ano-plano'} className="space-y-2">
             <h2 className="text-2xl font-bold text-center text-gray-900">{year}</h2>
             <p className="text-sm text-center text-gray-500 mb-4">{realizado ? 'Realizado' : `Projetado (Cenário ${baseScenario})`}</p>
 
             {/* Topo de Funil */}
-            <FunnelStage title="Topo de Funil" color="border-blue-400">
+            <FunnelStage guia="fun-topo" title="Topo de Funil" color="border-blue-400">
                 <MetricDisplay label="Impressões" value={formatNumber(data.impressoes)} />
                 <MetricDisplay label="Cliques" value={formatNumber(data.cliques)} />
             </FunnelStage>
@@ -112,7 +112,7 @@ const MarketingFunnel: React.FC = () => {
             <ConversionRateDisplay rate={data.ctr} label="CTR" />
             
             {/* Meio de Funil */}
-            <FunnelStage title="Meio de Funil" color="border-yellow-400">
+            <FunnelStage guia="fun-meio" title="Meio de Funil" color="border-yellow-400">
                 <MetricDisplay label="Leads Gerados" value={formatNumber(data.conversoes)} />
                 <MetricDisplay label="Custo por Lead (CPL)" value={formatCurrency(data.cpl)} />
             </FunnelStage>
@@ -120,7 +120,7 @@ const MarketingFunnel: React.FC = () => {
             <ConversionRateDisplay rate={data.cvr} label="Taxa Conv. (Clique > Lead)" />
 
             {/* Fundo de Funil */}
-            <FunnelStage title="Fundo de Funil" color="border-green-400">
+            <FunnelStage guia="fun-fundo" title="Fundo de Funil" color="border-green-400">
                 <MetricDisplay label="Vendas Fechadas" value={formatNumber(data.vendas)} />
                 <MetricDisplay label="CAC" value={formatCurrency(data.cac)} />
             </FunnelStage>
@@ -128,7 +128,7 @@ const MarketingFunnel: React.FC = () => {
             <ConversionRateDisplay rate={data.leadToSale} label="Taxa Conv. (Lead > Venda)" />
 
             {/* Resultado */}
-             <FunnelStage title="Resultados" color="border-purple-400">
+             <FunnelStage guia="fun-resultados" title="Resultados" color="border-purple-400">
                 <MetricDisplay label="Investimento MKT" value={formatCurrency(data.investimento)} />
                 <MetricDisplay label="Receita Bruta" value={formatCurrency(data.receita)} />
             </FunnelStage>
@@ -144,14 +144,14 @@ const MarketingFunnel: React.FC = () => {
                 </p>
             </header>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
+            <div data-guia="fun-comparativo" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     {renderFunnelColumn(anoBase, true, funnelData.data2025)}
                     {renderFunnelColumn(anoPlano, false, funnelData.data2026)}
                 </div>
             </div>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+            <div data-guia="fun-ia" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                  <div className="flex flex-wrap gap-4 justify-between items-center border-b pb-3">
                     <h2 className="text-xl font-bold text-gray-900">Análise do Funil com IA (CMO)</h2>
                     <button onClick={handleGenerateAnalysis} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">

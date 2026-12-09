@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { planoFalso } = vi.hoisted(() => ({ planoFalso: {} as any }));
 
@@ -374,5 +374,20 @@ describe('ActionPlan — as metas estão cobertas?', () => {
         comOkrs([acao({ id: 'a', what: 'A', okrId: 'o1', keyResultId: 'k1' }), acao({ id: 'b', what: 'B', okrId: 'o1', keyResultId: 'k2' })]);
         render(<ActionPlan />);
         expect(quadro().querySelector('summary')!.textContent).toMatch(/todos com ação/);
+    });
+});
+
+describe('ActionPlan — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoPlanoDeAcao } = await import('../guia/roteiros/action-plan');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // Um resultado-chave sem ação faz aparecer o botão da IA; a primeira ação da lista tem custo, então tem o "Levar".
+        planoFalso.planData.okrsAndKpis.okrs[0].keyResults = [{ id: 'kr1', name: 'Fechar 30 clientes novos', unit: 'number', start: 0, target: 30 }];
+        const { container } = render(<ActionPlan />);
+        // Com o cartão fechado os campos não existem: a primeira passada abre o cartão pelo cabeçalho (data-guia-abre),
+        // como o guia faz, e o act deixa a tela redesenhar antes da conferência.
+        expect(container.querySelector('[data-guia="aca-quanto"]')).toBeNull();
+        await act(async () => { alvosQueFaltam(roteiroDoPlanoDeAcao, container); });
+        expect(alvosQueFaltam(roteiroDoPlanoDeAcao, container)).toEqual([]);
     });
 });

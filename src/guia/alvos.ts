@@ -4,7 +4,12 @@ import { PassoDoGuia, RoteiroDaTela } from './tipos';
 const ABRIVEL = '[role="tab"], [aria-expanded], summary, [data-guia-abre]';
 export const podeAbrir = (el: Element): boolean => el.matches(ABRIVEL);
 
-const naTela = (el: Element | null): el is HTMLElement => !!el && !el.closest('[hidden]');
+// Fora da tela: dentro de painel escondido, ou dentro de caixa <details> fechada (o <summary> dela continua à vista).
+const naTela = (el: Element | null): el is HTMLElement => {
+    if (!el || el.closest('[hidden]')) return false;
+    const caixaFechada = el.closest('details:not([open])');
+    return !caixaFechada || caixaFechada === el || el.closest('summary')?.parentElement === caixaFechada;
+};
 const jaAberto = (el: Element) => el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-expanded') === 'true'
     || (el instanceof HTMLElement && el.tagName === 'SUMMARY' && (el.parentElement as HTMLDetailsElement | null)?.open === true);
 
@@ -14,13 +19,19 @@ export const acharAlvo = (passo: PassoDoGuia, raiz: ParentNode = document): HTML
     return null;
 };
 
-/** Abre a aba ou caixa do passo, se ele pede uma e ela ainda está fechada. Devolve se clicou. */
+/**
+ * Abre o que o passo pede e ainda está fechado, de fora para dentro. Devolve se clicou em algo. A caixa de
+ * dentro pode só existir depois que a aba de fora desenhar: quem chama tenta de novo enquanto o ponto não aparece.
+ */
 export const abrirOQueOPassoPede = (passo: PassoDoGuia, raiz: ParentNode = document): boolean => {
-    if (!passo.abrir) return false;
-    const el = raiz.querySelector(passo.abrir);
-    if (!(el instanceof HTMLElement) || !naTela(el) || !podeAbrir(el) || jaAberto(el)) return false;
-    el.click();
-    return true;
+    let clicou = false;
+    for (const seletor of ([] as string[]).concat(passo.abrir ?? [])) {
+        const el = raiz.querySelector(seletor);
+        if (!(el instanceof HTMLElement) || !naTela(el) || !podeAbrir(el) || jaAberto(el)) continue;
+        el.click();
+        clicou = true;
+    }
+    return clicou;
 };
 
 /** Para os testes: os passos cujo ponto não existe na tela, mesmo abrindo o que o passo pede. */

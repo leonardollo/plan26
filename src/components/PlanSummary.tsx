@@ -131,7 +131,7 @@ const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     return (
         <div className="space-y-8">
             <FaixaFecharAMeta onIrPara={onIrPara} />
-            <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
+            <header data-guia="res-cabecalho" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Resumo do Plano: {anoBase} vs {anoPlano}</h1>
                 <p className="text-gray-500 mt-2">
                     Visão executiva comparando os resultados de {anoBase} com as metas e projeções para {anoPlano} (cenário <span className="font-bold">{baseScenario}</span>).
@@ -139,7 +139,7 @@ const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </header>
             
             {/* KPI Cards Section */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div data-guia="res-cartoes" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <ComparisonCard 
                     title="Receita Bruta"
                     value2025={formatCurrency(summary2025.receitaBrutaTotal, true)}
@@ -193,7 +193,7 @@ const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
             {/* Charts Section */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
+                <div data-guia="res-grafico-financeiro" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                     <h2 className="text-lg font-bold text-gray-900 mb-4">Financeiro: {anoBase} vs {anoPlano}</h2>
                     <div style={{ width: '100%', height: 300 }}>
                         <ResponsiveContainer>
@@ -210,7 +210,7 @@ const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     </div>
                 </div>
 
-                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
+                 <div data-guia="res-grafico-operacional" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                     <h2 className="text-lg font-bold text-gray-900 mb-4">Operacional: {anoBase} vs {anoPlano}</h2>
                     <div style={{ width: '100%', height: 300 }}>
                         <ResponsiveContainer>
@@ -232,18 +232,18 @@ const PlanSummary: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                  <div className="flex flex-wrap gap-4 justify-between items-center border-b pb-3">
                     <h2 className="text-xl font-bold text-gray-900">Análise Estratégica & Plano de Ação da IA</h2>
-                    <button onClick={handleGenerateAnalysis} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm disabled:bg-gray-400">
+                    <button data-guia="res-gerar-analise" onClick={handleGenerateAnalysis} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm disabled:bg-gray-400">
                         {isLoading ? 'Analisando Cenário...' : 'Gerar Análise Estratégica Completa'}
                     </button>
                 </div>
-                <div className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[200px] font-sans leading-relaxed">
+                <div data-guia="res-analise" className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-4 rounded-md min-h-[200px] font-sans leading-relaxed">
                     {planData.analysis.strategicSummary || "Clique no botão acima para a IA analisar todos os seus dados (SWOT, Portfólio, Custos, Metas, etc.), gerar um diagnóstico e sugerir ações para o Plano de Ação. Você escolhe uma a uma quais entram no plano de ação."}
                 </div>
                 {erroDaIa && (
                     <p role="alert" className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">{erroDaIa}</p>
                 )}
                 {propostas.length > 0 && (
-                    <section aria-label="Ações sugeridas pela IA" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
+                    <section data-guia="res-acoes-sugeridas" aria-label="Ações sugeridas pela IA" className="p-4 bg-orange-50 border border-orange-200 rounded-xl space-y-3">
                         <div className="flex flex-wrap gap-3 justify-between items-center">
                             <h3 className="text-lg font-bold text-gray-900">Ações sugeridas pela IA</h3>
                             <button type="button" onClick={() => adicionar(propostas.map(p => p.chave))}

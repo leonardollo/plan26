@@ -12,8 +12,8 @@ import { fotoDaEconomiaSegura, fraseDaSelicPrevista } from '../utils/economiaDoP
 const CAMPO = 'block w-full min-w-[7rem] rounded-xl border border-gray-300 bg-white p-2 text-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange';
 const TH = 'p-3 text-left font-semibold whitespace-nowrap';
 
-const Secao: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titulo, children }) => (
-    <section className="rounded-2xl border border-gray-100 bg-white">
+const Secao: React.FC<{ titulo: string; guia?: string; children: React.ReactNode }> = ({ titulo, guia, children }) => (
+    <section data-guia={guia} className="rounded-2xl border border-gray-100 bg-white">
         <h3 className="p-4 text-lg font-bold text-brand-blue">{titulo}</h3>
         {children}
     </section>
@@ -89,7 +89,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 ]}
                 onIrPara={onIrPara}
             />
-            <Secao titulo={`Investimentos ${anoPlano}`}>
+            <Secao guia="fin-inv-investimentos" titulo={`Investimentos ${anoPlano}`}>
                 <Tabela cabecalho={['Descrição', 'Valor (R$)', 'Mês', 'Vida útil (anos)']}>
                     {bloco.investimentos.map(item => {
                         const campo = editar('investimentos', item.id);
@@ -107,7 +107,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 <BotaoAdicionar rotulo="Adicionar investimento" onClick={() => addItemInvestimento2026('investimentos')} />
             </Secao>
 
-            <Secao titulo="Empréstimos novos">
+            <Secao guia="fin-inv-emprestimos" titulo="Empréstimos novos">
                 <Tabela cabecalho={['Descrição', 'Valor (R$)', 'Mês de entrada', 'Juros a.m. (%)', 'Nº de parcelas', 'Parcela (R$)']}>
                     {bloco.emprestimos.map(item => {
                         const campo = editar('emprestimos', item.id);
@@ -135,7 +135,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 <BotaoAdicionar rotulo="Adicionar empréstimo" onClick={() => addItemInvestimento2026('emprestimos')} />
             </Secao>
 
-            <Secao titulo="Aportes de sócios">
+            <Secao guia="fin-inv-aportes" titulo="Aportes de sócios">
                 <Tabela cabecalho={['Descrição', 'Valor (R$)', 'Mês']}>
                     {bloco.aportes.map(item => {
                         const campo = editar('aportes', item.id);
@@ -152,7 +152,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 <BotaoAdicionar rotulo="Adicionar aporte" onClick={() => addItemInvestimento2026('aportes')} />
             </Secao>
 
-            <Secao titulo={`Dívida atual (31/12/${anoBase})`}>
+            <Secao guia="fin-inv-divida" titulo={`Dívida atual (31/12/${anoBase})`}>
                 <div className="grid gap-4 p-4 pt-0 sm:grid-cols-3">
                     {/* Só leitura: a dívida de 31/12 do ano base vem da Coleta de Dados (digitada ou importada). */}
                     <div>
@@ -181,7 +181,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 </div>
             </Secao>
 
-            <Secao titulo="Retirada de lucros dos sócios">
+            <Secao guia="fin-inv-retirada" titulo="Retirada de lucros dos sócios">
                 <div className="p-4 pt-0 sm:max-w-sm">
                     <p className="text-sm font-medium text-gray-700" aria-hidden="true">Retirada de lucros dos sócios por mês (R$)</p>
                     <CurrencyInput
@@ -194,7 +194,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 </div>
             </Secao>
 
-            <Secao titulo={`A receber e a pagar em 31/12/${anoBase}`}>
+            <Secao guia="fin-inv-saldos" titulo={`A receber e a pagar em 31/12/${anoBase}`}>
                 <p className="px-4 text-xs text-gray-500">
                     Opcional. É o saldo real do fim de {anoBase}: o que os clientes ainda deviam e o que você ainda devia a fornecedores.
                     Muda o caixa dos primeiros meses; não muda o lucro. Deixe vazio para o sistema estimar pelos prazos.
@@ -224,7 +224,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                     if (!(typeof saldo === 'number' && saldo > 0)) return null;
                     const d = distribuicaoDoSaldo(saldo, bloco[porMes]);
                     return (
-                        <div key={porMes} role="group" aria-label={tituloPorMes} className="border-t border-gray-100 p-4">
+                        <div key={porMes} data-guia="fin-inv-saldos-por-mes" role="group" aria-label={tituloPorMes} className="border-t border-gray-100 p-4">
                             <p className="text-sm font-medium text-gray-700">{tituloPorMes}</p>
                             <p className="text-xs text-gray-500">
                                 Opcional. Sem preencher, os {formatCurrency(saldo)} {verbo} todos em janeiro. O que você não puser em mês nenhum também {verbo === 'entram' ? 'entra' : 'sai'} em janeiro.
@@ -262,7 +262,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 })}
             </Secao>
 
-            <Secao titulo="Quando os impostos saem do caixa">
+            <Secao guia="fin-inv-impostos" titulo="Quando os impostos saem do caixa">
                 <div className="p-4 pt-0">
                     <label className="flex items-start gap-3 text-sm text-gray-800">
                         <input
@@ -280,7 +280,7 @@ export default function InvestimentosFinanciamentos2026({ onIrPara }: { onIrPara
                 </div>
             </Secao>
 
-            <Secao titulo="Prazos do capital de giro">
+            <Secao guia="fin-inv-prazos" titulo="Prazos do capital de giro">
                 {/* Mesmo dado e mesmo atualizador da Coleta de Dados › Caixa e dívidas: editável nos dois lugares. */}
                 <p className="px-4 text-xs text-gray-500">Em dias. 0 = à vista / sem estoque. É o mesmo número da Coleta: mudar aqui muda lá.</p>
                 <div className="grid gap-4 p-4 sm:grid-cols-3">

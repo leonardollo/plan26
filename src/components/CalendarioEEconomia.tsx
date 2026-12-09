@@ -179,7 +179,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 <h2 className="text-lg font-bold text-gray-900">Como a sua empresa funciona</h2>
                 <div className="flex flex-wrap gap-4 items-end">
                     <CamposDeFuncionamento campo={campo} />
-                    <label className="text-sm text-gray-700 flex items-center gap-2">
+                    <label data-guia="cal-facultativos" className="text-sm text-gray-700 flex items-center gap-2">
                         <input
                             type="checkbox"
                             aria-label="Contar Carnaval e Corpus Christi como folga"
@@ -190,7 +190,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                     </label>
                 </div>
                 {sugestaoDiferente && (
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 flex flex-wrap items-center gap-3">
+                    <div data-guia="cal-levantamento" className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 flex flex-wrap items-center gap-3">
                         <span>{`No levantamento: ${[
                             sugestaoDias !== null ? `${sugestaoDias} dias por semana` : null,
                             sugestaoHoras !== null ? `${sugestaoHoras.toLocaleString('pt-BR')} horas por dia` : null,
@@ -212,9 +212,9 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
             <section className={caixa} aria-label="O ano mês a mês">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <h2 className="text-lg font-bold text-gray-900">O ano mês a mês</h2>
-                    <p className="text-base font-bold text-brand-blue">{`${totalDoAno} dias úteis no ano`}</p>
+                    <p data-guia="cal-total" className="text-base font-bold text-brand-blue">{`${totalDoAno} dias úteis no ano`}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
+                <div data-guia="cal-funil" className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
                     <span>{`O Funil de Vendas usa ${diasDoFunil} dias úteis nas contas dele. A Rotina do time (Comercial e RH) já usa os ${totalDoAno} do calendário.`}</span>
                     {diasDoFunil !== totalDoAno && (
                         <button type="button" onClick={() => updateCommercialPlanning('salesFunnel', 'workingDays', String(totalDoAno))} className={botao}>
@@ -222,7 +222,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         </button>
                     )}
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div data-guia="cal-meses" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {MONTHS.map((m, i) => {
                         const feriadosDoMes = doMes(feriados, i);
                         const comercioDoMes = doMes(comercio, i);
@@ -267,7 +267,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         ))}
                     </ul>
                 )}
-                <div className="flex flex-wrap gap-3 items-end">
+                <div data-guia="cal-nova-data" className="flex flex-wrap gap-3 items-end">
                     <label className="text-sm text-gray-700 flex flex-col gap-1">
                         Data
                         <input type="date" aria-label="Data" min={`${anoPlano}-01-01`} max={`${anoPlano}-12-31`} value={novaData} onChange={e => setNovaData(e.target.value)} className={campo} />
@@ -291,7 +291,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
             <section className={caixa} aria-label="Economia">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <h2 className="text-lg font-bold text-gray-900">Economia</h2>
-                    <button type="button" onClick={() => void atualizar(true)} disabled={estado === 'buscando'} className={botao}>
+                    <button type="button" data-guia="cal-atualizar" onClick={() => void atualizar(true)} disabled={estado === 'buscando'} className={botao}>
                         {estado === 'buscando' ? 'Buscando...' : 'Atualizar'}
                     </button>
                 </div>
@@ -317,7 +317,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 {estado !== 'falhou' && (economia?.faltaram?.length ?? 0) > 0 && (
                     <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Parte dos números não veio. Clique em Atualizar.</p>
                 )}
-                <div className="divide-y divide-gray-100">
+                <div data-guia="cal-economia-hoje" className="divide-y divide-gray-100">
                     <LinhaDaEconomia rotulo="Selic hoje (juro básico)" indicador={economia?.selic} formato={v => `${pct(v)} ao ano`}
                         frase="Juro alto encarece empréstimo e parcelamento, para você e para o seu cliente." />
                     <LinhaDaEconomia rotulo="Inflação dos últimos 12 meses (IPCA)" indicador={economia?.ipca12m} formato={pct} />
@@ -325,7 +325,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                         frase="Dólar alto encarece o que é importado ou cotado em dólar." paraQueServe="só para quem importa ou exporta." />
                 </div>
                 <h3 className="text-sm font-bold text-gray-900 pt-2">{`O que o mercado espera para ${anoPlano} (boletim Focus)`}</h3>
-                <div className="divide-y divide-gray-100">
+                <div data-guia="cal-economia-focus" className="divide-y divide-gray-100">
                     <LinhaDaEconomia rotulo="Inflação esperada (IPCA)" indicador={focus?.ipca} formato={pct}
                         frase="A inflação esperada é o piso do seu reajuste de preço."
                         paraQueServe="inflação das despesas fixas (o botão abaixo leva para as Metas)." />
@@ -341,7 +341,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                     <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Os números acima são mais novos; clique em Atualizar para a IA passar a usá-los.</p>
                 )}
                 {inflacaoSugerida !== null && (
-                    <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
+                    <div data-guia="cal-inflacao" className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
                         <span>{inflacaoDasMetas === null
                             ? 'As Metas ainda não têm inflação prevista.'
                             : `Hoje as Metas usam ${pct(inflacaoDasMetas)} de inflação prevista.`}</span>
@@ -359,7 +359,7 @@ const CalendarioEEconomia: React.FC<Props> = ({ onIrPara, buscar, hoje: hojeDoTe
                 )}
             </section>
 
-            <section className={caixa} aria-label="Clima e sazonalidade">
+            <section data-guia="cal-sazonalidade" className={caixa} aria-label="Clima e sazonalidade">
                 <h2 className="text-lg font-bold text-gray-900">Clima e sazonalidade</h2>
                 <p className="text-sm text-gray-600">
                     Não existe previsão do tempo confiável para o ano inteiro. O que dá para planejar são os meses fortes e fracos do seu próprio negócio.

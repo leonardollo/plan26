@@ -20,12 +20,12 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
     
     const sumMonthlyData = (monthlyData: { [key: string]: number | undefined } | undefined) => Object.values(monthlyData || {}).reduce((sum, val) => sum + (val || 0), 0);
 
-    const renderInputRow = (section: keyof MarketingData2025, metric: string, label: string, hint: string) => {
+    const renderInputRow = (section: keyof MarketingData2025, metric: string, label: string, hint: string, guia?: string) => {
         // A seção resultado é opcional (plano antigo não a tem) e é lida mês a mês com o leitor seguro.
         const metricData = section === 'resultado' ? serieMensalSegura((data[section] as any)?.[metric]) : (data[section] as any)?.[metric] ?? {};
         const total = sumMonthlyData(metricData);
         return (
-            <tr className="hover:bg-gray-50">
+            <tr data-guia={guia} className="hover:bg-gray-50">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
@@ -46,10 +46,10 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
         );
     };
     
-    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, isPercentage = false) => {
+    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, isPercentage = false, guia?: string) => {
         const formatFn = isPercentage ? (v: number | undefined) => formatPercentage(v) : (v: number | undefined) => formatCurrency(v, false);
         return (
-             <tr className="bg-gray-50 font-semibold">
+             <tr data-guia={guia} className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
@@ -64,9 +64,9 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
         )
     }
 
-     const renderPerformanceRow = (label: string, hint: string, value: number | null, monthlyValues: (number|undefined)[], formatFn: (v: number) => string, numerico = false, naoMedido = 'não medido') => {
+     const renderPerformanceRow = (label: string, hint: string, value: number | null, monthlyValues: (number|undefined)[], formatFn: (v: number) => string, numerico = false, naoMedido = 'não medido', guia?: string) => {
         return (
-             <tr className="bg-gray-50 font-semibold">
+             <tr data-guia={guia} className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
@@ -156,28 +156,28 @@ const MarketingDataSheet: React.FC<MarketingDataSheetProps> = ({ data, onUpdate,
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* INVESTIMENTOS */}
-                    <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">INVESTIMENTOS</td></tr>
+                    <tr data-guia="col-mkt-investimentos" className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">INVESTIMENTOS</td></tr>
                     {renderInputRow('investimentos', 'investimentoTotal', 'Investimento Total (R$)', 'Gasto total marketing')}
                     {renderCalculatedRow('% da Receita', '(Invest / Receita)', monthlyPercentReceita, totalPercentReceita, true)}
                     {renderInputRow('investimentos', 'midiaPaga', 'Mídia Paga (R$)', 'Ads')}
                     {renderInputRow('investimentos', 'conteudo', 'Conteúdo (R$)', 'Blog, vídeos')}
 
                     {/* PERFORMANCE DE MARKETING DIGITAL */}
-                    <tr className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">PERFORMANCE DE MARKETING DIGITAL</td></tr>
+                    <tr data-guia="col-mkt-digital" className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">PERFORMANCE DE MARKETING DIGITAL</td></tr>
                     {renderInputRow('performance', 'impressoes', 'Impressões', 'Nº de vezes que o anúncio foi visto')}
                     {renderInputRow('performance', 'cliques', 'Cliques', 'Nº de cliques nos anúncios')}
-                    {renderCalculatedRow('CTR (%)', '(Cliques / Impressões)', monthlyCtr, totalCtr, true)}
+                    {renderCalculatedRow('CTR (%)', '(Cliques / Impressões)', monthlyCtr, totalCtr, true, 'col-mkt-ctr')}
                     {renderCalculatedRow('CPC (R$)', '(Custo Mídia Paga / Cliques)', monthlyCpc, totalCpc)}
                     {renderInputRow('performance', 'conversoes', 'Conversões (Leads)', 'Leads gerados via marketing')}
                     {renderCalculatedRow('CPA (R$)', '(Custo Mídia Paga / Conversões)', monthlyCpa, totalCpa)}
 
                     {/* PERFORMANCE GERAL */}
-                    <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">PERFORMANCE GERAL</td></tr>
-                    {renderPerformanceRow('CAC (R$)', 'Invest. Total / Novos Clientes (Comercial)', summary.cac, monthlyCac, formatCurrency, true)}
+                    <tr data-guia="col-mkt-geral" className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">PERFORMANCE GERAL</td></tr>
+                    {renderPerformanceRow('CAC (R$)', 'Invest. Total / Novos Clientes (Comercial)', summary.cac, monthlyCac, formatCurrency, true, undefined, 'col-mkt-cac')}
                     {renderPerformanceRow('Relação LTV/CAC', 'Ideal: >3', summary.relacaoLtvCac, monthlyLtvCac, (v) => `${formatNumber(v, false)}x`)}
-                    {renderInputRow('resultado', 'receitaDoMarketing', 'Receita que veio do marketing (R$)', 'Quanto da receita do mês você sabe que veio das ações de marketing. Se não sabe, deixe vazio.')}
+                    {renderInputRow('resultado', 'receitaDoMarketing', 'Receita que veio do marketing (R$)', 'Quanto da receita do mês você sabe que veio das ações de marketing. Se não sabe, deixe vazio.', 'col-mkt-receita-do-marketing')}
                     {renderPerformanceRow('ROI Marketing (%)', '(Receita do marketing − Invest) ÷ Invest', summary.roiMarketing == null ? null : summary.roiMarketing * 100, monthlyRoi, (v) => formatPercentage(v), false,
-                        'não medido: informe a receita que veio do marketing em Coleta › Marketing')}
+                        'não medido: informe a receita que veio do marketing em Coleta › Marketing', 'col-mkt-roi')}
                 </tbody>
             </table>
         </div>

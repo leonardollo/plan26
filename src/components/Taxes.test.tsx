@@ -1994,3 +1994,52 @@ describe('Taxes — a resposta "já inclui IRPJ e CSLL?" manda na etiqueta e na 
         expect(screen.getByTestId('conta-do-sistema-no-campo').className).toMatch(/green/);
     });
 });
+
+describe('Taxes — guia de preenchimento', () => {
+    beforeEach(async () => {
+        for (const k of Object.keys(planoFalso)) delete planoFalso[k];
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockReset();
+        (servico.pesquisarRegrasDeImpostoDoAno as any).mockResolvedValue([]);
+        (servico.iaConfigurada as any).mockReturnValue(true);
+    });
+    afterEach(cleanup);
+
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDosImpostos } = await import('../guia/roteiros/taxes');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        const servico = await import('../services/geminiService');
+        (servico.sugerirImpostos as any).mockResolvedValue({
+            sugestoes: [{ campo: 'iss', valor: 5, explicacao: 'ISS da cidade.', contaFeita: 'conta' }],
+            avisos: [], aliquotaIncluiIrpjCsll: null, oQueMudaNoAno: [], perguntasParaOContador: [], naoSabe: [],
+        });
+        // Lucro Presumido com o percentual único e a resposta "Não": é o estado em que a pergunta do imposto de
+        // renda, os campos de IRPJ e CSLL e a regra do governo aparecem.
+        montarPlano({});
+        planoFalso.anoPlano = 2027;
+        planoFalso.anoBase = 2026;
+        planoFalso.taxes = {
+            regimeTributario: 'Lucro Presumido', inssPatronal: 0, fgts: 0, ratTerceiros: 0, totalEncargosFolha: 0,
+            iss: 3, aliquotaEfetiva: 8, aliquotaIncluiIrpjCsll: false,
+        };
+        planoFalso.planData.companyProfile = { cnpj: '00.000.000/0001-91', industry: 'Serviços' };
+        planoFalso.goals2026 = { financeiras: { metaReceita: mesesIguais(100000) } };
+        const { container } = render(<Taxes />);
+        // O quadro "Sugestão da IA" só existe depois da resposta (aqui, a do mock).
+        fireEvent.click(screen.getByRole('button', { name: 'Preencher com a ajuda da IA' }));
+        await screen.findByText('Sugestão da IA');
+        expect(roteiroDosImpostos.passos.length).toBeGreaterThanOrEqual(15);
+        // Passo a passo, como o guia anda: as abas desta tela são estado do React, e a troca só desenha depois do
+        // clique assentar (no guia, ele procura o ponto de novo logo em seguida).
+        const faltam: string[] = [];
+        for (const passo of roteiroDosImpostos.passos) {
+            const soEste = { ...roteiroDosImpostos, passos: [passo] };
+            act(() => { alvosQueFaltam(soEste, container); });
+            faltam.push(...alvosQueFaltam(soEste, container));
+        }
+        expect(faltam).toEqual([]);
+        // O guia abriu abas e caixas, e mais nada: nenhum imposto foi gravado.
+        expect(planoFalso.updateTaxes.mock.calls.filter((c: any[]) => c[0] !== 'totalEncargosFolha')).toEqual([]);
+    });
+});

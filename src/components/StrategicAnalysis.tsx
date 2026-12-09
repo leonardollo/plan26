@@ -28,7 +28,7 @@ const StrategicScoreSummary: React.FC = () => {
     const isPositive = total >= 0;
 
     return (
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+        <div data-guia="ana-nota" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <h2 className="text-lg font-bold text-gray-900 border-b pb-2 mb-4">Pontuação Estratégica Consolidada</h2>
             <p className="text-sm text-gray-600 mb-4">
                 Este score é calculado automaticamente com base nas análises abaixo (SWOT, Oceano Azul, Mercado, Portfólio e Bowman). 
@@ -105,7 +105,7 @@ const SwotAnalysis: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
                 className="w-full h-40 p-2 bg-white text-gray-900 border-0 focus:ring-2 focus:ring-brand-orange rounded-md resize-y flex-grow"
                 placeholder={placeholder}
             />
-            <div className="mt-2">
+            <div data-guia="ana-swot-impacto" className="mt-2">
                 <label className="text-sm font-semibold text-gray-700">Nível de Impacto no Negócio</label>
                 <div className="flex items-center gap-2 mt-1">
                     {[0, 1, 2].map(val => (
@@ -135,7 +135,7 @@ const SwotAnalysis: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
                 O nível de impacto influencia diretamente o Fator Estratégico.
             </p>
             <OQueVoceGanha ferramenta="swot" score={score} />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div data-guia="ana-swot-quadrantes" className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {renderTextarea('strengths', 'strengthsImpact', 'Forças', 'Fatores internos positivos - O que sua empresa faz bem?', 'bg-green-50', 'border-green-300', '- Equipe qualificada\n- Marca reconhecida\n- Processos eficientes')}
                 {renderTextarea('weaknesses', 'weaknessesImpact', 'Fraquezas', 'Fatores internos negativos - O que precisa melhorar?', 'bg-red-50', 'border-red-300', '- Falta de capital de giro\n- Alta rotatividade\n- Dependência de poucos clientes')}
                 {renderTextarea('opportunities', 'opportunitiesImpact', 'Oportunidades', 'Fatores externos positivos - O que o mercado oferece?', 'bg-blue-50', 'border-blue-300', '- Mercado em crescimento\n- Nova tecnologia disponível\n- Mudança regulatória favorável')}
@@ -188,7 +188,7 @@ const BlueOcean: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
                 return (
                     <div className="mt-2 space-y-2">
                         {!aberta && (
-                            <button type="button" disabled={!proposta}
+                            <button type="button" disabled={!proposta} data-guia="ana-oceano-levar"
                                 onClick={() => { setAbertas(l => [...l, name]); setLevadas(l => l.filter(c => c !== name)); }}
                                 className="text-sm font-semibold text-brand-orange hover:underline disabled:text-gray-400 disabled:no-underline">
                                 Levar para o Plano de Ação
@@ -243,7 +243,7 @@ const BlueOcean: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
                 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div>
-                        <div className="overflow-x-auto">
+                        <div data-guia="ana-oceano-curva" className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-gray-200 text-sm">
                                 <thead className="bg-gray-50">
                                     <tr>
@@ -327,7 +327,7 @@ const BlueOcean: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
             <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-gray-800">Matriz das Quatro Ações</h3>
                 <p className="text-sm text-gray-600">Com base na Curva de Valor, defina como você irá se diferenciar e criar seu Oceano Azul. Cada ação redefine a proposta de valor. Quando uma delas virar tarefa, use "Levar para o Plano de Ação": você vê a ação antes e ela só entra com o seu clique.</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div data-guia="ana-oceano-quatro-acoes" className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {renderTextarea('eliminate', 'Eliminar', 'O que o setor oferece que pode ser eliminado?', 'bg-red-50', 'border-red-200', 'text-red-600', '\u2716', '- Burocracia desnecessária\n- Funcionalidades que ninguém usa\n- Intermediários que não agregam valor')}
                     {renderTextarea('reduce', 'Reduzir', 'O que pode ser reduzido abaixo do padrão do setor?', 'bg-yellow-50', 'border-yellow-200', 'text-yellow-600', '\u25BC', '- Custos de estrutura\n- Tempo de entrega\n- Complexidade do produto')}
                     {renderTextarea('raise', 'Elevar', 'O que pode ser elevado acima do padrão do setor?', 'bg-green-50', 'border-green-200', 'text-green-600', '\u25B2', '- Qualidade do atendimento\n- Personalização do serviço\n- Velocidade de resposta')}
@@ -427,7 +427,7 @@ const BowmanClock: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
 
             {/* TABELA + GRÁFICO */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div>
+                <div data-guia="ana-bowman-produtos">
                     <h3 className="text-base font-semibold text-gray-800 mb-3">Seus Produtos / Serviços</h3>
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -476,7 +476,7 @@ const BowmanClock: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
                         </div>
                     )}
                 </div>
-                <div>
+                <div data-guia="ana-bowman-mapa">
                     <h3 className="text-base font-semibold text-gray-800 mb-3">Mapa de Posicionamento</h3>
                     <div style={{ width: '100%', height: 380 }}>
                         <ResponsiveContainer>
@@ -510,7 +510,7 @@ const BowmanClock: React.FC<{ score?: ScoreEstrategico }> = ({ score }) => {
 // Comparação entre Oceano Azul e Bowman
 const ToolComparison: React.FC = () => {
     return (
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6 mt-6">
+        <div data-guia="ana-comparacao" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6 mt-6">
             <h2 className="text-xl font-bold text-gray-900 border-b pb-3 flex items-center gap-2">
                 <span className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600 text-lg">&#9878;</span>
                 Qual a diferença entre as duas: Oceano Azul e Relógio de Bowman
@@ -594,7 +594,7 @@ export const StrategicAnalysis: React.FC<{ onIrPara?: (v: View) => void }> = ({ 
 
         {/* Cada linha confere com o código: as cinco parcelas são as de scoreEstrategico; o crescimento dos cenários é
             growthPercentage + strategicScore.total + productivityGainFactor (ScenarioPlanning). */}
-        <div data-testid="o-que-entra-na-nota" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+        <div data-testid="o-que-entra-na-nota" data-guia="ana-o-que-entra" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
             <h2 className="text-lg font-bold text-gray-900 border-b pb-2">O que entra na nota estratégica</h2>
             <div className="grid gap-6 md:grid-cols-2">
                 <div data-testid="entra-na-nota" className="space-y-2">

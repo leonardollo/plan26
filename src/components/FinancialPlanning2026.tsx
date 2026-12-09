@@ -30,12 +30,15 @@ const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>
     rows,
     visao,
     isBalanceSheet = false,
+    guia,
 }: {
     title: string;
     data: T;
     rows: (LinhaDoPlano<string> & { isHeader?: boolean })[];
     visao: VisaoDaTabela;
     isBalanceSheet?: boolean;
+    /** Nome do ponto no guia de preenchimento (data-guia). */
+    guia?: string;
 }) => {
 
     const { anoPlano } = usePlan();
@@ -47,7 +50,7 @@ const FinancialStatementTable = <T extends Record<string, FinancialPlanSheetRow>
     const colunas = visao === 'ano' ? [] : colunasDaVisao(visao);
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
+        <div data-guia={guia} className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
             <h3 className="p-4 text-lg font-bold text-brand-blue">{title}</h3>
             <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 text-gray-500">
@@ -192,7 +195,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
             />
 
             <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-end">
-                <div>
+                <div data-guia="fin-cenario">
                     <label htmlFor="scenario-select" className="block text-sm font-medium text-gray-700">Cenário usado na conta</label>
                     <select
                         id="scenario-select"
@@ -206,6 +209,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     </select>
                 </div>
                 <button
+                    data-guia="fin-atualizar"
                     onClick={calculateFinancialPlan2026}
                     className="px-6 py-3 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 transition-colors shadow-sm"
                 >
@@ -218,7 +222,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 )}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div data-guia="fin-cartoes" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Cartao titulo="Sobra no ano (lucro líquido)" valor={resumo.lucroLiquido} />
                 <Cartao titulo="Caixa no fim do ano" valor={resumo.caixaNoFim} />
                 <Cartao titulo="Menor caixa do ano (mês)" valor={resumo.menorCaixa?.valor ?? null} detalhe={resumo.menorCaixa ? MONTH_LABELS[resumo.menorCaixa.mes] : undefined} />
@@ -232,7 +236,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
             )}
 
             {avisos.length > 0 && (
-                <section aria-label="O que pode deixar o caixa diferente do real" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <section data-guia="fin-avisos" aria-label="O que pode deixar o caixa diferente do real" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                     <h2 className="font-bold">O que pode deixar o caixa diferente do real</h2>
                     <ul className="mt-2 list-disc space-y-2 pl-5">
                         {avisos.map(a => (
@@ -247,7 +251,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 </section>
             )}
 
-            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-gray-700">
+            <div data-guia="fin-como-ler" className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-gray-700">
                 <h2 className="font-bold text-brand-blue">Como ler</h2>
                 <p className="mt-1">O resultado mostra se sobra dinheiro depois de todos os custos e despesas.</p>
                 <p>O fluxo de caixa mostra quando o dinheiro entra e sai da conta.</p>
@@ -257,10 +261,12 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
             <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
                 {/* Com 4 abas, a barra rola na horizontal no celular em vez de alargar a página. */}
                 <div className="border-b border-gray-200 overflow-x-auto">
-                    <nav className="-mb-px flex space-x-8" aria-label="Abas">
+                    <nav data-guia="fin-abas" className="-mb-px flex space-x-8" aria-label="Abas">
                         {TABS.map((tab) => (
                             <button
                                 key={tab.id}
+                                data-guia={`fin-aba-${tab.id}`}
+                                data-guia-abre
                                 onClick={() => setActiveTab(tab.id)}
                                 className={clsx(
                                     activeTab === tab.id
@@ -276,7 +282,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 </div>
 
                 {activeTab !== 'investimentos' && (
-                    <div className="mt-4 flex items-center gap-2">
+                    <div data-guia="fin-ver" className="mt-4 flex items-center gap-2">
                         <label htmlFor="visao-da-tabela" className="text-sm font-medium text-gray-700">Ver:</label>
                         <select
                             id="visao-da-tabela"
@@ -294,7 +300,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                 <div className="mt-6">
                     {activeTab === 'dre' && (
                         <>
-                            <FinancialStatementTable title="Resultado (DRE): o que sobra das vendas" data={planData.financialPlan2026.dre} rows={LINHAS_DRE} visao={visao} />
+                            <FinancialStatementTable title="Resultado (DRE): o que sobra das vendas" data={planData.financialPlan2026.dre} rows={LINHAS_DRE} visao={visao} guia="fin-dre" />
                             <ExplanationBox title="O que é o DRE?">
                                 <p>O DRE (Demonstrativo do Resultado do Exercício) é um relatório que evidencia se as operações da empresa estão gerando lucro ou prejuízo, confrontando receitas, custos e despesas.</p>
                                 <p><strong>Principais Indicadores:</strong> Lucro Bruto, EBITDA e Lucro Líquido.</p>
@@ -303,7 +309,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                     )}
                     {activeTab === 'dfc' && (
                         <>
-                            <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} visao={visao} />
+                            <FinancialStatementTable title="Fluxo de caixa (DFC): quando o dinheiro entra e sai" data={planData.financialPlan2026.dfc} rows={LINHAS_DFC} visao={visao} guia="fin-dfc" />
                             {caixaDiminui.length > 0 && (
                                 <div data-testid="meses-de-caixa-menor" className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
                                     <h4 className="font-bold text-brand-blue">Meses em que o caixa diminui</h4>
@@ -331,7 +337,7 @@ const FinancialPlanning2026: React.FC<{ abaInicial?: string; onIrPara?: IrPara }
                                     O balanço não fecha: diferença de {formatCurrency(diferencaNoBalanco)}. Avise o suporte.
                                 </div>
                              )}
-                             <FinancialStatementTable title="Balanço (BP): o que a empresa tem e deve" data={planData.financialPlan2026.bp} rows={LINHAS_BP} visao={visao} isBalanceSheet={true} />
+                             <FinancialStatementTable title="Balanço (BP): o que a empresa tem e deve" data={planData.financialPlan2026.bp} rows={LINHAS_BP} visao={visao} isBalanceSheet={true} guia="fin-bp" />
                              <ExplanationBox title="O que é o BP?">
                                 <p>O Balanço Patrimonial é uma "fotografia" da situação patrimonial e financeira da empresa em uma data específica, listando seus Bens e Direitos (Ativos) e suas Obrigações (Passivo + Patrimônio Líquido).</p>
                                 <p><strong>Dica de Visualização:</strong> A coluna "Saldo Dez/{String(anoPlano).slice(-2)}" mostra como você terminará o ano. Diferente do DRE, o BP não se soma mês a mês, pois representa o saldo acumulado.</p>

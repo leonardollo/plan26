@@ -25,7 +25,7 @@ const ExplicacaoDosDados: React.FC = () => {
     };
 
     return (
-        <section className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/60 text-sm text-gray-700">
+        <section data-guia="col-fin-explicacao" className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/60 text-sm text-gray-700">
             <button
                 type="button"
                 onClick={alternar}

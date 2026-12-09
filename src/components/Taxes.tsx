@@ -541,7 +541,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         const peloProjeto = irpjCsllPresumido({ receitaAnual: receitaMeta, tipo: atividadeDoPresumido, acrescimo: ACRESCIMO_DO_PROJETO });
         const emUso = opcaoDoIrEmUso();
         return (
-            <div data-testid="regra-do-governo" className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
+            <div data-testid="regra-do-governo" data-guia="imp-regra-do-governo" className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
                 <div role="radiogroup" aria-label="Atividade da empresa" className="flex flex-wrap gap-3">
                     {([['servicos', 'Serviços'], ['comercio', 'Comércio e indústria']] as const).map(([valor, rotulo]) => (
                         <label key={valor} className={RADIO}>
@@ -574,7 +574,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     };
 
     const renderPerguntaDoIr = () => (
-        <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+        <div data-guia="imp-pergunta-ir" className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
             <div role="radiogroup" aria-labelledby="pergunta-ir-presumido" className="space-y-2">
                 <p id="pergunta-ir-presumido" className="text-sm font-semibold text-gray-900">Esse percentual já inclui o imposto de renda e a contribuição social (IRPJ e CSLL)?</p>
                 <div className="flex flex-wrap gap-3">
@@ -599,12 +599,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             )}
             {respostaDoIr === 'nao' && (
                 <div className="space-y-3">
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div data-guia="imp-irpj-csll" className="grid gap-4 sm:grid-cols-2">
                         {renderPercentInput('irpj', 'IRPJ (% sobre a receita)')}
                         {renderPercentInput('csll', 'CSLL (% sobre a receita)')}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={() => setRegraDoGovernoAberta(aberta => !aberta)} aria-expanded={regraDoGovernoAberta} className={BOTAO_SECUNDARIO}>Calcular pela regra do governo</button>
+                        <button type="button" data-guia="imp-regra-abrir" onClick={() => setRegraDoGovernoAberta(aberta => !aberta)} aria-expanded={regraDoGovernoAberta} className={BOTAO_SECUNDARIO}>Calcular pela regra do governo</button>
                     </div>
                     {regraDoGovernoAberta && renderRegraDoGoverno()}
                     {(() => {
@@ -749,7 +749,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         if (!p) return null;
         if (p.percentual === null) {
             return (
-                <div data-testid="conta-do-sistema-no-campo" className="space-y-1 text-sm text-gray-700">
+                <div data-testid="conta-do-sistema-no-campo" data-guia="imp-conta-no-campo" className="space-y-1 text-sm text-gray-700">
                     <p>{`Pela regra de ${anoPlano}, a conta do sistema ainda não fecha.`}</p>
                     {p.falta && <p className="text-amber-800">{`Falta informar ${p.falta}.`}</p>}
                     {p.aviso && <p className="text-amber-800">{p.aviso}</p>}
@@ -765,13 +765,13 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
         const complemento = irDentro ? ' O seu número inclui IRPJ e CSLL; a conta do sistema é só o imposto sobre a venda.' : '';
         if (!difere && !irDentro) {
             return (
-                <div data-testid="conta-do-sistema-no-campo" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                <div data-testid="conta-do-sistema-no-campo" data-guia="imp-conta-no-campo" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
                     <p>{`O seu plano está com ${pct(noPlano)}%, igual à conta do sistema para ${anoPlano}.`}</p>
                 </div>
             );
         }
         return (
-            <div data-testid="conta-do-sistema-no-campo" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <div data-testid="conta-do-sistema-no-campo" data-guia="imp-conta-no-campo" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 <p>{`O seu plano está com ${pct(noPlano)}%, ${origem}. Para ${anoPlano} a conta do sistema dá ${pct(p.percentual)}%${p.composicao ? ` (${p.composicao})` : ''}.${complemento}`}</p>
                 {renderUsarParcela(p, `Trocar para ${pct(p.percentual)}%`)}
             </div>
@@ -874,7 +874,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const renderOQueECadaRegime = () => {
         const sobre = SOBRE_OS_REGIMES(reais(LIMITE_DO_SIMPLES));
         return (
-            <div data-testid="o-que-e-cada-regime" className="space-y-3">
+            <div data-testid="o-que-e-cada-regime" data-guia="imp-o-que-e-cada-regime" className="space-y-3">
                 <h3 className="text-base font-bold text-gray-900">O que é cada regime</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {REGIMES.map(regime => (
@@ -892,7 +892,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     };
 
     const renderQuantoDariaEmCadaUm = () => (
-        <div data-testid="quanto-daria" className="space-y-3">
+        <div data-testid="quanto-daria" data-guia="imp-quanto-daria" className="space-y-3">
             <h3 className="text-base font-bold text-gray-900">Quanto daria em cada um, com os seus números</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {estimativas.map(e => {
@@ -955,7 +955,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {/* 1. O regime vem primeiro: ele decide o que o número único inclui. */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-2">1. Qual é o regime da empresa?</h2>
-                <div className="max-w-sm">
+                <div data-guia="imp-regime" className="max-w-sm">
                     <label htmlFor="regimeTributario" className="block text-sm font-medium text-gray-700">Regime Tributário Atual</label>
                     <select
                         name="regimeTributario"
@@ -971,7 +971,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     <p className="mt-1 text-xs text-gray-500">Define como o imposto sobre o lucro (IRPJ e CSLL) entra no plano.</p>
                 </div>
                 {/* O anexo aparece em todo regime: fora do Simples ele serve para comparar os regimes. */}
-                <div className="max-w-sm">
+                <div data-guia="imp-anexo" className="max-w-sm">
                     <label htmlFor="anexoSimples" className="block text-sm font-medium text-gray-700">Anexo do Simples</label>
                     <select
                         id="anexoSimples"
@@ -994,7 +994,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-2">2. Quanto de imposto você paga sobre cada R$ 100 que vende?</h2>
                 {avisoDoIr && renderAvisoDoIr('aviso-ir')}
-                <div className="max-w-sm">
+                <div data-guia="imp-aliquota" className="max-w-sm">
                     {renderPercentInput('aliquotaEfetiva', rotuloSemIr ?'Imposto sobre a venda (%), sem IRPJ e CSLL' : 'Imposto sobre a venda (%)','Se souber o número, preencha aqui. No Lucro Real, não inclua IRPJ e CSLL: eles são calculados sobre o lucro.', false, { grande: true })}
                 </div>
                 {!comparacaoNaTela && <p className="text-sm text-gray-700">{`O plano está usando ${pct(aliquotaDoAnoDoPlano(taxes, anoPlano, baseDoPlano))}% (${origemDaAliquota}).`}</p>}
@@ -1011,7 +1011,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             </div>
 
             {/* 3. Quanto isso dá no ano do plano, pela meta de receita */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+            <div data-guia="imp-quanto-da-no-ano" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 border-b pb-2">{`3. Quanto isso dá em ${anoPlano}`}</h2>
                 {receitaDoTotal > 0 ? (
                     <div className="space-y-3">
@@ -1060,7 +1060,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             </div>
 
             {/* Resumo Visual */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border-2 border-brand-orange space-y-4">
+            <div data-guia="imp-resumo" className="bg-white p-6 rounded-2xl shadow-sm border-2 border-brand-orange space-y-4">
                 <h2 className="text-xl font-bold text-brand-orange">Resumo do Impacto Tributário</h2>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="bg-orange-50 p-4 rounded-lg text-center">
@@ -1095,7 +1095,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             <div className="space-y-3">
                 <h2 className="text-lg font-bold text-gray-900">4. Não sabe o número? Quatro jeitos de chegar nele</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                    <div data-guia="imp-ia" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Com ajuda da IA</h3>
                         <p className="text-sm text-gray-600">{`A IA pesquisa as regras de ${anoPlano}, sugere o regime e o percentual com a conta feita, e o sistema confere com o que você pagou. Nada entra sem o seu clique. Confirme com o contador.`}</p>
                         <p className="text-sm text-gray-600">Se quiser um ponto de partida, a IA sugere os campos: cada um aparece ao lado do valor de hoje e só muda o que você aceitar. Confira com o contador.</p>
@@ -1119,7 +1119,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         </div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                    <div data-guia="imp-pelos-numeros" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">{`Pelos números de ${anoBase}`}</h3>
                         {aliquotaPelaColeta === null ? (
                             <p className="text-sm text-gray-600">{`Lance a receita e os impostos de ${anoBase} na Coleta de Dados primeiro.`}</p>
@@ -1167,7 +1167,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         </div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                    <div data-guia="imp-tabela-do-simples" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Pela tabela do Simples</h3>
                         {!ehSimples ? (
                             <p className="text-sm text-gray-600">A tabela vale só para o Simples Nacional.</p>
@@ -1227,7 +1227,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         )}
                     </div>
 
-                    <div data-testid="cartao-regra-do-governo" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
+                    <div data-testid="cartao-regra-do-governo" data-guia="imp-conta-do-sistema" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 flex flex-col">
                         <h3 className="font-bold text-gray-900">Pela regra do governo (conta do sistema)</h3>
                         <p className="text-sm text-gray-600">{`O sistema faz a conta pelas regras de ${anoPlano}, parcela por parcela, e diz o que falta. Nada entra sem o seu clique.`}</p>
                         {renderEstimativaDoSistema('estimativa-cartao')}
@@ -1260,7 +1260,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                     </div>
                 )}
                 {sugestaoDaIa && (
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border-2 border-brand-orange space-y-3">
+                    <div data-guia="imp-sugestao-da-ia" className="bg-white p-5 rounded-2xl shadow-sm border-2 border-brand-orange space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="font-bold text-gray-900">Sugestão da IA</h3>
                             {sugestaoDaIa.linhas.some(l => !l.usada) && (
@@ -1368,11 +1368,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             {/* 5. Detalhes: tudo o que existia, recolhido */}
             <details
                 data-testid="detalhes-impostos"
+                data-guia="imp-detalhes"
                 open={detalhesAbertos}
                 onToggle={(e) => setDetalhesAbertos(e.currentTarget.open)}
                 className="bg-white rounded-2xl shadow-sm border border-gray-100"
             >
-                <summary className="cursor-pointer p-6 text-lg font-bold text-gray-900">
+                <summary data-guia="imp-detalhes-abrir" className="cursor-pointer p-6 text-lg font-bold text-gray-900">
                     5. Detalhes (opcional): impostos separados, encargos da folha e valores pagos
                 </summary>
                 {/* Conferido em aliquotaDeducao, aliquotaDoAnoDoPlano e irpjCsllMensal: com o item 2 preenchido, só IRPJ e
@@ -1382,7 +1383,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 p-6 pt-0">
                     {/* Impostos sobre Faturamento */}
-                    <div className="space-y-4">
+                    <div data-guia="imp-det-impostos" className="space-y-4">
                         <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Impostos sobre Faturamento</h3>
                         <p className="text-sm text-gray-600">
                             Só use se preferir informar imposto por imposto. Com o número de cima preenchido, estes são ignorados.
@@ -1420,7 +1421,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
 
                     {/* Encargos e Valores */}
                     <div className="space-y-6">
-                        <div className="space-y-4">
+                        <div data-guia="imp-det-encargos" className="space-y-4">
                             <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Encargos sobre Folha</h3>
                             <p className="text-sm text-gray-600">Para sua referência. Ainda não entram em nenhuma conta do plano: a folha da Coleta já deve vir com encargos.</p>
                             <div className="space-y-4">
@@ -1430,7 +1431,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                                 {renderPercentInput('totalEncargosFolha', 'Total Encargos Folha (%)', '', true)}
                             </div>
                         </div>
-                        <div className="space-y-4">
+                        <div data-guia="imp-det-pagos" className="space-y-4">
                             <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Valores Pagos</h3>
                             <p className="text-sm text-gray-600">Para sua referência e para a análise da IA. Não entram no orçamento.</p>
                             <div className="space-y-4">
@@ -1998,7 +1999,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </div>
 
                 {/* Dados usados na análise */}
-                <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 mb-4">
+                <div data-guia="imp-analise-dados" className="bg-gray-50 p-4 rounded-xl border border-gray-200 mb-4">
                     <p className="text-xs font-bold text-gray-600 uppercase mb-2">Dados que serão usados na análise:</p>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div>
@@ -2017,6 +2018,7 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                 </div>
 
                 <button
+                    data-guia="imp-analise-gerar"
                     onClick={handleGetTaxRecommendation}
                     disabled={isLoadingRecommendation || !planData.companyProfile?.cnpj}
                     className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl hover:bg-orange-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
@@ -2090,15 +2092,15 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     // A reforma num lugar só, em três partes; nada daqui lê ou grava dado do plano, salvo o simulador, que só lê.
     const renderReformaTab = () => (
         <div className="space-y-10">
-            <section className="space-y-6">
+            <section data-guia="imp-reforma-o-que-muda" className="space-y-6">
                 <h2 className="text-2xl font-extrabold text-gray-900">1. O que muda e quando</h2>
                 {renderCenarioTab()}
             </section>
-            <section className="space-y-6">
+            <section data-guia="imp-reforma-simulador" className="space-y-6">
                 <h2 className="text-2xl font-extrabold text-gray-900">2. Quanto pode mudar para você</h2>
                 {renderSimuladorTab()}
             </section>
-            <section className="space-y-6">
+            <section data-guia="imp-reforma-o-que-fazer" className="space-y-6">
                 <h2 className="text-2xl font-extrabold text-gray-900">3. O que fazer</h2>
                 {renderEngenhariaTab()}
             </section>
@@ -2121,10 +2123,12 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
             </header>
 
             {/* Abas: a principal, a reforma (referência) e a análise da IA. Rolam de lado no celular. */}
-            <div data-testid="abas-dos-impostos" className="flex items-center gap-2 overflow-x-auto bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
+            <div data-testid="abas-dos-impostos" data-guia="imp-abas" className="flex items-center gap-2 overflow-x-auto bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
+                        data-guia={`imp-aba-${tab.id}`}
+                        data-guia-abre
                         onClick={() => setActiveTab(tab.id)}
                         className={`flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                             activeTab === tab.id

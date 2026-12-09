@@ -14,6 +14,17 @@ describe('guia — achar o ponto', () => {
     });
 });
 
+describe('guia — caixa <details>', () => {
+    it('ponto dentro de caixa fechada não conta como na tela; o summary e a própria caixa contam', () => {
+        const raiz = montar('<details id="d"><summary id="s">Detalhes</summary><p id="p"></p></details>');
+        expect(acharAlvo(passo('#p'), raiz)).toBeNull();
+        expect(acharAlvo(passo('#s'), raiz)?.id).toBe('s');
+        expect(acharAlvo(passo('#d'), raiz)?.id).toBe('d');
+        (raiz.querySelector('#d') as HTMLDetailsElement).open = true;
+        expect(acharAlvo(passo('#p'), raiz)?.id).toBe('p');
+    });
+});
+
 describe('guia — abrir aba ou caixa', () => {
     it('clica em aba fechada; não clica em aba que já está aberta', () => {
         const raiz = montar('<button role="tab" id="t1" aria-selected="false"></button><button role="tab" id="t2" aria-selected="true"></button>');
