@@ -82,11 +82,11 @@ const CoberturaDasMetas: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
     const semOkr = !(Array.isArray(planData.okrsAndKpis?.okrs) && planData.okrsAndKpis.okrs.length > 0);
 
     return (
-        <section aria-label="As metas estão cobertas?" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-3">
+        <section data-guia="aca-cobertura" aria-label="As metas estão cobertas?" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-3">
             <h2 className="text-lg font-bold text-gray-900">As metas estão cobertas?</h2>
             {/* O botão da IA vem antes da lista: com 21 resultados embaixo, ninguém o via. */}
             {cobertura.semAcao.length > 0 && (
-                <div className="space-y-2">
+                <div data-guia="aca-sugerir-ia" className="space-y-2">
                     <p className="text-sm text-gray-700">A IA propõe as ações; você aceita uma a uma ou todas de uma vez.</p>
                     <button type="button" onClick={pedir} disabled={pedindo}
                         className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 disabled:bg-gray-400">
@@ -277,7 +277,7 @@ const ActionCard: React.FC<{
             item.priority === 'Alta' ? 'border-l-red-500' : item.priority === 'Média' ? 'border-l-amber-400' : 'border-l-green-400'
         )}>
             {/* Card Header - Always Visible */}
-            <div className="p-4 cursor-pointer" onClick={toggleExpand}>
+            <div data-guia="aca-cartao" data-guia-abre className="p-4 cursor-pointer" onClick={toggleExpand}>
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                         {/* Tags Row */}
@@ -339,7 +339,7 @@ const ActionCard: React.FC<{
             {isExpanded && (
                 <div className="border-t border-gray-100 p-4 space-y-4 bg-gray-50/50 rounded-b-2xl">
                     {/* Row 1: Category + Priority + Status */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div data-guia="aca-classificacao" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Categoria</label>
                             <select value={item.category} onChange={(e) => updateItem(item.id, 'category', e.target.value)}
@@ -364,7 +364,7 @@ const ActionCard: React.FC<{
                     </div>
 
                     {/* Row 2: What + Why */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div data-guia="aca-o-que-por-que" className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">O Que? (What)</label>
                             <textarea value={item.what} onChange={(e) => updateItem(item.id, 'what', e.target.value)}
@@ -380,7 +380,7 @@ const ActionCard: React.FC<{
                     </div>
 
                     {/* Row 3: How + Expected Result */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div data-guia="aca-como-resultado" className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Como? (How)</label>
                             <textarea value={item.how} onChange={(e) => updateItem(item.id, 'how', e.target.value)}
@@ -396,7 +396,7 @@ const ActionCard: React.FC<{
                     </div>
 
                     {/* Row 4: Who + When + Where + How Much */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div data-guia="aca-quem-quando-onde" className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Quem? (Who)</label>
                             <input type="text" value={item.who} onChange={(e) => updateItem(item.id, 'who', e.target.value)}
@@ -415,7 +415,7 @@ const ActionCard: React.FC<{
                                 className="w-full p-2 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand-orange text-sm"
                                 placeholder="Local/Área" />
                         </div>
-                        <div>
+                        <div data-guia="aca-quanto">
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Quanto? (R$)</label>
                             <CurrencyInput
                                 value={item.howMuch ?? null}
@@ -427,7 +427,7 @@ const ActionCard: React.FC<{
                     </div>
 
                     {/* Bem vai para Investimentos (depreciação); gasto entra nos custos fixos do mês e sai do lucro. */}
-                    <fieldset className="text-sm">
+                    <fieldset data-guia="aca-tipo-do-custo" className="text-sm">
                         <legend className="block text-xs font-bold text-gray-500 uppercase mb-1">Este custo é:</legend>
                         <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
                             <label className="flex items-center gap-2 py-1">
@@ -443,7 +443,7 @@ const ActionCard: React.FC<{
                     </fieldset>
 
                     {/* O mesmo campo de mês serve aos dois: no bem, vale ao levar (ou atualizar) o investimento. */}
-                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <div data-guia="aca-mes" className="flex flex-wrap items-center gap-3 text-sm">
                         <label htmlFor={`mes-do-gasto-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">{tipo === 'gasto' ? 'Mês do gasto' : 'Mês da compra'}</label>
                         <select id={`mes-do-gasto-${item.id}`} value={mesDoGasto} onChange={(e) => updateItem(item.id, 'mesDoGasto', e.target.value)}
                             className="p-2 bg-white border border-gray-200 rounded-xl text-sm">
@@ -451,7 +451,7 @@ const ActionCard: React.FC<{
                         </select>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <div data-guia="aca-ligar" className="flex flex-wrap items-center gap-3 text-sm">
                         <label htmlFor={`resultado-da-acao-${item.id}`} className="text-xs font-bold text-gray-500 uppercase">Ligar a um resultado-chave</label>
                         <select id={`resultado-da-acao-${item.id}`} value={item.okrId && kr ? `${item.okrId}::${kr.id}` : ''}
                             onChange={(e) => {
@@ -473,12 +473,12 @@ const ActionCard: React.FC<{
 
                     {tipo === 'gasto' ? (
                         item.levadaComoGasto && temCusto ? (
-                            <div className="flex flex-wrap items-center gap-3 text-sm bg-amber-50 border border-amber-200 rounded-xl p-3">
+                            <div data-guia="aca-levar" className="flex flex-wrap items-center gap-3 text-sm bg-amber-50 border border-amber-200 rounded-xl p-3">
                                 <span className="text-amber-900">Já está nos gastos de {ligacoes.anoPlano}: {formatCurrency(custo)} em {MONTH_LABELS[mesDoGasto]}.</span>
                                 <button type="button" onClick={() => ligacoes.onTirar(item.id)} className="text-brand-orange font-semibold hover:underline">Tirar do orçamento</button>
                             </div>
                         ) : temCusto && (
-                            <div>
+                            <div data-guia="aca-levar">
                                 <button type="button" onClick={() => ligacoes.onLevarComoGasto(item.id)}
                                     className="text-sm font-semibold text-amber-800 bg-white border border-amber-300 rounded-xl px-3 py-2 hover:bg-amber-50">
                                     Levar para os gastos de {ligacoes.anoPlano}
@@ -486,7 +486,7 @@ const ActionCard: React.FC<{
                             </div>
                         )
                     ) : investimento ? (
-                        <div className="flex flex-wrap items-center gap-3 text-sm bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                        <div data-guia="aca-levar" className="flex flex-wrap items-center gap-3 text-sm bg-emerald-50 border border-emerald-200 rounded-xl p-3">
                             <span className="text-emerald-800">Já está nos investimentos de {ligacoes.anoPlano} ({formatCurrency(investimento.valor)}).</span>
                             {temCusto && (custo !== Number(investimento.valor) || (MONTHS.includes(item.mesDoGasto as Month) && item.mesDoGasto !== investimento.mes)) && (
                                 <button type="button" onClick={() => ligacoes.onLevar(item.id)} className="text-brand-orange font-semibold hover:underline">Atualizar o investimento</button>
@@ -497,7 +497,7 @@ const ActionCard: React.FC<{
                             <button type="button" onClick={() => ligacoes.onTirar(item.id)} className="text-brand-orange font-semibold hover:underline">Tirar do orçamento</button>
                         </div>
                     ) : temCusto && (
-                        <div>
+                        <div data-guia="aca-levar">
                             <button type="button" onClick={() => ligacoes.onLevar(item.id)}
                                 className="text-sm font-semibold text-emerald-700 bg-white border border-emerald-300 rounded-xl px-3 py-2 hover:bg-emerald-50">
                                 Levar para os investimentos de {ligacoes.anoPlano}
@@ -506,7 +506,7 @@ const ActionCard: React.FC<{
                     )}
 
                     {/* Delete Button */}
-                    <div className="flex justify-end pt-2">
+                    <div data-guia="aca-remover" className="flex justify-end pt-2">
                         <button onClick={() => removeItem(item.id)}
                             className="text-xs text-red-500 hover:text-red-700 font-medium flex items-center gap-1">
                             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -635,7 +635,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             <CoberturaDasMetas onIrPara={onIrPara} />
 
             {/* Progress Dashboard */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+            <div data-guia="aca-progresso" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div className="flex items-center justify-between mb-4">
                     <h2 className="text-lg font-bold text-gray-900">Painel de Progresso</h2>
                     <span className="text-2xl font-extrabold text-brand-orange">{stats.progressPercent.toFixed(0).replace('.', ',')}%</span>
@@ -682,7 +682,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </div>
 
             {/* Filters & View Toggle */}
-            <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <div data-guia="aca-filtros" className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
                         <label className="text-xs font-bold text-gray-500 uppercase">Categoria:</label>
@@ -718,7 +718,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         </select>
                     </div>
                     <div className="flex-1" />
-                    <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
+                    <div data-guia="aca-visao" className="flex items-center bg-gray-100 rounded-lg p-0.5">
                         <button onClick={() => setViewMode('board')}
                             className={clsx("text-xs font-medium px-3 py-1.5 rounded-md transition-colors", viewMode === 'board' ? 'bg-white shadow text-gray-900' : 'text-gray-500')}>
                             Por Categoria
@@ -811,7 +811,7 @@ const ActionPlan: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
             {/* Add Action Button */}
             <div className="flex justify-center">
-                <button onClick={addActionPlanItem}
+                <button data-guia="aca-adicionar" onClick={addActionPlanItem}
                     className="bg-brand-orange text-white font-bold px-6 py-3 rounded-2xl shadow-lg hover:bg-orange-600 transition-colors flex items-center gap-2">
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                     Adicionar Nova Ação

@@ -69,7 +69,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
     return (
         <div className="space-y-6">
             <div>
-                <h3 className="font-bold text-xl text-gray-900">Caixa e dívidas em 31/12/{anoBase}</h3>
+                <h3 data-guia="col-cx-titulo" className="font-bold text-xl text-gray-900">Caixa e dívidas em 31/12/{anoBase}</h3>
                 <p className="text-sm text-gray-600 mt-1">
                     A foto do fim do ano: quanto tinha em caixa, quanto devia e em quantos dias recebe e paga. O que vai acontecer
                     em {anoPlano} (compras, empréstimos novos, retiradas) fica em Planejamento Financeiro › Investimentos e
@@ -79,13 +79,13 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <section aria-label="Prazos" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
+                <section data-guia="col-cx-prazos" aria-label="Prazos" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
                     <h4 className="font-bold text-lg text-gray-800">Prazos</h4>
                     <p className="text-xs text-gray-500">É o mesmo número de Planejamento Financeiro › Investimentos e financiamentos: mudar aqui muda lá.</p>
                     {renderInput('Prazo médio de recebimento', 'workingCapital', 'prazoMedioRecebimento', 'Em quantos dias, em média, você recebe dos clientes. Vira Contas a receber no balanço.', 'dias')}
                     {renderInput('Prazo médio de estocagem', 'workingCapital', 'prazoMedioEstocagem', 'Quantos dias o produto fica parado no estoque. Vira Estoques no balanço.', 'dias')}
                     {renderInput('Prazo médio de pagamento', 'workingCapital', 'prazoMedioPagamento', 'Em quantos dias, em média, você paga os fornecedores. Vira Fornecedores no balanço.', 'dias')}
-                    <div className="pt-2 border-t mt-4">
+                    <div data-guia="col-cx-ciclo" className="pt-2 border-t mt-4">
                         <p className="text-sm font-medium text-gray-500">Ciclo financeiro</p>
                         <p data-ciclo className="text-2xl font-black text-brand-blue">{ciclo === null ? 'Não informado' : `${formatNumber(ciclo)} dias`}</p>
                         {nota && <p data-nota-ciclo className="text-xs text-amber-700 mt-1">{nota}</p>}
@@ -93,7 +93,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
                     </div>
                 </section>
 
-                <section aria-label="Dívidas" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
+                <section data-guia="col-cx-dividas" aria-label="Dívidas" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
                     <h4 className="font-bold text-lg text-gray-800">Dívidas</h4>
                     {renderInput('Dívidas de curto prazo', 'financing', 'financiamentoCurtoPrazo', 'Empréstimos e parcelas que vencem em até 12 meses. Entra na dívida atual do Planejamento Financeiro.')}
                     {renderInput('Dívidas de longo prazo', 'financing', 'financiamentoLongoPrazo', 'O que vence depois de 12 meses. Também entra na dívida atual do Planejamento Financeiro.')}
@@ -103,7 +103,7 @@ const InvestmentDataSheet: React.FC<InvestmentDataSheetProps> = ({ data, onUpdat
                     </div>
                 </section>
 
-                <section aria-label="Caixa" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
+                <section data-guia="col-cx-caixa" aria-label="Caixa" className="space-y-4 p-4 border rounded-lg bg-gray-50/50">
                     <h4 className="font-bold text-lg text-gray-800">Caixa</h4>
                     {renderInput(`Saldo final de caixa em 31/12/${anoBase}`, 'financing', 'saldoCaixaFinal2025', `Dinheiro em conta no último dia do ano. É o caixa com que ${anoPlano} começa.`)}
                 </section>

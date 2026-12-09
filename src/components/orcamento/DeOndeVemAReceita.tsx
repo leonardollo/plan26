@@ -35,14 +35,14 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
     });
 
     const efeito = { crescimentoMercadoPct: planData?.marketAnalysis?.marketCompetition?.taxaCrescimentoMercado, bonusPct: planData?.analysis?.peopleAnalytics?.productivityGainFactor, anoBase };
-    const aviso = (texto: string) => (
-        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{texto}</p>
+    const aviso = (texto: string, guia?: string) => (
+        <p data-guia={guia} className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">{texto}</p>
     );
     // Mesma tolerância da ponte e da trilha (metaEstaExplicada): diferença abaixo de 0,5% da meta está explicada.
     const falta: 'explicada' | 'falta' | 'passa' = metaEstaExplicada(ponte) ? 'explicada' : ponte.faltaExplicar > 0 ? 'falta' : 'passa';
 
     return (
-        <section className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a receita de ${anoPlano}`}>
+        <section data-guia="fec-quadro" className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4" aria-label={`De onde vem a receita de ${anoPlano}`}>
             <h3 className="text-lg font-bold text-gray-900">{`De onde vem a receita de ${anoPlano}`}</h3>
             <p className="text-sm text-gray-500">Este quadro explica a meta, parcela por parcela. Ele não muda o orçamento: o que muda está dito em cada linha.</p>
 
@@ -54,7 +54,7 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
                 : ponte.semHistorico ? aviso(`Não há receita de ${anoBase} para comparar. A receita do orçamento é a própria meta.`)
                 : (
                     <>
-                        <div className="overflow-x-auto">
+                        <div data-guia="fec-parcelas" className="overflow-x-auto">
                             <table className="min-w-full text-sm">
                                 <tbody className="divide-y divide-gray-100">
                                     <tr>
@@ -99,16 +99,16 @@ const DeOndeVemAReceita: React.FC<Props> = ({ onIrPara }) => {
                             </table>
                         </div>
                         {falta === 'explicada'
-                            ? <p className="text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3">A meta está explicada.</p>
+                            ? <p data-guia="fec-veredito" className="text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3">A meta está explicada.</p>
                             : falta === 'falta'
-                                ? aviso(`Faltam ${formatCurrency(ponte.faltaExplicar)} para a meta: ainda não está dito de onde vêm.`)
-                                : aviso(`A soma passa da meta em ${formatCurrency(-ponte.faltaExplicar)}. Ou a meta está baixa, ou a receita esperada dos canais inclui clientes que já são seus (o certo é só cliente novo).`)}
+                                ? aviso(`Faltam ${formatCurrency(ponte.faltaExplicar)} para a meta: ainda não está dito de onde vêm.`, 'fec-veredito')
+                                : aviso(`A soma passa da meta em ${formatCurrency(-ponte.faltaExplicar)}. Ou a meta está baixa, ou a receita esperada dos canais inclui clientes que já são seus (o certo é só cliente novo).`, 'fec-veredito')}
                     </>
                 )}
 
-            <p className="text-xs text-gray-500">{`No cenário em modo Partir da meta, a receita do orçamento é a própria meta. No modo % Crescimento, é a receita de ${anoBase} crescida pela soma do percentual digitado, da nota estratégica e do bônus de produtividade.`}</p>
+            <p data-guia="fec-o-que-muda-no-orcamento" className="text-xs text-gray-500">{`No cenário em modo Partir da meta, a receita do orçamento é a própria meta. No modo % Crescimento, é a receita de ${anoBase} crescida pela soma do percentual digitado, da nota estratégica e do bônus de produtividade.`}</p>
 
-            <div className="space-y-1">
+            <div data-guia="fec-comparar" className="space-y-1">
                 <p className="text-sm font-semibold text-gray-900">Outros números do plano, para comparar</p>
                 <ul className="text-sm text-gray-700 space-y-1">
                     <li>

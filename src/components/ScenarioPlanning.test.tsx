@@ -298,3 +298,13 @@ describe('ScenarioPlanning — um cenário por vez (abas)', () => {
         expect(aVista()).toEqual(['Conservador']);
     });
 });
+
+describe('ScenarioPlanning — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoOrcamento } = await import('../guia/roteiros/scenario-planning');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        usar(todosEmPercentual);
+        const { container } = render(<ScenarioPlanning />);
+        expect(alvosQueFaltam(roteiroDoOrcamento, container)).toEqual([]);
+    });
+});

@@ -91,7 +91,7 @@ const ValorDaEmpresa: React.FC = () => {
             <p className="text-sm text-gray-600">{FRASE_DO_MULTIPLO}</p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
+                <div data-guia="ana-valor-multiplo">
                     <label className="block text-sm font-medium text-gray-700">Múltiplo (quantas vezes o resultado anual)</label>
                     <input type="text" inputMode="decimal" aria-label="Múltiplo (quantas vezes o resultado anual)"
                         aria-invalid={multiploInvalido}
@@ -103,7 +103,7 @@ const ValorDaEmpresa: React.FC = () => {
                         <p role="alert" className="mt-1 text-xs text-red-700">Número inválido: use só algarismos, com vírgula para os decimais (por exemplo, 5 ou 5,5).</p>
                     )}
                 </div>
-                <div>
+                <div data-guia="ana-valor-divida">
                     <label className="block text-sm font-medium text-gray-700">Dívida líquida (R$)</label>
                     <CurrencyInput aria-label="Dívida líquida (R$)" value={dividaLiquida} soGravaSeEditou placeholder=""
                         onChange={v => updateValuation('dividaLiquida', v)}
@@ -128,7 +128,7 @@ const ValorDaEmpresa: React.FC = () => {
                 <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-3">{r.motivoDoMultiplo}</p>
             ) : (
                 <>
-                    <div className="overflow-x-auto"><TabelaDoValuation r={r} anoPlano={anoPlano} dividaLiquida={dividaLiquida} /></div>
+                    <div data-guia="ana-valor-tabela" className="overflow-x-auto"><TabelaDoValuation r={r} anoPlano={anoPlano} dividaLiquida={dividaLiquida} /></div>
                     <div className="overflow-x-auto">
                         <h3 className="text-base font-semibold text-gray-800 mb-2">Se o múltiplo fosse outro</h3>
                         <table aria-label="Se o múltiplo fosse outro" className="w-full text-sm border-collapse">

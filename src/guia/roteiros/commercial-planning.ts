@@ -1,0 +1,195 @@
+import { RoteiroDaTela } from '../tipos';
+
+const aba = (id: string) => `[data-guia="com-aba-${id}"]`;
+const CANAIS = aba('demand');
+const FUNIL = aba('funnel');
+const CONTRATACOES = aba('hiring');
+const MES_A_MES = aba('driver-based');
+const ROTINA = aba('execution');
+const EQUIPE = aba('people-analytics');
+
+export const roteiroDoComercial: RoteiroDaTela = {
+    tela: 'commercial-planning',
+    titulo: 'Comercial e RH',
+    passos: [
+        {
+            alvo: '[data-guia="com-resumo"]',
+            titulo: 'Resumo do Comercial',
+            paraQueServe: 'São quatro cartões que juntam o que você preencheu nas abas de baixo. Mostram a meta de receita, quanto os canais de venda prometem trazer, quanto ainda falta para explicar a meta e quantos vendedores você tem contra quantos o funil pede.',
+            comoPreencher: 'Aqui você não digita. Quando um cartão diz "Falta informar", ele mesmo conta onde preencher. A meta vem de Metas e Objetivos. O cartão dos vendedores só funciona se existir um setor chamado "Comercial" na aba 3.',
+        },
+        {
+            alvo: 'section[aria-label="Resultado da meta"]',
+            titulo: 'Resultado da meta',
+            paraQueServe: 'Diz em uma frase se a soma das fontes de receita chega na meta do ano: se a meta está explicada, se falta dinheiro para chegar nela ou se a soma passa dela.',
+            comoPreencher: 'Aqui você não digita. O botão "Fechar a meta" só leva para a tela Fechar a meta, onde aparece de onde vem cada parte da receita. Ele não grava nada.',
+        },
+        {
+            alvo: '[data-guia="com-abas"]',
+            titulo: 'As seis abas, na ordem de preencher',
+            paraQueServe: 'A tela é dividida em seis abas numeradas. Nas três primeiras você digita. A quarta é opcional. As duas últimas só mostram resultado. A faixa laranja logo abaixo das abas explica o que fazer na aba aberta e para onde o dado vai.',
+            comoPreencher: 'Siga a ordem: 1, 2 e 3. Clique no nome da aba para abrir. O quadro "Como preencher", acima, tem os mesmos seis atalhos e diz qual aba é de digitar.',
+        },
+        {
+            alvo: '[data-guia="com-canais"]',
+            abrir: CANAIS,
+            titulo: 'Aba 1: De onde vêm os clientes (cada canal)',
+            paraQueServe: 'É a lista dos canais que trazem clientes novos, como indicação, anúncios ou visita de vendedor. A soma da verba vira o gasto de marketing do orçamento, no cenário que está no modo "Partir da meta". A receita esperada entra na conta que explica a meta. Os leads alimentam o funil da aba 2.',
+            comoPreencher: 'Uma linha por canal. Escreva o nome do canal. Em "Orçamento (R$)", a verba do ano inteiro naquele canal. Em "Leads no ano", quantos contatos interessados ele deve trazer no ano (lead é a pessoa ou empresa que demonstrou interesse). Em "Receita esperada (R$)", quanto esse canal deve vender no ano, só para clientes novos. Quem já é cliente não entra aqui. O custo por lead e o ROI (quantas vezes a verba volta em receita) o sistema calcula sozinho. Use "+ Adicionar canal" para criar uma linha. O "×" no fim da linha apaga o canal na hora, sem perguntar.',
+            exemplo: 'Canal: Anúncios no Instagram. Orçamento: R$ 60.000. Leads no ano: 1.200. Receita esperada: R$ 480.000. O sistema mostra custo por lead de R$ 50 e ROI de 7x.',
+        },
+        {
+            alvo: '[data-guia="com-ia-canais"]',
+            abrir: CANAIS,
+            titulo: 'Análise dos canais com IA',
+            paraQueServe: 'O botão "Gerar análise" envia os canais da tabela para a inteligência artificial. Ela devolve um texto comentando o custo por lead e o retorno de cada canal, e sugere como dividir a verba.',
+            comoPreencher: 'É opcional. Preencha os canais antes de clicar. O texto que voltar fica gravado neste quadro e substitui a análise anterior. Ele não muda nenhum número da tabela.',
+        },
+        {
+            alvo: '[data-guia="com-metas-x-funil"]',
+            abrir: FUNIL,
+            titulo: 'Aba 2: Suas metas comerciais × o funil',
+            paraQueServe: 'Coloca lado a lado o que você escreveu em Metas (conversão, ticket médio e clientes novos) e o que o funil desta tela entrega. Serve para conferir se os dois lados contam a mesma história. O orçamento usa os números do funil, não os das metas.',
+            comoPreencher: 'Aqui você não digita. Se aparecer o selo "diferentes" ou "falta", ajuste as taxas logo abaixo ou use o atalho para a tela de Metas. Nenhum botão deste quadro grava no plano.',
+        },
+        {
+            alvo: '[data-guia="com-taxas"]',
+            abrir: FUNIL,
+            titulo: 'Taxas do funil',
+            paraQueServe: 'As três taxas dizem quantos leads viram venda. O sistema multiplica as três e descobre quantas vendas saem dos leads da aba 1. Esse resultado vai para o orçamento (no cenário em modo "Partir da meta"), para o Ritmo por dia e para os OKRs.',
+            comoPreencher: 'Digite em porcentagem. "Lead em MQL": de cada 100 leads, quantos o marketing considera prontos para conversar. "MQL em SQL": desses, quantos o vendedor aceita atender. "SQL em venda": dos atendidos, quantos fecham. Tire os números do seu sistema de vendas ou da planilha do time. Sem as três taxas, várias contas da tela ficam com "Falta informar".',
+            exemplo: 'Lead em MQL 40%, MQL em SQL 50%, SQL em venda 25%. De cada 100 leads saem 5 vendas.',
+        },
+        {
+            alvo: '[data-guia="com-atividades"]',
+            abrir: FUNIL,
+            titulo: 'Atividades por dia de um vendedor',
+            paraQueServe: 'É quanto um vendedor consegue fazer em um dia. O sistema usa esse número para calcular quantos vendedores a empresa precisa.',
+            comoPreencher: 'Um número só. Some os leads que um vendedor contata em um dia (prospecção) com os atendimentos que ele faz no mesmo dia. Vale para um vendedor já experiente.',
+            exemplo: '15 contatos novos mais 5 atendimentos por dia: digite 20.',
+        },
+        {
+            alvo: '[data-guia="com-dias-uteis"]',
+            abrir: FUNIL,
+            titulo: 'Dias úteis do ano',
+            paraQueServe: 'É quantos dias de trabalho o ano tem. Entra na conta dos vendedores e dos leads por dia. O funil guarda uma cópia do número do Calendário.',
+            comoPreencher: 'Aqui você não digita. Se o funil e o Calendário estiverem com números diferentes, aparece o botão "Usar os ... do Calendário". Ao clicar, o funil passa a usar os dias do Calendário, e a conta dos vendedores muda junto. Para mudar feriados e folgas, use "Mudar no Calendário".',
+        },
+        {
+            alvo: '[data-guia="com-rampa"]',
+            abrir: FUNIL,
+            titulo: 'Tempo até um vendedor novo render 100%',
+            paraQueServe: 'Vendedor novo demora para chegar no ritmo dos antigos. O sistema desconta esse tempo de aprendizado e, por isso, pode pedir mais contratações.',
+            comoPreencher: 'Digite em meses. Se o vendedor novo já entra rendendo tudo, digite 0. Use menos de 24 meses. Com 24 ou mais, o sistema não consegue calcular quantos vendedores contratar.',
+            exemplo: 'Leva 3 meses para o vendedor novo pegar o ritmo: digite 3.',
+        },
+        {
+            alvo: '[data-guia="com-funil-pede"]',
+            abrir: FUNIL,
+            titulo: 'O que o funil pede',
+            paraQueServe: 'Mostra a conta pronta: os leads e a receita que vieram da aba 1, quantos MQLs, SQLs e vendas saem deles no ano e o ticket médio por venda (receita dividida pelo número de vendas). O quadro de baixo, "O que o time faz por dia", divide isso pelos dias úteis.',
+            comoPreencher: 'Aqui você não digita. Se um número parecer errado, corrija os canais na aba 1 ou as taxas ao lado.',
+        },
+        {
+            alvo: '[data-guia="com-vendedores"]',
+            abrir: FUNIL,
+            titulo: 'Vendedores necessários',
+            paraQueServe: 'É quantos vendedores o funil pede. A conta é: leads mais SQLs do ano, divididos pelo que um vendedor faz no ano (atividades por dia vezes dias úteis). Logo abaixo, um aviso compara esse número com o setor Comercial da aba 3.',
+            comoPreencher: 'Aqui você não digita. Quando o aviso mostra o botão "Usar: contratar ...", clicar nele grava esse número no campo "Vai contratar" do setor Comercial, na aba 3, e substitui o que estava lá. Sem clicar, o plano não muda.',
+        },
+        {
+            alvo: '[data-guia="com-ia-funil"]',
+            abrir: FUNIL,
+            titulo: 'Melhorar o funil com IA',
+            paraQueServe: 'O botão "Gerar sugestões" envia as taxas do funil para a inteligência artificial, que devolve um texto com ideias para melhorar cada etapa.',
+            comoPreencher: 'É opcional. Preencha as taxas antes de clicar. O texto fica gravado neste quadro e substitui a sugestão anterior. Ele não muda nenhuma taxa.',
+        },
+        {
+            alvo: '[data-guia="com-contratacoes-resumo"]',
+            abrir: CONTRATACOES,
+            titulo: 'Aba 3: o resumo das contratações',
+            paraQueServe: 'Quatro cartões somam a tabela de baixo: quantas pessoas a empresa tem hoje, quantas vai contratar, o tamanho da equipe no fim do ano e quanto as contratações acrescentam na folha do ano. Os dois cartões seguintes mostram o faturamento por pessoa hoje e no plano.',
+            comoPreencher: 'Aqui você não digita. Os números mudam conforme você preenche a tabela.',
+        },
+        {
+            alvo: '[data-guia="com-tabela-contratacoes"]',
+            abrir: CONTRATACOES,
+            titulo: 'A tabela de setores e contratações',
+            paraQueServe: 'É o plano de pessoas do ano, setor por setor. O custo das novas contratações entra na folha do orçamento a partir do mês de entrada, em todo cenário que não esteja no modo "Manual". Quem já trabalha na empresa não é somado de novo. O setor "Comercial" também dá o número de vendedores para o Ritmo por dia e para a aba 5.',
+            comoPreencher: 'Uma linha por setor. "Setor": o nome. Escreva "Comercial" para o time de vendas, porque é por esse nome que o sistema acha os vendedores. "Pessoas hoje": quantas trabalham no setor agora. "Vai contratar": quantas entram no ano. "Mês de entrada": o mês em que começam. "Custo por pessoa por mês (R$)": salário mais encargos mais benefícios de uma pessoa. O custo por ano é o mesmo dado vezes 12: mudar um muda o outro. As outras colunas o sistema calcula. Use "+ Adicionar setor", embaixo, para criar uma linha. O "×" apaga o setor na hora, sem perguntar.',
+            exemplo: 'Comercial, 4 pessoas hoje, vai contratar 2, entrada em julho, R$ 6.000 por mês cada. Custo das novas no ano: 2 × R$ 6.000 × 6 meses = R$ 72.000.',
+        },
+        {
+            alvo: '[data-guia="com-importar"]',
+            abrir: MES_A_MES,
+            titulo: 'Aba 4: Importar do Funil e da Demanda',
+            paraQueServe: 'Preenche a tabela mês a mês de uma vez, usando o que você já digitou nas abas 1 e 2. O quadro cinza logo abaixo mostra, antes do clique, o que será gravado e qual receita vai resultar.',
+            comoPreencher: 'Um clique grava os 12 meses: a receita dos clientes de hoje, os leads do ano divididos por 12, a conversão (as três taxas do funil multiplicadas) e o ticket médio. Ele substitui o que estava digitado nessas linhas. A receita dos clientes de hoje só é gravada quando existe receita do ano base na Coleta de Dados. Sem ela, o sistema preenche os clientes recorrentes, e só nos meses vazios. Se você ajustou meses à mão, anote antes de clicar. Quando falta algum dado, a tela avisa qual campo não foi preenchido.',
+        },
+        {
+            alvo: '[data-guia="com-carregar"]',
+            abrir: MES_A_MES,
+            titulo: 'Carregar o que foi o ano passado',
+            paraQueServe: 'Preenche a tabela com os números reais do ano base, que estão na Coleta de Dados: leads, conversão, ticket médio e clientes recorrentes. Serve como ponto de partida para depois ajustar.',
+            comoPreencher: 'Um clique grava os 12 meses e substitui o que estava digitado nessas linhas. Ele também apaga a linha "Receita dos clientes de hoje" nos meses em que ela estava preenchida. Dado que não existe no ano base fica em branco, sem número inventado.',
+        },
+        {
+            alvo: '[data-guia="com-tabela-mes-a-mes"]',
+            abrir: MES_A_MES,
+            titulo: 'A tabela mês a mês',
+            paraQueServe: 'É uma segunda forma de chegar à receita do ano, mês por mês. A receita de cada mês é a receita dos clientes de hoje mais os clientes novos (leads vezes conversão) vezes o ticket. Esta receita entra na conta da meta só quando os canais da aba 1 estão sem receita esperada. Ela também aparece comparada com a meta na aba 5.',
+            comoPreencher: 'Preencher esta aba é opcional. Cada linha tem os 12 meses. "Receita dos clientes de hoje": em reais, quanto quem já é cliente compra no mês. "Leads qualificados": quantidade no mês. "Taxa de conversão": em porcentagem, de lead até venda. "Clientes recorrentes": quantidade, usada só nos meses em que a receita dos clientes de hoje está vazia. "Ticket médio": em reais por venda. As duas linhas de baixo, clientes novos e receita projetada, são calculadas.',
+            exemplo: 'Vai fazer uma campanha em novembro? Aumente os leads de novembro e veja a receita projetada do mês subir.',
+        },
+        {
+            alvo: '[data-guia="com-meta-x-mes-a-mes"]',
+            abrir: MES_A_MES,
+            titulo: 'Meta de receita e o que falta',
+            paraQueServe: 'Compara a meta de receita do ano, definida em Metas, com a receita projetada da tabela. O cartão ao lado mostra quanto falta ou quanto sobra. O quadro de baixo dá dois caminhos para bater a meta: a opção A diz quantos leads seriam precisos e a opção B diz qual taxa de conversão seria precisa.',
+            comoPreencher: 'Aqui você não digita. Se faltar, volte à tabela e aumente os leads ou a conversão até o cartão ficar verde.',
+        },
+        {
+            alvo: '[data-guia="com-rotina-indicadores"]',
+            abrir: ROTINA,
+            titulo: 'Aba 5: os números da rotina',
+            paraQueServe: 'Mostra a meta de receita do ano, as vendas necessárias, o ticket médio, o CAC (quanto custa conquistar um cliente: verba dos canais dividida pelas vendas), o LTV (quanto um cliente deixa de receita enquanto fica com você, pelo ano base) e a relação entre os dois. Acima de 3 vezes aparece "Saudável". Entre 1 e 3, "Atenção". Abaixo de 1, "Crítico".',
+            comoPreencher: 'Esta aba inteira é só leitura. Os números vêm dos canais (aba 1), do funil (aba 2), dos vendedores do setor Comercial (aba 3) e do Calendário.',
+        },
+        {
+            alvo: '[data-guia="com-rotina-vendedor"]',
+            abrir: ROTINA,
+            titulo: 'Rotina diária do vendedor',
+            paraQueServe: 'Traduz o plano em tarefa de cada vendedor: quantos contatos, reuniões e propostas por dia, quantas vendas por mês e a meta de faturamento por vendedor por mês. O quadro ao lado, "Placar comercial", resume equipe, conversão, leads e verba.',
+            comoPreencher: 'Aqui você não digita. Use estes números na conversa diária com o time. Os vendedores contados são as pessoas de hoje mais as contratações do setor Comercial da aba 3.',
+        },
+        {
+            alvo: '[data-guia="com-rotina-tabela"]',
+            abrir: ROTINA,
+            titulo: 'A meta dividida por ano, trimestre, mês, semana e dia',
+            paraQueServe: 'Pega a receita, as vendas e os leads do ano e divide em pedaços menores, até o dia. A última linha mostra a meta por vendedor. Acima da tabela, um gráfico compara a meta de cada mês com a receita da aba 4. Abaixo, há uma lista do que o dono acompanha todo dia, toda semana e todo mês.',
+            comoPreencher: 'Aqui você não digita, e nada desta aba muda o orçamento. A divisão por dia usa os dias úteis do Calendário.',
+        },
+        {
+            alvo: '[data-guia="com-bonus"]',
+            abrir: EQUIPE,
+            titulo: 'Aba 6: Bônus de produtividade',
+            paraQueServe: 'Mostra quanto a melhora da equipe soma ao crescimento do orçamento. O bônus vem de três coisas: reduzir o turnover (a porcentagem de pessoas que saem da empresa no ano), melhorar o retorno do treinamento e investir em treinamento. Ele soma ao crescimento dos cenários que estão no modo "% Crescimento". É uma regra de referência do sistema, não uma medição da sua empresa.',
+            comoPreencher: 'Esta aba é só leitura. Os dados de hoje vêm da Coleta de Dados, na parte de Pessoas. As metas de turnover, de retorno do treinamento e de faltas se definem em Metas e Objetivos, na parte de Pessoas.',
+        },
+        {
+            alvo: '[data-guia="com-custo-turnover"]',
+            abrir: EQUIPE,
+            titulo: 'Quanto custa perder gente',
+            paraQueServe: 'Faz a conta do custo das saídas no ano: com o turnover de hoje e com o turnover da meta. O sistema considera que trocar uma pessoa custa 75% do custo anual dela. No fim, diz se a meta traz economia ou custo a mais.',
+            comoPreencher: 'Aqui você não digita. Se aparecer "Falta definir a meta de turnover", defina em Metas. Se faltar o número de pessoas, preencha a tabela da aba 3 ou a meta de número de pessoas em Metas.',
+            exemplo: '50 pessoas com turnover de 20% são 10 saídas no ano. Se cada pessoa custa R$ 60.000 por ano, cada saída custa R$ 45.000 e o total é R$ 450.000.',
+        },
+        {
+            alvo: '[data-guia="com-receita-pela-equipe"]',
+            abrir: EQUIPE,
+            titulo: 'Receita pela equipe',
+            paraQueServe: 'Responde: se cada pessoa faturar o previsto, quanto a empresa fatura no ano? A conta é o faturamento por pessoa de hoje, mais o bônus de produtividade, vezes o número de pessoas do ano do plano. Serve só para comparar com a meta de receita. Não muda o orçamento.',
+            comoPreencher: 'Aqui você não digita. Se der menos que a meta, faltam pessoas ou produtividade. Se der mais, a equipe tem folga.',
+        },
+    ],
+};

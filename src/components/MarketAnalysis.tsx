@@ -22,7 +22,7 @@ const MarketAnalysis: React.FC = () => {
         const isPercent = label.includes('(%)');
         
         return (
-            <div>
+            <div data-guia={`ana-mercado-${name}`}>
                 <label htmlFor={name} className="block text-sm font-medium text-gray-700">{label}</label>
                 <div className="mt-1 relative rounded-md shadow-sm">
                     {isCurrency && <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 z-10"><span className="text-gray-500 sm:text-sm">R$</span></div>}
@@ -42,7 +42,7 @@ const MarketAnalysis: React.FC = () => {
     const renderTextInput = (name: keyof MarketCompetitionData, label: string, hint?: string) => {
         const value = marketCompetition[name] ?? '';
         return (
-            <div>
+            <div data-guia={`ana-mercado-${name}`}>
                 <label htmlFor={name} className="block text-sm font-medium text-gray-700">{label}</label>
                 <input
                     type="text"
@@ -67,7 +67,7 @@ const MarketAnalysis: React.FC = () => {
                 {renderCurrencyField('taxaCrescimentoMercado', 'Taxa Crescimento Mercado (%)', 'Crescimento anual esperado do setor.')}
                 
                 {/* Participação calculada automaticamente */}
-                <div>
+                <div data-guia="ana-mercado-participacao">
                     <label className="block text-sm font-medium text-gray-700">Sua Participação de Mercado</label>
                     <div className="mt-1 p-2 bg-gray-100 rounded-xl border border-gray-200">
                         <p className="text-lg font-bold text-brand-orange">{formatPercentage(suaParticipacaoCalc, 2)}</p>

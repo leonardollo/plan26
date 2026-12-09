@@ -189,7 +189,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
       {/* ---------- 1 e 2: baixar e enviar ---------- */}
       {!previa && !aplicado && (
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-4">
-          <p className="text-sm text-gray-700">
+          <p data-guia="trz-baixar" className="text-sm text-gray-700">
             Ainda não tem a planilha?{' '}
             <a href={CAMINHO_DO_MODELO} download className="font-semibold text-brand-orange hover:underline">
               Baixe o levantamento
@@ -197,6 +197,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
             , preencha no Excel ou no Google Planilhas e salve como .xlsx.
           </p>
           <div
+            data-guia="trz-enviar"
             onDragOver={(e) => { e.preventDefault(); setArrastando(true); }}
             onDragLeave={() => setArrastando(false)}
             onDrop={(e) => { e.preventDefault(); setArrastando(false); void ler(e.dataTransfer.files?.[0]); }}
@@ -257,7 +258,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div data-guia="trz-previa-abas" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {previa.resultado.resumoPorAba.map((a) => (
               <div key={a.aba} className="bg-white p-3 rounded-lg border border-gray-200">
                 <p className="text-sm font-semibold text-brand-dark">{nomeDaAba(a.aba)}</p>
@@ -277,7 +278,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
           )}
 
           {resumo && (
-            <section aria-label={`Resumo do ano de ${previa.bruto.anoBase}`} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+            <section data-guia="trz-previa-resumo" aria-label={`Resumo do ano de ${previa.bruto.anoBase}`} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
               <h2 className="text-lg font-bold text-brand-dark">Resumo do ano de {previa.bruto.anoBase}, calculado do arquivo</h2>
               <dl className="mt-3 grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm">
                 {([
@@ -297,7 +298,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
             </section>
           )}
 
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+          <div data-guia="trz-previa-grupos" className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
             {GRUPOS.map((g) => {
               const itens = porSituacao(g.situacao);
               if (!itens.length) return null;
@@ -330,7 +331,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
           </div>
 
           {avisosDeNumero.length > 0 && (
-            <section id="confira-estes-valores" aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
+            <section data-guia="trz-previa-conferir" id="confira-estes-valores" aria-label="Confira estes valores" className="p-4 bg-amber-50 border-l-4 border-amber-400 rounded">
               <h2 className="font-semibold text-amber-900 text-sm">Confira estes valores</h2>
               <p className="text-xs text-amber-800 mt-1">Antes de confirmar, olhe cada um na planilha. Se algum estiver errado, corrija lá e envie de novo.</p>
               <ListaDeAvisos avisos={avisosDeNumero} comoLista />
@@ -338,10 +339,10 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
           )}
 
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={confirmar} className="px-6 py-3 bg-brand-orange text-white rounded-lg font-medium hover:bg-orange-600 transition-colors">
+            <button data-guia="trz-confirmar" type="button" onClick={confirmar} className="px-6 py-3 bg-brand-orange text-white rounded-lg font-medium hover:bg-orange-600 transition-colors">
               Confirmar e gravar
             </button>
-            <button type="button" onClick={limpar} className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors">
+            <button data-guia="trz-cancelar" type="button" onClick={limpar} className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors">
               Cancelar
             </button>
           </div>
@@ -366,7 +367,7 @@ const ImportarLevantamento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIr
         </div>
       )}
       {gravacao === 'gravado' && (
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-green-200">
+        <div data-guia="trz-gravado" className="bg-white p-6 rounded-xl shadow-sm border border-green-200">
           <h2 className="text-xl font-bold text-brand-dark">Levantamento importado</h2>
           <p className="text-gray-600 mt-1 text-sm">
             Os números estão no PLAN {anoPlano}. Comece conferindo a Coleta de Dados {anoBase}. Enviar o mesmo arquivo de novo

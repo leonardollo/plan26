@@ -30,6 +30,8 @@ import TrazerMeusDados from './TrazerMeusDados';
 import Administracao from './admin/Administracao';
 import { PlanoDeCliente, User, View } from '../types';
 import AvisoDeEstimativa from './shared/AvisoDeEstimativa';
+import GuiaDaTela from './guia/GuiaDaTela';
+import { roteiroDaTela } from '../guia/roteiros';
 
 interface Props {
   user: User;
@@ -52,6 +54,11 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
   const [abaPedida, setAbaPedida] = useState<string | undefined>(undefined);
   const trocarDeTela = (v: View) => { setAbaPedida(undefined); setCurrentView(v); };
   const irPara = (v: View, aba?: string) => { setAbaPedida(aba); setCurrentView(v); };
+
+  // Passo a passo da tela aberta. Trocar de tela fecha o guia: o roteiro é de uma tela só.
+  const [guiaAberto, setGuiaAberto] = useState(false);
+  useEffect(() => { setGuiaAberto(false); }, [currentView]);
+  const roteiro = roteiroDaTela(currentView);
 
   const renderView = () => {
     switch (currentView) {
@@ -100,7 +107,16 @@ const AreaDoPlano: React.FC<Props> = ({ user, onLogout, currentView, setCurrentV
           {currentView !== 'administracao' && (
             <AvisoDeEstimativa onPreencher={currentView === 'data-collection' ? undefined : () => irPara('data-collection')} />
           )}
+          {roteiro && (
+            <div className="no-print flex justify-end mb-3">
+              <button type="button" onClick={() => setGuiaAberto(true)}
+                className="px-4 py-2 text-sm font-semibold rounded-xl border border-brand-orange text-brand-orange bg-white hover:bg-orange-50">
+                Me mostre como preencher esta tela
+              </button>
+            </div>
+          )}
           {renderView()}
+          {roteiro && guiaAberto && <GuiaDaTela roteiro={roteiro} onFechar={() => setGuiaAberto(false)} />}
         </div>
       </main>
     </div>

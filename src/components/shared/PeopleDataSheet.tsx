@@ -67,9 +67,9 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
         );
     };
     
-    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, formatFn: (v: number | undefined) => string = formatNumber, numerico = false) => {
+    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, formatFn: (v: number | undefined) => string = formatNumber, numerico = false, guia?: string) => {
         return (
-             <tr className="bg-gray-50 font-semibold">
+             <tr data-guia={guia} className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
@@ -131,28 +131,28 @@ const PeopleDataSheet: React.FC<PeopleDataSheetProps> = ({ data, onUpdate }) => 
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* HEADCOUNT */}
-                    <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">HEADCOUNT</td></tr>
+                    <tr data-guia="col-pes-headcount" className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">HEADCOUNT</td></tr>
                     {renderInputRow('headcount', 'totalColaboradores', 'Nº Total Colaboradores', 'Ponto final do mês (Dezembro no Total)')}
                     {renderInputRow('headcount', 'contratações', 'Nº Contratações', 'Entraram no ano')}
                     {renderInputRow('headcount', 'desligamentosVoluntarios', 'Nº Desligamentos Voluntários', 'Pediram para sair')}
                     {renderInputRow('headcount', 'desligamentosInvoluntarios', 'Nº Desligamentos Involuntários', 'Foram desligados')}
-                    {renderCalculatedRow('Taxa Turnover (%)', '(Total de desligamentos ÷ média de pessoas)', monthlyTurnover, totalTurnover, (v) => formatPercentage(v))}
+                    {renderCalculatedRow('Taxa Turnover (%)', '(Total de desligamentos ÷ média de pessoas)', monthlyTurnover, totalTurnover, (v) => formatPercentage(v), false, 'col-pes-turnover')}
 
                     {/* CUSTOS */}
-                    <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
+                    <tr data-guia="col-pes-custos" className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">CUSTOS</td></tr>
                     {renderInputRow('custos', 'folhaTotalAnual', 'Folha Total Anual (R$)', 'Salários + Encargos')}
-                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha ÷ média de pessoas', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v), true)}
+                    {renderCalculatedRow('Salário Médio Mensal (R$)', 'Folha ÷ média de pessoas', monthlySalarioMedio, totalSalarioMedio, (v) => formatCurrency(v), true, 'col-pes-salario-medio')}
                     {renderCalculatedRow('Custo/Colaborador/Ano (R$)', 'Folha total ÷ média de pessoas', monthlyCustoColaborador, totalCustoColaboradorAno, (v) => formatCurrency(v), true)}
                     
                     {/* TREINAMENTO */}
-                    <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>
+                    <tr data-guia="col-pes-treinamento" className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">TREINAMENTO</td></tr>
                     {renderInputRow('treinamento', 'investimentoTD', 'Investimento T&D (R$)', 'Treinamentos')}
                     {renderInputRow('treinamento', 'horasTreinamento', 'Horas de Treinamento', 'Total horas')}
                     {renderInputRow('treinamento', 'ganhoTreinamento', 'Ganho/Resultado do T&D (R$)', 'Ganhos gerados pelo investimento')}
-                    {renderCalculatedRow('ROI Treinamento', '(Ganho / Investimento) * 100', monthlyRoiTreinamento, totalRoi, (v) => formatPercentage(v))}
+                    {renderCalculatedRow('ROI Treinamento', '(Ganho / Investimento) * 100', monthlyRoiTreinamento, totalRoi, (v) => formatPercentage(v), false, 'col-pes-roi-treinamento')}
                     
                     {/* CLIMA */}
-                    <tr className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">CLIMA</td></tr>
+                    <tr data-guia="col-pes-clima" className="bg-green-50"><td colSpan={14} className="p-2 font-bold text-green-800">CLIMA</td></tr>
                     {renderInputRow('clima', 'taxaAbsenteismo', 'Taxa Absenteísmo (%)', '% faltas')}
                     {renderInputRow('clima', 'eNPS', 'eNPS', 'Satisfação equipe')}
                 </tbody>

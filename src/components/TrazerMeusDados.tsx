@@ -18,6 +18,8 @@ interface Caminho {
   oQuePreenche: string;
   botao: string;
   recomendado?: boolean;
+  /** Marca do cartão para o guia de preenchimento. */
+  guia: string;
 }
 
 const CAMINHOS: Caminho[] = [
@@ -27,6 +29,7 @@ const CAMINHOS: Caminho[] = [
     quandoUsar: 'Quando dá para juntar os números do ano com calma. É o caminho mais completo.',
     oQuePreenche: 'A Coleta de Dados inteira, os impostos e as metas.',
     botao: 'Enviar a planilha',
+    guia: 'trz-cartao-planilha',
     recomendado: true,
   },
   {
@@ -35,6 +38,7 @@ const CAMINHOS: Caminho[] = [
     quandoUsar: 'Quando você já respondeu o diagnóstico e tem o link dele.',
     oQuePreenche: 'Números do ano (parte deles estimada), portfólio, concorrência, SWOT, metas e plano de ação.',
     botao: 'Abrir o Diagnóstico',
+    guia: 'trz-cartao-diagnostico',
   },
   {
     nome: 'Colar números do Excel',
@@ -42,6 +46,7 @@ const CAMINHOS: Caminho[] = [
     quandoUsar: 'Quando você não vai usar a planilha de levantamento, mas tem o financeiro mês a mês.',
     oQuePreenche: 'Só os Dados Financeiros da Coleta.',
     botao: 'Colar números',
+    guia: 'trz-cartao-colar',
   },
 ];
 
@@ -59,7 +64,7 @@ const TrazerMeusDados: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div data-guia="trz-intro">
         <h1 className="text-3xl font-bold text-brand-dark">Trazer meus dados</h1>
         <p className="text-gray-500 mt-1">
           Três jeitos de trazer os números de {anoBase} para o plano sem digitar tudo. Escolha o que você tem em mãos.
@@ -71,6 +76,7 @@ const TrazerMeusDados: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         {CAMINHOS.map((c, i) => (
           <section
             key={c.nome}
+            data-guia={c.guia}
             aria-label={c.nome}
             className={`flex flex-col bg-white p-5 rounded-xl shadow-sm border ${c.recomendado ? 'border-brand-orange' : 'border-gray-200'}`}
           >

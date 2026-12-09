@@ -730,3 +730,17 @@ describe('GoalSetting — números para se basear, atalho do ano e por que tudo 
         expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
     });
 });
+
+describe('GoalSetting — guia de preenchimento', () => {
+    afterEach(() => { planoFalso.goals2026 = metasVazias; delete planoFalso.criarOkrDoObjetivo; });
+
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDasMetas } = await import('../guia/roteiros/goal-setting');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // "Virar OKR" só aparece em objetivo com texto.
+        planoFalso.goals2026 = { ...metasVazias, objetivosEstrategicos: { objective1: 'Abrir a filial de Gramado', objective2: '', objective3: '' } };
+        planoFalso.criarOkrDoObjetivo = vi.fn();
+        const { container } = render(<GoalSetting />);
+        expect(alvosQueFaltam(roteiroDasMetas, container)).toEqual([]);
+    });
+});

@@ -48,3 +48,14 @@ describe('MarketingFunnel — crescimento da projeção', () => {
         expect(screen.getByText(formatNumber(15000))).toBeTruthy();
     });
 });
+
+describe('MarketingFunnel — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoFunil } = await import('../guia/roteiros/marketing-funnel');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        usar('percentage');
+        const { container } = render(<MarketingFunnel />);
+        expect(alvosQueFaltam(roteiroDoFunil, container)).toEqual([]);
+        expect(planoFalso.generateMarketingFunnelAnalysis).not.toHaveBeenCalled();
+    });
+});

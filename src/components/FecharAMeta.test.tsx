@@ -247,3 +247,19 @@ describe('FecharAMeta — revisão: reajuste pela ponte e de onde vem o bônus',
         expect(irPara).toHaveBeenCalledWith('data-collection', 'people');
     });
 });
+
+describe('FecharAMeta — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela: a soma passa da meta (com decisão gravada) ou falta para a meta', async () => {
+        const { roteiroDeFecharAMeta } = await import('../guia/roteiros/fechar-a-meta');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // As opções mudam com o caso: baixar os canais só existe quando passa; dizer de onde vem, só quando falta.
+        usar();
+        planoFalso.planData.fechamentoDaMeta = { decisao: 'manter', motivo: 'Meta do conselho', em: '2026-12-06T15:00:00.000Z', retrato: { meta: 26_000_000, entregue: 35_380_000 } };
+        const quandoPassa = alvosQueFaltam(roteiroDeFecharAMeta, render(<FecharAMeta />).container);
+        cleanup();
+        usar({ canais: [] });
+        const quandoFalta = alvosQueFaltam(roteiroDeFecharAMeta, render(<FecharAMeta />).container);
+        expect(quandoPassa).toEqual(['Dizer de onde vem o que falta ([data-guia="fec-opcao-de-onde-vem"])', 'Reajuste médio de preço ([data-guia="fec-reajuste"])']);
+        expect(quandoFalta).toEqual(['A decisão gravada ([data-guia="fec-decisao"])', 'Baixar a receita esperada dos canais ([data-guia="fec-opcao-canais"])']);
+    });
+});

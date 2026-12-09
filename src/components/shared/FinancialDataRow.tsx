@@ -76,11 +76,13 @@ export type FinancialDataRowProps = {
     actionButton?: React.ReactNode;
     /** Identifica o campo de nome da linha personalizada, para o foco ir até ele quando a linha é criada. */
     grupoDaLinha?: string;
+    /** Marca a linha para o guia de preenchimento (vira `data-guia` no <tr>). */
+    guia?: string;
 };
 
 const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
     label, hint, rowData, onUpdate, onUpdateAll, onUpdateName, onUpdateHint, onRemove, isCustom = false,
-    isTotal = false, isPercentage = false, calculatedValue, seasonalReference, actionButton, grupoDaLinha
+    isTotal = false, isPercentage = false, calculatedValue, seasonalReference, actionButton, grupoDaLinha, guia
 }) => {
     const [showZeroAlert, setShowZeroAlert] = useState(false);
 
@@ -102,7 +104,7 @@ const FinancialDataRow: React.FC<FinancialDataRowProps> = ({
 
     return (
         <>
-        <tr className={isTotal ? 'bg-gray-50 font-semibold' : 'hover:bg-gray-50'}>
+        <tr data-guia={guia} className={isTotal ? 'bg-gray-50 font-semibold' : 'hover:bg-gray-50'}>
             {/* Rótulo + dica embaixo (a antiga coluna "Instruções" virou esta linha pequena, para o ano caber na tela) */}
             <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                 {isCustom && onUpdateName && onRemove ? (

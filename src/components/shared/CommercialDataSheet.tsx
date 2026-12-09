@@ -41,10 +41,10 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
         );
     };
     
-    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, isPercentage = false) => {
+    const renderCalculatedRow = (label: string, hint: string, monthlyValues: (number|undefined)[], totalValue: number, isPercentage = false, guia?: string) => {
         const formatFn = isPercentage ? formatPercentage : formatNumber;
         return (
-             <tr className="bg-gray-50 font-semibold">
+             <tr data-guia={guia} className="bg-gray-50 font-semibold">
                 <td className="sticky left-0 bg-inherit z-10 px-2 py-1.5 align-top text-gray-800">
                     {label}
                     {hint && <div className="mt-0.5 text-[11px] font-normal italic leading-tight text-gray-500">{hint}</div>}
@@ -91,22 +91,22 @@ const CommercialDataSheet: React.FC<CommercialDataSheetProps> = ({ data, onUpdat
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* CLIENTES */}
-                    <tr className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">CLIENTES</td></tr>
+                    <tr data-guia="col-com-clientes" className="bg-orange-50"><td colSpan={14} className="p-2 font-bold text-orange-800">CLIENTES</td></tr>
                     {renderInputRow('clientes', 'totalClientesAtivos', 'Nº Total Clientes Ativos', 'Quantos clientes p/ mês')}
                     {renderInputRow('clientes', 'novosClientes', 'Nº Clientes Novos', 'Conquistados no mês')}
                     {renderInputRow('clientes', 'clientesPerdidos', 'Nº Clientes Perdidos', 'Clientes que deixaram de comprar')}
-                    {renderCalculatedRow('Taxa de Retenção (%)', '(Ficaram / Total) * 100', monthlyRetention, totalRetention, true)}
+                    {renderCalculatedRow('Taxa de Retenção (%)', '(Ficaram / Total) * 100', monthlyRetention, totalRetention, true, 'col-com-retencao')}
 
                     {/* FUNIL COMERCIAL */}
-                    <tr className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">FUNIL COMERCIAL</td></tr>
+                    <tr data-guia="col-com-funil" className="bg-blue-50"><td colSpan={14} className="p-2 font-bold text-blue-800">FUNIL COMERCIAL</td></tr>
                     {renderInputRow('funilComercial', 'leadsGerados', 'Nº Leads Gerados', 'Total de leads')}
                     {renderInputRow('funilComercial', 'leadsQualificados', 'Nº Leads Qualificados', 'Leads com fit')}
                     {renderInputRow('funilComercial', 'propostasEnviadas', 'Nº Propostas Enviadas', '')}
                     {renderInputRow('funilComercial', 'vendasFechadas', 'Nº Vendas Fechadas', '')}
-                    {renderCalculatedRow('Taxa Conversão Lead->Cliente (%)', '(Vendas / Leads) * 100', monthlyConversion, totalConversion, true)}
+                    {renderCalculatedRow('Taxa Conversão Lead->Cliente (%)', '(Vendas / Leads) * 100', monthlyConversion, totalConversion, true, 'col-com-conversao')}
                     
                     {/* PIPELINE */}
-                    <tr className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">PIPELINE</td></tr>
+                    <tr data-guia="col-com-pipeline" className="bg-yellow-50"><td colSpan={14} className="p-2 font-bold text-yellow-800">PIPELINE</td></tr>
                     {renderInputRow('pipeline', 'pipelineAtual', 'Negócios em aberto (R$)', 'Valor das propostas ainda não fechadas')}
                     {renderInputRow('pipeline', 'ticketMedioPipeline', 'Ticket médio dos negócios em aberto (R$)', '')}
                     {renderInputRow('pipeline', 'cicloVendas', 'Ciclo de Vendas (dias)', 'Lead até fechar')}

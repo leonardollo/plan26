@@ -198,3 +198,15 @@ describe('PlanSummary — faixa "Fechar a meta"', () => {
         expect(screen.queryByRole('button', { name: 'Fechar a meta' })).toBeNull();
     });
 });
+
+describe('PlanSummary — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoResumo } = await import('../guia/roteiros/plan-summary');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // O quadro de ações sugeridas só existe depois que a IA responde com pelo menos uma ação.
+        montar(async () => [acao('A')]);
+        const { container } = render(<PlanSummary />);
+        await pedirAnalise();
+        expect(alvosQueFaltam(roteiroDoResumo, container)).toEqual([]);
+    });
+});

@@ -26,7 +26,7 @@ const Atalho: React.FC<{ onClick: () => void; children: React.ReactNode }> = ({ 
 const ReferenciaParaAsMetas: React.FC<Props> = ({ referencia, anoBase, anoPlano, onIrPara }) => {
     const { anoBase: base, orcamento, meta } = referencia;
     return (
-        <section aria-label="Números para se basear" className="p-4 border border-blue-200 bg-blue-50/60 rounded-xl">
+        <section data-guia="met-referencia" aria-label="Números para se basear" className="p-4 border border-blue-200 bg-blue-50/60 rounded-xl">
             <h3 className="font-bold text-gray-900">Antes de digitar: os números que você já tem</h3>
             <p className="text-sm text-gray-700 mt-1">Use como régua para a meta. Nada aqui é preenchido sozinho.</p>
             <div className="mt-3 grid grid-cols-1 xl:grid-cols-2 gap-3">

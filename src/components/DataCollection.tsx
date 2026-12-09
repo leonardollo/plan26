@@ -134,7 +134,7 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
         {/* Em tela larga (xl) o ano inteiro cabe sem rolar; em tela estreita rola de lado com o rótulo fixo. */}
         <div ref={tabelaRef} className="@container -mx-4 sm:-mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
             <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
-                 <thead className="bg-gray-50 text-gray-500">
+                 <thead data-guia="col-fin-cabecalho" className="bg-gray-50 text-gray-500">
                     <tr>
                         <th className="sticky left-0 bg-gray-50 z-10 w-44 px-2 py-3 text-left font-semibold">Indicador</th>
                         <th className="w-[84px] px-1 py-3 text-right text-xs font-semibold">Total {anoBase}</th>
@@ -143,9 +143,10 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                     {/* RECEITA */}
-                    <tr className="bg-orange-50/50"><td colSpan={14} className="p-2.5 font-bold text-orange-700 text-sm">RECEITA</td></tr>
-                    <FinancialDataRow label="Receita Bruta Total (R$)" rowData={{ values: financialSheet.receitaBruta.values2025 }} onUpdate={(m, v) => updateSheetValue('receitaBruta', m, v)} onUpdateAll={(v) => updateSheetAllValues('receitaBruta', v)} hint={dica('receitaBruta', DICAS.receitaBruta)}/>
+                    <tr data-guia="col-fin-grupo-receita" className="bg-orange-50/50"><td colSpan={14} className="p-2.5 font-bold text-orange-700 text-sm">RECEITA</td></tr>
+                    <FinancialDataRow guia="col-fin-receita-bruta" label="Receita Bruta Total (R$)" rowData={{ values: financialSheet.receitaBruta.values2025 }} onUpdate={(m, v) => updateSheetValue('receitaBruta', m, v)} onUpdateAll={(v) => updateSheetAllValues('receitaBruta', v)} hint={dica('receitaBruta', DICAS.receitaBruta)}/>
                     <FinancialDataRow 
+                        guia="col-fin-impostos"
                         label="(-) Impostos (R$)" 
                         rowData={{ values: financialSheet.impostosSobreFaturamento.values2025 }} 
                         onUpdate={(m, v) => updateSheetValue('impostosSobreFaturamento', m, v)} 
@@ -153,6 +154,7 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
                         hint={DICAS.impostos} 
                         actionButton={
                             <button 
+                                data-guia="col-fin-calcular"
                                 type="button" tabIndex={-1}
                                 onClick={taxes ? () => { if(window.confirm('Deseja recalcular os impostos com base na configuração da tela de Impostos? Isso sobrescreverá os valores atuais.')) applyTaxesTo2025() } : undefined}
                                 className="ml-2 text-xs bg-brand-orange text-white px-2 py-1 rounded hover:bg-orange-600"
@@ -162,39 +164,39 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
                             </button>
                         }
                     />
-                    <FinancialDataRow label="Receita Líquida (R$)" rowData={{ values: receitaLiquidaRow.values2025 }} calculatedValue={receitaLiquida2025} isTotal={true} />
-                    <FinancialDataRow label="Ticket Médio (R$)" rowData={{ values: ticketMedioRow.values2025 }} calculatedValue={summary2025.ticketMedio} isTotal={true} hint="Receita / Nº Clientes"/>
+                    <FinancialDataRow guia="col-fin-receita-liquida" label="Receita Líquida (R$)" rowData={{ values: receitaLiquidaRow.values2025 }} calculatedValue={receitaLiquida2025} isTotal={true} />
+                    <FinancialDataRow guia="col-fin-ticket-medio" label="Ticket Médio (R$)" rowData={{ values: ticketMedioRow.values2025 }} calculatedValue={summary2025.ticketMedio} isTotal={true} hint="Receita / Nº Clientes"/>
 
                     {/* CUSTOS FIXOS */}
-                    <tr className="bg-blue-50/50"><td colSpan={14} className="p-2.5 font-bold text-blue-700 text-sm">CUSTOS FIXOS</td></tr>
-                    <FinancialDataRow label="Folha de Pagamento (R$)" rowData={{ values: financialSheet.folhaPagamento.values2025 }} onUpdate={(m, v) => updateSheetValue('folhaPagamento', m, v)} onUpdateAll={(v) => updateSheetAllValues('folhaPagamento', v)} hint={DICAS.folha}/>
-                    <FinancialDataRow label="Aluguel (R$)" rowData={{ values: financialSheet.aluguel.values2025 }} onUpdate={(m, v) => updateSheetValue('aluguel', m, v)} onUpdateAll={(v) => updateSheetAllValues('aluguel', v)} hint={DICAS.aluguel}/>
-                    <FinancialDataRow label="Despesas Operacionais (R$)" rowData={{ values: financialSheet.despesasOperacionais.values2025 }} onUpdate={(m, v) => updateSheetValue('despesasOperacionais', m, v)} onUpdateAll={(v) => updateSheetAllValues('despesasOperacionais', v)} hint={dica('despesasOperacionais', DICAS.despesasOperacionais)}/>
-                    <FinancialDataRow label="Marketing (R$)" rowData={{ values: financialSheet.marketingFixo.values2025 }} onUpdate={(m, v) => updateSheetValue('marketingFixo', m, v)} onUpdateAll={(v) => updateSheetAllValues('marketingFixo', v)} hint={DICAS.marketing}/>
-                    <FinancialDataRow label="Administrativo (R$)" rowData={{ values: financialSheet.administrativo.values2025 }} onUpdate={(m, v) => updateSheetValue('administrativo', m, v)} onUpdateAll={(v) => updateSheetAllValues('administrativo', v)} hint={DICAS.administrativo}/>
+                    <tr data-guia="col-fin-grupo-fixos" className="bg-blue-50/50"><td colSpan={14} className="p-2.5 font-bold text-blue-700 text-sm">CUSTOS FIXOS</td></tr>
+                    <FinancialDataRow guia="col-fin-folha" label="Folha de Pagamento (R$)" rowData={{ values: financialSheet.folhaPagamento.values2025 }} onUpdate={(m, v) => updateSheetValue('folhaPagamento', m, v)} onUpdateAll={(v) => updateSheetAllValues('folhaPagamento', v)} hint={DICAS.folha}/>
+                    <FinancialDataRow guia="col-fin-aluguel" label="Aluguel (R$)" rowData={{ values: financialSheet.aluguel.values2025 }} onUpdate={(m, v) => updateSheetValue('aluguel', m, v)} onUpdateAll={(v) => updateSheetAllValues('aluguel', v)} hint={DICAS.aluguel}/>
+                    <FinancialDataRow guia="col-fin-despesas-operacionais" label="Despesas Operacionais (R$)" rowData={{ values: financialSheet.despesasOperacionais.values2025 }} onUpdate={(m, v) => updateSheetValue('despesasOperacionais', m, v)} onUpdateAll={(v) => updateSheetAllValues('despesasOperacionais', v)} hint={dica('despesasOperacionais', DICAS.despesasOperacionais)}/>
+                    <FinancialDataRow guia="col-fin-marketing" label="Marketing (R$)" rowData={{ values: financialSheet.marketingFixo.values2025 }} onUpdate={(m, v) => updateSheetValue('marketingFixo', m, v)} onUpdateAll={(v) => updateSheetAllValues('marketingFixo', v)} hint={DICAS.marketing}/>
+                    <FinancialDataRow guia="col-fin-administrativo" label="Administrativo (R$)" rowData={{ values: financialSheet.administrativo.values2025 }} onUpdate={(m, v) => updateSheetValue('administrativo', m, v)} onUpdateAll={(v) => updateSheetAllValues('administrativo', v)} hint={DICAS.administrativo}/>
                     {(financialSheet.customCustosFixos || []).map(item => (
                          <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosFixos', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosFixos', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosFixos', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosFixos', item.id, v)} onRemove={() => removeCustomItem('customCustosFixos', item.id)} isCustom={true} grupoDaLinha="fixos" />
                     ))}
-                     <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => { pedirFocoNaLinhaNova('fixos'); addCustomItem('customCustosFixos'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Fixo</button></td><td colSpan={13}></td></tr>
-                    <FinancialDataRow label="Total Custos Fixos (R$)" rowData={{ values: custosFixosRow.values2025 }} calculatedValue={totalCustosFixos2025} isTotal={true}/>
+                     <tr><td className="sticky left-0 bg-white z-10 p-3"><button data-guia="col-fin-adicionar-fixo" type="button" onClick={() => { pedirFocoNaLinhaNova('fixos'); addCustomItem('customCustosFixos'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Fixo</button></td><td colSpan={13}></td></tr>
+                    <FinancialDataRow guia="col-fin-total-fixos" label="Total Custos Fixos (R$)" rowData={{ values: custosFixosRow.values2025 }} calculatedValue={totalCustosFixos2025} isTotal={true}/>
 
                     {/* CUSTOS VARIÁVEIS */}
-                    <tr className="bg-amber-50/50"><td colSpan={14} className="p-2.5 font-bold text-amber-700 text-sm">CUSTOS VARIÁVEIS</td></tr>
-                    <FinancialDataRow label="CMV (R$)" rowData={{ values: financialSheet.cmv.values2025 }} onUpdate={(m, v) => updateSheetValue('cmv', m, v)} onUpdateAll={(v) => updateSheetAllValues('cmv', v)} hint={dica('cmv', DICAS.cmv)}/>
-                    <FinancialDataRow label="Comissões (R$)" rowData={{ values: financialSheet.comissoes.values2025 }} onUpdate={(m, v) => updateSheetValue('comissoes', m, v)} onUpdateAll={(v) => updateSheetAllValues('comissoes', v)} hint={DICAS.comissoes}/>
-                    <FinancialDataRow label="Fretes (R$)" rowData={{ values: financialSheet.fretes.values2025 }} onUpdate={(m, v) => updateSheetValue('fretes', m, v)} onUpdateAll={(v) => updateSheetAllValues('fretes', v)} hint={DICAS.fretes}/>
+                    <tr data-guia="col-fin-grupo-variaveis" className="bg-amber-50/50"><td colSpan={14} className="p-2.5 font-bold text-amber-700 text-sm">CUSTOS VARIÁVEIS</td></tr>
+                    <FinancialDataRow guia="col-fin-cmv" label="CMV (R$)" rowData={{ values: financialSheet.cmv.values2025 }} onUpdate={(m, v) => updateSheetValue('cmv', m, v)} onUpdateAll={(v) => updateSheetAllValues('cmv', v)} hint={dica('cmv', DICAS.cmv)}/>
+                    <FinancialDataRow guia="col-fin-comissoes" label="Comissões (R$)" rowData={{ values: financialSheet.comissoes.values2025 }} onUpdate={(m, v) => updateSheetValue('comissoes', m, v)} onUpdateAll={(v) => updateSheetAllValues('comissoes', v)} hint={DICAS.comissoes}/>
+                    <FinancialDataRow guia="col-fin-fretes" label="Fretes (R$)" rowData={{ values: financialSheet.fretes.values2025 }} onUpdate={(m, v) => updateSheetValue('fretes', m, v)} onUpdateAll={(v) => updateSheetAllValues('fretes', v)} hint={DICAS.fretes}/>
                     {(financialSheet.customCustosVariaveis || []).map(item => (
                          <FinancialDataRow key={item.id} label={item.name} hint={item.hint} rowData={{ values: item.values2025 }} onUpdateName={(name) => updateCustomItem('customCustosVariaveis', item.id, 'name', name)} onUpdateHint={(hint) => updateCustomItem('customCustosVariaveis', item.id, 'hint', hint)} onUpdate={(m, v) => updateCustomItem('customCustosVariaveis', item.id, m, v)} onUpdateAll={(v) => updateCustomItemAllValues('customCustosVariaveis', item.id, v)} onRemove={() => removeCustomItem('customCustosVariaveis', item.id)} isCustom={true} grupoDaLinha="variaveis" />
                     ))}
-                    <tr><td className="sticky left-0 bg-white z-10 p-3"><button type="button" onClick={() => { pedirFocoNaLinhaNova('variaveis'); addCustomItem('customCustosVariaveis'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Variável</button></td><td colSpan={13}></td></tr>
-                    <FinancialDataRow label="Total Custos Variáveis (R$)" rowData={{ values: custosVariaveisRow.values2025 }} calculatedValue={totalCustosVariaveis2025} isTotal={true}/>
+                    <tr><td className="sticky left-0 bg-white z-10 p-3"><button data-guia="col-fin-adicionar-variavel" type="button" onClick={() => { pedirFocoNaLinhaNova('variaveis'); addCustomItem('customCustosVariaveis'); }} className="text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Custo Variável</button></td><td colSpan={13}></td></tr>
+                    <FinancialDataRow guia="col-fin-total-variaveis" label="Total Custos Variáveis (R$)" rowData={{ values: custosVariaveisRow.values2025 }} calculatedValue={totalCustosVariaveis2025} isTotal={true}/>
                     
                     {/* RESULTADOS */}
-                    <tr className="bg-emerald-50/50"><td colSpan={14} className="p-2.5 font-bold text-emerald-700 text-sm">RESULTADOS</td></tr>
-                    <FinancialDataRow label="Lucro Bruto (R$)" rowData={{ values: lucroBrutoRow.values2025 }} calculatedValue={lucroBruto2025} isTotal={true} hint="Receita Líquida - Custos Variáveis"/>
-                    <FinancialDataRow label="EBITDA (R$)" rowData={{ values: ebitdaRow.values2025 }} calculatedValue={ebitda2025} isTotal={true} hint="Lucro Bruto - Custos Fixos"/>
-                    <FinancialDataRow label="Margem EBITDA (%)" rowData={{ values: margemEbitdaRow.values2025 }} calculatedValue={margemEbitda2025} isPercentage={true} isTotal={true} hint="(EBITDA / Receita Líquida)"/>
-                    <FinancialDataRow label="Lucro Líquido (R$)" rowData={{ values: lucroLiquidoRow.values2025 }} calculatedValue={sumMonthlyData(lucroLiquidoRow.values2025)} isTotal={true} hint="EBITDA - Depreciação - Juros - Impostos"/>
+                    <tr data-guia="col-fin-grupo-resultados" className="bg-emerald-50/50"><td colSpan={14} className="p-2.5 font-bold text-emerald-700 text-sm">RESULTADOS</td></tr>
+                    <FinancialDataRow guia="col-fin-lucro-bruto" label="Lucro Bruto (R$)" rowData={{ values: lucroBrutoRow.values2025 }} calculatedValue={lucroBruto2025} isTotal={true} hint="Receita Líquida - Custos Variáveis"/>
+                    <FinancialDataRow guia="col-fin-ebitda" label="EBITDA (R$)" rowData={{ values: ebitdaRow.values2025 }} calculatedValue={ebitda2025} isTotal={true} hint="Lucro Bruto - Custos Fixos"/>
+                    <FinancialDataRow guia="col-fin-margem-ebitda" label="Margem EBITDA (%)" rowData={{ values: margemEbitdaRow.values2025 }} calculatedValue={margemEbitda2025} isPercentage={true} isTotal={true} hint="(EBITDA / Receita Líquida)"/>
+                    <FinancialDataRow guia="col-fin-lucro-liquido" label="Lucro Líquido (R$)" rowData={{ values: lucroLiquidoRow.values2025 }} calculatedValue={sumMonthlyData(lucroLiquidoRow.values2025)} isTotal={true} hint="EBITDA - Depreciação - Juros - Impostos"/>
                 </tbody>
             </table>
         </div>
@@ -206,14 +208,14 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
             <header className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gradient-border">
                  <div className="flex flex-wrap gap-4 justify-between items-center">
                     <div>
-                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Coleta de Dados {anoBase}</h1>
+                        <h1 data-guia="col-titulo" className="text-3xl font-extrabold text-gray-900 tracking-tight">Coleta de Dados {anoBase}</h1>
                         <p className="text-gray-500 mt-1">
                             Insira os dados históricos de {anoBase}. Esta é a base para a análise estratégica e todo o planejamento de {anoPlano}.
                         </p>
                     </div>
                     {/* Um botão só: a planilha, o Diagnóstico e o colar ficam explicados lado a lado em "Trazer meus dados". */}
                     {onIrPara && (
-                        <button type="button" onClick={() => onIrPara('importar-levantamento')} className="flex items-center gap-2 px-5 py-2.5 font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm text-sm transition-colors">
+                        <button data-guia="col-trazer" type="button" onClick={() => onIrPara('importar-levantamento')} className="flex items-center gap-2 px-5 py-2.5 font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm text-sm transition-colors">
                             <svg className='h-4 w-4' fill='none' viewBox='0 0 24 24' stroke='currentColor'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' /></svg>
                             Trazer meus dados
                         </button>
@@ -238,10 +240,12 @@ const DataCollection: React.FC<{ abaInicial?: string; onIrPara?: IrPara }> = ({ 
 
             <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div className="border-b border-gray-200 overflow-x-auto">
-                    <nav className="-mb-px flex space-x-4 sm:space-x-8" aria-label="Tabs">
+                    <nav data-guia="col-abas" className="-mb-px flex space-x-4 sm:space-x-8" aria-label="Tabs">
                         {TABS.map((tab) => (
                             <button
                                 key={tab.id}
+                                data-guia={`col-aba-${tab.id}`}
+                                data-guia-abre
                                 onClick={() => setActiveTab(tab.id)}
                                 className={`${
                                     activeTab === tab.id

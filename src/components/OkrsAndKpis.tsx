@@ -52,7 +52,7 @@ const KeyResultRow: React.FC<{
     const origemSumiu = aviso?.tipo === 'sumiu';
 
     return (
-        <div className="space-y-2 py-3 border-t border-gray-200">
+        <div data-guia="okr-resultado" className="space-y-2 py-3 border-t border-gray-200">
             <div className="flex justify-between items-center">
                 <input
                     type="text"
@@ -90,9 +90,9 @@ const KeyResultRow: React.FC<{
             )}
             {/* Rotatividade é "quanto menos, melhor": sem início, a barra partiria de zero e mentiria o progresso. */}
             {kr.origemDaMeta === 'turnover' && kr.startValue == null ? (
-                <p className="text-xs text-gray-500">informe o início para ver o progresso</p>
+                <p data-guia="okr-progresso" className="text-xs text-gray-500">informe o início para ver o progresso</p>
             ) : (
-                <div className="flex items-center space-x-2">
+                <div data-guia="okr-progresso" className="flex items-center space-x-2">
                     <div className="w-full bg-gray-200 rounded-full h-2.5">
                         <div className="bg-brand-orange h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
                     </div>
@@ -114,7 +114,7 @@ const KeyResultRow: React.FC<{
                 <p className="text-xs text-gray-500">Realizado: ainda não medido em {anoPlano} (o Lançar o mês não guarda clientes nem ticket).</p>
             )}
             {/* Duas colunas: em quatro, o cartão estreito cortava "1.572.000" e o nome da unidade. */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div data-guia="okr-resultado-numeros" className="grid grid-cols-2 gap-2 text-xs">
                 <div>
                     <label className="font-semibold text-gray-500">Unidade</label>
                     <select value={kr.unit} onChange={(e) => onUpdate(okrId, kr.id, 'unit', e.target.value)} className="w-full p-1 border-gray-300 rounded-md">
@@ -153,7 +153,7 @@ const KeyResultRow: React.FC<{
                     </ul>
                 </div>
             )}
-            <button type="button" onClick={() => onNovaAcao(okrId, kr.id)} className="text-xs text-brand-orange font-semibold hover:text-orange-700">+ Ação para este resultado</button>
+            <button type="button" data-guia="okr-nova-acao" onClick={() => onNovaAcao(okrId, kr.id)} className="text-xs text-brand-orange font-semibold hover:text-orange-700">+ Ação para este resultado</button>
         </div>
     );
 };
@@ -168,7 +168,7 @@ const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ rea
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
              <div className="border-b border-gray-200 overflow-x-auto">
-                <nav className="-mb-px flex space-x-8" aria-label="Tabs">
+                <nav data-guia="okr-kpi-abas" className="-mb-px flex space-x-8" aria-label="Tabs">
                     {TABS.map(tab => (
                         <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm", activeTab === tab.id ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-500 hover:text-gray-700')}>
                             {tab.label}
@@ -180,12 +180,12 @@ const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ rea
                  <table className="min-w-full divide-y divide-gray-200">
                      <thead className="bg-gray-50">
                         <tr>
-                            <th className="px-4 py-2 text-left font-medium text-gray-600 w-2/5">Indicador (KPI)</th>
+                            <th data-guia="okr-kpi-indicador" className="px-4 py-2 text-left font-medium text-gray-600 w-2/5">Indicador (KPI)</th>
                             <th className="px-4 py-2 text-center font-medium text-gray-600">Unidade</th>
-                            <th className="px-4 py-2 text-left font-medium text-gray-600">Ligar a um número do sistema</th>
-                            <th className="px-4 py-2 text-right font-medium text-gray-600">Real {anoBase}</th>
-                            <th className="px-4 py-2 text-right font-medium text-gray-600">Realizado até agora em {anoPlano}</th>
-                            <th className="px-4 py-2 text-right font-medium text-gray-600">Meta {anoPlano}</th>
+                            <th data-guia="okr-kpi-ligar" className="px-4 py-2 text-left font-medium text-gray-600">Ligar a um número do sistema</th>
+                            <th data-guia="okr-kpi-real" className="px-4 py-2 text-right font-medium text-gray-600">Real {anoBase}</th>
+                            <th data-guia="okr-kpi-realizado" className="px-4 py-2 text-right font-medium text-gray-600">Realizado até agora em {anoPlano}</th>
+                            <th data-guia="okr-kpi-meta" className="px-4 py-2 text-right font-medium text-gray-600">Meta {anoPlano}</th>
                             <th></th>
                         </tr>
                      </thead>
@@ -237,7 +237,7 @@ const KpiDashboard: React.FC<{ realizadoDoAno: RealizadoDoAno | null }> = ({ rea
                         })}
                      </tbody>
                  </table>
-                 <button onClick={() => addKpi(activeTab)} className="mt-2 text-brand-orange font-semibold hover:text-orange-700 text-sm">+ Adicionar KPI</button>
+                 <button data-guia="okr-kpi-novo" onClick={() => addKpi(activeTab)} className="mt-2 text-brand-orange font-semibold hover:text-orange-700 text-sm">+ Adicionar KPI</button>
             </div>
         </div>
     );
@@ -296,15 +296,15 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                  <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
                     <h2 className="text-lg font-bold text-gray-900">OKRs Estratégicos {anoPlano}</h2>
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
+                        <button type="button" data-guia="okr-montar" onClick={() => { mesclarOkrsDasMetas(); setFiltro('todos'); }} disabled={!temMeta} className="flex items-center px-4 py-2 text-sm font-semibold text-brand-orange bg-white border border-brand-orange rounded-xl hover:bg-orange-50 transition-colors disabled:text-gray-400 disabled:border-gray-300 disabled:bg-white">
                             Montar a partir das metas
                         </button>
                         {atualizaveis > 0 && (
-                            <button type="button" onClick={() => atualizarResultadosDaMeta()} className="flex items-center px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-xl hover:bg-amber-100 transition-colors">
+                            <button type="button" data-guia="okr-atualizar-todos" onClick={() => atualizarResultadosDaMeta()} className="flex items-center px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-xl hover:bg-amber-100 transition-colors">
                                 Atualizar todos ({atualizaveis})
                             </button>
                         )}
-                        <button onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
+                        <button data-guia="okr-ia" onClick={handleGenerate} disabled={isLoading} className="flex items-center px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow transition-colors shadow-sm disabled:bg-gray-400">
                             {isLoading ? 'Gerando...' : 'Gerar sugestões com IA'}
                         </button>
                     </div>
@@ -325,7 +325,7 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         {onIrPara && <button type="button" onClick={() => onIrPara('goal-setting')} className="text-brand-orange font-semibold hover:underline">Ir para Metas</button>}
                     </p>
                 )}
-                <div className="mt-3 flex items-center gap-2 text-sm">
+                <div data-guia="okr-filtro" className="mt-3 flex items-center gap-2 text-sm">
                     <label htmlFor="filtro-setor-okr" className="text-gray-600">Filtrar por setor</label>
                     <select id="filtro-setor-okr" value={filtro} onChange={e => setFiltro(e.target.value as FiltroDeSetor)} className="p-1 border border-gray-300 rounded-md bg-white">
                         <option value="todos">Todos</option>
@@ -336,11 +336,11 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                 <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                     {okrsVisiveis.map(okr => (
                         <div key={okr.id} className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-2">
-                            <div className="flex justify-between items-start">
+                            <div data-guia="okr-objetivo" className="flex justify-between items-start">
                                 <textarea value={okr.objective} onChange={e => updateOkr(okr.id, e.target.value)} rows={2} className="w-full font-bold text-brand-blue bg-transparent border-0 focus:ring-1 focus:ring-brand-orange rounded-md resize-none" />
                                 <button onClick={() => removeOkr(okr.id)} className="text-red-400 hover:text-red-600 text-2xl font-bold">&times;</button>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div data-guia="okr-setor-e-dono" className="grid grid-cols-2 gap-2 text-xs">
                                 <label className="font-semibold text-gray-500">
                                     <span>Setor</span>
                                     <select aria-label="Setor do objetivo" value={okr.setor ?? ''} onChange={e => {
@@ -376,15 +376,15 @@ const OkrsAndKpis: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                                 onNovaAcao={(o, k) => { if (adicionarAcaoDoOkr(o, k)) onIrPara?.('action-plan'); }}
                                 aviso={avisoDe(okr.id, kr.id)} onAtualizar={krId => atualizarResultadosDaMeta([krId])} realizado={realizadoDe(kr)}
                                 acoes={acoesLigadas.filter(a => a.okrId === okr.id && a.keyResultId === kr.id)} anoPlano={anoPlano}/>)}
-                            <button onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar resultado-chave</button>
+                            <button data-guia="okr-novo-resultado" onClick={() => addKeyResult(okr.id)} className="text-sm text-brand-orange font-semibold hover:text-orange-700">+ Adicionar resultado-chave</button>
                         </div>
                     ))}
                 </div>
-                 <button onClick={() => addOkr(filtro === 'todos' || filtro === 'sem-setor' ? undefined : filtro)} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
+                 <button data-guia="okr-novo-objetivo" onClick={() => addOkr(filtro === 'todos' || filtro === 'sem-setor' ? undefined : filtro)} className="mt-4 text-brand-orange font-semibold hover:text-orange-700">+ Adicionar Objetivo</button>
             </div>
 
              <div>
-                <h2 className="text-lg font-bold text-gray-900 mb-4">Painel de KPIs {anoPlano}</h2>
+                <h2 data-guia="okr-kpi-painel" className="text-lg font-bold text-gray-900 mb-4">Painel de KPIs {anoPlano}</h2>
                 <KpiDashboard realizadoDoAno={realizadoDoAno} />
              </div>
         </div>

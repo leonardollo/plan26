@@ -418,3 +418,14 @@ describe('CalendarioEEconomia — clima e sazonalidade', () => {
         expect(screen.queryByText(/Meses mais fracos no ano base/)).toBeNull();
     });
 });
+
+describe('CalendarioEEconomia — guia de preenchimento', () => {
+    it('todo ponto do roteiro existe na tela', async () => {
+        const { roteiroDoCalendario } = await import('../guia/roteiros/calendario-economia');
+        const { alvosQueFaltam } = await import('../guia/alvos');
+        // O levantamento traz 6 dias (a tela está em 5): a faixa "Usar o que veio do levantamento" aparece.
+        usar({ levantamento: { abas: { '1-empresa': { campos: { 'campo/dias-de-funcionamento-por-semana': { colunas: { B: 6 } } } } } } });
+        const { container } = await montar();
+        expect(alvosQueFaltam(roteiroDoCalendario, container)).toEqual([]);
+    });
+});

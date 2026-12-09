@@ -1,0 +1,130 @@
+import { RoteiroDaTela } from '../tipos';
+
+// O cartão da ação abre e fecha no clique do cabeçalho; os campos só existem com ele aberto.
+const CARTAO = '[data-guia="aca-cartao"]';
+
+export const roteiroDoPlanoDeAcao: RoteiroDaTela = {
+    tela: 'action-plan',
+    titulo: 'Plano de Ação',
+    passos: [
+        {
+            alvo: '[data-guia="aca-cobertura"]',
+            titulo: 'As metas estão cobertas?',
+            paraQueServe: 'Mostra cada objetivo dos OKRs (objetivos e resultados-chave, que são os números que provam que o objetivo foi atingido). Ao lado de cada objetivo aparece quantos resultados-chave ainda estão sem nenhuma ação. Meta sem ação não acontece sozinha.',
+            comoPreencher: 'Aqui você não digita. Clique no nome de um objetivo para abrir a lista dos resultados-chave dele. Os que estão em amarelo estão sem ação. Se a tela disser para montar os OKRs, faça isso antes na tela de OKRs.',
+        },
+        {
+            alvo: '[data-guia="aca-sugerir-ia"]',
+            titulo: 'Sugerir ações para o que está sem ação',
+            paraQueServe: 'Pede à IA uma proposta de ação para os resultados-chave que estão sem ação. A IA recebe no máximo os 15 primeiros de cada vez. As propostas aparecem logo abaixo, e nada entra no plano sem o seu clique.',
+            comoPreencher: 'O botão só aparece quando existe resultado-chave sem ação. Ele precisa da chave de IA colada em Configurações. Leia cada proposta e clique em "Adicionar ao plano de ação" ou em "Ignorar". "Adicionar todas" grava todas as propostas da tela de uma vez, como estão. A ação aceita já entra ligada ao resultado-chave dela. Se você pedir de novo, as propostas que ainda não aceitou somem da tela.',
+        },
+        {
+            alvo: '[data-guia="aca-progresso"]',
+            titulo: 'Painel de Progresso',
+            paraQueServe: 'Resume o andamento do plano. O percentual é quantas ações estão com status "Concluído" sobre o total. Os quadros contam as ações por status e as de prioridade alta. "Investimento Total" é a soma do campo "Quanto?" de todas as ações.',
+            comoPreencher: 'Aqui você não digita. O painel muda sozinho quando você muda o status ou o valor de uma ação. Ele sempre conta todas as ações, mesmo com filtro ligado.',
+            exemplo: '10 ações, 4 concluídas: o painel mostra 40%.',
+        },
+        {
+            alvo: '[data-guia="aca-filtros"]',
+            titulo: 'Filtros',
+            paraQueServe: 'Escolhe quais ações aparecem na lista abaixo. Não apaga nem muda nenhuma ação.',
+            comoPreencher: 'Escolha a categoria, a prioridade, o status ou o setor. O setor é o do objetivo ao qual a ação está ligada. "Sem setor" mostra as ações que não estão ligadas a um objetivo com setor. Para ver tudo de novo, volte cada filtro para "Todas" ou "Todos".',
+            exemplo: 'Reunião com o time comercial: Setor "Comercial" e Status "Atrasado".',
+        },
+        {
+            alvo: '[data-guia="aca-visao"]',
+            titulo: 'Por Categoria ou Por Prioridade',
+            paraQueServe: 'Muda só o jeito de agrupar a lista. "Por Categoria" junta as ações por área. "Por Prioridade" junta as de prioridade alta primeiro, depois as médias e as baixas.',
+            comoPreencher: 'Clique no jeito que preferir. Use "Por Prioridade" para saber o que fazer primeiro.',
+        },
+        {
+            alvo: '[data-guia="aca-adicionar"]',
+            titulo: 'Adicionar Nova Ação',
+            paraQueServe: 'Cria uma ação em branco no fim do plano. Ela nasce na categoria "Estratégico", com prioridade "Média" e status "Não Iniciado".',
+            comoPreencher: 'Clique uma vez para cada ação nova. Depois procure na lista o cartão escrito "Clique para definir a ação..." e abra para preencher. Se um filtro estiver ligado, a ação nova pode não aparecer: volte os filtros para "Todas".',
+        },
+        {
+            alvo: CARTAO,
+            titulo: 'O cartão da ação',
+            paraQueServe: 'Cada ação é um cartão. Fechado, ele mostra a categoria, a prioridade, o status, o nome da ação, o objetivo e o resultado-chave a que ela está ligada, o responsável e o prazo. A cor da borda esquerda é a prioridade: vermelha é alta, amarela é média, verde é baixa.',
+            comoPreencher: 'Clique no cartão para abrir e preencher. Clique de novo para fechar. Só um cartão fica aberto por vez.',
+        },
+        {
+            alvo: '[data-guia="aca-classificacao"]',
+            abrir: CARTAO,
+            titulo: 'Categoria, Prioridade e Status',
+            paraQueServe: 'Classificam a ação. A categoria define em que grupo ela aparece. A prioridade define a ordem. O status alimenta o Painel de Progresso.',
+            comoPreencher: 'Escolha uma opção em cada lista. O status não muda sozinho: é você quem troca para "Em Andamento", "Concluído" ou "Atrasado" conforme o trabalho anda.',
+            exemplo: 'Contratar um vendedor: Categoria "Comercial", Prioridade "Alta", Status "Não Iniciado".',
+        },
+        {
+            alvo: '[data-guia="aca-o-que-por-que"]',
+            abrir: CARTAO,
+            titulo: 'O Que? e Por Que?',
+            paraQueServe: '"O Que?" é o nome da ação. É ele que aparece no cartão fechado e que vai como descrição para os investimentos ou para os gastos do orçamento. "Por Que?" é o motivo: que meta essa ação ajuda a bater.',
+            comoPreencher: 'Escreva uma frase curta que comece com um verbo. No "Por Que?", diga o resultado que você quer com ela.',
+            exemplo: 'O Que: Contratar dois vendedores externos. Por Que: A meta de receita pede 30 clientes novos e o time atual não dá conta.',
+        },
+        {
+            alvo: '[data-guia="aca-como-resultado"]',
+            abrir: CARTAO,
+            titulo: 'Como? e Resultado Esperado',
+            paraQueServe: '"Como?" é o passo a passo para executar. "Resultado Esperado" é o número que mostra que a ação deu certo. Ele aparece em verde no cartão fechado.',
+            comoPreencher: 'No "Como?", liste as etapas em ordem. No "Resultado Esperado", escreva de quanto para quanto e em quanto tempo.',
+            exemplo: 'Resultado Esperado: Aumentar a conversão de 2% para 5% em 3 meses.',
+        },
+        {
+            alvo: '[data-guia="aca-quem-quando-onde"]',
+            abrir: CARTAO,
+            titulo: 'Quem?, Quando? e Onde?',
+            paraQueServe: 'Dizem quem responde pela ação, até quando ela fica pronta e em que área ou local ela acontece. O responsável e o prazo aparecem no cartão fechado.',
+            comoPreencher: 'São textos livres. Em "Quem?", ponha o nome de uma pessoa só. Em "Quando?", escreva a data ou o mês limite. Em "Onde?", a área ou a unidade.',
+            exemplo: 'Quem: Marina. Quando: até 30/04. Onde: Comercial.',
+        },
+        {
+            alvo: '[data-guia="aca-quanto"]',
+            abrir: CARTAO,
+            titulo: 'Quanto? (R$)',
+            paraQueServe: 'É o custo total da ação, em reais. Ele entra na soma "Investimento Total" do painel. Sozinho, ele ainda não entra no orçamento: para isso existe o botão "Levar", mais abaixo.',
+            comoPreencher: 'Digite o valor total em reais, com base em um orçamento do fornecedor. Se a ação não custa nada, deixe em zero.',
+            exemplo: 'Sistema de vendas: R$ 12.000,00.',
+        },
+        {
+            alvo: '[data-guia="aca-tipo-do-custo"]',
+            abrir: CARTAO,
+            titulo: 'Este custo é: bem ou gasto',
+            paraQueServe: 'Diz como o custo entra nas contas. "Compra de um bem" vai para os Investimentos do ano: sai do caixa no mês da compra e pesa no lucro aos poucos, como desgaste (depreciação). "Gasto do ano" entra inteiro nas despesas fixas do mês escolhido e diminui o lucro daquele mês.',
+            comoPreencher: 'Marque "bem" para máquina, equipamento ou reforma. Marque "gasto" para campanha, treinamento ou consultoria. Se a ação já foi levada para o orçamento e você trocar o tipo, o lançamento muda de lugar junto.',
+        },
+        {
+            alvo: '[data-guia="aca-mes"]',
+            abrir: CARTAO,
+            titulo: 'Mês do gasto ou Mês da compra',
+            paraQueServe: 'É o mês em que o dinheiro sai. No gasto, é o mês em que o valor entra nas despesas do orçamento. No bem, é o mês da compra que vai para os Investimentos.',
+            comoPreencher: 'Escolha o mês na lista. Sem escolher, vale janeiro. No bem que já está nos investimentos, depois de mudar o mês clique em "Atualizar o investimento".',
+        },
+        {
+            alvo: '[data-guia="aca-ligar"]',
+            abrir: CARTAO,
+            titulo: 'Ligar a um resultado-chave',
+            paraQueServe: 'Liga a ação a um resultado-chave dos OKRs. É essa ligação que o quadro "As metas estão cobertas?" conta. Nenhum número do plano muda por causa dela.',
+            comoPreencher: 'Escolha o resultado-chave na lista, que vem agrupada por objetivo. "Desligar" solta a ação da meta. Se a lista estiver vazia, crie os resultados-chave na tela de OKRs.',
+        },
+        {
+            alvo: '[data-guia="aca-levar"]',
+            abrir: CARTAO,
+            titulo: 'Levar para os investimentos ou para os gastos',
+            paraQueServe: 'Põe o custo da ação no orçamento do ano. Se for bem, o botão cria um item em Planejamento Financeiro, na aba 1, em Investimentos, com o nome, o valor e o mês da ação. Se for gasto, o valor entra nas despesas fixas do orçamento no mês escolhido e diminui o lucro.',
+            comoPreencher: 'O botão só aparece quando "Quanto?" é maior que zero. Clique uma vez. Depois disso a caixa mostra que a ação já está no orçamento. "Atualizar o investimento" aparece quando você muda o valor ou o mês de um bem já levado. "Tirar do orçamento" apaga o item de Investimentos que a ação criou, ou desliga o gasto. A ação continua no plano.',
+        },
+        {
+            alvo: '[data-guia="aca-remover"]',
+            abrir: CARTAO,
+            titulo: 'Remover Ação',
+            paraQueServe: 'Apaga a ação do plano. Se ela estava nos gastos do ano, o gasto sai do orçamento junto.',
+            comoPreencher: 'Cuidado: a ação é apagada na hora, sem pedir confirmação. A tela só pergunta antes quando a ação está nos investimentos. Nesse caso ela também pergunta se você quer apagar o investimento.',
+        },
+    ],
+};

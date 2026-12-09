@@ -76,7 +76,7 @@ const CaminhosDeCrescimento: React.FC<{ onIrPara?: (v: View) => void }> = ({ onI
                 a sua meta de receita e a pesquisa guardada) e sugere até 3 caminhos, cada um com ações. As ações só entram no
                 Plano de Ação com o seu clique; o caminho só fica no plano se você clicar em "Guardar este caminho".
             </p>
-            <button type="button" onClick={pedir} disabled={pedindo}
+            <button type="button" data-guia="ana-caminhos-botao" onClick={pedir} disabled={pedindo}
                 className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:opacity-90 disabled:bg-gray-400">
                 {pedindo ? 'Pedindo à IA...' : 'Sugerir caminhos de crescimento'}
             </button>
