@@ -3,6 +3,29 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-08 — Metas: números para se basear, atalho do ano e a ordem que conecta tudo
+
+- **O quê:** ramo `feat/referencia-nas-metas`, sobre `main`. Nível Normal (`GoalSetting.tsx`, componente e conta novos).
+- **Por quê:** Leonardo: "como eu preencho as metas de faturamento e EBITDA sem antes ver o orçamento? não tá errada a
+  ordem?"; depois: "melhora essa parte e deixa mais fácil de preencher e explica por que tudo se conecta".
+  - **Quadro "Antes de digitar: os números que você já tem"** (em Metas Financeiras, só leitura): o ano base
+    (faturamento, EBITDA, margem) e o cenário base do orçamento (os mesmos três), lado a lado, com atalho para a Coleta
+    e para o Orçamento. Com meta digitada, uma frase: crescimento sobre o ano base e distância do orçamento. Cenário em
+    "Partir da meta" avisa que o faturamento dele é a própria meta. Sem dado, diz o que falta; nunca mostra zero.
+  - **Atalho "meta de receita do ano inteiro"**: digita o total e "Distribuir pelos 12 meses" grava os meses no clique,
+    no desenho do ano base (`distribuirMeta`), em centavos inteiros. Avisa quando troca meses já preenchidos.
+  - **Seção "Por que tudo se conecta"**: os 6 passos do vai e volta (Coleta → orçamento → meta → orçamento pela meta →
+    Fechar a meta → caixa), cada um com o atalho da tela.
+  - **Saiu de tela:** nada. A ordem do menu não mudou.
+- **Verificação:** `tsc` limpo, 147 arquivos / 2719 testes, `vite build` ok (Node 24), em `335cd4c`.
+  - **Não conferido:** a tela no navegador e no celular.
+- **Revisão:** Codex, processo separado, sobre `7cfd7e9`. Um achado (P2), corrigido em `335cd4c` com teste visto
+  falhando: o acerto de centavos no último mês podia gravar meta negativa num mês de peso mínimo no ano base. Nova
+  revisão de `335cd4c`: sem achado.
+- **Em aberto:** a meta de lucro desta tela é lucro líquido e o quadro mostra EBITDA (a tela já explica a diferença na
+  conferência da margem); não há meta de EBITDA em reais.
+  Commits: `7cfd7e9`, `335cd4c`.
+
 ## 2026-12-08 — Várias empresas no mesmo login (fase 1: trocar e criar empresa)
 
 - **O quê:** ramo `feat/varias-empresas`, sobre `main`. Nível Estrutural + Sensível (`supabase/**`, `src/services/**`,
@@ -31,7 +54,7 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   (P2) falha ao atualizar a lista de empresas escondia o seletor. Nova revisão de `6d9b35e`, base e segurança: sem
   achado. Segurança declarou não ter verificado REST real, concorrência no Postgres nem privilégios efetivos.
 - **Em aberto:**
-  1. (humano) aplicar a migração no PLAN26: `supabase db push` (`20261208000000_varias_empresas.sql`). Só cria uma
+  1. (humano) aplicar a migração no PLAN26: `supabase db push` (`20261208000000_varias_empresas.sql`) (feito em 2026-12-08, pelo SQL Editor; quem usar `db push` roda antes `supabase migration repair --status applied 20261208000000`). Só cria uma
      tabela; pode ser antes ou depois de publicar o app. Sem ela, "Adicionar empresa" não aparece.
   2. Fase 2: quadro do grupo (soma das empresas). Fase 3: admin abrir as empresas do cliente e contá-las no painel.
   3. O modo local (sem servidor) regrava o plano ao abrir; já era assim antes desta entrega.

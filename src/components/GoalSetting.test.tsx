@@ -603,3 +603,130 @@ describe('GoalSetting — meta de receita ao lado da economia', () => {
         expect(texto(container)).not.toMatch(/Sua meta cresce/);
     });
 });
+
+describe('GoalSetting — números para se basear, atalho do ano e por que tudo se conecta', () => {
+    const todoMes = (v: number) => ({ jan: v, fev: v, mar: v, abr: v, mai: v, jun: v, jul: v, ago: v, set: v, out: v, nov: v, dez: v });
+    const projecao = {
+        receitaBruta: todoMes(100), impostosSobreFaturamento: todoMes(10), cmv: todoMes(30), comissoes: todoMes(0), fretes: todoMes(0),
+        folhaPagamento: todoMes(20), aluguel: todoMes(5), despesasOperacionais: todoMes(5), marketingFixo: todoMes(0), administrativo: todoMes(0),
+    };
+    const anterior = { ...planoFalso };
+    const montar = (extra: Record<string, unknown> = {}) => {
+        Object.assign(planoFalso, {
+            summary2025: { ...anterior.summary2025, receitaBrutaTotal: 1000, receitaTotal: 900, ebitda: 180, margemEbitda: 20 },
+            baseScenario: 'Conservador',
+            scenarios2026: { Conservador: { projection: projecao } },
+            planData: { scenariosInputMode: { Conservador: 'percentage' }, financialSheet: { receitaBruta: { values2025: {} } } },
+            goals2026: { ...anterior.goals2026, financeiras: { metaReceita: {} } },
+            updateGoal: vi.fn(),
+            ...extra,
+        });
+        const irPara = vi.fn();
+        return { irPara, ...render(<GoalSetting onIrPara={irPara} />) };
+    };
+    afterEach(() => { Object.keys(planoFalso).forEach(k => delete planoFalso[k]); Object.assign(planoFalso, anterior); });
+
+    it('mostra o ano base e o cenário base do orçamento, lado a lado, sem gravar nada', () => {
+        montar();
+        const quadro = screen.getByRole('region', { name: 'Números para se basear' });
+        expect(texto(quadro)).toContain('O que aconteceu em 2026');
+        expect(texto(quadro)).toContain('R$ 1.000,00');
+        expect(texto(quadro)).toContain('R$ 180,00');
+        expect(texto(quadro)).toContain('O que o orçamento de 2027 projeta (cenário Conservador)');
+        expect(texto(quadro)).toContain('R$ 1.200,00');
+        expect(texto(quadro)).toContain('R$ 360,00');
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+    });
+
+    it('sem Coleta e sem orçamento: diz o que falta, não mostra zero como se fosse dado', () => {
+        montar({ summary2025: { ...anterior.summary2025 }, scenarios2026: {}, planData: {} });
+        const quadro = screen.getByRole('region', { name: 'Números para se basear' });
+        expect(texto(quadro)).toContain('Ainda não há faturamento de 2026 na Coleta de Dados.');
+        expect(texto(quadro)).toContain('O orçamento ainda não tem receita projetada.');
+        expect(texto(quadro)).not.toContain('R$ 0,00');
+    });
+
+    it('com meta: diz o crescimento sobre o ano base e a distância do orçamento', () => {
+        montar({ goals2026: { ...anterior.goals2026, financeiras: { metaReceita: todoMes(125) } } });
+        const lido = texto(screen.getByRole('region', { name: 'Números para se basear' }));
+        expect(lido).toContain('Sua meta de receita hoje: R$ 1.500,00');
+        expect(lido).toContain('crescimento de 50,0%');
+        expect(lido).toContain('R$ 300,00 acima do que o orçamento projeta');
+    });
+
+    it('cenário em "Partir da meta": explica que o faturamento dele é a própria meta', () => {
+        montar({
+            goals2026: { ...anterior.goals2026, financeiras: { metaReceita: todoMes(100) } },
+            planData: { scenariosInputMode: { Conservador: 'meta' }, financialSheet: { receitaBruta: { values2025: {} } } },
+        });
+        const lido = texto(screen.getByRole('region', { name: 'Números para se basear' }));
+        expect(lido).toContain('Este cenário está em "Partir da meta"');
+        expect(lido).not.toContain('do que o orçamento projeta');
+    });
+
+    it('os atalhos do quadro abrem a Coleta e o Orçamento', () => {
+        const { irPara } = montar();
+        const quadro = screen.getByRole('region', { name: 'Números para se basear' });
+        fireEvent.click(Array.from(quadro.querySelectorAll('button')).find(b => b.textContent === 'Abrir a Coleta de Dados')!);
+        fireEvent.click(Array.from(quadro.querySelectorAll('button')).find(b => b.textContent === 'Abrir o Orçamento e Cenários')!);
+        expect(irPara.mock.calls.map(c => c[0])).toEqual(['data-collection', 'scenario-planning']);
+    });
+
+    it('atalho do ano: botão desligado sem valor; com 1.200 e sem ano base, grava 100 em cada mês só no clique', () => {
+        montar();
+        const botao = screen.getByRole('button', { name: 'Distribuir pelos 12 meses' }) as HTMLButtonElement;
+        expect(botao.disabled).toBe(true);
+        const campo = screen.getByLabelText('Meta de receita do ano inteiro');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '1200' } });
+        fireEvent.blur(campo);
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos 12 meses' }));
+        expect(planoFalso.updateGoal).toHaveBeenCalledTimes(12);
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('financeiras', 'metaReceita', '100', 'jan');
+        expect(planoFalso.updateGoal).toHaveBeenCalledWith('financeiras', 'metaReceita', '100', 'dez');
+    });
+
+    it('atalho do ano: segue o peso dos meses do ano base e a soma bate com o digitado, até o centavo', () => {
+        montar({ planData: { scenariosInputMode: { Conservador: 'percentage' }, financialSheet: { receitaBruta: { values2025: { ...todoMes(1), jan: 2, fev: 3 } } } } });
+        const campo = screen.getByLabelText('Meta de receita do ano inteiro');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '1000' } });
+        fireEvent.blur(campo);
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos 12 meses' }));
+        const gravados = planoFalso.updateGoal.mock.calls.map((c: unknown[]) => Number(c[2]));
+        expect(Math.round(gravados.reduce((a: number, b: number) => a + b, 0) * 100) / 100).toBe(1000);
+        expect(gravados[1]).toBeGreaterThan(gravados[0]);
+        expect(gravados[0]).toBeGreaterThan(gravados[2]);
+        gravados.forEach((v: number) => expect(Math.round(v * 100) / 100).toBe(v));
+    });
+
+    it('atalho do ano: mês quase sem peso no ano base não recebe meta negativa (660,07 com dezembro em R$ 0,01)', () => {
+        montar({ planData: { scenariosInputMode: { Conservador: 'percentage' }, financialSheet: { receitaBruta: { values2025: { ...todoMes(10000), dez: 0.01 } } } } });
+        const campo = screen.getByLabelText('Meta de receita do ano inteiro');
+        fireEvent.focus(campo);
+        fireEvent.change(campo, { target: { value: '660,07' } });
+        fireEvent.blur(campo);
+        fireEvent.click(screen.getByRole('button', { name: 'Distribuir pelos 12 meses' }));
+        const gravados = planoFalso.updateGoal.mock.calls.map((c: unknown[]) => Number(c[2]));
+        expect(gravados).toHaveLength(12);
+        gravados.forEach((v: number) => expect(v).toBeGreaterThanOrEqual(0));
+        expect(Math.round(gravados.reduce((x: number, y: number) => x + y, 0) * 100)).toBe(66007);
+    });
+
+    it('avisa que o atalho troca os meses só quando já há meta digitada', () => {
+        montar();
+        expect(document.body.textContent).not.toContain('troca os valores que já estão nos meses');
+        cleanup();
+        montar({ goals2026: { ...anterior.goals2026, financeiras: { metaReceita: todoMes(10) } } });
+        expect(document.body.textContent).toContain('troca os valores que já estão nos meses');
+    });
+
+    it('"Por que tudo se conecta" mostra os 6 passos e leva ao Fechar a meta', () => {
+        const { irPara } = montar();
+        const secao = screen.getByRole('region', { name: 'Por que tudo se conecta' });
+        expect(secao.querySelectorAll('li')).toHaveLength(6);
+        fireEvent.click(Array.from(secao.querySelectorAll('button')).find(b => b.textContent === 'Abrir o Fechar a meta')!);
+        expect(irPara).toHaveBeenCalledWith('fechar-a-meta');
+    });
+});

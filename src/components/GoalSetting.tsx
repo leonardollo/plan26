@@ -15,6 +15,8 @@ import type { ResultadoChaveSugerido } from '../utils/resultadosSugeridos';
 import type { SetorDoOkr } from '../types';
 import { lucroLiquidoMensal } from '../utils/calculos/impostos';
 import { totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
+import { metaDoAnoPorMes, referenciaDasMetas } from '../utils/calculos/referenciaDasMetas';
+import ReferenciaParaAsMetas from './shared/ReferenciaParaAsMetas';
 import { fotoDaEconomiaSegura, fraseDaMetaComEconomia } from '../utils/economiaDoPlano';
 import { CampoComSugestao, SugestaoDeMeta, sugestoesDeMetas, ultimoLancado } from '../utils/calculos/sugestoesDeMetas';
 import { pessoasHojeEContratacoes } from '../utils/calculos/equipe';
@@ -259,7 +261,7 @@ const MonthlyGoalInput: React.FC<{
 
 
 const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
-    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes } = usePlan();
+    const { goals2026, generateGoalSuggestions, updateGoal, updateObjective, updateInflation, summary2025, anoPlano, anoBase, planData, taxes, scenarios2026, baseScenario } = usePlan();
     const [isLoading, setIsLoading] = useState(false);
 
     const conferencia = useMemo(() => {
@@ -357,10 +359,52 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         fotoDaEconomiaSegura(planData?.economia), { anoPlano, anoBase },
     );
 
+    // Só leitura: o ano que passou e o cenário base do orçamento, para a meta não ser chute.
+    const referencia = useMemo(() => referenciaDasMetas({
+        resumoDoAnoBase: summary2025,
+        cenarioBase: baseScenario,
+        projecaoDoCenarioBase: baseScenario ? scenarios2026?.[baseScenario]?.projection : undefined,
+        modoDoCenarioBase: baseScenario ? planData?.scenariosInputMode?.[baseScenario] : undefined,
+        metaReceita: goals2026?.financeiras?.metaReceita,
+    }), [summary2025, baseScenario, scenarios2026, planData?.scenariosInputMode, goals2026?.financeiras?.metaReceita]);
+
+    // Meta do ano digitada de uma vez: só vai para os 12 meses no clique, no desenho do ano base.
+    const [metaDoAno, setMetaDoAno] = useState('');
+    useEffect(() => { setMetaDoAno(''); }, [anoPlano]);
+    const metaDoAnoValida = num(metaDoAno) > 0;
+    const distribuirMetaDoAno = () => {
+        if (!metaDoAnoValida) return;
+        const meses = metaDoAnoPorMes(metaDoAno, planData?.financialSheet?.receitaBruta?.values2025);
+        MONTHS.forEach(m => updateGoal('financeiras', 'metaReceita', String(meses[m]), m));
+        setMetaDoAno('');
+    };
+    const temMetaDigitada = totalDoAno(goals2026?.financeiras?.metaReceita) > 0;
+
     const inputClass = "mt-1 block w-full rounded-xl border border-gray-300 shadow-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange sm:text-sm p-2.5 bg-white text-gray-900";
 
     const renderFinancialGoals = (goals: FinancialGoals) => (
         <div className="space-y-4">
+            <ReferenciaParaAsMetas referencia={referencia} anoBase={anoBase} anoPlano={anoPlano} onIrPara={onIrPara} />
+            <div className="p-4 border rounded-lg bg-gray-50/50">
+                <p className="block text-sm font-medium text-gray-700">Atalho: meta de receita do ano inteiro (R$)</p>
+                <div className="mt-1 flex flex-wrap gap-2 items-center">
+                    <CurrencyInput
+                        aria-label="Meta de receita do ano inteiro"
+                        value={metaDoAno === '' ? null : num(metaDoAno)}
+                        onChange={(v) => setMetaDoAno(v)}
+                        className="w-56 rounded-xl border border-gray-300 p-2.5 bg-white text-gray-900 sm:text-sm focus:border-brand-orange focus:ring-1 focus:ring-brand-orange"
+                        placeholder="Ex: 1.200.000"
+                    />
+                    <button type="button" onClick={distribuirMetaDoAno} disabled={!metaDoAnoValida}
+                        className="px-4 py-2 text-sm font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 disabled:bg-gray-300 disabled:cursor-not-allowed">
+                        Distribuir pelos 12 meses
+                    </button>
+                </div>
+                <p className="mt-2 text-xs text-gray-600">
+                    Digite o total e clique: os 12 meses abaixo são preenchidos seguindo o peso de cada mês em {anoBase} (sem {anoBase}, partes iguais).
+                    {temMetaDigitada ? ' Atenção: troca os valores que já estão nos meses.' : ''} Depois você pode ajustar mês a mês.
+                </p>
+            </div>
             <MonthlyGoalInput
                 label="Meta de Receita (R$)"
                 monthlyData={goals.metaReceita}
@@ -681,6 +725,27 @@ const GoalSetting: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     <li className="p-3 bg-gray-50 rounded-lg"><strong>4. Objetivos.</strong> Para onde vai: cada objetivo pode virar um OKR, com resultados-chave e ações.</li>
                 </ol>
                 <p className="mt-3 text-xs text-gray-500">Ao lado de cada campo aparece uma sugestão calculada com os seus números de {anoBase}. Nada é preenchido sozinho: use o botão "Usar" se fizer sentido.</p>
+            </section>
+
+            <section aria-label="Por que tudo se conecta" className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                <h2 className="text-lg font-bold text-gray-900">Por que tudo se conecta</h2>
+                <p className="text-sm text-gray-700 mt-1">Meta e orçamento andam juntos: um diz aonde você quer chegar, o outro mostra se a conta fecha. A ordem que funciona é um vai e volta:</p>
+                <ol className="mt-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-sm text-gray-700">
+                    {([
+                        ['1. O ano que passou.', `A Coleta de Dados de ${anoBase} é o chão: dela saem o orçamento e as sugestões desta tela.`, 'data-collection', 'Abrir a Coleta de Dados'],
+                        ['2. O orçamento "se nada mudar".', `Em Orçamento e Cenários, no modo "% Crescimento", você vê quanto ${anoPlano} fatura, custa e sobra partindo de ${anoBase}.`, 'scenario-planning', 'Abrir o Orçamento e Cenários'],
+                        ['3. A meta.', 'Com esses dois números na frente (o quadro azul abaixo), você digita aqui a receita e o lucro que quer.', null, ''],
+                        ['4. O orçamento pela meta.', 'De volta ao cenário base, escolha "Partir da meta": a receita dele passa a ser a sua meta e você confere se o EBITDA fecha.', 'scenario-planning', 'Abrir o Orçamento e Cenários'],
+                        ['5. De onde vem o que falta.', 'Em Fechar a meta você decide o que cobre a diferença: preço, clientes novos ou canais.', 'fechar-a-meta', 'Abrir o Fechar a meta'],
+                        ['6. O caixa.', 'O Planejamento Financeiro segue o cenário base, mês a mês. Mudou a meta, muda o caixa.', 'financial-planning', 'Abrir o Planejamento Financeiro'],
+                    ] as const).map(([titulo, texto, view, rotulo]) => (
+                        <li key={titulo} className="p-3 bg-gray-50 rounded-lg">
+                            <strong>{titulo}</strong> {texto}
+                            {view && onIrPara && <> <button type="button" onClick={() => onIrPara(view)} className="text-brand-orange font-semibold hover:underline">{rotulo}</button></>}
+                        </li>
+                    ))}
+                </ol>
+                <p className="mt-3 text-xs text-gray-500">Não precisa acertar de primeira: mude a meta quantas vezes quiser. O orçamento, o Fechar a meta e o caixa acompanham.</p>
             </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
