@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { usePlan } from '../hooks/usePlanData';
-import { MONTHS } from '../types';
+import { MONTHS, View } from '../types';
 import { distribuirMeta, totalDoAno } from '../utils/calculos/orcamentoPelaMeta';
 import { formatCurrency } from '../utils/formatters';
 import { lerValorDigitado } from '../utils/lerValorDigitado';
@@ -11,13 +11,19 @@ const TETO = 1e13;
 const paraTexto = (n: number) => (n > 0 && Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '');
 const mesmoValor = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-const OnboardingWizard: React.FC = () => {
+const OnboardingWizard: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
     const { planData, goals2026, updateCompanyProfile, updateGoal, updateScenarioInputMode, anoPlano, anoBase } = usePlan();
 
     // Logic to determine if wizard should show: Only if logged in AND company name is empty
     // We use local state to close it once finished in this session, even if data is still technically syncing
     const [isVisible, setIsVisible] = useState(true);
-    const [step, setStep] = useState(1);
+    // Com caminho para a importação, a primeira pergunta é se a pessoa já tem a planilha (passo 0).
+    const [step, setStep] = useState(onIrPara ? 0 : 1);
+    // Quem vai trazer a planilha não digita nada aqui: nome, ramo e números vêm dela. Nada é gravado neste clique.
+    const trazerAPlanilha = () => {
+        setIsVisible(false);
+        onIrPara?.('importar-levantamento');
+    };
     
     // Temporary state for inputs
     const [name, setName] = useState('');
@@ -79,11 +85,32 @@ const OnboardingWizard: React.FC = () => {
                 <div className="h-2 bg-gray-100 w-full">
                     <div 
                         className="h-full bg-brand-orange transition-all duration-500 ease-out" 
-                        style={{ width: `${(step / 3) * 100}%` }}
+                        style={{ width: `${(Math.max(step, 0.3) / 3) * 100}%` }}
                     />
                 </div>
 
                 <div className="p-8">
+                    {step === 0 && (
+                        <div className="space-y-6 animate-fadeIn">
+                            <div className="text-center">
+                                <span className="text-4xl">🚀</span>
+                                <h2 className="text-2xl font-bold text-gray-900 mt-4">Bem-vindo ao PLAN {anoPlano}</h2>
+                                <p className="text-gray-600 mt-2">Você já tem a planilha de levantamento preenchida?</p>
+                            </div>
+                            <div className="space-y-3">
+                                <button onClick={trazerAPlanilha}
+                                    className="w-full py-3 px-4 bg-brand-orange text-white font-bold rounded-lg hover:opacity-90 transition-all">
+                                    Sim, vou trazer a planilha
+                                </button>
+                                <p className="text-xs text-gray-500 text-center">Não precisa digitar nada agora: o nome da empresa e os números vêm da planilha. Você confere tudo antes de entrar no plano.</p>
+                                <button onClick={() => setStep(1)}
+                                    className="w-full py-3 px-4 bg-white text-gray-800 font-bold rounded-lg border border-gray-300 hover:bg-gray-50 transition-all">
+                                    Não, vou preencher aqui
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {step === 1 && (
                         <div className="space-y-6 animate-fadeIn">
                             <div className="text-center">

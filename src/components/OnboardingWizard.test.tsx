@@ -197,3 +197,50 @@ describe('OnboardingWizard — revisão da entrega 2', () => {
         });
     });
 });
+
+describe('OnboardingWizard — quem já tem a planilha', () => {
+    afterEach(cleanup);
+
+    it('com caminho para a importação, a primeira pergunta é sobre a planilha, e nenhum campo aparece ainda', () => {
+        preparar();
+        render(<OnboardingWizard onIrPara={vi.fn()} />);
+        expect(screen.getByText('Você já tem a planilha de levantamento preenchida?')).toBeTruthy();
+        expect(screen.queryByPlaceholderText('Ex: Tech Solutions Ltda')).toBeNull();
+    });
+
+    it('"Sim, vou trazer a planilha" abre Trazer meus dados, fecha as boas-vindas e não grava nada', () => {
+        preparar();
+        const irPara = vi.fn();
+        const { container } = render(<OnboardingWizard onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sim, vou trazer a planilha' }));
+        expect(irPara).toHaveBeenCalledTimes(1);
+        expect(irPara).toHaveBeenCalledWith('importar-levantamento');
+        expect(container.innerHTML).toBe('');
+        expect(planoFalso.updateCompanyProfile).not.toHaveBeenCalled();
+        expect(planoFalso.updateGoal).not.toHaveBeenCalled();
+        expect(planoFalso.updateScenarioInputMode).not.toHaveBeenCalled();
+    });
+
+    it('"Não, vou preencher aqui" segue para o nome da empresa, como sempre', () => {
+        preparar();
+        const irPara = vi.fn();
+        render(<OnboardingWizard onIrPara={irPara} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Não, vou preencher aqui' }));
+        expect(screen.getByPlaceholderText('Ex: Tech Solutions Ltda')).toBeTruthy();
+        expect(irPara).not.toHaveBeenCalled();
+    });
+
+    it('sem caminho para a importação, começa direto no nome da empresa', () => {
+        preparar();
+        render(<OnboardingWizard />);
+        expect(screen.getByPlaceholderText('Ex: Tech Solutions Ltda')).toBeTruthy();
+        expect(screen.queryByText('Você já tem a planilha de levantamento preenchida?')).toBeNull();
+    });
+
+    it('empresa que já tem nome não vê as boas-vindas', () => {
+        preparar();
+        planoFalso.planData = { companyProfile: { name: 'Padaria' } };
+        const { container } = render(<OnboardingWizard onIrPara={vi.fn()} />);
+        expect(container.innerHTML).toBe('');
+    });
+});

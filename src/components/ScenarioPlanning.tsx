@@ -115,8 +115,14 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         setBaseScenario(cenario);
         setBaseTrocadaPara(cenario);
     };
+    // Um cenário por vez na tela (abas); a impressão sai com os três. Começa no cenário base.
+    const CENARIOS: ScenarioName[] = ['Otimista', 'Conservador', 'Disruptivo'];
+    const [cenarioEscolhido, setCenarioEscolhido] = useState<ScenarioName | null>(null);
+    const cenarioAberto: ScenarioName = cenarioEscolhido ?? (CENARIOS.includes(baseScenario) ? baseScenario : 'Conservador');
     const irAteOCenario = (cenario: ScenarioName) => {
-        document.getElementById(`cenario-${cenario}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        setCenarioEscolhido(cenario);
+        // O cenário só existe na tela depois de a aba abrir.
+        setTimeout(() => document.getElementById(`cenario-${cenario}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 0);
     };
     const { productivityGainFactor } = planData.analysis.peopleAnalytics;
 
@@ -410,8 +416,24 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             {/* O quadro "De onde vem a receita" mora em Fechar a meta; aqui fica o resultado, em qualquer modo. */}
             <ResultadoDaMeta onIrPara={onIrPara} comFaixa />
 
-            {(['Otimista', 'Conservador', 'Disruptivo'] as ScenarioName[]).map(scenarioName => (
-                <div key={scenarioName} id={`cenario-${scenarioName}`} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4 scroll-mt-4">
+            <div className="no-print bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+                <p id="abas-dos-cenarios" className="text-sm font-semibold text-gray-700 mb-2">Veja e edite um cenário por vez:</p>
+                <div role="tablist" aria-labelledby="abas-dos-cenarios" className="flex flex-wrap gap-2">
+                    {CENARIOS.map(nome => (
+                        <button key={nome} type="button" role="tab" id={`aba-${nome}`} aria-selected={cenarioAberto === nome} aria-controls={`cenario-${nome}`}
+                            onClick={() => setCenarioEscolhido(nome)}
+                            className={clsx("px-4 py-2 text-sm font-semibold rounded-xl border transition-colors",
+                                cenarioAberto === nome ? 'bg-brand-blue text-white border-brand-blue' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50')}>
+                            {nome}{baseScenario === nome ? ' (base)' : ''}
+                        </button>
+                    ))}
+                </div>
+                <p className="text-xs text-gray-500 mt-2">Os três continuam salvos e calculados; a impressão sai com os três.</p>
+            </div>
+
+            {CENARIOS.map(scenarioName => (
+                <div key={scenarioName} id={`cenario-${scenarioName}`} role="tabpanel" aria-labelledby={`aba-${scenarioName}`} hidden={cenarioAberto !== scenarioName}
+                    className={clsx("bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4 scroll-mt-4", cenarioAberto !== scenarioName && 'cenario-fora-da-aba')}>
                     <div className="flex flex-wrap items-center gap-3">
                         <h2 className={clsx("text-2xl font-extrabold", scenarioColors[scenarioName]?.text || 'text-blue-700')}>{`Cenário ${scenarioName}`}</h2>
                         {baseScenario === scenarioName && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-brand-orange text-white">Cenário base</span>}

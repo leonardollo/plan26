@@ -7,9 +7,14 @@ interface Props { referencia: ReferenciaDasMetas; anoBase: number; anoPlano: num
 
 const Numeros: React.FC<{ n: NumerosDeReferencia }> = ({ n }) => (
     <dl className="mt-2 space-y-1 text-sm">
-        <div className="flex justify-between gap-3"><dt className="text-gray-600">Faturamento</dt><dd className="font-semibold text-gray-900">{formatCurrency(n.faturamento)}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-gray-600">EBITDA</dt><dd className="font-semibold text-gray-900">{formatCurrency(n.ebitda)}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-gray-600">Margem EBITDA</dt><dd className="font-semibold text-gray-900">{n.margemPct === null ? '—' : formatPercentage(n.margemPct)}</dd></div>
+        {([['Faturamento', formatCurrency(n.faturamento)], ['EBITDA', formatCurrency(n.ebitda)],
+            ['Margem EBITDA', n.margemPct === null ? '—' : formatPercentage(n.margemPct)]] as const).map(([rotulo, valor]) => (
+            // Valor grande em coluna estreita desce para a linha de baixo, em vez de sair da caixa.
+            <div key={rotulo} className="flex flex-wrap justify-between gap-x-3">
+                <dt className="text-gray-600">{rotulo}</dt>
+                <dd className="font-semibold text-gray-900 text-right break-words min-w-0">{valor}</dd>
+            </div>
+        ))}
     </dl>
 );
 
@@ -24,15 +29,15 @@ const ReferenciaParaAsMetas: React.FC<Props> = ({ referencia, anoBase, anoPlano,
         <section aria-label="Números para se basear" className="p-4 border border-blue-200 bg-blue-50/60 rounded-xl">
             <h3 className="font-bold text-gray-900">Antes de digitar: os números que você já tem</h3>
             <p className="text-sm text-gray-700 mt-1">Use como régua para a meta. Nada aqui é preenchido sozinho.</p>
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3 bg-white border border-gray-200 rounded-lg">
+            <div className="mt-3 grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <div className="p-3 bg-white border border-gray-200 rounded-lg min-w-0">
                     <p className="text-sm font-bold text-brand-blue">O que aconteceu em {anoBase}</p>
                     {base
                         ? <Numeros n={base} />
                         : <p className="mt-2 text-sm text-gray-700">Ainda não há faturamento de {anoBase} na Coleta de Dados.</p>}
                     {onIrPara && <Atalho onClick={() => onIrPara('data-collection')}>Abrir a Coleta de Dados</Atalho>}
                 </div>
-                <div className="p-3 bg-white border border-gray-200 rounded-lg">
+                <div className="p-3 bg-white border border-gray-200 rounded-lg min-w-0">
                     <p className="text-sm font-bold text-brand-blue">
                         O que o orçamento de {anoPlano} projeta{orcamento ? ` (cenário ${orcamento.cenario})` : ''}
                     </p>
