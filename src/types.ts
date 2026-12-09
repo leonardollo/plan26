@@ -683,6 +683,20 @@ export interface ImageEditResult {
   edited: string;
 }
 
+/** Uma linha do imposto por produto ou serviço: quanto ela vende, quanto dessa venda paga imposto e qual imposto. */
+export interface ImpostoPorProduto {
+    id: string;
+    nome: string;
+    /** Receita do ano desta linha, em R$. */
+    receita: number | null;
+    /** Parte da receita da linha que paga imposto, em %. Vazio vale 100. */
+    parteTributada: number | null;
+    /** Anexo do Simples desta linha ('I' a 'V'); '' quando não se aplica. */
+    anexo: string;
+    /** Imposto (%) desta linha. Preenchido, vale mais que o anexo. */
+    aliquota: number | null;
+}
+
 export interface TaxesData {
     regimeTributario: string;
     anexoSimples: string;
@@ -705,6 +719,8 @@ export interface TaxesData {
     aliquotaIncluiIrpjCsll?: boolean;
     /** A empresa disse que não paga ISS nem ICMS. ISS e ICMS em 0 não bastam: é o padrão de todo plano novo. */
     semIssNemIcms?: boolean;
+    /** Imposto que muda de um produto ou serviço para outro. Só alimenta a conta da média; o plano usa a alíquota única. */
+    porProduto?: ImpostoPorProduto[];
 }
 
 export interface Summary2025 {
@@ -1095,6 +1111,8 @@ export interface PlanContextType {
     setBaseScenario: (scenario: ScenarioName) => void;
     updateTracking2026: (month: Month, field: keyof Tracking2026['jan'] | string, value: string) => void;
     updateTaxes: (field: keyof TaxesData, value: string) => void;
+    /** Grava a lista do imposto por produto ou serviço inteira. */
+    updateImpostoPorProduto: (linhas: ImpostoPorProduto[]) => void;
     generateBenchmarkAnalysis: () => Promise<void>;
     /** Grava o texto da análise e devolve as ações propostas pela IA, sem gravá-las (resposta antiga: lista vazia). */
     generateStrategicSummaryAndActions: () => Promise<AcaoSugerida[]>;

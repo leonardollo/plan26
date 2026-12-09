@@ -143,6 +143,14 @@ export const roteiroDosImpostos: RoteiroDaTela = {
             exemplo: 'Serviços com ISS de 5% na sua cidade: digite 5 no campo "ISS da sua cidade (%)".',
         },
         {
+            alvo: '[data-guia="imp-por-produto"]',
+            abrir: ABA_SEUS_IMPOSTOS,
+            titulo: 'Imposto por produto ou serviço',
+            paraQueServe: 'Serve quando o imposto não é igual para tudo o que a empresa vende: um produto paga mais que outro, uma parte da venda não paga imposto, ou a empresa do Simples vende coisas de anexos diferentes. O sistema calcula o imposto de cada linha e faz a média pelo peso de cada uma na receita.',
+            comoPreencher: 'Clique em "Acrescentar produto ou serviço", ou traga os produtos da Coleta de Dados. Em cada linha, digite a receita do ano. Em "Quanto dessa receita paga imposto", deixe vazio se paga sobre tudo, ou digite 0 se não paga nada. No Simples, escolha o anexo da linha. Se souber o percentual certo, digite em "Imposto (%)": ele vale mais que o anexo. Quando todas as linhas estiverem completas, aparece a média. Ela só entra no plano quando você clica em "Usar ...%". O plano usa esse percentual igual nos doze meses.',
+            exemplo: 'Loja com R$ 800.000 no Anexo I e manutenção com R$ 400.000 no Anexo III: 8,83% e 13,03%, média de 10,23%.',
+        },
+        {
             alvo: '[data-guia="imp-detalhes"]',
             abrir: ABA_SEUS_IMPOSTOS,
             titulo: '5. Detalhes (opcional)',
