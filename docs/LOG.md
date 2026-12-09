@@ -3,6 +3,29 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-08 — Orçamento com um cenário por vez e boas-vindas que perguntam pela planilha
+
+- **O quê:** ramo `feat/boas-vindas-planilha-e-abas-orcamento`, sobre `main`. Nível Normal + Sensível (`src/App.tsx`,
+  uma linha: o assistente recebe a troca de tela).
+- **Por quê:** Leonardo, em 08/12: a tela de orçamento "tá confusa e ruim de ler"; e "por que no início aparece pra
+  preencher algumas informações, se vamos puxar da planilha?". Os dois aprovados por ele ("1-SIM 2-SIM").
+  - **Orçamento e Cenários:** abas "Veja e edite um cenário por vez" (Otimista, Conservador, Disruptivo; a base vem
+    marcada). Abre no cenário base. "Ver e editar o …" dos cartões abre a aba. Os três continuam calculados e gravados.
+  - **Boas-vindas:** a primeira pergunta é "Você já tem a planilha de levantamento preenchida?". "Sim, vou trazer a
+    planilha" fecha o assistente e abre Trazer meus dados, sem gravar nada. "Não, vou preencher aqui" segue como antes.
+  - **Metas:** no quadro de referência, valor grande desce de linha em vez de sair da caixa (visto cortado em produção).
+  - **Saiu de tela:** em Orçamento e Cenários, dois dos três cenários deixam de aparecer ao mesmo tempo (ficam a um
+    clique, na aba). Exceção à regra "nunca esconder", aprovada pelo Leonardo para esta tela. Na impressão saem os três
+    (`.cenario-fora-da-aba[hidden]` em `index.css`).
+- **Verificação:** `tsc` limpo, 147 arquivos / 2729 testes, `vite build` ok (Node 24), em `9c324e8`.
+  - **Não conferido:** as telas no navegador e no celular; a impressão com os três cenários (só a regra de CSS foi
+    escrita, nenhuma página foi impressa).
+- **Revisão:** Codex, processo separado, base + segurança sobre `9c324e8`: sem achado nas duas. Segurança declarou não
+  ter verificado REST real, políticas aplicadas no banco nem execução no navegador.
+- **Em aberto:** quem clica "Sim, vou trazer a planilha" e sai sem importar vê as boas-vindas de novo ao recarregar (o
+  assistente some quando a empresa tem nome, e o nome vem da planilha).
+  Commits: `9c324e8`.
+
 ## 2026-12-08 — Metas: números para se basear, atalho do ano e a ordem que conecta tudo
 
 - **O quê:** ramo `feat/referencia-nas-metas`, sobre `main`. Nível Normal (`GoalSetting.tsx`, componente e conta novos).
