@@ -3,6 +3,46 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-09 — Guia de preenchimento: "Me mostre como preencher esta tela" em 14 telas
+
+- **O quê:** ramo `feat/guia-de-preenchimento`, sobre `main`. Nível Normal (nenhum caminho sensível; o botão entra em
+  `AreaDoPlano.tsx`).
+- **Por quê:** Leonardo, em 08/12: "um passo a passo como se fosse alguém explicando e o mouse andando e abrindo as
+  caixas e mostrando como preencher, o que serve cada ponto, bem no detalhe". Escolheu guia dentro do sistema, em todas
+  as telas do plano.
+  - **Motor** (`src/components/guia/GuiaDaTela.tsx`, `src/guia/alvos.ts`, `src/guia/tipos.ts`): escurece a tela, ilumina
+    um ponto por vez, leva um ponteiro até ele e mostra "Para que serve", "Como preencher" e "Exemplo", com Voltar /
+    Próximo / Terminar, Esc e setas. Abre sozinho a aba ou caixa onde o ponto mora (lista `abrir`, de fora para dentro),
+    e só clica em `[role="tab"]`, `[aria-expanded]`, `summary` ou `[data-guia-abre]`: nunca em botão que grava, apaga,
+    importa, recalcula ou chama IA. Enquanto aberto, o resto da página fica `inert` e o Tab dá a volta no balão. Ponto
+    ausente no estado atual do plano: o balão explica mesmo assim e avisa.
+  - **Roteiros** (`src/guia/roteiros/<tela>.ts`, cerca de 290 passos): Trazer meus dados (13), Coleta (53), Impostos
+    (25), Análise Estratégica (25), Metas (23), Calendário e economia (13), OKRs e KPIs (20), Comercial e RH (25), Fechar
+    a meta (13), Funil de Marketing (8), Plano de Ação (17), Orçamento e Cenários (6), Planejamento Financeiro (19),
+    Resumo do Plano (7). Cada ponto marcado na tela com `data-guia`; componentes locais ganharam prop opcional `guia`.
+  - **Saiu de tela:** nada. Entrou um botão no topo de cada uma das 14 telas.
+- **Verificação:** em `2a10a65` (antes da correção da revisão): `tsc` limpo, 153 arquivos / 2762 testes, `vite build`
+  ok (Node 24). Cada tela tem o teste "todo ponto do roteiro existe na tela". Motor visto no Chrome numa página de teste
+  local (sem dados reais): foco, ponteiro, aba que abre sozinha, rolagem, balão dentro da janela com ponto de 900 px,
+  página inerte, botão "Salvar" da página nunca acionado.
+  Em `2aa8b4d` (com a correção): `tsc` limpo, 153 arquivos / 2766 testes, `vite build` ok. A primeira tentativa dessa
+  rodada estourou o tempo em 7 testes de outras telas porque o Mac estava com carga 30 a 87 (processos alheios); com a
+  máquina normal, passou inteira.
+  - **Não conferido:** os 14 roteiros não foram vistos um a um no sistema real (o ambiente local aponta para o banco de
+    produção; não entrei). Celular não conferido.
+- **Revisão:** Codex, processo separado, base sobre `2a10a65`: 2 achados P2, os dois corrigidos em `2aa8b4d` com teste
+  visto falhar antes (balão podia sair da janela baixa; Tab alcançava os campos por baixo do guia). Re-revisão de
+  `2aa8b4d` não concluiu (saída vazia, máquina sobrecarregada); não era obrigatória (nenhum blocker).
+- **Em aberto:**
+  - Telas de execução (Lançar o mês, Previsão, Caixa, Ritmo) ainda sem roteiro.
+  - Achados dos roteiristas no código, **não corrigidos** (o guia só avisa): "Recalcular todos os cenários" refaz também
+    o cenário editado à mão; `PeopleDataSheet` grava "Nº Contratações" na chave `contratações` e o tipo é `contratacoes`;
+    vários "×" apagam sem confirmar (canal, setor, OKR, ação, linha personalizada da Coleta, investimento); "Gerar
+    sugestões com IA" dos OKRs grava direto; "Cenário usado na conta" do Financeiro troca o cenário base do plano; taxa
+    de crescimento do mercado vazia tira 1,5 ponto da nota; aviso verde dos Impostos promete recálculo que só acontece
+    com a linha vazia; `CurrencyInput` lê "2.5" como 25.
+  Commits: `c72c428`, `2a10a65`, `2aa8b4d`.
+
 ## 2026-12-08 — Orçamento com um cenário por vez e boas-vindas que perguntam pela planilha
 
 - **O quê:** ramo `feat/boas-vindas-planilha-e-abas-orcamento`, sobre `main`. Nível Normal + Sensível (`src/App.tsx`,
