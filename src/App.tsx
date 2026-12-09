@@ -100,7 +100,7 @@ const MainLayout: React.FC<{ user: User, onLogout: () => void }> = ({ user, onLo
         return (
             <div className="flex flex-col h-screen">
                 <AreaDoPlano user={user} onLogout={onLogout} currentView={currentView} setCurrentView={setCurrentView} onAbrirPlano={setPlanoAberto}>
-                    <OnboardingWizard />
+                    <OnboardingWizard onIrPara={setCurrentView} />
                 </AreaDoPlano>
             </div>
         );

@@ -246,6 +246,9 @@ tbody tr:hover {
     print-color-adjust: exact !important;
   }
 
+  /* Orçamento e Cenários: na tela é um cenário por vez; no papel saem os três. */
+  .cenario-fora-da-aba[hidden] { display: block !important; }
+
   .no-print, button, nav, #error-display, #loading-display {
     display: none !important;
   }

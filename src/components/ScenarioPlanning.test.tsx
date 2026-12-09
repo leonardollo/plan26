@@ -22,9 +22,9 @@ describe('ScenarioPlanning — modo de projeção', () => {
         const updateScenarioInputMode = vi.fn();
         usar(todosEmPercentual, { updateScenarioInputMode });
         render(<ScenarioPlanning />);
-        expect(screen.getAllByRole('button', { name: '% Crescimento' })).toHaveLength(3);
-        expect(screen.getAllByRole('button', { name: 'Manual' })).toHaveLength(3);
-        const meta = screen.getAllByRole('button', { name: 'Partir da meta' });
+        expect(screen.getAllByRole('button', { name: '% Crescimento', hidden: true })).toHaveLength(3);
+        expect(screen.getAllByRole('button', { name: 'Manual', hidden: true })).toHaveLength(3);
+        const meta = screen.getAllByRole('button', { name: 'Partir da meta', hidden: true });
         expect(meta).toHaveLength(3);
         fireEvent.click(meta[1]);
         expect(updateScenarioInputMode).toHaveBeenCalledWith('Conservador', 'meta');
@@ -129,7 +129,8 @@ describe('ScenarioPlanning — levar as ações do cenário para o Plano de Aç�
     it('cada linha vira proposta; aceita uma a uma; linha já no plano é marcada; HTML continua texto', () => {
         const adicionar = comTexto('- Abrir filial\n<img src=x onerror=alert(1)>\n\nContratar vendedor', [{ id: 'a', what: 'contratar VENDEDOR' }]);
         const { container } = render(<ScenarioPlanning />);
-        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        fireEvent.click(screen.getByRole('tab', { name: /^Otimista/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Levar para o Plano de Ação' }));
         const caixa = screen.getByRole('region', { name: 'Ações do cenário Otimista para o Plano de Ação' });
         expect(caixa.querySelector('img')).toBeNull();
         expect(container.querySelector('img[src="x"]')).toBeNull();
@@ -148,7 +149,8 @@ describe('ScenarioPlanning — levar as ações do cenário para o Plano de Aç�
         const linhas = Array.from({ length: 17 }, (_, i) => `Ação ${i + 1}`);
         comTexto(linhas.join('\n'));
         const r = render(<ScenarioPlanning />);
-        fireEvent.click(screen.getAllByRole('button', { name: 'Levar para o Plano de Ação' })[0]);
+        fireEvent.click(screen.getByRole('tab', { name: /^Otimista/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Levar para o Plano de Ação' }));
         expect(screen.getByText('Mostrando 15 de 17; aceite ou ignore para ver as próximas.')).toBeTruthy();
         expect(screen.queryByText('Ação 16')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Ignorar: Ação 1' }));
@@ -163,8 +165,8 @@ describe('ScenarioPlanning — levar as ações do cenário para o Plano de Aç�
     it('rótulos dos botões de IA dizem o que fazem, e que não criam ações', () => {
         comTexto('');
         render(<ScenarioPlanning />);
-        expect(screen.getAllByRole('button', { name: 'Sugerir gatilhos de decisão com IA' })).toHaveLength(3);
-        expect(screen.getAllByRole('button', { name: 'Explicar o efeito da nota estratégica com IA' })).toHaveLength(3);
+        expect(screen.getAllByRole('button', { name: 'Sugerir gatilhos de decisão com IA', hidden: true })).toHaveLength(3);
+        expect(screen.getAllByRole('button', { name: 'Explicar o efeito da nota estratégica com IA', hidden: true })).toHaveLength(3);
         expect(screen.getAllByText('Isto não cria ações; para ações, use o botão acima.')).toHaveLength(3);
         expect(screen.queryByText(/orcamento|cenarios|acoes/)).toBeNull();
     });
@@ -243,5 +245,56 @@ describe('ScenarioPlanning — escolher o cenário base entre os 3', () => {
         expect(within(quadro()).getAllByText('EBITDA')).toHaveLength(3);
         expect(within(quadro()).getAllByText('Margem EBITDA')).toHaveLength(3);
         expect(within(quadro()).getByText('Visão rápida dos 3 cenários lado a lado')).toBeTruthy();
+    });
+});
+
+describe('ScenarioPlanning — um cenário por vez (abas)', () => {
+    const painel = (nome: string) => document.getElementById(`cenario-${nome}`) as HTMLElement;
+    const aVista = () => ['Otimista', 'Conservador', 'Disruptivo'].filter(n => !painel(n).hidden);
+
+    it('abre no cenário base, e os outros dois continuam no documento (a impressão sai com os três)', () => {
+        usar(todosEmPercentual, { baseScenario: 'Disruptivo' });
+        render(<ScenarioPlanning />);
+        expect(aVista()).toEqual(['Disruptivo']);
+        expect(screen.getByRole('tab', { name: 'Disruptivo (base)' }).getAttribute('aria-selected')).toBe('true');
+        expect(painel('Otimista')).toBeTruthy();
+        expect(painel('Conservador').className).toContain('cenario-fora-da-aba');
+        expect(painel('Disruptivo').className).not.toContain('cenario-fora-da-aba');
+    });
+
+    it('clicar na aba troca o cenário à vista, sem gravar nada no plano', () => {
+        const setBaseScenario = vi.fn();
+        const updateScenarioInputMode = vi.fn();
+        usar(todosEmPercentual, { baseScenario: 'Conservador', setBaseScenario, updateScenarioInputMode });
+        render(<ScenarioPlanning />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Otimista' }));
+        expect(aVista()).toEqual(['Otimista']);
+        expect(screen.getByRole('heading', { name: 'Cenário Otimista' })).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Cenário Conservador' })).toBeNull();
+        expect(setBaseScenario).not.toHaveBeenCalled();
+        expect(updateScenarioInputMode).not.toHaveBeenCalled();
+    });
+
+    it('"Ver e editar o Disruptivo", no cartão, abre a aba dele', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        render(<ScenarioPlanning />);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver e editar o Disruptivo' }));
+        expect(aVista()).toEqual(['Disruptivo']);
+    });
+
+    it('trocar o cenário base depois de escolher uma aba não tira a pessoa da aba em que está', () => {
+        usar(todosEmPercentual, { baseScenario: 'Conservador' });
+        const r = render(<ScenarioPlanning />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Otimista' }));
+        planoFalso.baseScenario = 'Disruptivo';
+        r.rerender(<ScenarioPlanning />);
+        expect(aVista()).toEqual(['Otimista']);
+        expect(screen.getByRole('tab', { name: 'Disruptivo (base)' })).toBeTruthy();
+    });
+
+    it('plano antigo sem cenário base válido: abre no Conservador', () => {
+        usar(todosEmPercentual, { baseScenario: undefined });
+        render(<ScenarioPlanning />);
+        expect(aVista()).toEqual(['Conservador']);
     });
 });
