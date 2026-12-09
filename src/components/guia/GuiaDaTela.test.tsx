@@ -117,4 +117,57 @@ describe('GuiaDaTela', () => {
         expect(screen.getByTestId('guia-tampa').className).toContain('inset-0');
         expect(screen.getByText('O guia só mostra. Nada é preenchido nem gravado.')).toBeTruthy();
     });
+
+    it('janela baixa com o ponto embaixo: o balão vai para cima do ponto e cabe inteiro no espaço que existe', () => {
+        const alturaAntes = window.innerHeight;
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 500 });
+        const medida = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 300, left: 100, width: 200, height: 100, bottom: 400, right: 300, x: 100, y: 300, toJSON: () => ({}) } as DOMRect);
+        try {
+            montar();
+            const balao = screen.getByRole('dialog');
+            // Abaixo do ponto sobram menos de 100 px: o balão sobe, e a altura máxima é o espaço acima do ponto.
+            expect(balao.style.top).toBe('');
+            expect(parseFloat(balao.style.bottom)).toBeGreaterThan(500 - 300);
+            expect(parseFloat(balao.style.maxHeight)).toBeLessThanOrEqual(300 - 6);
+            expect(parseFloat(balao.style.maxHeight)).toBeGreaterThan(150);
+        } finally {
+            medida.mockRestore();
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: alturaAntes });
+        }
+    });
+
+    it('ponto que ocupa a janela inteira: o balão fica preso embaixo da janela, sem sair dela', () => {
+        const alturaAntes = window.innerHeight;
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 500 });
+        const medida = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 10, left: 100, width: 600, height: 480, bottom: 490, right: 700, x: 100, y: 10, toJSON: () => ({}) } as DOMRect);
+        try {
+            montar();
+            const balao = screen.getByRole('dialog');
+            expect(balao.style.bottom).toBe('8px');
+            expect(parseFloat(balao.style.maxHeight)).toBeLessThanOrEqual(500 - 16);
+        } finally {
+            medida.mockRestore();
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: alturaAntes });
+        }
+    });
+
+    it('enquanto o guia está aberto, a tela por baixo fica inerte (nem o teclado chega nela); ao fechar, volta', () => {
+        const { unmount } = render(<><div data-testid="tela"><input /></div><GuiaDaTela roteiro={ROTEIRO} onFechar={vi.fn()} /></>);
+        const raizDaTela = screen.getByTestId('tela').parentElement!;
+        expect(raizDaTela.hasAttribute('inert')).toBe(true);
+        expect(screen.getByRole('dialog').closest('[inert]')).toBeNull();
+        unmount();
+        expect(raizDaTela.hasAttribute('inert')).toBe(false);
+    });
+
+    it('Tab no último botão volta ao primeiro, e Shift+Tab no primeiro vai ao último: o foco não sai do guia', () => {
+        montar();
+        const fechar = screen.getByRole('button', { name: 'Fechar o guia' });
+        const proximo = screen.getByRole('button', { name: 'Próximo' });
+        proximo.focus();
+        fireEvent.keyDown(proximo, { key: 'Tab' });
+        expect(document.activeElement).toBe(fechar);
+        fireEvent.keyDown(fechar, { key: 'Tab', shiftKey: true });
+        expect(document.activeElement).toBe(proximo);
+    });
 });

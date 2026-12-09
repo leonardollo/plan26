@@ -15,7 +15,7 @@ const medir = (el: HTMLElement): Caixa => {
 /**
  * Passo a passo de uma tela: escurece o resto, ilumina um ponto por vez, leva o ponteiro até ele e explica
  * para que serve e como preencher. Só mostra: não digita, não grava e não aperta botão da tela (abre, no
- * máximo, a aba ou caixa onde o ponto mora). Enquanto está aberto, a tela por baixo não recebe clique.
+ * máximo, a aba ou caixa onde o ponto mora). Enquanto está aberto, a tela por baixo não recebe clique nem teclado.
  */
 const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = ({ roteiro, onFechar }) => {
     const [indice, setIndice] = useState(0);
@@ -52,10 +52,29 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
 
     useEffect(() => { balaoRef.current?.focus(); }, [indice]);
 
+    // Enquanto o guia está aberto, o resto da página fica inerte: nem o mouse nem o teclado (Tab, Enter) chegam nos
+    // campos e botões por baixo. Ao fechar, tudo volta como estava, e o foco volta para onde estava.
+    const raizRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const inertes = Array.from(document.body.children).filter(el => el !== raizRef.current && !el.hasAttribute('inert'));
+        inertes.forEach(el => el.setAttribute('inert', ''));
+        return () => { inertes.forEach(el => el.removeAttribute('inert')); antes?.focus?.(); };
+    }, []);
+
     const avancar = () => (ultimo ? onFechar() : setIndice(i => i + 1));
     const voltar = () => setIndice(i => Math.max(0, i - 1));
     const aoTeclar = (e: React.KeyboardEvent) => {
-        if (e.key === 'Escape') { e.stopPropagation(); onFechar(); }
+        if (e.key === 'Tab') {
+            // O foco dá a volta dentro do balão, sem sair para a página.
+            const focaveis = Array.from(balaoRef.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+            if (focaveis.length === 0) { e.preventDefault(); return; }
+            const primeiro = focaveis[0]; const derradeiro = focaveis[focaveis.length - 1];
+            const atual = document.activeElement;
+            if (e.shiftKey && (atual === primeiro || atual === balaoRef.current)) { e.preventDefault(); derradeiro.focus(); }
+            else if (!e.shiftKey && atual === derradeiro) { e.preventDefault(); primeiro.focus(); }
+        }
+        else if (e.key === 'Escape') { e.stopPropagation(); onFechar(); }
         else if (e.key === 'ArrowRight') avancar();
         else if (e.key === 'ArrowLeft') voltar();
     };
@@ -65,23 +84,32 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
     const larguraDaJanela = window.innerWidth || 1024;
     const alturaDaJanela = window.innerHeight || 768;
     const telaEstreita = larguraDaJanela < 640;
-    // Tela estreita: o balão fica preso embaixo, ou em cima quando o ponto está na metade de baixo.
-    // Tela larga: logo abaixo do ponto se couber, senão acima; nunca para fora da janela.
+    // O balão nunca sai da janela: a altura máxima é o espaço que existe onde ele fica, e o texto rola dentro dele.
+    // Tela estreita: preso embaixo, ou em cima quando o ponto está na metade de baixo.
+    // Tela larga: abaixo do ponto se couber, senão acima; se o ponto toma a janela toda, preso embaixo dela.
+    const MARGEM = 8;
+    const alturaLivre = alturaDaJanela - MARGEM * 2;
     let posicao: React.CSSProperties;
-    if (!caixa) posicao = { top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: `min(${LARGURA_DO_BALAO}px, calc(100vw - 16px))` };
+    if (!caixa) posicao = { top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: `min(${LARGURA_DO_BALAO}px, calc(100vw - 16px))`, maxHeight: alturaLivre };
     else if (telaEstreita) {
         const pontoEmbaixo = caixa.top + caixa.height / 2 > alturaDaJanela / 2;
-        posicao = { left: 8, right: 8, ...(pontoEmbaixo ? { top: 8 } : { bottom: 8 }) };
+        posicao = { left: MARGEM, right: MARGEM, maxHeight: Math.min(alturaDaJanela * 0.55, alturaLivre), ...(pontoEmbaixo ? { top: MARGEM } : { bottom: MARGEM }) };
     } else {
-        const left = Math.max(8, Math.min(caixa.left, larguraDaJanela - LARGURA_DO_BALAO - 8));
-        const espacoAbaixo = alturaDaJanela - (caixa.top + caixa.height);
-        posicao = espacoAbaixo >= 280 || espacoAbaixo >= caixa.top
-            ? { left, width: LARGURA_DO_BALAO, top: Math.min(caixa.top + caixa.height + 12, alturaDaJanela - 120) }
-            : { left, width: LARGURA_DO_BALAO, bottom: Math.min(alturaDaJanela - caixa.top + 12, alturaDaJanela - 120) };
+        const left = Math.max(MARGEM, Math.min(caixa.left, larguraDaJanela - LARGURA_DO_BALAO - MARGEM));
+        const espacoAbaixo = alturaDaJanela - (caixa.top + caixa.height) - 12 - MARGEM;
+        const espacoAcima = caixa.top - 12 - MARGEM;
+        const MINIMO = 180;
+        if (espacoAbaixo >= 280 || (espacoAbaixo >= MINIMO && espacoAbaixo >= espacoAcima)) {
+            posicao = { left, width: LARGURA_DO_BALAO, top: caixa.top + caixa.height + 12, maxHeight: espacoAbaixo };
+        } else if (espacoAcima >= MINIMO) {
+            posicao = { left, width: LARGURA_DO_BALAO, bottom: alturaDaJanela - caixa.top + 12, maxHeight: espacoAcima };
+        } else {
+            posicao = { left, width: LARGURA_DO_BALAO, bottom: MARGEM, maxHeight: Math.min(alturaDaJanela * 0.6, alturaLivre) };
+        }
     }
 
     return createPortal(
-        <div className="guia-da-tela no-print" onKeyDown={aoTeclar}>
+        <div ref={raizRef} className="guia-da-tela no-print" onKeyDown={aoTeclar}>
             {/* Tampa: a tela por baixo não recebe clique enquanto o guia explica. */}
             <div data-testid="guia-tampa" className="fixed inset-0 z-[9990]" style={caixa ? undefined : { background: 'rgba(15, 23, 42, 0.65)' }} />
             {caixa && (
@@ -95,7 +123,7 @@ const GuiaDaTela: React.FC<{ roteiro: RoteiroDaTela; onFechar: () => void }> = (
                 </>
             )}
             <div ref={balaoRef} role="dialog" aria-modal="true" aria-labelledby="guia-titulo" tabIndex={-1}
-                className="fixed z-[9992] bg-white rounded-2xl shadow-2xl border border-gray-200 p-5 text-left outline-none max-h-[70vh] overflow-y-auto"
+                className="fixed z-[9992] bg-white rounded-2xl shadow-2xl border border-gray-200 p-5 text-left outline-none overflow-y-auto"
                 style={posicao}>
                 <div className="flex items-start justify-between gap-3">
                     <p className="text-xs font-semibold text-brand-orange">{roteiro.titulo} · Passo {indice + 1} de {total}</p>
