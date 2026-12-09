@@ -3,6 +3,37 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-09 — Imposto por produto ou serviço, com mais de um anexo do Simples
+
+- **O quê:** ramo `feat/imposto-por-produto`, sobre `main`. Nível Normal + Sensível (`src/hooks/usePlanData.tsx` e
+  `src/services/planos.ts`: a lista nova é gravada e lida junto com os impostos).
+- **Por quê:** Leonardo, em 09/12: há clientes que não tributam sobre todo o faturamento, o imposto varia de acordo com
+  os produtos e, no Simples, pode haver mais de um anexo. A tela só aceitava um anexo e um percentual para tudo.
+  - **Caixa "Imposto por produto ou serviço"**, na tela de Impostos, abaixo das três caixas de "como chegar ao número".
+    Cada linha: nome, receita do ano, "quanto dessa receita paga imposto (%)" (vazio vale 100; 0 é isento), anexo do
+    Simples (só no Simples) e imposto (%) próprio (digitado, vale mais que o anexo).
+  - **Conta** (`src/utils/calculos/impostoPorProduto.ts`): no Simples a faixa vem do faturamento da empresa inteira (o
+    da caixa "Pela tabela do Simples"; sem ele, a soma das linhas) e cada linha usa a tabela do seu anexo. A média é
+    imposto das linhas ÷ receita das linhas. Linha com receita e sem imposto: não há média e a linha diz o que falta.
+  - **"Usar X%"** grava a média (no meio ponto, como os outros botões da tela) em "Imposto sobre a venda". Nada entra no
+    plano sem esse clique. Média 0 não pode ser usada (o plano lê 0 como "não informado").
+  - **"Trazer N produtos da Coleta de Dados"** copia nome e receita do portfólio para as linhas que ainda não existem.
+  - Apagar linha pede confirmação. Limite de 50 linhas; nome com até 120 letras. A lista gravada é conferida na leitura.
+  - **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 150 arquivos / 2760 testes, `vite build` ok (Node 24), em `838731e`.
+  - **Não conferido:** a tela no navegador e no celular. Nenhum contador conferiu a conta.
+- **Revisão:** Codex, processo separado, base + segurança sobre `f3ef2d4`. Segurança: sem achado (declarou não ter
+  testado requisições reais nem a configuração de produção). Base: 1 achado, corrigido em `838731e` com teste visto
+  falhar antes: passar pelo campo com Tab apagava o 0 (linha isenta virava 100% tributada). Re-revisão de `838731e`:
+  sem achado (declarou não ter rodado os testes, ambiente somente leitura).
+- **Em aberto:**
+  - O plano continua com uma alíquota só, igual nos doze meses: a mistura de produtos mês a mês não muda o imposto.
+  - Simples: a conta não trata fator R (Anexo III ou V pela folha), substituição tributária, monofásico nem ISS e ICMS
+    pagos por fora acima de R$ 3,6 milhões. Nesses casos o cliente digita o imposto (%) da linha.
+  - A lista não é copiada para o plano do ano seguinte (a receita seria a do ano velho).
+  - O guia "Me mostre como preencher" (PR 58) ainda não tem passo para esta caixa.
+  Commits: `f3ef2d4`, `838731e`.
+
 ## 2026-12-09 — Mudar o nome da empresa pelo menu; nomes repetidos ganham número
 
 - **O quê:** ramo `feat/renomear-empresa`, sobre `main`. Nível Normal (`Sidebar.tsx` e `src/utils/rotulosDasEmpresas.ts`).
