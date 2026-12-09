@@ -344,6 +344,58 @@ describe('Sidebar — empresas do login', () => {
     expect(setCurrentView).not.toHaveBeenCalled();
   });
 
+  it('duas empresas com o mesmo nome: a lista mostra o número de cada uma', () => {
+    plano({ empresas: [{ numero: 1, nome: 'Sicscon' }, { numero: 2, nome: 'Sicscon' }], empresaAberta: 1, podeCriarEmpresa: true, trocarEmpresa: vi.fn(async () => true) });
+    montar();
+    expect([...seletorDeEmpresa().options].map(o => o.textContent)).toEqual(['Sicscon (empresa 1)', 'Sicscon (empresa 2)']);
+  });
+
+  it('"Mudar o nome desta empresa": abre o campo com o nome atual, e "Guardar" grava só o nome, sem espaço sobrando', () => {
+    const updateCompanyProfile = vi.fn();
+    plano({ empresas: [{ numero: 1, nome: 'Sicscon' }, { numero: 2, nome: 'Sicscon' }], empresaAberta: 2, podeCriarEmpresa: true, trocarEmpresa: vi.fn(async () => true), updateCompanyProfile });
+    montar();
+    expect(screen.queryByLabelText('Nome desta empresa')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mudar o nome desta empresa' }));
+    const campo = screen.getByLabelText('Nome desta empresa') as HTMLInputElement;
+    expect(campo.value).toBe('Sicscon');
+    fireEvent.change(campo, { target: { value: '  Hupernikao  ' } });
+    expect(updateCompanyProfile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar o nome' }));
+    expect(updateCompanyProfile).toHaveBeenCalledTimes(1);
+    expect(updateCompanyProfile).toHaveBeenCalledWith('name', 'Hupernikao');
+    expect(screen.queryByLabelText('Nome desta empresa')).toBeNull();
+  });
+
+  it('mudar o nome: "Cancelar" não grava; nome vazio ou igual ao de agora não deixa guardar', () => {
+    const updateCompanyProfile = vi.fn();
+    plano({ empresas: [{ numero: 1, nome: 'Sicscon' }, { numero: 2, nome: 'Outra' }], empresaAberta: 1, podeCriarEmpresa: true, trocarEmpresa: vi.fn(async () => true), updateCompanyProfile });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Mudar o nome desta empresa' }));
+    const guardar = () => screen.getByRole('button', { name: 'Guardar o nome' }) as HTMLButtonElement;
+    expect(guardar().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Nome desta empresa'), { target: { value: '   ' } });
+    expect(guardar().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Nome desta empresa'), { target: { value: 'Novo nome' } });
+    expect(guardar().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(updateCompanyProfile).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Nome desta empresa')).toBeNull();
+  });
+
+  it('mudar o nome: Enter guarda; com uma empresa só o botão não aparece (o nome muda em Configurações)', () => {
+    const updateCompanyProfile = vi.fn();
+    plano({ empresas: [{ numero: 1, nome: 'A' }, { numero: 2, nome: 'B' }], empresaAberta: 1, podeCriarEmpresa: true, trocarEmpresa: vi.fn(async () => true), updateCompanyProfile });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Mudar o nome desta empresa' }));
+    fireEvent.change(screen.getByLabelText('Nome desta empresa'), { target: { value: 'C' } });
+    fireEvent.submit(screen.getByLabelText('Nome desta empresa').closest('form')!);
+    expect(updateCompanyProfile).toHaveBeenCalledWith('name', 'C');
+    cleanup();
+    plano({ empresas: [{ numero: 1, nome: 'A' }], empresaAberta: 1, podeCriarEmpresa: true });
+    montar();
+    expect(screen.queryByRole('button', { name: 'Mudar o nome desta empresa' })).toBeNull();
+  });
+
   it('no teto (não pode criar) o seletor continua e o botão some', () => {
     plano({ empresas: DUAS, empresaAberta: 1, podeCriarEmpresa: false, trocarEmpresa: vi.fn(async () => true) });
     montar();
