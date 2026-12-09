@@ -344,3 +344,7 @@ tbody tr:hover {
     padding: 4px 6px !important;
   }
 }
+
+/* Guia de preenchimento: o foco e o ponteiro andam de um ponto ao outro. */
+.guia-foco, .guia-ponteiro { transition: top 450ms ease, left 450ms ease, width 450ms ease, height 450ms ease; }
+@media (prefers-reduced-motion: reduce) { .guia-foco, .guia-ponteiro { transition: none; } }

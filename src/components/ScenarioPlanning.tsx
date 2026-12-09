@@ -181,7 +181,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
         };
 
         return (
-             <div className="@container -mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
+             <div data-guia="orc-tabela" className="@container -mx-6 overflow-x-auto xl:overflow-x-hidden border-y border-gray-100 bg-white">
                 <table className="w-full table-fixed min-w-[1100px] xl:min-w-0 text-sm">
                     <thead className="bg-gray-50 text-gray-500">
                         <tr>
@@ -291,7 +291,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button 
+                    <button data-guia="orc-recalcular"
                         onClick={() => recalculateAllScenarios()}
                         className="flex items-center gap-2 px-5 py-2.5 font-semibold text-white bg-brand-orange rounded-xl hover:bg-orange-700 shadow-md shadow-orange-200 btn-glow shadow-sm text-sm no-print transition-colors"
                         title={`Recalcular todos os cenários com base nos dados atuais de ${anoBase}`}
@@ -333,7 +333,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             </ComoSeConecta>
 
             {/* COMPARACAO LADO A LADO DOS 3 CENARIOS */}
-            <section aria-labelledby="comparativo-de-cenarios" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
+            <section data-guia="orc-comparativo" aria-labelledby="comparativo-de-cenarios" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-300">
                 <h2 id="comparativo-de-cenarios" className="text-lg font-bold text-gray-900 mb-1">Comparativo de Cenários</h2>
                 <p className="text-xs text-gray-400 mb-2">Visão rápida dos 3 cenários lado a lado</p>
                 <p className="text-sm text-gray-700 mb-5">
@@ -416,7 +416,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
             {/* O quadro "De onde vem a receita" mora em Fechar a meta; aqui fica o resultado, em qualquer modo. */}
             <ResultadoDaMeta onIrPara={onIrPara} comFaixa />
 
-            <div className="no-print bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <div data-guia="orc-abas" className="no-print bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
                 <p id="abas-dos-cenarios" className="text-sm font-semibold text-gray-700 mb-2">Veja e edite um cenário por vez:</p>
                 <div role="tablist" aria-labelledby="abas-dos-cenarios" className="flex flex-wrap gap-2">
                     {CENARIOS.map(nome => (
@@ -439,7 +439,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         {baseScenario === scenarioName && <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-brand-orange text-white">Cenário base</span>}
                     </div>
                     
-                    <div className="flex items-center gap-4 no-print">
+                    <div data-guia="orc-modo" className="flex items-center gap-4 no-print">
                         <label className="text-sm font-medium">Modo de projeção:</label>
                         <div className="flex rounded-md shadow-sm">
                             <button onClick={() => updateScenarioInputMode(scenarioName, 'percentage')} className={clsx("px-3 py-1 text-sm font-semibold rounded-l-md", planData.scenariosInputMode[scenarioName] === 'percentage' ? 'bg-brand-orange text-white' : 'bg-gray-200 text-gray-700')}>% Crescimento</button>
@@ -557,7 +557,7 @@ const ScenarioPlanning: React.FC<{ onIrPara?: IrPara }> = ({ onIrPara }) => {
                         </p>
                     </div>
                     
-                    <div className="mt-4">
+                    <div data-guia="orc-acoes" className="mt-4">
                         <h3 className="text-lg font-bold text-brand-blue mb-2">Análise e Ações Estratégicas</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>

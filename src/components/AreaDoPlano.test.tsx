@@ -56,3 +56,10 @@ describe('AreaDoPlano — rolagem', () => {
         expect(main.scrollTop).toBe(0);
     });
 });
+
+describe('AreaDoPlano — guia de preenchimento', () => {
+    it('tela sem roteiro não mostra o botão do guia', () => {
+        const { queryByRole } = render(montar('dashboard'));
+        expect(queryByRole('button', { name: 'Me mostre como preencher esta tela' })).toBeNull();
+    });
+});
