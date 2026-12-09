@@ -4,6 +4,7 @@ import type { View } from '../types';
 import { User } from '../types';
 import { usePlan } from '../hooks/usePlanData';
 import { nomeDaEmpresa } from '../services/empresas';
+import { rotulosDasEmpresas } from '../utils/rotulosDasEmpresas';
 import clsx from 'clsx';
 import { progressoDoPlano } from '../utils/trilha';
 import type { EstadoDaEtapa } from '../utils/trilha';
@@ -70,9 +71,21 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
     saveStatus, saveDataNow, souAdmin, motivoDoErroAoSalvar,
     anoPlano, anosDisponiveis, trocarAno, proximoAnoDisponivel, comecarProximoAno, criandoAno,
     planData, goals2026, scenarios2026, taxes,
-    empresas, empresaAberta, trocarEmpresa, criarEmpresa, criandoEmpresa, podeCriarEmpresa,
+    empresas, empresaAberta, trocarEmpresa, criarEmpresa, criandoEmpresa, podeCriarEmpresa, updateCompanyProfile,
   } = usePlan();
   const empresasDoLogin = empresas ?? [];
+  const rotulos = rotulosDasEmpresas(empresasDoLogin);
+  // Mudar o nome da empresa aberta, aqui mesmo: é o mesmo "Nome da Empresa" das Configurações.
+  const nomeAtual = (empresasDoLogin.find(e => e.numero === empresaAberta)?.nome ?? '').trim();
+  const [nomeNovo, setNomeNovo] = useState<string | null>(null);
+  const nomeLimpo = (nomeNovo ?? '').trim();
+  const podeGuardarONome = nomeLimpo !== '' && nomeLimpo !== nomeAtual;
+  const guardarONome = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!podeGuardarONome) return;
+      updateCompanyProfile('name', nomeLimpo);
+      setNomeNovo(null);
+  };
   const anoBase = anoPlano - 1;
   const trilha = progressoDoPlano({ planData, goals2026, scenarios2026, taxes }, anoBase);
   const marca = (view: View) => trilha.etapas.find(e => e.view === view)?.estado;
@@ -260,9 +273,29 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, user, on
                         className="w-full mt-2 bg-white/10 text-white text-sm rounded-md px-2 py-2 border border-white/10 focus:outline-none focus:ring-2 focus:ring-brand-orange disabled:opacity-60 disabled:cursor-wait"
                     >
                         {empresasDoLogin.map(e => (
-                            <option key={e.numero} value={e.numero} className="text-gray-900">{nomeDaEmpresa(e)}</option>
+                            <option key={e.numero} value={e.numero} className="text-gray-900">{rotulos.get(e.numero) ?? nomeDaEmpresa(e)}</option>
                         ))}
                     </select>
+                )}
+                {empresasDoLogin.length > 1 && nomeNovo === null && (
+                    <button type="button" onClick={() => setNomeNovo(nomeAtual)} disabled={criandoAno || !!criandoEmpresa}
+                        className="w-full mt-1 text-[11px] text-gray-300 underline hover:text-white disabled:opacity-60 text-left">
+                        Mudar o nome desta empresa
+                    </button>
+                )}
+                {empresasDoLogin.length > 1 && nomeNovo !== null && (
+                    <form onSubmit={guardarONome} className="w-full mt-2 p-3 rounded-md bg-white/10 border border-white/10 text-left">
+                        <label htmlFor="nome-desta-empresa" className="block text-[11px] text-gray-200">Nome desta empresa</label>
+                        <input id="nome-desta-empresa" type="text" value={nomeNovo} onChange={e => setNomeNovo(e.target.value)} autoFocus maxLength={120}
+                            className="w-full mt-1 px-2 py-2 text-sm rounded-md bg-white text-gray-900 border border-white/10 focus:outline-none focus:ring-2 focus:ring-brand-orange" />
+                        <p className="text-[11px] leading-snug text-gray-300 mt-1">Muda só o nome. Os números da empresa ficam como estão.</p>
+                        <div className="flex gap-2 mt-2">
+                            <button type="submit" disabled={!podeGuardarONome} aria-label="Guardar o nome"
+                                className="flex-1 px-3 py-2 text-xs font-semibold rounded-md bg-brand-orange text-white hover:bg-orange-600 disabled:opacity-60 disabled:cursor-not-allowed">Guardar</button>
+                            <button type="button" onClick={() => setNomeNovo(null)}
+                                className="flex-1 px-3 py-2 text-xs font-semibold rounded-md border border-white/20 text-gray-200 hover:bg-white/10">Cancelar</button>
+                        </div>
+                    </form>
                 )}
                 {podeCriarEmpresa && !confirmandoEmpresa && (
                     <button

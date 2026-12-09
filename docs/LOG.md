@@ -3,6 +3,27 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-09 — Mudar o nome da empresa pelo menu; nomes repetidos ganham número
+
+- **O quê:** ramo `feat/renomear-empresa`, sobre `main`. Nível Normal (`Sidebar.tsx` e `src/utils/rotulosDasEmpresas.ts`).
+- **Por quê:** Leonardo, em 09/12: um cliente importou a planilha nas duas empresas com o mesmo nome; "eu preciso poder
+  editar os nomes da empresa". O nome já mudava em Configurações → "Nome da Empresa", mas a lista mostrava dois nomes
+  iguais e nada apontava o caminho.
+  - **"Mudar o nome desta empresa"**, embaixo do seletor de empresa (só com 2 ou mais empresas): abre o campo com o nome
+    atual; "Guardar" grava `companyProfile.name` da empresa aberta (o mesmo campo das Configurações), sem espaço
+    sobrando; vazio ou igual ao atual não guarda; "Cancelar" não grava.
+  - **Nomes repetidos:** na lista, empresas com o mesmo nome (sem diferenciar maiúscula nem espaço) aparecem com o
+    número: "Sicscon (empresa 1)", "Sicscon (empresa 2)".
+  - **Saiu de tela:** nada.
+- **Verificação:** `tsc` limpo, 148 arquivos / 2738 testes, `vite build` ok (Node 24), em `afa7a7e`.
+  - **Não conferido:** a tela no navegador e no celular. A lista usa o nome do ano mais recente que tem nome: quem muda
+    o nome num ano antigo, tendo um ano mais novo com outro nome, vê o nome antigo voltar na lista ao recarregar.
+- **Revisão:** Codex, processo separado, base sobre `afa7a7e`: sem achado. Declarou não ter rodado os testes (ambiente
+  somente leitura).
+- **Em aberto:** o admin, dentro do plano de um cliente, só abre a empresa 1 dele (fase 3 das várias empresas, não
+  feita). Quem muda o nome das outras empresas é o login dono delas.
+  Commits: `afa7a7e`.
+
 ## 2026-12-08 — Orçamento com um cenário por vez e boas-vindas que perguntam pela planilha
 
 - **O quê:** ramo `feat/boas-vindas-planilha-e-abas-orcamento`, sobre `main`. Nível Normal + Sensível (`src/App.tsx`,
