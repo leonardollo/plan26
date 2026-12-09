@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import ImpostoPorProdutoCard from './impostos/ImpostoPorProdutoCard';
 import { usePlan } from '../hooks/usePlanData';
 import { MONTHS } from '../types';
 import type { MonthlyData, TaxesData, View } from '../types';
@@ -155,7 +156,7 @@ const tempoDecorrido = (segundos: number) => `${Math.floor(segundos / 60)}:${Str
 const SEM_RESPOSTA_DO_IR = 'A IA não disse se o imposto de renda está dentro desse percentual; não usei.';
 
 const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
-    const { taxes, updateTaxes, applyTaxesTo2025, summary2025, planData, goals2026, scenarios2026, baseScenario, anoPlano, anoBase } = usePlan();
+    const { taxes, updateTaxes, updateImpostoPorProduto, applyTaxesTo2025, summary2025, planData, goals2026, scenarios2026, baseScenario, anoPlano, anoBase } = usePlan();
     // Sugestão da IA para os campos: fica só na tela até o aluno clicar em "Usar".
     const [sugestaoDaIa, setSugestaoDaIa] = useState<SugestaoNaTela | null>(null);
     const [carregandoSugestao, setCarregandoSugestao] = useState(false);
@@ -1233,6 +1234,16 @@ const Taxes: React.FC<{ onIrPara?: (v: View) => void }> = ({ onIrPara }) => {
                         {renderEstimativaDoSistema('estimativa-cartao')}
                     </div>
                 </div>
+
+                <ImpostoPorProdutoCard
+                    linhas={taxes.porProduto ?? []}
+                    ehSimples={ehSimples}
+                    faturamento12Meses={faturamentoSimples > 0 ? faturamentoSimples : null}
+                    produtosDaColeta={planData.productPortfolio ?? []}
+                    aliquotaAtual={num(taxes.aliquotaEfetiva)}
+                    onChange={updateImpostoPorProduto}
+                    onUsar={(percentual) => updateTaxes('aliquotaEfetiva', String(percentual))}
+                />
 
                 {semChaveDeIa && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 space-y-2">

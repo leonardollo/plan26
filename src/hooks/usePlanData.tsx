@@ -29,6 +29,8 @@ import { custoContratacoesMensal } from '../utils/calculos/contratacoes';
 import { custoDaAcao, descricaoDaAcao, gastosDasAcoes, sincronizarGastosNaProjecao } from '../utils/calculos/gastosDasAcoes';
 import { investimento2026Vazio, normalizarInvestimento2026 } from '../utils/calculos/investimentos';
 import { aliquotaDeducao, aliquotaDoAnoDoPlano, irpjCsllAnual, num } from '../utils/calculos/impostos';
+import { impostoPorProdutoLido } from '../utils/calculos/impostoPorProduto';
+import type { ImpostoPorProduto } from '../types';
 import { cicloFinanceiro, situacaoDoCiclo } from '../utils/calculos/cicloFinanceiro';
 import { divergenciaDaFolha, ltvPelaRetencao, nopat, paybackCacMeses, porPessoa, relacaoLtvCac, roiDoMarketing, somaDaSerie, valorMensalValido } from '../utils/calculos/indicadores';
 import { resumoDoCenario } from '../utils/calculos/resumo';
@@ -2044,6 +2046,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         }));
     };
     
+    const updateImpostoPorProduto = (linhas: ImpostoPorProduto[]) => {
+        setTaxes(prev => ({ ...prev, porProduto: impostoPorProdutoLido(linhas) ?? [] }));
+    };
+
     /**
      * Aplica ao PLAN o que veio do diagnóstico (DPE-GI).
      *
@@ -2351,7 +2357,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode, user: User, pla
         updateScenarioCustomItem, updateScenarioCustomItemAllValues, addScenarioCustomItem, removeScenarioCustomItem,
         applyWhatIfSimulation: (t, v) => {}, 
         updateDecisionTrigger, updateStrategicAction, generateDecisionTriggers, getStrategicScoreAnalysis,
-        calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes,
+        calculateFinancialPlan2026, setBaseScenario, updateTracking2026, updateTaxes, updateImpostoPorProduto,
         generateBenchmarkAnalysis: async () => { const carga = cargaAtual.current; const result = await api.getBenchmarkAnalysis(planData.companyProfile, summary2025, anosAbertos); if (carga !== cargaAtual.current) return; setPlanData(p => ({...p, analysis: {...p.analysis, benchmarkAnalysis: result}})); },
         // As ações da IA voltam como propostas: só adicionarAcoesSugeridas, no clique do aluno, grava (decisão de 06/12/2026).
         generateStrategicSummaryAndActions: async () => {

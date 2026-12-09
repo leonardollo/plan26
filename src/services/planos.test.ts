@@ -270,6 +270,12 @@ describe('montarPlanoDoAnoSeguinte', () => {
     expect(taxesLidos({ iss: 3 })).toEqual({ iss: 3 });
     expect(taxesLidos(undefined)).toEqual({});
   });
+
+  it('a lista do imposto por produto é conferida na leitura: lixo sai, linha boa fica', () => {
+    expect('porProduto' in taxesLidos({ iss: 3, porProduto: 'x' as any })).toBe(false);
+    expect(taxesLidos({ iss: 3, porProduto: [{ id: 'a', nome: 'Loja', receita: 10, parteTributada: null, anexo: 'I', aliquota: null }, 'lixo'] as any }))
+      .toEqual({ iss: 3, porProduto: [{ id: 'a', nome: 'Loja', receita: 10, parteTributada: null, anexo: 'I', aliquota: null }] });
+  });
 });
 
 describe('criarPlanoSeNaoExistir', () => {
