@@ -25,14 +25,15 @@ automaticamente: sessões novas leem as últimas entradas e o plano em andamento
   ok (Node 24). Cada tela tem o teste "todo ponto do roteiro existe na tela". Motor visto no Chrome numa página de teste
   local (sem dados reais): foco, ponteiro, aba que abre sozinha, rolagem, balão dentro da janela com ponto de 900 px,
   página inerte, botão "Salvar" da página nunca acionado.
-  Em `2aa8b4d` (com a correção): `tsc` limpo, 153 arquivos / 2766 testes, `vite build` ok. A primeira tentativa dessa
+  Com as correções da revisão: `tsc` limpo, 153 arquivos / 2767 testes, `vite build` ok. A primeira tentativa dessa
   rodada estourou o tempo em 7 testes de outras telas porque o Mac estava com carga 30 a 87 (processos alheios); com a
   máquina normal, passou inteira.
   - **Não conferido:** os 14 roteiros não foram vistos um a um no sistema real (o ambiente local aponta para o banco de
     produção; não entrei). Celular não conferido.
 - **Revisão:** Codex, processo separado, base sobre `2a10a65`: 2 achados P2, os dois corrigidos em `2aa8b4d` com teste
   visto falhar antes (balão podia sair da janela baixa; Tab alcançava os campos por baixo do guia). Re-revisão de
-  `2aa8b4d` não concluiu (saída vazia, máquina sobrecarregada); não era obrigatória (nenhum blocker).
+  `2aa8b4d`: 1 achado P2, corrigido com teste visto falhar antes (ao fechar, o foco não voltava ao botão que abriu o
+  guia). Sem mais rodadas.
 - **Em aberto:**
   - Telas de execução (Lançar o mês, Previsão, Caixa, Ritmo) ainda sem roteiro.
   - Achados dos roteiristas no código, **não corrigidos** (o guia só avisa): "Recalcular todos os cenários" refaz também
