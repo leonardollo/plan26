@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from 'react';
 import Login from './components/Login';
 import DefinirSenha from './components/DefinirSenha';
-import OnboardingWizard from './components/OnboardingWizard';
 import AguardandoLiberacao from './components/AguardandoLiberacao';
 import AreaDoPlano from './components/AreaDoPlano';
 import FaixaDoPlanoDoCliente from './components/admin/FaixaDoPlanoDoCliente';
@@ -28,7 +27,7 @@ const LoadingScreen: React.FC<{ message?: string; altura?: string }> = ({ messag
 
 /**
  * Plano de um cliente aberto pelo admin: outro PlanProvider (modo cliente), com a faixa no topo.
- * Sem OnboardingWizard: o assistente é do dono do plano, não do admin.
+ * Sem perguntas de boas-vindas, como no plano próprio.
  */
 const PlanoDoClienteAberto: React.FC<{ user: User; onLogout: () => void; onVoltar: () => void }> = ({ user, onLogout, onVoltar }) => {
     const [currentView, setCurrentView] = useState<View>('dashboard');
@@ -99,9 +98,9 @@ const MainLayout: React.FC<{ user: User, onLogout: () => void }> = ({ user, onLo
         }
         return (
             <div className="flex flex-col h-screen">
-                <AreaDoPlano user={user} onLogout={onLogout} currentView={currentView} setCurrentView={setCurrentView} onAbrirPlano={setPlanoAberto}>
-                    <OnboardingWizard onIrPara={setCurrentView} />
-                </AreaDoPlano>
+                {/* Sem perguntas na entrada (pedido do Leonardo): a pessoa cai direto no plano e a trilha do
+                    Dashboard mostra o próximo passo. O OnboardingWizard continua no código, só não é mostrado. */}
+                <AreaDoPlano user={user} onLogout={onLogout} currentView={currentView} setCurrentView={setCurrentView} onAbrirPlano={setPlanoAberto} />
             </div>
         );
     }

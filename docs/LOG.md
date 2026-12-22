@@ -3,6 +3,24 @@
 Uma entrada por entrega, escrita pelo `/ship`, a mais recente no topo. Não é carregado
 automaticamente: sessões novas leem as últimas entradas e o plano em andamento.
 
+## 2026-12-22 — Entrada no plano sem as perguntas de boas-vindas
+
+- **O quê:** ramo `feat/sem-perguntas-iniciais`, sobre `main`. Nível Normal + Sensível (`src/App.tsx`). O `App.tsx`
+  deixa de mostrar o `OnboardingWizard`: quem entra cai direto no plano. O componente e os testes dele continuam no
+  código, só não são mostrados.
+- **Por quê:** Leonardo, em 22/12: "as perguntas iniciais tirar". Ele já tinha reclamado em 08/12 que elas continuavam
+  aparecendo.
+- **Saiu de tela:** as boas-vindas inteiras (pergunta da planilha, nome e ramo da empresa, meta e lucro do ano, "como
+  vamos fazer"). Nome, ramo e meta passam a ser preenchidos nas telas normais (Configurações, Metas). O cenário
+  Conservador de um plano novo não entra mais sozinho no modo "meta": fica no padrão (%), até a pessoa escolher.
+- **Verificação:** `tsc --noEmit` sem erros; `Tests 2799 passed (2799)`; `vite build` ok.
+- **Não conferido:** nenhuma tela vista no navegador. Plano novo, sem nome de empresa, não foi aberto de verdade para
+  ver como o Dashboard e o menu ficam com o nome vazio.
+- **Revisão:** Codex, base e segurança, no commit 1e555ba. Nenhum achado nas duas.
+- **Em aberto:** com uma empresa só, o nome só se muda em Configurações (o "Mudar o nome desta empresa" do menu aparece
+  com 2 ou mais). Avaliar um aviso no Dashboard quando o nome está vazio.
+- **Commits:** 1e555ba.
+
 ## 2026-12-09 — Guia de preenchimento: "Me mostre como preencher esta tela" em 14 telas
 
 - **O quê:** ramo `feat/guia-de-preenchimento`, sobre `main`. Nível Normal (nenhum caminho sensível; o botão entra em
